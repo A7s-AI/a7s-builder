@@ -228,6 +228,15 @@ async function exists(path) {
   }
 }
 
+// Two paths may name one regular file through different directories (/tmp vs /private/tmp).
+async function sameFile(a, b) {
+  if (!(await exists(a))?.isFile() || !(await exists(b))?.isFile()) return false
+  try { return (await realpath(a)) === (await realpath(b)) }
+  catch (error) {
+    if (error.code !== 'ENOENT') throw error
+  }
+}
+
 async function readJson(path) {
   if (!(await exists(path))?.isFile()) return null
   return JSON.parse(await readFile(path, 'utf8'))
@@ -285,8 +294,10 @@ async function create() {
   const fromStarter = supportedGenerators.has(metadata?.generator)
   const briefPath = values.brief ? resolve(values.brief) : null
   const brief = briefPath ? await readFile(briefPath, 'utf8') : null
-  const onlyBrief = entries.length === 1 && briefPath === join(target, entries[0]) &&
-    entries[0].toLowerCase().endsWith('.md') && (await exists(briefPath))?.isFile()
+  // Compare real paths: the working directory resolves to a physical path while a
+  // user-supplied --target may still go through a symlink such as /tmp.
+  const onlyBrief = entries.length === 1 && briefPath !== null &&
+    entries[0].toLowerCase().endsWith('.md') && await sameFile(briefPath, join(target, entries[0]))
   const automatic = values.preset ? presetFeatures : brief ? infer(brief) : []
   const selected = [...new Set([...(values.modules === undefined ? automatic : list(values.modules)), ...(values.add ?? []).flatMap(list)])]
   for (const feature of selected) {

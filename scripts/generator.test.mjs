@@ -402,3 +402,19 @@ test('a declined marketing or sandbox keyword only vetoes its own scope, keeping
   assert.ok(!(await wants('不要生成博客', 'marketing')))
   assert.ok(!(await wants('without a\nlanding page', 'marketing')))
 })
+
+test('the only brief file in a new directory is honored when --target goes through a symlink', { skip: process.platform === 'win32' && 'creating file symlinks needs extra privileges on Windows' }, async t => {
+  const dir = await fixture(t)
+  const real = join(dir, 'real')
+  const link = join(dir, 'link')
+  const project = join(real, 'project')
+  await mkdir(project, { recursive: true })
+  await symlink(real, link)
+  await writeFile(join(project, 'wish.md'), '做一个带落地页的视频工具')
+  const output = execFileSync(process.execPath,
+    [fileURLToPath(new URL('create.mjs', import.meta.url)), '--target', join(link, 'project'), '--brief', 'project/wish.md', '--plan'],
+    { cwd: link, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+  const plan = JSON.parse(output)
+  assert.deepEqual(plan.modules, ['video', 'marketing'])
+  assert.ok(plan.wouldWrite > 0)
+})
