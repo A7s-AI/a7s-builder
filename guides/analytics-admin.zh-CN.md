@@ -11,7 +11,7 @@ a7S Builder 的完整预设已包含 `a7s` 模块。若初次生成时跳过了�
 登录 Demo 或使用不设保护的本地预览后，打开 `/analytics-preview?lang=zh`。
 无需配置 Access、工作区密钥或模型凭据。示例只用浏览器内的合成数据，CSP 禁止网络读取。
 可以切换时间和曲线，用方向键查看单日数据，展开来源渠道查看依据，再把复盘任务复制给本机 Agent。
-点“接入 a7S”，填写自建站的完整主机名（例如 `studio.example.org`），点“复制接入任务”。
+点“接入 A7s.ai”，填写自建站的完整主机名（例如 `studio.example.org`），点“复制接入任务”。
 任务包含该域名、配置项、密钥名称和本机测试步骤，仅用于起草变更。请勿填入密钥、网址参数或邮箱。
 点“暂时跳过”即可关闭接入说明。`/starter-owner` 仍只供本地开发使用。
 
@@ -49,11 +49,11 @@ a7S Builder 的完整预设已包含 `a7s` 模块。若初次生成时跳过了�
 
 1. 核准已登记域名及区分大小写的 API 站点 ID。另行保管公开安装标识。
    填写 `analyticsAdmin.siteId`（`A7S_SITE_ID`），将 `analyticsAdmin.read` 设为 `true`。
-2. 在 a7S 设置 → API Keys 选择已获授权的工作区只读密钥。
+2. 在 A7s.ai 设置 → API Keys 选择已获授权的工作区只读密钥。
    此密钥可读取整个工作区，只能存为 Worker Secret **`A7S_STATS_API_KEY`**。
    禁止写进源码、日志、浏览器表单或 Agent 任务。无需服务端采集密钥或分享令牌。
 3. 在生成项目执行 `pnpm typecheck` 和 `pnpm deploy:check`，后者只做本地预检。
-   完成另行授权的部署和绑定后打开 `/admin`。与 a7S 核对域名和时区。
+   完成另行授权的部署和绑定后打开 `/admin`。与 A7s.ai 核对域名和时区。
    采集和同意设置按[安装指南](https://a7s.ai/agent.md)单独验证。
 
 将 `read` 改为 `false` 并重新部署，可暂停读取，保留站主接入页面。

@@ -8,7 +8,7 @@
 - `/pricing` — 由 `src/marketing/pricing-config.ts` 驱动的月付/年付切换定价页（支持订阅、积分包与一次性买断卡片；在 `catalogConfigured: true` 前明确标示为示例价格，接入 Commerce 后自动带 `?sku=<sku>` 跳转 `/account`）
 - `/blog` 与 `/blog/$slug` — 基于本地 Markdown + Frontmatter（`src/marketing/content/blog/`）的博客系统（未知文章返回 HTTP `404` 及 `noindex, nofollow`）
 - `/changelog` — 基于 `src/marketing/content/changelog.md` 的版本更新日志
-- `/waitlist` 与 `POST /api/marketing/waitlist` — 带限流、去重、邮箱严格校验、隐私提示与可选 a7S 转化事件（`waitlist_signup`）的候补名单 / 邮件订阅接口
+- `/waitlist` 与 `POST /api/marketing/waitlist` — 带限流、去重、邮箱严格校验、隐私提示与可选 A7s.ai 行为事件（`waitlist_signup`）的候补名单 / 邮件订阅接口
 
 ## 可选：将落地页设为首页 `/`
 

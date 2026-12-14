@@ -1,4 +1,4 @@
-# a7S setup and local CMO
+# A7s.ai setup and local iteration
 
 [简体中文](growth.zh-CN.md)
 
@@ -14,7 +14,7 @@ The local scan identifies the framework, probable tracking for common vendors
 and candidate layouts or actions to inspect. Check the reported files, the
 deployed domain, the current consent gate, and the actual success handlers. A
 partial scan needs follow-up in the editor. Keep the existing tag, event names,
-proxy, settings, business copy and history. a7S can run alongside the old tool.
+proxy, settings, business copy and history. A7s.ai can run alongside the old tool.
 History imports are optional and use the site's own Settings → Import history.
 
 Review an event table and the primary funnel with the owner before editing. For
@@ -29,7 +29,7 @@ Primary funnel for the example: landing page `/` → `draft_created` →
 `draft_exported`. Use the site's existing names for equivalent actions.
 Use an operation id that survives the site's retries as a **local** dedupe key.
 Keep keys, document contents, identifiers, contact details and payment
-payloads out of tracking calls and URLs. Check the a7S script's page and
+payloads out of tracking calls and URLs. Check the A7s.ai script's page and
 referrer collection against the site's routing and consent policy.
 
 A refusal can end the workflow without writing files.
@@ -39,13 +39,13 @@ pnpm growth site --target ../existing-site --decision skip
 ```
 
 Once the owner confirms the exact hostname, events and funnel, reuse an
-authorized a7S site's public install tag and matching storage setting. Check
+authorized A7s.ai site's public install tag and matching storage setting. Check
 for an existing site in the approved workspace first. For a new site the
 owner can complete the prefilled dashboard registration on an isolated
 deployed hostname. Localhost is for preview, fixture assertions and test
 builds.
 
-For a site without a7S, create one adapter in its existing framework.
+For a site without A7s.ai, create one adapter in its existing framework.
 
 ```sh
 pnpm growth site --target ../existing-site --decision authorize \
@@ -70,7 +70,7 @@ The diagnosis reports candidate mount locations without printing their keys.
 | --- | --- |
 | `single_static_tag` | Compare the tag with the authorized site's Install page. Supply its exact public key and Cookieless setting. Verify one script in the rendered head before wiring events into the same tag. |
 | `duplicate_a7s_tags` | Inspect the listed templates and keep one approved installation per rendered page. Keep the site's consent gate and other analytics. |
-| `conflicting_a7s_configuration` | Match the authorized hostname and public key against a7S Install. Review the listed locations and conflicting fields, then rerun diagnosis. |
+| `conflicting_a7s_configuration` | Match the authorized hostname and public key against A7s.ai Install. Review the listed locations and conflicting fields, then rerun diagnosis. |
 | `a7s_configuration_unverified` | Resolve dynamic environment variables, proxy paths or conditional templates. Verify the rendered head with consent enabled and disabled before reusing a tag. |
 
 A matching `reuse_existing_a7s` writes no files. For example, use the exact
@@ -95,7 +95,7 @@ dashboard. Site creation and funnel saving need separate grants and plan slots.
 ## Generated product
 
 Preview the sample first. The local owner settings are available through the
-a7S link in the developer preview. The module defaults to collection off. To
+A7s.ai link in the developer preview. The module defaults to collection off. To
 prepare an isolated deployment from the `a7s-builder` checkout, select `--add a7s`
 if the project omitted the module, then run:
 
@@ -116,7 +116,7 @@ credentials stay outside the distributed product.
 When setup reports `a7s_module_required`, run
 `pnpm create:starter --target ../my-product --add a7s`, preview and authorize
 again. `existing_configuration_requires_review` lists mismatched fields.
-Compare those fields with the authorized a7S site. An intentional change of
+Compare those fields with the authorized A7s.ai site. An intentional change of
 registration requires reviewing and updating the old settings before retrying.
 
 | Funnel step | When it counts | Properties |
@@ -139,7 +139,7 @@ Use the authorized isolated deployed hostname. Record a baseline, complete a
 sample action once, then repeat the same download and refresh. Wait for
 collection to catch up. Allow at least 30 seconds between identical Stats
 API queries because answers may be cached. The same result after 30 seconds
-can still reflect ingestion delay. In a7S use the Events view or
+can still reflect ingestion delay. In A7s.ai use the Events view or
 the [Stats API](https://a7s.ai/docs/api.md): count `metric=events` filtered
 by the event name. This reports occurrences. The dashboard funnel uses
 visitor counts. When testing with an automated browser, review the filtered
@@ -167,7 +167,7 @@ an authorized workspace Stats API key through
 quota limit is reported as such. Repeat after the provided retry interval
 when applicable. Share only sanitized count and version evidence.
 
-## Run CMO on the owner's computer
+## Draft local fixes from real behavior data
 
 Run on demand with the owner's existing local agent. The owner can configure
 a recurrence in that agent if it already supports scheduling. Runs pause
@@ -272,7 +272,7 @@ records the live revision for the next comparison.
 ## Reproduce with test data
 
 Run `pnpm test` from the a7S Builder repository. The fixtures use a minimal old HTML site with
-Google Analytics and existing copy, an empty generated project, mocked a7S
+Google Analytics and existing copy, an empty generated project, mocked A7s.ai
 aggregates and a local Git repository with a simulated GitHub response. They
 exercise skip, conflicting configuration, missing credentials, permission
 and quota failures, retries, bot classification and post-release comparison.

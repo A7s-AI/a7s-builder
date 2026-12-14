@@ -82,9 +82,9 @@ a7S Builder 内置可插拔 `ProviderRegistry`（随时可替换任意自定义�
   - 打开开关即可把你的产品同时变成外部 Agent 可调用的服务：公开 `/agent.md` 发现文档、`POST /api/v1/media/tasks` REST 接口（路由前缀 `/api/v1/media/*`，需安装 `media` + `agent-api`、激活 Commerce、开启 `media.external` 并具备对应令牌权限）与标准 Streamable HTTP `POST /mcp`，复用 `/account#keys` 用户级密钥、多级滑动窗口限流与幂等单次扣分。
 - **默认 8 语开箱即用**：
   - 内置英、简中、日、韩、德、法、西、葡 8 种语言，覆盖工作台、营销外壳（`/landing`、`/pricing`、`/blog`、`/changelog`、`/waitlist`）、8 语法律页（`/privacy`、`/terms`、`/refund`）及 8 语响应式 HTML 事务邮件。
-- **深度打通 `A7s.ai` 增长引擎、三渠道零代码收入归因与本机自动 CMO**：
-  - 内置无阻塞 `a7s_visitor_id` 采集与严格 32 位小写 hex 校验，零代码透传至 **Stripe、Dodo Payments、Waffo Pancake** 结账 `metadata`（零 PII、零数据库迁移改动；据 [`a7s.ai/docs/revenue.md`](https://a7s.ai/docs/revenue.md)，首次触点保留 90 天、付款转化后延长至 400 天、支持 365 天历史订单回填；默认 `cookieless: true`）。
-  - 集成隐私优先的 `/analytics-preview`、唯一站主只读看板 `/admin`，全面衔接官方 9 阶段 Agent 接入剧本 **`https://a7s.ai/agent.md`**、官方远程 MCP（`https://a7s.ai/mcp`，按连接器与认证权限暴露 20–46 个工具，见 [`a7s.ai/docs/mcp.md`](https://a7s.ai/docs/mcp.md)）、MIT 开源离线 Skills（`npx skills add A7s-AI/a7s`），以及 `pnpm growth site | read-event | cmo | preview | draft` 本机自动 CMO 工作流（读真实数据 → 隔离分支预览 → 获独立草稿授权后提 GitHub Draft PR）。
+- **用 [A7s.ai](https://a7s.ai/zh/) 分析用户行为，让 Agent 帮你找问题、出改版**：
+  - 接上后能看清用户从哪来、在页面上点了什么、卡在哪一步，也能把匿名访问和 **Stripe、Dodo Payments、Waffo Pancake** 的真实收款对上账（自动无阻塞透传 32 位小写 hex 匿名 `a7s_visitor_id`，不碰隐私信息、不改数据库表；默认 `cookieless: true`，留存与历史订单回填细则见 [`a7s.ai/docs/revenue.md`](https://a7s.ai/docs/revenue.md)）。
+  - 自带隐私优先的 `/analytics-preview` 示例看板与只限站主可见的 `/admin`，同时接好 [`https://a7s.ai/agent.md`](https://a7s.ai/agent.md)、官方远程 MCP（`https://a7s.ai/mcp`，按连接器与认证权限提供 20–46 个工具，见 [`a7s.ai/docs/mcp.md`](https://a7s.ai/docs/mcp.md)）和 MIT 开源离线 Skills（`npx skills add A7s-AI/a7s`）。平时可在本机运行 `pnpm growth site | read-event | cmo | preview | draft`，让 Agent 读完真实数据，先在隔离分支改一版给你预览，点头后再提 GitHub Draft PR。
 
 ---
 
@@ -96,18 +96,18 @@ a7S Builder 内置可插拔 `ProviderRegistry`（随时可替换任意自定义�
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | **开源协议与授权类别** | **MIT 免费开源** | 商业闭源付费 | 商业闭源付费 | 商业闭源付费 | 商业闭源付费 | MIT 免费开源 | MIT 免费开源 | MIT 免费开源 |
 | **核心云底座** | **Cloudflare Workers (`cf` CLI)** | Vercel / Node | Next.js / Remix | Next.js / Nuxt | Next.js / CF | Wasp (Node) | Next.js (Vercel) | Cloudflare Pages / Next |
-| **Agent 原生工作流** | **许愿式 `START.md` + `AGENTS.md` + 增量 `--add` + `/mcp` + 部署与增长闭环** | 部分支持 | 需自行配置 | 含静态规则文件 / Agent Skills | 部分支持 | 需自行配置 | 需自行配置 | 需自行配置 |
+| **Agent 原生工作流** | **许愿式 `START.md` + `AGENTS.md` + 增量 `--add` + `/mcp` + 一键部署与看数据改版** | 部分支持 | 需自行配置 | 含静态规则文件 / Agent Skills | 部分支持 | 需自行配置 | 需自行配置 | 需自行配置 |
 | **支付通道与模式** | **Stripe + Dodo + Waffo**（订阅 / 积分包 / 买断） | Stripe / Lemon Squeezy | Stripe / Lemon Squeezy | Stripe / Lemon Squeezy / Polar / Creem | Stripe / Creem | Stripe / Lemon Squeezy | Stripe | Stripe |
 | **原子积分账本与退款收回** | **内置 D1 账本 + `/owner/directory`** | 需自建 | 需自建 | 需自建 | 基础积分表 | 需自建 | 需自建 | 需自建 |
 | **真实 AI 媒体 + 无服务器容器** | **BF16 + EvoLink + CF Containers** | 需自建 | 需自建 | 需自建 | AI 封装 | OpenAI 示例 | 需自建 | 需自建 |
 | **内置多语言（界面 + 法律页 + 邮件）** | **原生 8 语全覆盖** | 英文为主 | 支持扩展 | 多语言 | 多语言 | 英文为主 | 英文为主 | 英文为主 |
-| **增长看板与本机自动 CMO** | **A7s.ai + `pnpm growth` 草稿 PR** | Plausible / GA | 需自建 | 需自建 | Plausible / GA | Plausible / GA | 需自建 | 需自建 |
+| **用户行为分析与数据改版** | **A7s.ai + `pnpm growth`（本机出改版草稿 PR）** | Plausible / GA | 需自建 | 需自建 | Plausible / GA | Plausible / GA | 需自建 | 需自建 |
 
 ### 坦诚的选型建议
 
 - **什么时候选 ShipFast / MakerKit / Supastarter / ShipAny**：你的团队已经重度绑定 Next.js + Prisma / Supabase / Drizzle，希望直接购买现成商业后台组件生态并按传统 Web 模式手动开发。
 - **什么时候选 Open SaaS / Next.js SaaS Starter / Cloudflare SaaS Stack**：你只想拿一套极简 Next.js 或 Wasp 教学脚手架，从零自己手写账本、多支付与 AI 队列。
-- **什么时候选 a7S Builder**：你希望拥有一套 **MIT 免费开源、Cloudflare 原生、专为 Codex · Orca · Claude Code · Antigravity 打造** 的生产级底座——从 **$0 免 Docker 本地预览**起步，一路无缝扩展到 Workers + D1 + R2、三家支付全闭环、原子积分账本、Turnstile 无感防刷、Serverless AI 媒体与 Agent 沙箱、8 语营销与法律页、对外 `/mcp` 接口和本机自动 CMO。
+- **什么时候选 a7S Builder**：你希望拥有一套 **MIT 免费开源、Cloudflare 原生、专为 Codex · Orca · Claude Code · Antigravity 打造** 的生产级底座——从 **$0 免 Docker 本地预览**起步，一路无缝扩展到 Workers + D1 + R2、三家支付全闭环、原子积分账本、Turnstile 无感防刷、Serverless AI 媒体与 Agent 沙箱、8 语官网与法律页、对外 `/mcp` 接口，以及用 A7s.ai 看用户行为、让 Agent 出改版的工作流。
 
 ---
 
@@ -150,7 +150,7 @@ pnpm dev
 | **Agent 容器与沙箱（`--add sandbox`）** | [modules/sandbox/sandbox/setup.zh-CN.md](modules/sandbox/sandbox/setup.zh-CN.md) | [modules/sandbox/sandbox/setup.md](modules/sandbox/sandbox/setup.md) |
 | **顾客真实媒体与站主工作室** | — | [template/media/setup.md](template/media/setup.md) · [owner-setup.md](template/media/owner-setup.md) |
 | **Cloudflare 部署验收与断点恢复** | [template/cloudflare.zh-CN.md](template/cloudflare.zh-CN.md) | [template/cloudflare.md](template/cloudflare.md) |
-| **A7s.ai 增长看板与本机自动 CMO** | [guides/growth.zh-CN.md](guides/growth.zh-CN.md) · [analytics-admin.zh-CN.md](guides/analytics-admin.zh-CN.md) | [guides/growth.md](guides/growth.md) · [analytics-admin.md](guides/analytics-admin.md) |
+| **A7s.ai 用户行为分析与改版工作流** | [guides/growth.zh-CN.md](guides/growth.zh-CN.md) · [analytics-admin.zh-CN.md](guides/analytics-admin.zh-CN.md) | [guides/growth.md](guides/growth.md) · [analytics-admin.md](guides/analytics-admin.md) |
 | **贡献指南、安全策略与第三方声明** | [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · [LICENSE](LICENSE) |
 
 ---

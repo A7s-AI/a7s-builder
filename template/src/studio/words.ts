@@ -38,8 +38,8 @@ export const words = {
 } satisfies Record<Locale, unknown>
 
 export const growth: Record<Locale, string> = {
-  en: 'Growth example', zh: '增长示例', ja: '成長分析の例', ko: '성장 분석 예시',
-  de: 'Wachstumsbeispiel', fr: 'Exemple de croissance', es: 'Ejemplo de crecimiento', pt: 'Exemplo de crescimento',
+  en: 'Behavior analytics sample', zh: '行为分析示例', ja: '行動分析の例', ko: '행동 분석 예시',
+  de: 'Analysebeispiel', fr: 'Exemple d’analyse', es: 'Ejemplo de análisis', pt: 'Exemplo de análise',
 }
 
 export const ownerLogin: Record<Locale, string> = {

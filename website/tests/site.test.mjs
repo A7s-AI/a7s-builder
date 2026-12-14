@@ -172,10 +172,10 @@ test('Chinese copy enforces Liu Xiaopai anti-AI-tone rules and A7s.ai brand disa
   const zhSrc = read('../content/zh.mjs')
   const zhHtml = readHTML('/zh/')
   assert.ok(zhHtml.includes('用 A7s.ai 分析用户行为'))
-  assert.ok(zhHtml.includes('接上 <a class="a7s-inline-brand" href="https://a7s.ai/zh/" target="_blank" rel="noopener noreferrer">A7s.ai</a>，看访客从哪来，付钱前用过哪些功能。'))
-  const forbidden = /自愿接入|由你决定是否接入|领域编排|防重积分账本|预制交互样例|合并请求|站点地图|模型密钥|用户来信|分享贴|，“|的委托|——|\ba7S\b(?! Builder)/
+  assert.ok(zhHtml.includes('用 <a class="a7s-inline-brand" href="https://a7s.ai/zh/" target="_blank" rel="noopener noreferrer">A7s.ai</a> 分析用户行为，知道该改什么。'))
+  const forbidden = /自愿接入|由你决定是否接入|领域编排|防重积分账本|预制交互样例|合并请求|站点地图|模型密钥|用户来信|分享贴|，“|的委托|——|A7s\.ai 统计|\ba7S\b(?! Builder)/
   assert.doesNotMatch(zhSrc, forbidden)
-  assert.doesNotMatch(zhHtml.replace(/<script[\s\S]*?<\/script>/g, ''), /自愿接入|由你决定是否接入|领域编排|防重积分账本|预制交互样例|合并请求|站点地图|模型密钥|用户来信|分享贴|，“|的委托/)
+  assert.doesNotMatch(zhHtml.replace(/<script[\s\S]*?<\/script>/g, ''), /自愿接入|由你决定是否接入|领域编排|防重积分账本|预制交互样例|合并请求|站点地图|模型密钥|用户来信|分享贴|，“|的委托|A7s\.ai 统计/)
 })
 
 test('complete localizations, consistent examples and no default copy leaking into home pages', async () => {

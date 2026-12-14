@@ -21,9 +21,9 @@ export function panel(url: URL, mode: 'owner' | 'preview' | 'denied', css: strin
   const login = account ? `<a class="primary" href="/account?lang=${lang}">${copy.signIn}</a>` : ''
   const denied = url.pathname === '/analytics-preview' ? copy.login : copy.denied
   const html = `<!doctype html><html lang="${lang}"><head><meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1"><title>a7S · ${copy.title}</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1"><title>A7s.ai · ${copy.title}</title>
     <style nonce="${nonce}">${css}</style></head><body>
-    <div id="app"><main class="intro"><h1>a7S · ${copy.title}</h1>
+    <div id="app"><main class="intro"><h1>A7s.ai · ${copy.title}</h1>
       <p>${mode === 'denied' ? denied : copy.loading}</p>
       ${login} <a class="soft" href="/?lang=${lang}#studio">${copy.back}</a>
     </main></div>${script}</body></html>`

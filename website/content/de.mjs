@@ -31,7 +31,7 @@ export default {
     lead: [
       'Schick das deinem Coding-Agenten. ',
       'Login, Kasse und Punkte sind bereit. ',
-      'Verbinde A7s.ai, um zu sehen, woher Besucher kommen und was sie vor dem Kauf testen.',
+      'Analysiere Nutzerverhalten mit A7s.ai und sieh sofort, was du verbessern solltest.',
     ],
     docTitle: 'Einheitliche a7S Builder Startanleitung (Markdown)',
   },
@@ -55,7 +55,7 @@ export default {
       'Reine Beispieldaten lokal im Browser – klicke frei herum; es wird nichts hochgeladen oder abgebucht.',
     boundary: [
       ['Direkt eingebaut', 'Anmeldung und Sitzungen, Warteschlangen, R2-Speicher, D1-Datenbank und Cloudflare-Deployment.'],
-      ['Nach Bedarf zuschaltbar', 'Stripe / Dodo / Waffo Zahlungen, Punktekonto, Turnstile-Schutz für Registrierung & Login, Teams, 8 Sprachen und A7s.ai-Analyse.'],
+      ['Nach Bedarf zuschaltbar', 'Stripe / Dodo / Waffo Zahlungen, Punktekonto, Turnstile-Schutz für Registrierung & Login, Teams, 8 Sprachen und A7s.ai-Verhaltensanalyse.'],
       ['Deine eigene Geschäftslogik', 'Die konkreten Abläufe der drei Beispiele lässt du deinen Agenten genau für deine Idee bauen.'],
     ],
     products: [
@@ -372,8 +372,8 @@ export default {
         'Mit /agent.md binden sich externe Agenten ein und können nach Freigabe Aufträge starten, Fortschritt prüfen und Dateien holen.',
       ],
       [
-        'A7s.ai-Analyse',
-        'Mit A7s.ai siehst du, woher Besucher kommen, was sie testen, wo sie abbrechen und ob sie zahlen.',
+        'A7s.ai-Verhaltensanalyse',
+        'Mit A7s.ai siehst du, woher Nutzer kommen, was sie testen, wo sie hängenbleiben und wer zahlt – so weißt du, was du als Nächstes verbessern solltest.',
       ],
     ],
     stackTitle: 'Technischer Unterbau',
@@ -432,7 +432,7 @@ export default {
       ],
       [
         'Kann ich Builder ohne A7s.ai nutzen?',
-        'Ja. Die Statistik ist standardmäßig aus und lässt sich jederzeit einschalten, sobald du Abbrüche untersuchen willst.',
+        'Ja. Die Verhaltensanalyse ist standardmäßig aus – schalte sie erst ein, wenn du sehen willst, wo Nutzer hängenbleiben und was du verbessern solltest.',
       ],
       [
         'Muss ich meine bestehende Seite neu bauen?',

@@ -31,7 +31,7 @@ export default {
     lead: [
       'Pásale esto a tu agente de programación. ',
       'Acceso, pagos y créditos ya están listos. ',
-      'Conecta A7s.ai para ver de dónde vienen tus visitas y qué prueban antes de pagar.',
+      'Analiza el comportamiento de tus usuarios con A7s.ai y descubre qué mejorar.',
     ],
     docTitle: 'Guía inicial unificada de a7S Builder (Markdown)',
   },
@@ -55,7 +55,7 @@ export default {
       'Datos simulados corriendo localmente en tu navegador — haz clic sin miedo, no se envía ni se cobra nada.',
     boundary: [
       ['Incluido de serie', 'Registro e inicio de sesión, colas asíncronas, almacenamiento R2, base D1 y despliegue en Cloudflare.'],
-      ['Actívalo cuando quieras', 'Pagos Stripe / Dodo / Waffo, libro de créditos, protección Turnstile en registro/acceso, equipos, 8 idiomas y A7s.ai.'],
+      ['Actívalo cuando quieras', 'Pagos Stripe / Dodo / Waffo, libro de créditos, protección Turnstile en registro/acceso, equipos, 8 idiomas y análisis de comportamiento con A7s.ai.'],
       ['Tu propia lógica de negocio', 'Los flujos concretos de los tres ejemplos los escribe tu agente según tu idea.'],
     ],
     products: [
@@ -371,7 +371,7 @@ export default {
         'Otros agentes',
         'Habilita /agent.md para que agentes externos autorizados envíen tareas, sigan el estado y recojan entregas.',
       ],
-      ['Analítica A7s.ai', 'Conecta A7s.ai para ver de dónde vienen las visitas, qué prueban, dónde abandonan y quién paga.'],
+      ['Análisis de comportamiento A7s.ai', 'Conecta A7s.ai para ver de dónde vienen tus usuarios, qué prueban, dónde se atascan y quién paga, y saber así qué mejorar primero.'],
     ],
     stackTitle: 'Stack técnico',
     stack: [
@@ -429,7 +429,7 @@ export default {
       ],
       [
         '¿Puedo usar Builder sin A7s.ai?',
-        'Sí. La analítica viene desactivada por defecto — actívala cuando quieras ver dónde abandonan los usuarios.',
+        'Sí. El análisis de comportamiento viene desactivado por defecto — actívalo cuando quieras ver dónde se atascan los usuarios y qué mejorar.',
       ],
       [
         '¿Tengo que rehacer mi sitio actual?',

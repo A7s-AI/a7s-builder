@@ -100,10 +100,10 @@ function Landscape() {
 }
 
 const examples: Record<Locale, [string, string]> = {
-  en: ['Try Launch Studio', 'Explore sample analytics'],
-  zh: ['体验发布助手', '查看增长示例'],
-  ja: ['ローンチアシスタントを試す', '分析例を見る'],
-  ko: ['출시 도우미 체험', '성장 분석 예시 보기'],
+  en: ['Try Launch Studio', 'Explore behavior analytics sample'],
+  zh: ['体验发布助手', '查看行为分析示例'],
+  ja: ['ローンチアシスタントを試す', '行動分析の例を見る'],
+  ko: ['출시 도우미 체험', '행동 분석 예시 보기'],
   de: ['Launch-Assistent testen', 'Beispielanalyse ansehen'],
   fr: ['Essayer l’assistant de lancement', 'Voir un exemple d’analyse'],
   es: ['Probar el asistente de lanzamiento', 'Ver ejemplo de análisis'],

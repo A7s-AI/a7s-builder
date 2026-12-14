@@ -14,7 +14,7 @@ unprotected local preview. No Access application, workspace key or model credent
 are needed. This page always uses synthetic data, with network reads blocked by CSP.
 Change the date range, select a chart metric, use the arrow keys on the curve, and
 expand a channel row. Check the evidence before copying a task to a local agent.
-Choose **Connect a7S**, enter your own hostname (for example,
+Choose **Connect A7s.ai**, enter your own hostname (for example,
 `studio.example.org`) and select **Copy setup task**. The local draft task includes
 the hostname, settings, secret names and test steps. Keep credentials, URL
 parameters and email addresses out of the hostname field.
@@ -65,14 +65,14 @@ hostname did not pass verification. Sign out via the account or Access applicati
 1. Confirm the registered domain and exact case-sensitive API site ID.
    Keep the public installation key separate. Set `analyticsAdmin.siteId`
    (`A7S_SITE_ID`) and `analyticsAdmin.read` to `true`.
-2. Choose an authorized read-only key under a7S Settings → API Keys.
+2. Choose an authorized read-only key under A7s.ai Settings → API Keys.
    It reads the entire workspace. Supply it only as Worker secret
    **`A7S_STATS_API_KEY`**. Keep all secret values out of source files, logs,
    browser fields and agent tasks. No server collection key or share token is needed.
 3. Run `pnpm typecheck` and `pnpm deploy:check` in the generated project.
    The second command is a local dry run. After an independently authorized
    deployment with the bindings, open `/admin`. Check the domain and time zone
-   against a7S. Verify collection and consent separately using the [setup guide](https://a7s.ai/agent.md).
+   against A7s.ai. Verify collection and consent separately using the [setup guide](https://a7s.ai/agent.md).
 
 Set `read` to `false` and redeploy to stop reads while keeping owner setup.
 Set `enabled` to `false` and redeploy to close owner access. Remove unneeded

@@ -73,11 +73,11 @@ pnpm run deploy:check --profile default
 pnpm run deploy --profile default --remote-check --url "$ORIGIN" --secrets-file "$SECRET_FILE"
 ```
 
-For optional **`a7s.ai` growth analytics, zero-code revenue attribution, official MCP, and local automated CMO** workflows:
+For optional **A7s.ai user behavior analytics** (analyze how users actually use your product, see where they get stuck, and iterate from real data):
 
-- **Built-In Revenue Attribution (`a7s_visitor_id`)**: When `commerce` is installed, checkout synchronously reads `window.a7s?.('visitor')` without blocking payment, validates strictly against `/^[a-f0-9]{32}$/` (zero PII), and forwards `a7s_visitor_id` into Stripe, Dodo Payments, and Waffo Pancake checkout metadata automatically.
-- **Official `a7s.ai` Agent Ecosystem**: Follow the 9-phase playbook at `https://a7s.ai/agent.md` (including `a7s-privacy.js` URL masking, server-side `A7S_SECRET_KEY` AI crawler tracking, funnels, and migrations), connect the official remote MCP (`https://a7s.ai/mcp`, exposing 20–46 tools depending on connector and auth scope per `https://a7s.ai/docs/mcp.md`), and install the MIT offline skills (`npx skills add A7s-AI/a7s`).
-- **Local Automated CMO Loop** (run from `a7s-builder`):
+- **Built-In Payment Attribution (`a7s_visitor_id`)**: When `commerce` is installed, checkout synchronously reads `window.a7s?.('visitor')` without blocking payment, validates strictly against `/^[a-f0-9]{32}$/` (zero PII), and forwards `a7s_visitor_id` into Stripe, Dodo Payments, and Waffo Pancake checkout metadata automatically.
+- **Official A7s.ai Agent Ecosystem**: Follow the playbook at `https://a7s.ai/agent.md` (including `a7s-privacy.js` URL masking, server-side `A7S_SECRET_KEY` AI crawler tracking, funnels, and migrations), connect the official remote MCP (`https://a7s.ai/mcp`, exposing 20–46 tools depending on connector and auth scope per `https://a7s.ai/docs/mcp.md`), and install the MIT offline skills (`npx skills add A7s-AI/a7s`).
+- **Local Behavior-Driven Iteration** (run from `a7s-builder`):
 
 ```sh
 pnpm growth site --target /path/to/this-project

@@ -31,7 +31,7 @@ export default {
     lead: [
       'Envie ao seu agente de programação. ',
       'Login, pagamentos e créditos já estão prontos. ',
-      'Conecte o A7s.ai para ver de onde vêm os visitantes e o que testam antes de pagar.',
+      'Analise o comportamento dos usuários com o A7s.ai e saiba o que melhorar.',
     ],
     docTitle: 'Guia inicial unificado do a7S Builder (Markdown)',
   },
@@ -55,7 +55,7 @@ export default {
       'Dados fictícios rodando localmente no seu navegador — clique à vontade, nada é enviado nem cobrado.',
     boundary: [
       ['Pronto de fábrica', 'Cadastro e login, filas assíncronas, armazenamento R2, banco D1 e configuração Cloudflare.'],
-      ['Ative quando precisar', 'Pagamentos Stripe / Dodo / Waffo, extrato de créditos, proteção Turnstile em cadastro/login, equipes, 8 idiomas e A7s.ai.'],
+      ['Ative quando precisar', 'Pagamentos Stripe / Dodo / Waffo, extrato de créditos, proteção Turnstile em cadastro/login, equipes, 8 idiomas e análise de comportamento com o A7s.ai.'],
       ['Sua lógica de negócio', 'Os fluxos específicos dos três exemplos são escritos pelo seu agente do jeito do seu produto.'],
     ],
     products: [
@@ -372,8 +372,8 @@ export default {
         'Ative /agent.md para que agentes externos autorizados enviem tarefas, acompanhem o status e baixem entregas.',
       ],
       [
-        'Analítica A7s.ai',
-        'Conecte o A7s.ai para ver de onde vêm os visitantes, o que testam, onde saem e quem paga.',
+        'Análise de comportamento A7s.ai',
+        'Conecte o A7s.ai para ver de onde vêm os usuários, o que testam, onde travam e quem paga, sabendo exatamente o que melhorar depois.',
       ],
     ],
     stackTitle: 'Stack técnica',
@@ -432,7 +432,7 @@ export default {
       ],
       [
         'Posso usar o Builder sem o A7s.ai?',
-        'Sim. A analítica começa desligada — ative só quando quiser ver onde os usuários desistem.',
+        'Sim. A análise de comportamento começa desligada — ative quando quiser ver onde os usuários travam e o que melhorar.',
       ],
       [
         'Preciso refazer meu site atual?',

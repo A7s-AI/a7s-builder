@@ -25,19 +25,19 @@ pnpm dev
 
 本机运行 `pnpm typecheck` 和 `pnpm run deploy:check --profile default`，核对 Worker 名称、绑定和[部署清单](cloudflare.zh-CN.md)。每个环境使用独立 Worker，续跑时沿用原名称、授权配置和本地资源记录。获准部署后，通过 `GET /api/version` 核对来源提交、版本和标签。
 
-## 预览后接入统计
+## 预览后接入 A7s.ai
 
-安装 `a7s` 后，可在本机预览或登录 Demo 后打开「增长示例」`/analytics-preview?lang=zh`。示例使用固定样本，复制接入任务不会授权。`/admin` 读取真实报表需单独授权站主，并在 Worker 保管只读密钥。站主可以跳过采集，或为
+安装 `a7s` 后，可在本机预览或登录 Demo 后打开「行为分析示例」`/analytics-preview?lang=zh`。示例使用固定样本，复制接入任务不会授权。`/admin` 读取真实报表需单独授权站主，并在 Worker 保管只读密钥。站主可以跳过采集，或为
 已授权的站点在 `site.config.json` 设置 `analytics.enabled`、`analytics.domain`、
 `analytics.siteKey` 和与站点一致的 `analytics.cookieless`。每个环境使用实际部署域名和
 独立站点键。把 `enabled` 设为 `false` 可关闭。
 
-主漏斗为首页访问 → `demo_sample_ready` → `asset_download_success`。预制样例就绪后
+默认行为路径为首页访问 → `demo_sample_ready` → `asset_download_success`。预制样例就绪后
 记录 `mode=demo` 和约定的 `feature`。浏览器收到完整素材并发起下载后记录 `mode=demo`
 和 `asset`。同一次预览的同一素材只报一次。浏览器无法确认保存对话框和最终路径。
 真实生成应使用独立的完成事件。
 
-参考 [a7S 统计接入指南](https://a7s.ai/agent.md)、[MIT 许可证](LICENSE)和
+参考 [A7s.ai 接入指南](https://a7s.ai/agent.md)、[MIT 许可证](LICENSE)和
 [预制素材版权说明](https://github.com/A7s-AI/a7s-builder/blob/main/template/public/sample/MEDIA-LICENSE.txt)。
 
 ## 验证和续跑
@@ -57,7 +57,7 @@ pnpm dev
 | 生成 | 打开标有预制样例的预览，核对 `demo_sample_ready` 样例次数。 |
 | 导出 | 保存完整 ZIP，确认 `asset_download_success` 增加 1。重复导出同一预览的同一素材，确认计数不变。 |
 
-可在授权测试站的 a7S 事件页读取前后计数，或用授权只读凭据查询 a7S 的
+可在授权测试站的 A7s.ai 事件页读取前后计数，或用授权只读凭据查询 A7s.ai 的
 `GET /api/sites/{site_id}/stats/timeseries?period=today&metric=events&filter=event:is:asset_download_success`。
 该接口返回真人和常规 AI 的事件次数。自动化浏览器也可能归入 `ai-readers` 里按事件过滤的
 其他机器人访次。次数为零时，应在安装页独立核对安装状态。两次读取使用相同时间范围。

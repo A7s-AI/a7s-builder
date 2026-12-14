@@ -31,7 +31,7 @@ export default {
     lead: [
       'Envoyez ce message à votre agent de programmation. ',
       'Connexion, paiements et crédits sont prêts. ',
-      'Branchez A7s.ai pour voir d’où viennent vos visiteurs et ce qu’ils essaient avant de payer.',
+      'Analysez le comportement de vos utilisateurs avec A7s.ai pour savoir quoi améliorer.',
     ],
     docTitle: 'Guide de démarrage unifié a7S Builder (Markdown)',
   },
@@ -55,7 +55,7 @@ export default {
       'Données fictives exécutées localement dans votre navigateur — cliquez librement, rien n’est envoyé ni facturé.',
     boundary: [
       ['Inclus d’office', 'Comptes et sessions, files asynchrones, stockage R2, base D1 et configuration Cloudflare.'],
-      ['Activé à la demande', 'Paiements Stripe / Dodo / Waffo, journal de crédits, protection Turnstile à l’inscription et connexion, équipes, 8 langues et A7s.ai.'],
+      ['Activé à la demande', 'Paiements Stripe / Dodo / Waffo, journal de crédits, protection Turnstile à l’inscription et connexion, équipes, 8 langues et l’analyse comportementale A7s.ai.'],
       ['Votre logique métier', 'Les parcours propres aux trois exemples ci-dessus sont écrits par votre agent selon votre idée.'],
     ],
     products: [
@@ -370,7 +370,7 @@ export default {
         'Agents externes',
         'Activez /agent.md pour que des agents tiers autorisés soumettent des tâches, suivent l’état et récupèrent les fichiers.',
       ],
-      ['Analytique A7s.ai', 'Branchez A7s.ai pour voir d’où viennent vos visiteurs, ce qu’ils essaient, où ils partent et qui paie.'],
+      ['Analyse comportementale A7s.ai', 'Branchez A7s.ai pour voir d’où viennent vos utilisateurs, ce qu’ils essaient, où ils bloquent et qui paie, afin de savoir quoi améliorer ensuite.'],
     ],
     stackTitle: 'Socle technique',
     stack: [
@@ -428,7 +428,7 @@ export default {
       ],
       [
         'Puis-je utiliser Builder sans A7s.ai ?',
-        'Oui. La collecte est coupée par défaut — activez-la uniquement quand vous voulez analyser vos conversions.',
+        'Oui. L’analyse comportementale est désactivée par défaut — activez-la quand vous voulez voir où les utilisateurs bloquent et quoi améliorer.',
       ],
       [
         'Faut-il refaire mon site existant ?',

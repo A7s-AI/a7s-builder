@@ -31,7 +31,7 @@ export default {
     lead: [
       'Send this to your coding agent. ',
       'We’ve built sign-in, payments and credits. ',
-      'Connect A7s.ai to see where visitors came from and what they tried before paying.',
+      'Analyze user behavior with A7s.ai so you know what to improve.',
     ],
     docTitle: 'a7S Builder unified start guide (Markdown)',
   },
@@ -55,7 +55,7 @@ export default {
       'Mock data running locally in your browser — click anything freely; nothing is uploaded or charged.',
     boundary: [
       ['Built in out of the box', 'Sign-in and sessions, async job queues, R2 file storage, D1 database, and Cloudflare deployment config.'],
-      ['Switch on as needed', 'Stripe / Dodo / Waffo checkout, credit ledger, Turnstile sign-up/sign-in protection, team workspaces, 8 languages, and A7s.ai analytics.'],
+      ['Switch on as needed', 'Stripe / Dodo / Waffo checkout, credit ledger, Turnstile sign-up/sign-in protection, team workspaces, 8 languages, and A7s.ai user behavior analytics.'],
       ['Your own product logic', 'Each example’s custom workflow — video pipeline, quote calculator, or multi-sheet reconciliation — built by your agent to fit your idea.'],
     ],
     products: [
@@ -374,8 +374,8 @@ export default {
         'Enable /agent.md so external agents can authenticate with user consent to submit jobs, poll status, and download outputs.',
       ],
       [
-        'A7s.ai analytics',
-        'Connect A7s.ai to see which channels bring visitors, what they try, where they drop off, and who pays.',
+        'A7s.ai user behavior analytics',
+        'Connect A7s.ai to see which channels bring users, what they try, where they get stuck, and who pays, so you know what to improve next.',
       ],
     ],
     stackTitle: 'Underlying tech stack',
@@ -428,7 +428,7 @@ export default {
       ],
       [
         'Can I use Builder without A7s.ai?',
-        'Yes. Analytics starts off by default — turn it on whenever you want to see where users drop off.',
+        'Yes. Behavior analytics starts off by default — turn it on whenever you want to see where users get stuck and what to fix.',
       ],
       [
         'Do I need to rebuild my existing site?',

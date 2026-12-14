@@ -15,7 +15,7 @@ const fmtPrecise = new Intl.DateTimeFormat(lang, {
 })
 let view = 'users', page = 0, query = '', current
 byId('app').innerHTML = `
-  <header><strong>a7S</strong><span class="trail">/</span>
+  <header><strong>a7S Builder</strong><span class="trail">/</span>
     <a href="/admin?lang=${lang}">← ${t.analytics}</a><span class="flex"></span>
     <select id="locale" aria-label="${t.language}">${Object.entries(languages).map(([key, label]) =>
       `<option value="${key}" ${key === lang ? 'selected' : ''}>${label}</option>`).join('')}</select>

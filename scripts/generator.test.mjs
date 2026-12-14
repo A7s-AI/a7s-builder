@@ -127,6 +127,8 @@ test('plans optional download measurement from common Chinese and English reques
     ['Build a launch assistant. How many people actually downloaded it?', ['launch-assistant', 'a7s']],
     ['Build a launch assistant. How many times was the kit downloaded?', ['launch-assistant', 'a7s']],
     ['Build an image tool and show the export conversion rate.', ['image', 'a7s']],
+    ['做一个海报工具，上线后分析用户行为。', ['image', 'a7s']],
+    ['Build an image tool with user behavior analytics.', ['image', 'a7s']],
     ['做一个发布助手，提供海报和素材包下载。', ['launch-assistant']],
     ['做一个发布助手，看看多少人可以下载。', ['launch-assistant']],
     ['做一个发布助手，生成一张统计图供下载。', ['launch-assistant']],

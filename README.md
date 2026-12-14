@@ -82,9 +82,9 @@ Born from the same production architecture behind **Raphael AI (3M+ monthly acti
   - Expose your own product to external agents out of the box via **`POST /api/v1/media/tasks` REST API** (prefix `/api/v1/media/*`, requires `media` + `agent-api`, active Commerce, `media.external`, and scoped user keys), Streamable HTTP **`POST /mcp`**, and **`GET /agent.md`** — sharing user-scoped `/account#keys`, sliding-window rate limits, and idempotent single-charge billing.
 - **8 Languages Built In**:
   - English, 简体中文, 日本語, 한국어, Deutsch, Français, Español, and Português across the UI, marketing shell (`/landing`, `/pricing`, `/blog`, `/changelog`, `/waitlist`), legal pages (`/privacy`, `/terms`, `/refund`), and responsive HTML transactional emails.
-- **Deep `A7s.ai` Growth Engine, Zero-Code Revenue Attribution & Local Automated CMO**:
-  - Built-in non-blocking `a7s_visitor_id` propagation across **Stripe, Dodo Payments, and Waffo Pancake** checkouts for zero-code revenue attribution (strict 32-hex validation, zero PII, zero DB schema changes; per [`a7s.ai/docs/revenue.md`](https://a7s.ai/docs/revenue.md), first-touch retains 90 days, extends to 400 days after conversion, and supports 365-day historical backfill; defaults to `cookieless: true`).
-  - Privacy-first `/analytics-preview`, single-owner `/admin` dashboard, full support for `https://a7s.ai/agent.md` (9-phase agent playbook), the official remote MCP (`https://a7s.ai/mcp`, exposing 20–46 tools depending on connector and auth scope — see [`a7s.ai/docs/mcp.md`](https://a7s.ai/docs/mcp.md)), MIT offline skills (`npx skills add A7s-AI/a7s`), and the local automated CMO workflow (`pnpm growth site | read-event | cmo | preview | draft`) proposing conversion upgrades via GitHub Draft PRs once explicitly authorized.
+- **Analyze User Behavior with [A7s.ai](https://a7s.ai/) & Ship Data-Backed Fixes**:
+  - See where users come from, what they try, where they get stuck, and which channel actually pays — with zero-code, non-blocking, PII-free `a7s_visitor_id` pass-through (strict 32-hex validation, zero DB schema changes) across **Stripe, Dodo Payments, and Waffo Pancake** (`cookieless: true` by default; retention & backfill rules in [`a7s.ai/docs/revenue.md`](https://a7s.ai/docs/revenue.md)).
+  - Includes privacy-first `/analytics-preview`, single-owner `/admin` dashboard, full support for [`https://a7s.ai/agent.md`](https://a7s.ai/agent.md), the official remote MCP (`https://a7s.ai/mcp`, exposing 20–46 tools depending on connector and auth scope — see [`a7s.ai/docs/mcp.md`](https://a7s.ai/docs/mcp.md)), MIT offline skills (`npx skills add A7s-AI/a7s`), and local `pnpm growth site | read-event | cmo | preview | draft` so your agent reads real usage, previews a targeted fix on an isolated branch, and opens a GitHub Draft PR only when you approve.
 
 ---
 
@@ -96,18 +96,18 @@ An objective look at how **a7S Builder** compares with popular commercial (close
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | **License & Pricing Tier** | **MIT Free & Open Source** | Paid Proprietary | Paid Proprietary | Paid Proprietary | Paid Proprietary | MIT Free & Open Source | MIT Free & Open Source | MIT Free & Open Source |
 | **Primary Runtime** | **Cloudflare Workers (`cf` CLI)** | Vercel / Node | Next.js / Remix | Next.js / Nuxt | Next.js / CF | Wasp (Node) | Next.js (Vercel) | Cloudflare Pages / Next |
-| **Agent-Native Workflow** | **Wish-driven `START.md` + `AGENTS.md` + incremental `--add` + `/mcp` + deploy/growth loop** | Partial | Manual setup | Static rules / agent skills | Partial | Manual setup | Manual setup | Manual setup |
+| **Agent-Native Workflow** | **Wish-driven `START.md` + `AGENTS.md` + incremental `--add` + `/mcp` + deploy & behavior-driven iteration** | Partial | Manual setup | Static rules / agent skills | Partial | Manual setup | Manual setup | Manual setup |
 | **Payment Gateways** | **Stripe + Dodo + Waffo** (Sub / Credits / One-time) | Stripe / Lemon Squeezy | Stripe / Lemon Squeezy | Stripe / Lemon Squeezy / Polar / Creem | Stripe / Creem | Stripe / Lemon Squeezy | Stripe | Stripe |
 | **Atomic Credit Ledger & Refund Reclaim** | **Built-in D1 ledger + `/owner/directory`** | DIY | DIY | DIY | Credits table | DIY | DIY | DIY |
 | **Live AI Media + Serverless Containers** | **BF16 + EvoLink + CF Containers** | DIY | DIY | DIY | AI wrappers | OpenAI demo | DIY | DIY |
 | **Built-in i18n (UI + Legal + Email)** | **8 languages built in** | English base | i18n ready | Multi-lang | Multi-lang | English base | English base | English base |
-| **Growth Analytics & Local CMO Loop** | **A7s.ai + `pnpm growth` Draft PRs** | Plausible / GA | DIY | DIY | Plausible / GA | Plausible / GA | DIY | DIY |
+| **User Behavior Analytics & Local Fix PRs** | **A7s.ai + `pnpm growth` Draft PRs** | Plausible / GA | DIY | DIY | Plausible / GA | Plausible / GA | DIY | DIY |
 
 ### When to Choose What
 
 - **Choose ShipFast / MakerKit / Supastarter / ShipAny** if your team already standardizes on Next.js + Prisma/Supabase/Drizzle, wants a large library of pre-styled SaaS admin templates, and prefers buying a commercial template ecosystem.
 - **Choose Open SaaS / Next.js SaaS Starter / Cloudflare SaaS Stack** if you specifically want a minimal Next.js or Wasp learning scaffold to wire billing, auth, and AI workflows by hand.
-- **Choose a7S Builder** if you want a **free MIT, Cloudflare-native** foundation engineered for **Codex · Orca · Claude Code · Antigravity** — where a single wish gets you from a **$0 Docker-free local preview** to Workers + D1 + R2, multi-gateway payments, an atomic credit ledger, Turnstile protection, serverless AI media/agent sandboxes, 8-language marketing & legal pages, external `/mcp` APIs, and an optional local CMO loop.
+- **Choose a7S Builder** if you want a **free MIT, Cloudflare-native** foundation engineered for **Codex · Orca · Claude Code · Antigravity** — where a single wish gets you from a **$0 Docker-free local preview** to Workers + D1 + R2, multi-gateway payments, an atomic credit ledger, Turnstile protection, serverless AI media/agent sandboxes, 8-language marketing & legal pages, external `/mcp` APIs, and A7s.ai user behavior analysis to guide what to fix next.
 
 ---
 
@@ -150,7 +150,7 @@ pnpm dev
 | **Agent Sandbox & Containers (`--add sandbox`)** | [modules/sandbox/sandbox/setup.md](modules/sandbox/sandbox/setup.md) | [modules/sandbox/sandbox/setup.zh-CN.md](modules/sandbox/sandbox/setup.zh-CN.md) |
 | **Live Customer Media & Owner Studio** | [template/media/setup.md](template/media/setup.md) · [owner-setup.md](template/media/owner-setup.md) | — |
 | **Cloudflare Deployment & Recovery** | [template/cloudflare.md](template/cloudflare.md) | [template/cloudflare.zh-CN.md](template/cloudflare.zh-CN.md) |
-| **A7s.ai Growth & Local Automated CMO** | [guides/growth.md](guides/growth.md) · [analytics-admin.md](guides/analytics-admin.md) | [guides/growth.zh-CN.md](guides/growth.zh-CN.md) · [analytics-admin.zh-CN.md](guides/analytics-admin.zh-CN.md) |
+| **A7s.ai User Behavior Analytics & Local Iteration** | [guides/growth.md](guides/growth.md) · [analytics-admin.md](guides/analytics-admin.md) | [guides/growth.zh-CN.md](guides/growth.zh-CN.md) · [analytics-admin.zh-CN.md](guides/analytics-admin.zh-CN.md) |
 | **Contributing, Security & Legal** | [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · [LICENSE](LICENSE) |
 
 ---

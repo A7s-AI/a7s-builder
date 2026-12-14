@@ -117,8 +117,8 @@ function wantsSandbox(brief) {
 function infer(brief) {
   const analyticsAllowed = !skipsAnalytics(brief)
   const explicitAnalytics = analyticsAllowed && [
-    /\b(?:a7s|analytics)\b/i,
-    /(?:接入|启用|加|要|看)\s*(?:统计|网站分析)|(?:访问|下载|导出|转化)\s*(?:统计|分析)/,
+    /\b(?:a7s|analytics|user\s+behavior|behavior\s+analytics)\b/i,
+    /(?:接入|启用|加|要|看)\s*(?:统计|网站分析)|(?:访问|下载|导出|转化)\s*(?:统计|分析)|用户行为|行为分析/,
     /(?:^|[。！？；，、\n])\s*统计\s*(?=$|[。！？；，、\n])/,
   ].some(pattern => pattern.test(brief))
   const measureDownloads = analyticsAllowed && wantsDownloadMeasurement(brief)

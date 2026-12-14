@@ -29,7 +29,7 @@ let days = 7, demo = previewOnly, report, generation = 0, retryUntil = 0
 let metric = 'visitors', dimension = 'channel', sort = 'visitors', ascending = false
 let selected = '', task = '', countdown, retryReason = 'limited'
 const nav = ['overview', 'audience', 'actions', 'insight']
-app.innerHTML = `<header>${control('menu')}<strong>a7S</strong><span class="trail">/</span>
+app.innerHTML = `<header>${control('menu')}<strong>A7s.ai</strong><span class="trail">/</span>
   <b id="identity"></b><span class="flex"></span>
   <select id="locale" aria-label="${t.language}">${Object.entries(languages).map(([key, label]) =>
     `<option value="${key}" ${key === lang ? 'selected' : ''}>${label}</option>`).join('')}</select>

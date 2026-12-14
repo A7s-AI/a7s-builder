@@ -7,7 +7,7 @@
 - **Recommended Model & Harness (Updated Dec 2026)**: **`GPT-6.3-Astra`** with **Codex** or **[Orca](https://orca.dev)** (worktree-isolated multi-agent execution & clean diff review; also 100% compatible with **Claude Code** and **Antigravity**).
 - **Extended Repository Guides**: [README (English)](https://github.com/A7s-AI/a7s-builder/blob/main/README.md) · [简体中文 README](https://github.com/A7s-AI/a7s-builder/blob/main/README.zh-CN.md) · [Installation](https://github.com/A7s-AI/a7s-builder/blob/main/docs/INSTALLATION.md) · [Configuration](https://github.com/A7s-AI/a7s-builder/blob/main/docs/CONFIGURATION.md) · [Cloudflare Deploy](https://github.com/A7s-AI/a7s-builder/blob/main/template/cloudflare.md)
 
-> **For the coding agent (Codex · Orca · Claude Code · Antigravity)** — Many builders paste **only** `https://builder.a7s.ai/start.md` into their agent without opening GitHub first. This single document is intentionally engineered as a **complete, self-contained technical encyclopedia**: it contains the full repository map, 4 end-to-end product recipes, CLI reference, 30-token editorial design system, authoritative `site.config.json` TypeScript schema, full environment variable dictionary, live MCP model discovery, `COMMERCE_CATALOG` production JSON template, every HTTP/Webhook/MCP route contract, copy-paste SOLID extension adapters, the 43-table / 26-trigger D1 database specification, deep `a7s.ai` growth & zero-code revenue attribution integration, and production deployment / recovery playbooks.
+> **For the coding agent (Codex · Orca · Claude Code · Antigravity)** — Many builders paste **only** `https://builder.a7s.ai/start.md` into their agent without opening GitHub first. This single document is intentionally engineered as a **complete, self-contained technical encyclopedia**: it contains the full repository map, 4 end-to-end product recipes, CLI reference, 30-token editorial design system, authoritative `site.config.json` TypeScript schema, full environment variable dictionary, live MCP model discovery, `COMMERCE_CATALOG` production JSON template, every HTTP/Webhook/MCP route contract, copy-paste SOLID extension adapters, the 43-table / 26-trigger D1 database specification, A7s.ai user behavior analytics (see where users get stuck and what to fix, plus zero-code payment attribution), and production deployment / recovery playbooks.
 
 ---
 
@@ -22,7 +22,7 @@
 | **Compute & Defense** | Cloudflare Queues, Cron, Durable Objects, **Containers (`MEDIA_RENDERER` 4..32 slots)**, **`@cloudflare/sandbox`**, **Cloudflare Email**, **Cloudflare Turnstile** | Full serverless execution from FFmpeg video rendering and Python/Node agent sandboxes to bot defense and transactional email |
 | **AI Model Routing** | **BF16.ai** (all LLMs / text / reasoning) + **EvoLink** (all multimodal audio/TTS/music/image/video) via SOLID `ProviderRegistry` | Live MCP model discovery, predictable costs, zero vendor lock-in |
 | **Monetization & Auth** | Magic links, Google OAuth, PBKDF2 password, self-service `DELETE`, Personal/Team isolated D1 ledger, **Stripe + Dodo Payments + Waffo Pancake** | Full-loop subscriptions, credit packs, one-time unlocks, proration review, cross-batch refund reclaim, `/owner/directory` immutable audit |
-| **External Agent & Growth** | `GET /agent.md`, `POST /api/v1/media/tasks` (`/api/v1/media/*`), Streamable HTTP `POST /mcp` (`2025-11-25`), **`a7s.ai`** (`agent.md`, 20–46 tool remote MCP, offline skills, `a7s_visitor_id` revenue attribution, `pnpm growth` local CMO) | Turn your product into an agent-callable API and run closed-loop privacy-first growth optimization |
+| **External Agent & User Analytics** | `GET /agent.md`, `POST /api/v1/media/tasks` (`/api/v1/media/*`), Streamable HTTP `POST /mcp` (`2025-11-25`), **`A7s.ai`** (`agent.md`, 20–46 tool remote MCP, offline skills, `a7s_visitor_id` payment attribution, `pnpm growth` local iteration) | Turn your product into an agent-callable API and analyze user behavior with A7s.ai so you know what to improve next |
 
 ### Table of Contents
 
@@ -48,7 +48,7 @@
 Follow all 7 rules strictly across every turn of the build lifecycle:
 
 1. **Language Matching (Mandatory)**: Detect the user's language (Chinese, English, Japanese, Korean, German, French, Spanish, Portuguese, etc.) and **conduct the entire conversation, architecture plan, progress updates, and default product copy in the user's language**. Keep only CLI commands, code identifiers, environment variable names, and URLs verbatim.
-2. **First-Reply Orientation Rule**: Whenever a user starts by pasting only this `start.md` URL, include a crisp **2–3 line orientation** in your very first reply (in the user's language) explaining what **a7S Builder** is, what production modules are ready out of the box (Cloudflare Workers + D1 + R2, accounts/credits/3-gateway payments, AI media/containers/sandbox, 8-language marketing, `/mcp` external agent surface, `a7s.ai` growth & local CMO), and explicitly sharing the MIT open-source repository URL **`https://github.com/A7s-AI/a7s-builder`** so the user always knows where the scaffold comes from.
+2. **First-Reply Orientation Rule**: Whenever a user starts by pasting only this `start.md` URL, include a crisp **2–3 line orientation** in your very first reply (in the user's language) explaining what **a7S Builder** is, what production modules are ready out of the box (Cloudflare Workers + D1 + R2, accounts/credits/3-gateway payments, AI media/containers/sandbox, 8-language marketing, `/mcp` external agent surface, and A7s.ai user behavior analysis so you know where users get stuck and what to improve), and explicitly sharing the MIT open-source repository URL **`https://github.com/A7s-AI/a7s-builder`** so the user always knows where the scaffold comes from.
 3. **Search Live Docs — Never Trust Stale Pre-Trained Memory**: Cloudflare (`cf` CLI, Workers, D1, R2, Containers, `@cloudflare/sandbox`, Workflows, Agents SDK, Browser Rendering, Email Service, Turnstile) and external AI / payment / analytics APIs (BF16.ai, EvoLink, Stripe, Dodo Payments, Waffo Pancake, a7s.ai) evolve rapidly — pre-trained model weights are frequently outdated. Whenever you face an unfamiliar binding, SDK parameter, model ID, pricing, API schema, or error:
    - **Actively run live web search / doc fetch** against the latest official indices:
      - Cloudflare full AI docs index: [`https://developers.cloudflare.com/llms.txt`](https://developers.cloudflare.com/llms.txt)
@@ -154,7 +154,7 @@ Before scaffolding code, align with the user in **1 concise turn** on **4 concre
 1. **Target user**: Who is the specific person using this product?
 2. **Sharp pain point**: What concrete job or bottleneck does it solve?
 3. **First interactive action**: What does a visitor input, and what tangible output appears on screen?
-4. **Launch modules**: Which v1 capabilities are needed now (UI/tools only, live AI media, agent sandbox, marketing shell, accounts/credits/payments, external REST/MCP, or `a7s.ai` growth analytics)?
+4. **Launch modules**: Which v1 capabilities are needed now (UI/tools only, live AI media, agent sandbox, marketing shell, accounts/credits/payments, external REST/MCP, or A7s.ai user behavior analytics)?
 
 ### Mandatory Product Customization Rule
 
@@ -226,7 +226,7 @@ Run the generator from `a7s-builder` against the same `--target`. Always inspect
 | `media` | Live AI generation pipeline (`src/media/`), `/media` studio route, D1 task ledger (`media/migrations/0001_media_jobs.sql`), private R2, Queue, Cron, `test:media`, and Cloudflare Containers FFmpeg renderer (`media/Dockerfile` when paired with `launch-assistant`) |
 | `sandbox` | Caller-side `src/sandbox/` isolated execution contract (`DryRunSandboxExecutor`, UTF-8 byte-truncated `HttpSandboxExecutor` / `CloudflareContainerSandboxExecutor`), `@cloudflare/sandbox` DO bridge template (`sandbox/runner-do.example.ts`), and `test:sandbox` (live execution requires deploying a companion runner; [Sandbox setup](https://github.com/A7s-AI/a7s-builder/blob/main/modules/sandbox/sandbox/setup.md)) |
 | `marketing` | 8-language `/landing`, `/pricing` (monthly/yearly toggle), Markdown `/blog` & `/changelog`, frictionless rate-limited `/waitlist` (`marketing/migrations/0001_waitlist.sql`) + `test:marketing`; studio remains accessible at `/studio` ([Marketing setup](https://github.com/A7s-AI/a7s-builder/blob/main/modules/marketing/marketing/setup.md)) |
-| `a7s` | Privacy-first growth preview (`/analytics-preview`), local setup guide (`/starter-owner`), and single-owner read-only `/admin` dashboard |
+| `a7s` | A7s.ai user behavior analytics preview (`/analytics-preview`), local setup guide (`/starter-owner`), and single-owner read-only `/admin` dashboard |
 | `commerce` (alias: `credit-packs`) | Accounts, sessions, magic links, Google OAuth, PBKDF2 password, self-service `DELETE`, default Cloudflare Email, personal/team isolated D1 ledger (`commerce/migrations/0001..0008`), Stripe/Dodo/Waffo billing with `a7s_visitor_id` attribution, `/account`, `/owner/directory`, `node commerce/local.mjs`, and `test:commerce` ([Commerce setup](https://github.com/A7s-AI/a7s-builder/blob/main/modules/commerce/commerce/setup.md)) |
 
 **How Worker Entry Composition Works**:
@@ -1026,7 +1026,7 @@ When adding new product routes:
 
 ## 13. Deep a7s.ai Growth Engine, Revenue Attribution, Official MCP, and Automated CMO
 
-**a7s.ai** is the privacy-first, AI-era analytics and growth engine designed alongside a7S Builder. **Generous Free Tier**: up to **5 sites and 100,000 human pageviews/month are free forever**, and **AI crawler / AI agent / bot traffic never counts against your quota**.
+**A7s.ai** helps you analyze user behavior — see where people come from, what they try, where they get stuck, and what to fix next — designed alongside a7S Builder. **Generous Free Tier**: up to **5 sites and 100,000 human pageviews/month are free forever**, and **AI crawler / AI agent / bot traffic never counts against your quota**.
 
 ### 13.1 Built-In Zero-Code Revenue Attribution (`a7s_visitor_id` Across Stripe, Dodo, and Waffo)
 
@@ -1110,7 +1110,7 @@ Whenever the user asks to configure advanced tracking, privacy URL masking, serv
 
 ### 13.4 Built-In `/analytics-preview`, Owner `/admin`, and Local Automated CMO (`pnpm growth`)
 
-1. **Growth Preview (`/analytics-preview?lang=en`)**: With `a7s` installed, open **Growth example** at `/analytics-preview?lang=en` locally or after Demo sign-in (uses fixed sample data; live collection defaults **off**). Choose **Connect a7S** to draft an agent setup task or **Skip for now**.
+1. **Behavior Analytics Preview (`/analytics-preview?lang=en`)**: With `a7s` installed, open **Behavior analytics sample** at `/analytics-preview?lang=en` locally or after Demo sign-in (uses fixed sample data; live collection defaults **off**). Choose **Connect A7s.ai** to draft an agent setup task or **Skip for now**.
 2. **Funnel Verification**: After owner approval of hostname, consent mode, and events, verify the primary funnel (`landing` → `demo_sample_ready` / `studio_render_completed` → `asset_download_success` / conversion). Always report unique visitors separately from raw event totals.
 3. **[Read-Only Owner Dashboard (`/admin`)](https://github.com/A7s-AI/a7s-builder/blob/main/guides/analytics-admin.md)**:
    - Configure `analytics.domain` and `analyticsAdmin.enabled: true` in `site.config.json`.
@@ -1159,7 +1159,7 @@ Whenever the user asks to configure advanced tracking, privacy URL masking, serv
    }
    ```
 
-   *(Omit `"draft"` while running Phase A/B so `pnpm growth draft` returns `skipped_without_draft_authorization`; replace `reviewedRevision` with `git rev-parse HEAD` of the reviewed `cmo/*` commit before authorizing Phase C.)* Export `A7S_STATS_API_KEY` in the shell only when invoking `pnpm growth read-event` or `pnpm growth cmo`; `pnpm growth draft` strips both `A7S_STATS_API_KEY` and `A7S_SECRET_KEY` before spawning git or `gh`. See [a7S setup and local CMO](https://github.com/A7s-AI/a7s-builder/blob/main/guides/growth.md).
+   *(Omit `"draft"` while running Phase A/B so `pnpm growth draft` returns `skipped_without_draft_authorization`; replace `reviewedRevision` with `git rev-parse HEAD` of the reviewed `cmo/*` commit before authorizing Phase C.)* Export `A7S_STATS_API_KEY` in the shell only when invoking `pnpm growth read-event` or `pnpm growth cmo`; `pnpm growth draft` strips both `A7S_STATS_API_KEY` and `A7S_SECRET_KEY` before spawning git or `gh`. See [A7s.ai setup and local iteration](https://github.com/A7s-AI/a7s-builder/blob/main/guides/growth.md).
 
 ---
 
