@@ -28,13 +28,13 @@ Please read https://builder.a7s.ai/start.md first, then turn “Create a poster 
 > - **Best Harness**: **Codex** or **[Orca](https://orca.dev)** (Git worktree-isolated multi-agent execution & clean diff review; also fully compatible with **Claude Code** and **Antigravity**).
 > - *Frontier models evolve quickly — we continuously benchmark and update this recommendation.*
 
-> Build in your own coding agent. Follow the [start guide](https://builder.a7s.ai/en/guide/) to preview locally in minutes with zero Docker setup. To inspect [Launch Studio](https://launch.a7s.ai/) online, sign in with a test access code — official online demos return only pre-made samples.
+> Build in your own coding agent using [`start.md`](https://builder.a7s.ai/start.md) to preview locally in minutes with zero Docker setup, or try all three login-free interactive product demos right on [builder.a7s.ai](https://builder.a7s.ai/en/).
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/hero-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="./docs/assets/hero-light.png" />
-    <img alt="a7S Builder workspace, 1,280-credit ledger account center, and growth analytics dashboard" src="./docs/assets/hero-light.png" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/hero-en-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="./docs/assets/hero-en-light.png" />
+    <img alt="a7S Builder homepage with one-line agent prompt and login-free interactive product demos" src="./docs/assets/hero-en-light.png" width="100%" />
   </picture>
 </p>
 
@@ -47,8 +47,8 @@ a7S Builder ships with battle-tested default AI providers through a pluggable `P
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h3>BF16.ai — Default Text &amp; Reasoning LLM Gateway</h3>
-      <p>Default LLM backend (<code>deepseek/deepseek-v4.1-flash-uncensored</code>) with million-token context support and drop-in OpenAI &amp; Anthropic SDK compatibility.</p>
+      <h3>BF16.ai — Dedicated Uncensored LLM API</h3>
+      <p>Default LLM backend (<code>deepseek/deepseek-v4.1-flash-uncensored</code>) — <strong>dedicated uncensored LLM API with low refusal rates, Zero Data Retention (ZDR), and high prompt-cache hit rates</strong>, with drop-in OpenAI &amp; Anthropic SDK compatibility for production AI apps and multi-turn agent workflows.</p>
       <p><strong>🎁 Official Sponsor Perk: Register via the link below to get an extra 20% bonus credit on your first top-up!</strong> <small>(Official sponsor offer; subject to BF16.ai billing terms at checkout.)</small></p>
       <p><a href="https://bf16.ai/?ref=s7racemv"><strong>Claim 20% First Top-Up Bonus on BF16.ai →</strong></a></p>
     </td>
@@ -82,7 +82,7 @@ Born from the same production architecture behind **Raphael AI (3M+ monthly acti
   - Expose your own product to external agents out of the box via **`POST /api/v1/media/tasks` REST API** (prefix `/api/v1/media/*`, requires `media` + `agent-api`, active Commerce, `media.external`, and scoped user keys), Streamable HTTP **`POST /mcp`**, and **`GET /agent.md`** — sharing user-scoped `/account#keys`, sliding-window rate limits, and idempotent single-charge billing.
 - **8 Languages Built In**:
   - English, 简体中文, 日本語, 한국어, Deutsch, Français, Español, and Português across the UI, marketing shell (`/landing`, `/pricing`, `/blog`, `/changelog`, `/waitlist`), legal pages (`/privacy`, `/terms`, `/refund`), and responsive HTML transactional emails.
-- **Deep `a7s.ai` Growth Engine, Zero-Code Revenue Attribution & Local Automated CMO**:
+- **Deep `A7s.ai` Growth Engine, Zero-Code Revenue Attribution & Local Automated CMO**:
   - Built-in non-blocking `a7s_visitor_id` propagation across **Stripe, Dodo Payments, and Waffo Pancake** checkouts for zero-code revenue attribution (strict 32-hex validation, zero PII, zero DB schema changes; per [`a7s.ai/docs/revenue.md`](https://a7s.ai/docs/revenue.md), first-touch retains 90 days, extends to 400 days after conversion, and supports 365-day historical backfill; defaults to `cookieless: true`).
   - Privacy-first `/analytics-preview`, single-owner `/admin` dashboard, full support for `https://a7s.ai/agent.md` (9-phase agent playbook), the official remote MCP (`https://a7s.ai/mcp`, exposing 20–46 tools depending on connector and auth scope — see [`a7s.ai/docs/mcp.md`](https://a7s.ai/docs/mcp.md)), MIT offline skills (`npx skills add A7s-AI/a7s`), and the local automated CMO workflow (`pnpm growth site | read-event | cmo | preview | draft`) proposing conversion upgrades via GitHub Draft PRs once explicitly authorized.
 
@@ -101,7 +101,7 @@ An objective look at how **a7S Builder** compares with popular commercial (close
 | **Atomic Credit Ledger & Refund Reclaim** | **Built-in D1 ledger + `/owner/directory`** | DIY | DIY | DIY | Credits table | DIY | DIY | DIY |
 | **Live AI Media + Serverless Containers** | **BF16 + EvoLink + CF Containers** | DIY | DIY | DIY | AI wrappers | OpenAI demo | DIY | DIY |
 | **Built-in i18n (UI + Legal + Email)** | **8 languages built in** | English base | i18n ready | Multi-lang | Multi-lang | English base | English base | English base |
-| **Growth Analytics & Local CMO Loop** | **a7S + `pnpm growth` Draft PRs** | Plausible / GA | DIY | DIY | Plausible / GA | Plausible / GA | DIY | DIY |
+| **Growth Analytics & Local CMO Loop** | **A7s.ai + `pnpm growth` Draft PRs** | Plausible / GA | DIY | DIY | Plausible / GA | Plausible / GA | DIY | DIY |
 
 ### When to Choose What
 
@@ -150,7 +150,7 @@ pnpm dev
 | **Agent Sandbox & Containers (`--add sandbox`)** | [modules/sandbox/sandbox/setup.md](modules/sandbox/sandbox/setup.md) | [modules/sandbox/sandbox/setup.zh-CN.md](modules/sandbox/sandbox/setup.zh-CN.md) |
 | **Live Customer Media & Owner Studio** | [template/media/setup.md](template/media/setup.md) · [owner-setup.md](template/media/owner-setup.md) | — |
 | **Cloudflare Deployment & Recovery** | [template/cloudflare.md](template/cloudflare.md) | [template/cloudflare.zh-CN.md](template/cloudflare.zh-CN.md) |
-| **a7S Growth & Local Automated CMO** | [guides/growth.md](guides/growth.md) · [analytics-admin.md](guides/analytics-admin.md) | [guides/growth.zh-CN.md](guides/growth.zh-CN.md) · [analytics-admin.zh-CN.md](guides/analytics-admin.zh-CN.md) |
+| **A7s.ai Growth & Local Automated CMO** | [guides/growth.md](guides/growth.md) · [analytics-admin.md](guides/analytics-admin.md) | [guides/growth.zh-CN.md](guides/growth.zh-CN.md) · [analytics-admin.zh-CN.md](guides/analytics-admin.zh-CN.md) |
 | **Contributing, Security & Legal** | [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · [LICENSE](LICENSE) |
 
 ---

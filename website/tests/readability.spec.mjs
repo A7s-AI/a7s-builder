@@ -27,22 +27,20 @@ for (const [lang, width, theme] of [
     await page.route('**/*', (route) =>
       new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort(),
     )
-    for (const path of ['', 'guide/']) {
-      await page.goto(`/${lang}/${path}`)
-      await page.evaluate(() => document.fonts.ready)
-      if (!path && width < 500) {
-        await page.locator('#testBtn').click()
-        await page.locator('#product summary').click()
-        await page.locator('#stack summary').click()
-        await page.locator('[data-opt=case] button').last().click()
-      }
-      expect.soft(await audit(page), `${lang}/${path || 'home'}-film`).toEqual([])
-      if (!path && (lang === 'zh' || lang === 'en')) {
-        await page.locator('#t-offer').click()
-        expect.soft(await audit(page), `${lang}/home-offer`).toEqual([])
-        await page.locator('#t-books').click()
-        expect.soft(await audit(page), `${lang}/home-books`).toEqual([])
-      }
+    await page.goto(`/${lang}/`)
+    await page.evaluate(() => document.fonts.ready)
+    if (width < 500) {
+      await page.locator('#testBtn').click()
+      await page.locator('#product summary').click()
+      await page.locator('#stack summary').click()
+      await page.locator('[data-opt=case] button').last().click()
+    }
+    expect.soft(await audit(page), `${lang}/home-film`).toEqual([])
+    if (lang === 'zh' || lang === 'en') {
+      await page.locator('#t-offer').click()
+      expect.soft(await audit(page), `${lang}/home-offer`).toEqual([])
+      await page.locator('#t-books').click()
+      expect.soft(await audit(page), `${lang}/home-books`).toEqual([])
     }
   })
 }

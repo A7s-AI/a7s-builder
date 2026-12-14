@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { test, expect } from '@playwright/test'
-import { locales, startDocUrl } from '../locales.mjs'
+import { locales, repo, startDocUrl } from '../locales.mjs'
 
 const langs = Object.keys(locales)
 const licenseLabels = {
@@ -85,15 +85,22 @@ test('GET /start.md returns 200 text/markdown without Accept-Language redirect a
 
 const buttons = (page, key) => page.locator(`[data-opt="${key}"] button`)
 
-test('language selection, regional codes and unsupported language fallback', async ({ request }) => {
-  for (const [url, accept, path] of [
-    ['/', 'nl,fr;q=0.6,de;q=0.9', '/de/'],
-    ['/', 'nl', '/en/'],
-    ['/?lang=ja', 'ko', '/ja/'],
-    ['/zh-Hans/', 'en', '/zh/'],
-    ['/pt-BR/guide', 'fr', '/pt/guide/'],
+test('language selection, regional codes, legacy /guide 308 redirects, and unsupported language fallback', async ({
+  request,
+}) => {
+  for (const [url, accept, status, path] of [
+    ['/', 'nl,fr;q=0.6,de;q=0.9', 302, '/de/'],
+    ['/', 'nl', 302, '/en/'],
+    ['/?lang=ja', 'ko', 302, '/ja/'],
+    ['/zh-Hans/', 'en', 308, '/zh/'],
+    ['/guide', 'en', 308, '/en/#start'],
+    ['/guide/', 'zh-CN,zh;q=0.9', 308, '/zh/#start'],
+    ['/zh/guide', 'en', 308, '/zh/#start'],
+    ['/zh/guide/', 'en', 308, '/zh/#start'],
+    ['/pt-BR/guide', 'fr', 308, '/pt/#start'],
   ]) {
     const response = await request.get(url, { headers: { 'Accept-Language': accept }, maxRedirects: 0 })
+    expect(response.status()).toBe(status)
     expect(response.headers().location).toBe(path)
   }
 })
@@ -151,6 +158,13 @@ for (const [number, lang] of langs.entries()) {
       }
       await license.click()
       await expect(page.locator('#license p')).toBeVisible()
+      if (width >= 768) {
+        const headerGithub = page.locator('header .start-link')
+        await expect(headerGithub).toHaveAttribute('href', repo)
+        await expect(headerGithub).toContainText('GitHub')
+      }
+      const footerLinks = page.locator('footer .footer-links a')
+      await expect(footerLinks).toHaveCount(4)
       await page.goto('/' + lang + '/#insights')
       if ([320, 390, 1440].includes(width)) {
         await summary.click()
@@ -161,11 +175,6 @@ for (const [number, lang] of langs.entries()) {
         await expect(page).toHaveURL(`/${lang}/#insights`)
         if (await page.locator('#languages[open]').count()) await summary.click()
       }
-    }
-    await page.goto(`/${lang}/guide/`)
-    for (const width of widths) {
-      await page.setViewportSize({ width, height: 850 })
-      await assertNoOverflow(page)
     }
   })
 
@@ -288,14 +297,6 @@ for (const [number, lang] of langs.entries()) {
       await page.locator('#stack summary').click()
       await expect(page.locator('#stack dt:visible')).toHaveCount(6)
       await assertNoOverflow(page)
-      await buttons(page, 'asset').first().click()
-      await expect(page.locator('.studio')).toHaveAttribute('data-kind', '0')
-      await buttons(page, 'asset').nth(1).click()
-      await buttons(page, 'beat').last().click()
-      await expect(page.locator('.poster-text strong')).toHaveText(t.showcase.beatTitles[2])
-      await buttons(page, 'asset').last().click()
-      await expect(page.locator('.subtitles')).toBeVisible()
-      await assertNoOverflow(page)
 
       for (const [i, after] of t.start.after.entries()) {
         await buttons(page, 'prompt').nth(i).click()
@@ -312,7 +313,7 @@ for (const [number, lang] of langs.entries()) {
     })
   }
 
-  test(`${lang} · manual copy selects the whole command and guide still works`, async ({ page }) => {
+  test(`${lang} · manual copy selects the whole command`, async ({ page }) => {
     await page.addInitScript(() => {
       Object.defineProperty(navigator, 'clipboard', { value: undefined })
       document.execCommand = () => false
@@ -326,13 +327,6 @@ for (const [number, lang] of langs.entries()) {
       expect(await page.evaluate(() => window.getSelection().toString())).toBe(
         t.start.before + startDocUrl + t.start.after[3],
       )
-    }
-    await page.goto(`/${lang}/guide/`)
-    for (const [i, p] of t.guide.prompts.entries()) {
-      await buttons(page, 'prompt').nth(i).click()
-      await page.locator('#copy').click()
-      await expect(page.locator('#guideManual')).toBeVisible()
-      expect(await page.evaluate(() => window.getSelection().toString())).toBe(p.before + startDocUrl + p.after)
     }
   })
 }

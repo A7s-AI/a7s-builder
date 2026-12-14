@@ -1,6 +1,6 @@
 # a7S Builder website
 
-This package builds the eight-language homepage with three prebuilt interactive product examples (Animated MV Studio, Creator Offer Builder, and Store Reconciliation), the quick start guide, and canonical `/start.md` on [builder.a7s.ai](https://builder.a7s.ai/en/). The homepage FAQ also includes a prebuilt Launch Studio example. The [separate demo](https://launch.a7s.ai/) runs on its own host. Generated products use the separate `template/` tree.
+This package builds the eight-language homepage with three login-free interactive product examples (Animated MV Studio, Creator Offer Builder, and Store Reconciliation) and canonical `/start.md` on [builder.a7s.ai](https://builder.a7s.ai/en/). Legacy `/guide/` and `/:lang/guide/` URLs permanently redirect (`308`) to `/:lang/#start`. Generated products use the separate `template/` tree.
 
 ## Preview and verify
 
@@ -18,11 +18,11 @@ The browser suite uses a local Playwright Chromium installation and starts its o
 ## Build & content notes
 
 - `pnpm generate` copies the repository root `START.md` into `public/start.md` and renders all eight locales (`en`, `zh`, `ja`, `ko`, `de`, `es`, `fr`, `pt`) along with content-addressed CSS, JS, fonts, WebP stills, H.264/AAC MP4 clips (`preload="none"`), Excel workbooks, and OpenGraph assets.
-- Edit copy in `content/<locale>.mjs`. Keep the four homepage prompts separate from the three guide examples. The renderer supplies the same English start URL to each one.
+- Edit copy in `content/<locale>.mjs`. Each homepage prompt uses the same canonical `/start.md` URL.
 - `home.mjs` renders the three login-free interactive product examples, credit ledger receipts, and channel funnel numbers. `client.js` switches the prebuilt examples, loads MP4 clips strictly on demand, computes all 8 creator offer combinations, renders a brand-view modal preview plus standalone offline HTML export, and drives the 6-sheet reconciliation workbook view. The stage filters show the first 5, 9, 11 or all 16 entries in the capability list.
 - The founder supplied the Raphael AI monthly user count and shared architecture statement. Keep that note separate from the sample examples. The small portrait in `assets/raphael.webp` comes from the public Raphael AI header. The site serves it locally.
 - `GET /start.md` always serves `200 OK` with `Content-Type: text/markdown; charset=utf-8` and never redirects on `Accept-Language`. `GET /START.md` returns `308 Permanent Redirect` to `/start.md`.
-- `pnpm social` regenerates the checked-in OpenGraph covers (`assets/social/home-*.jpg` and `guide-*.jpg`) offline.
+- `pnpm social` regenerates the checked-in OpenGraph covers (`assets/social/home-*.jpg`) offline.
 - The only Worker binding is `ASSETS`. The website contains no secrets, account endpoints, inference routes, or event collectors.
 - License: Free and open source under the MIT License · Author: A7s AI (`builder@a7s.ai`).
 

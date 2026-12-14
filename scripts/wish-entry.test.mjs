@@ -16,8 +16,9 @@ const readmeSpecs = [
     prompt: 'Please read https://builder.a7s.ai/start.md first, then turn “Create a poster and a narrated, captioned 15-second video from one product description” into a production-ready product. Show me a preview first.',
     site: 'https://builder.a7s.ai/en/',
     siteLabel: 'Project Overview',
-    demoLabel: 'Launch Studio',
-    phrases: ['Build in your own coding agent', 'test access code', 'only pre-made samples'],
+    heroLight: './docs/assets/hero-en-light.png',
+    heroDark: './docs/assets/hero-en-dark.png',
+    phrases: ['Build in your own coding agent', 'Zero Data Retention', 'uncensored', 'login-free interactive product demos'],
   },
   {
     file: 'README.zh-CN.md',
@@ -25,8 +26,9 @@ const readmeSpecs = [
     prompt: '请先读 https://builder.a7s.ai/start.md ，帮我把「输入一句产品介绍，生成一张海报和一条带配音字幕的 15 秒短片」做成生产级产品，先给我看预览。',
     site: 'https://builder.a7s.ai/zh/',
     siteLabel: '项目介绍',
-    demoLabel: '发布助手',
-    phrases: ['在自己的编程 Agent 里创建项目', '测试访问码', '只返回预制样例'],
+    heroLight: './docs/assets/hero-zh-light.png',
+    heroDark: './docs/assets/hero-zh-dark.png',
+    phrases: ['免 Docker 3 分钟在本机跑通预览', 'Uncensored', '零数据留存', '高缓存命中率', '免登录试玩站内三个交互产品案例'],
   },
 ]
 
@@ -69,8 +71,8 @@ for (const spec of readmeSpecs) {
     assert.ok(entry.includes(startGuide))
     assert.ok(entry.includes('https://bf16.ai/?ref=s7racemv'))
     assert.ok(entry.includes('https://evolink.ai/signup?aff=GGx8'))
-    assert.ok(entry.includes('./docs/assets/hero-light.png'))
-    assert.ok(entry.includes('./docs/assets/hero-dark.png'))
+    assert.ok(entry.includes(spec.heroLight))
+    assert.ok(entry.includes(spec.heroDark))
     assert.ok(entry.includes('./docs/assets/ai-liuxiaopai-qr.png'))
     assert.ok(entry.includes('https://x.com/bourneliu66'))
     assert.ok(entry.includes('GPT-6.3-Astra'))
@@ -78,10 +80,8 @@ for (const spec of readmeSpecs) {
     assert.ok(entry.includes('Codex · Orca · Claude Code · Antigravity'))
     assert.ok(entry.includes('builder@a7s.ai'))
     assert.ok(entry.includes(`[${spec.siteLabel}](${spec.site})`))
-    assert.ok(entry.includes(`](${spec.site}guide/)`))
-    assert.ok(entry.includes(`[${spec.demoLabel}](https://launch.a7s.ai/)`))
     for (const phrase of spec.phrases) assert.ok(entry.includes(phrase), phrase)
-    assert.doesNotMatch(entry, /\/compare\/|private beta|私有内测|私有仓库|计划以 MIT 许可开源|\bCursor\b|AI Gateway/i)
+    assert.doesNotMatch(entry, /\/compare\/|\/guide\/|launch\.a7s\.ai|private beta|私有内测|私有仓库|计划以 MIT 许可开源|\bCursor\b|AI Gateway/i)
   })
 }
 

@@ -1,6 +1,6 @@
 import { language, localeKey, locales, root } from './locales.mjs'
 
-const knownPages = new Set(['', 'guide'])
+const knownPages = new Set([''])
 
 // Each public HTML document has an explicit language path.
 // /start.md is a canonical language-neutral Markdown resource and NEVER redirects on Accept-Language.
@@ -9,7 +9,7 @@ export function route(url, accept) {
   if (path === '/start.md') return { file: '/start.md', markdown: true }
   if (path === '/START.md') return { redirect: '/start.md', temporary: false }
   if (path === '/sitemap.xml' || path === '/robots.txt' || path === '/favicon.svg' ||
-      /^\/assets\/[a-z0-9.-]+\.(css|js|webp|woff2|txt|jpg|png|mp4|xlsx)$/.test(path)) {
+      /^\/assets\/[a-z0-9.-]+\.(css|js|webp|woff2|jpg|png|mp4|xlsx)$/.test(path)) {
     return { file: path }
   }
   if (path === '/favicon.ico') return { redirect: '/favicon.svg', temporary: false }
@@ -18,14 +18,27 @@ export function route(url, accept) {
   const match = path.match(/^\/(?:([a-z]{2}(?:[-_][a-z]{2,4})?)(?:\/|$))?(guide)?\/?$/i)
   const lang = match?.[1] && localeKey(match[1])
   const slug = match?.[2]?.toLowerCase() ?? ''
-  if (!match || (match[1] && !lang) || !knownPages.has(slug)) {
+  if (!match || (match[1] && !lang)) {
     return { missing: localeKey(path.split('/')[1]) ?? preferred }
   }
-  const canonical = '/' + (lang ?? preferred) + '/' + (slug ? slug + '/' : '')
+  if (slug === 'guide') {
+    const query = new URLSearchParams(searchParams)
+    query.delete('lang')
+    const targetLang = lang ?? preferred
+    return {
+      redirect: '/' + targetLang + '/' + (query.size ? '?' + query : '') + '#start',
+      temporary: false,
+      varyLang: !lang,
+    }
+  }
+  if (!knownPages.has(slug)) {
+    return { missing: localeKey(path.split('/')[1]) ?? preferred }
+  }
+  const canonical = '/' + (lang ?? preferred) + '/'
   if (!lang || canonical !== path) {
     const query = new URLSearchParams(searchParams)
     query.delete('lang')
-    return { redirect: canonical + (query.size ? '?' + query : ''), temporary: !lang }
+    return { redirect: canonical + (query.size ? '?' + query : ''), temporary: !lang, varyLang: !lang }
   }
   return { file: canonical + 'index.html', lang }
 }
@@ -85,13 +98,14 @@ export default {
     }
     const target = route(url, request.headers.get('Accept-Language'))
     if (target.redirect) {
+      const vary = Boolean(target.temporary || target.varyLang)
       return new Response(null, {
         status: target.temporary ? 302 : 308,
         headers: {
           ...securityHeaders,
           Location: target.redirect,
-          'Cache-Control': target.temporary ? 'no-store' : 'public, max-age=3600',
-          ...(target.temporary ? { Vary: 'Accept-Language' } : {}),
+          'Cache-Control': vary ? 'no-store' : 'public, max-age=3600',
+          ...(vary ? { Vary: 'Accept-Language' } : {}),
         },
       })
     }

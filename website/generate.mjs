@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { locales, root, startDocUrl, demo, repo, contactEmail } from './locales.mjs'
+import { locales, root, startDocUrl, repo, raphaelUrl, contactEmail } from './locales.mjs'
 import { renderHome } from './home.mjs'
 
 process.chdir(fileURLToPath(new URL('.', import.meta.url)))
@@ -44,14 +44,9 @@ const fontCSS = [
   return `@font-face{font-family:${family};font-style:${style};font-display:swap;font-weight:100 900;src:url('${url}') format('woff2')}`
 }).join('\n')
 
-const licenseText = [lucide, `${fontPkg}/newsreader`, `${fontPkg}/inter`]
-  .map(name => `${name}\n\n${read(`${nm}${name}/LICENSE`)}`)
-  .join('\n\n')
-const noticesUrl = asset('licenses.txt', licenseText)
 const stylesUrl = asset('site.css', `${fontCSS}\n${read('style.css')}`)
 const homeStylesUrl = asset('home.css', read('home.css'))
 const scriptUrl = asset('site.js', read('client.js'))
-const book = asset('book.webp')
 const raphaelPortrait = asset('raphael.webp')
 const caseMedia = {
   wideVideo: asset('next-stop.mp4'),
@@ -96,15 +91,14 @@ const extAttrs = 'target="_blank" rel="noopener noreferrer"'
 const promptMarkup = (before, after, docTitle) =>
   `${esc(before)}<a class="doc-url" href="${startDocUrl}" title="${esc(docTitle)}" ${extAttrs}>${startDocUrl}</a>${esc(after)}`
 
-const brandSafe = text => esc(text).replaceAll('a7S', '<em class="brand-case">a7S</em>')
 const allLangs = Object.keys(locales)
 const sitemapUrls = []
-const lastmod = '2026-12-14'
+const lastmod = '2026-12-15'
 for (const lang of allLangs) {
   const { default: t } = await import(`./content/${lang}.mjs`)
   const [nativeName, htmlLang, ogLocale, shortCode] = locales[lang]
   const homePath = `/${lang}/`
-  const guidePath = `/${lang}/guide/`
+  const a7sHref = lang === 'zh' ? 'https://a7s.ai/zh/' : 'https://a7s.ai/'
 
   function renderHeader(subpath) {
     const isHome = subpath === ''
@@ -130,7 +124,7 @@ for (const lang of allLangs) {
             <summary aria-label="${esc(t.ui.langAria)} · ${esc(nativeName)}">${icon('globe')}${esc(nativeName)}</summary>
             <div class="lang-menu a7s-langs-pop">${langItems}</div>
           </details>
-          <a class="start-link" href="#start">${esc(t.nav[5])} ↘</a>
+          <a class="start-link" href="${repo}" title="${esc(t.ui.githubTitle)}" aria-label="GitHub · a7S Builder" ${extAttrs}>GitHub ${icon('arrow-up-right')}</a>
         </div>
       </nav>
     </header>`
@@ -159,9 +153,8 @@ for (const lang of allLangs) {
     const linkMap = {
       repo: [repo, true],
       start: ['/start.md', false],
-      guide: [guidePath, false],
-      demo: [demo, true],
-      a7s: [lang === 'zh' ? 'https://a7s.ai/zh/' : 'https://a7s.ai/', true],
+      a7s: [a7sHref, true],
+      raphael: [raphaelUrl, true],
     }
     const linksHtml = t.footer.links.map(([key, label]) => {
       const [href, isExt] = linkMap[key]
@@ -169,16 +162,14 @@ for (const lang of allLangs) {
     }).join('')
     return `<footer class="${isHome ? 'sheet' : 'wrap'} site-footer">
       <div class="footer-top">
-        <a class="brand brand-case" href="${isHome ? '#home' : homePath}" title="${esc(t.ui.homeAria)}">${brandMark}<span>a7S Builder</span></a>
+        <a class="brand brand-case" href="${isHome ? '#top' : homePath}" title="${esc(t.ui.homeAria)}">${brandMark}<span>a7S Builder</span></a>
         <span class="small dim">${esc(t.footer.meta)}</span>
-        <a class="link" href="#top">${esc(t.ui.top)} ${icon('arrow-up')}</a>
       </div>
       <div class="footer-links">${linksHtml}</div>
       <div class="footer-meta">
         <span>${esc(t.footer.copyright)}</span>
         <a href="${repo}/blob/main/LICENSE" ${extAttrs}>${esc(t.footer.licenseLabel)}</a>
         <a href="mailto:${contactEmail}">${contactEmail}</a>
-        <a href="${noticesUrl}">Inter · Newsreader · Lucide</a>
       </div>
     </footer>`
   }
@@ -187,8 +178,7 @@ for (const lang of allLangs) {
     const isMissing = subpath === '404.html'
     const pagePath = homePath + subpath
     const canonical = root + pagePath
-    const coverKey = subpath === 'guide/' ? `guide-${lang}` : `home-${lang}`
-    const ogImage = socialCover(coverKey)
+    const ogImage = socialCover(`home-${lang}`)
     const seoGraph = [
       { '@type': 'WebSite', '@id': `${root}/#site`, url: root, name: 'a7S Builder', inLanguage: allLangs.map(k => locales[k][1]) },
       { '@type': 'WebPage', '@id': canonical, url: canonical, name: title, headline: title, description, inLanguage: htmlLang, isPartOf: { '@id': `${root}/#site` }, image: ogImage },
@@ -239,7 +229,7 @@ for (const lang of allLangs) {
     write(pagePath.slice(1) + (isMissing ? '' : 'index.html'), doc)
   }
 
-  const { guide, hero, controls, start, cases, menu, numbers, showcase } = t
+  const { guide, hero, controls, start, cases, menu, numbers } = t
   const copy = {
     copyBtn: guide.copyBtn,
     copiedBtn: guide.copiedBtn,
@@ -254,12 +244,6 @@ for (const lang of allLangs) {
     start,
     cases,
     caseMedia,
-    showcase: {
-      beatTitles: showcase.beatTitles,
-      beatLines: showcase.beatLines,
-      posterBrand: showcase.posterBrand,
-      notes: showcase.notes,
-    },
     plans: menu.plans,
     units: [numbers.countNote, numbers.shareNote],
     experiment: [numbers.expand + ' ↓', numbers.collapse + ' ↑'],
@@ -268,55 +252,7 @@ for (const lang of allLangs) {
   // client payload uses the original text for textContent and the clipboard.
   const labels = JSON.parse(JSON.stringify(t), (_, v) => typeof v === 'string' ? esc(v) : v)
   const prompt = promptMarkup(start.before, start.after[0], hero.docTitle)
-  writePage('', t.title, t.description, renderHome(labels, icon, prompt, raphaelPortrait, caseMedia), homeData)
-
-  const firstPrompt = guide.prompts[0]
-  const guideAnchors = ['step-1', 'step-2', 'step-3', 'step-4', 'docs']
-  const guideTocNames = [...t.guide.pageSteps.map(step => step[0]), t.guide.docsTitle]
-  const guideHtml = `<section class="page-hero wrap">
-      <div>
-        <div class="over"><span>04</span>${brandSafe(t.guide.over)}</div>
-        <h1>${esc(t.guide.h2)}</h1>
-        <p class="lead">${esc(t.guide.lead)}</p>
-      </div>
-      <figure class="etch"><img width="1536" height="1024" src="${book}" alt="" fetchpriority="high"></figure>
-    </section>
-    <div class="reading wrap">
-      <aside><nav class="toc" aria-label="${esc(t.ui.contents)}">
-        <h2>${esc(t.ui.contents)}</h2>
-        ${guideAnchors.map((id, i) => `<a href="#${id}">${esc(guideTocNames[i])}</a>`).join('')}
-      </nav></aside>
-      <article class="prose">
-        ${t.guide.pageSteps.map(([heading, body], i) => `<section id="${guideAnchors[i]}">
-          <h2><span class="step-num">0${i + 1}</span>${esc(heading)}</h2>
-          <p>${esc(body)}</p>
-          ${i === 0 ? `<div class="launch-box guide-launch">
-            <div class="toggle" data-opt="prompt">
-              ${t.guide.tabs.map((label, idx) => `<button type="button" aria-pressed="${idx === 0}" data-i="${idx}">${esc(label)}</button>`).join('')}
-            </div>
-            <div class="prompt-card">
-              <div class="prompt-head">
-                <span class="micro">${esc(t.guide.micro)}</span>
-                <button class="prompt-copy" type="button" id="copy">${icon('copy')}<span>${esc(t.guide.copyBtn)}</span></button>
-              </div>
-              <div id="command" tabindex="0">${promptMarkup(firstPrompt.before, firstPrompt.after, t.hero.docTitle)}</div>
-              <div class="manual-box" id="guideManual" tabindex="0" hidden></div>
-              <p id="copyState" role="status"></p>
-            </div>
-          </div>` : ''}
-        </section>`).join('')}
-        <section id="docs">
-          <h2>${esc(t.guide.docsTitle)}</h2>
-          <p>${esc(t.guide.docsIntro)}</p>
-          <div class="doc-refs">
-            <a class="link em" href="/start.md">${esc(t.ui.startDoc)} ${icon('file-text')}</a>
-            ${t.guide.docsLinks.map(([file, label]) => `<a class="link out" href="${repo}/blob/main/${file}" ${extAttrs}>${esc(label)} ${icon('arrow-up-right')}</a>`).join('')}
-          </div>
-        </section>
-      </article>
-    </div>`
-
-  writePage('guide/', `${t.guideTitle} · a7S Builder`, t.guideDescription, guideHtml, {copy, prompts: guide.prompts})
+  writePage('', t.title, t.description, renderHome(labels, icon, prompt, raphaelPortrait, caseMedia, a7sHref), homeData)
 
   const missingHtml = `<section class="empty-state wrap">
     <div class="over"><span>404</span>a7S Builder</div>
@@ -324,7 +260,6 @@ for (const lang of allLangs) {
     <p>${esc(t.missingBody)}</p>
     <div class="empty-actions">
       <a class="btn" href="${homePath}">${esc(t.ui.homeAria)} ${icon('arrow-right')}</a>
-      <a class="link" href="${guidePath}">${esc(t.guide.guideLink)} ${icon('arrow-right')}</a>
     </div>
   </section>`
   writePage('404.html', `404 · a7S Builder`, t.missingBody, missingHtml)

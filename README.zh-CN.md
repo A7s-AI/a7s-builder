@@ -28,13 +28,13 @@
 > - **最推荐编程环境（Harness）**：**Codex** 或 **[Orca](https://orca.dev)**（支持基于 Git Worktree 的多 Agent 并行隔离开发与 Diff 审阅；同时兼容 **Claude Code**、**Antigravity** 等工具）。
 > - *头部厂商发布新模型节奏很快，本推荐会根据实测表现持续更新。*
 
-> 在自己的编程 Agent 里创建项目，按[上手指南](https://builder.a7s.ai/zh/guide/)免 Docker 在本机 3 分钟预览。在线体验[发布助手](https://launch.a7s.ai/)需使用测试访问码登录，在线演示只返回预制样例。
+> 把 [`start.md`](https://builder.a7s.ai/start.md) 发给你的编程 Agent，免 Docker 3 分钟在本机跑通预览；也可以直接在 [builder.a7s.ai](https://builder.a7s.ai/zh/) 免登录试玩站内三个交互产品案例。
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/hero-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="./docs/assets/hero-light.png" />
-    <img alt="a7S Builder 产品工作台、1,280 积分余额账本与增长决策面板" src="./docs/assets/hero-light.png" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/hero-zh-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="./docs/assets/hero-zh-light.png" />
+    <img alt="a7S Builder 官网首页：一句话许愿框与免登录交互产品案例" src="./docs/assets/hero-zh-light.png" width="100%" />
   </picture>
 </p>
 
@@ -47,8 +47,8 @@ a7S Builder 内置可插拔 `ProviderRegistry`（随时可替换任意自定义�
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h3>BF16.ai · 默认文案 / 推理 / 百万上下文 LLM 网关</h3>
-      <p>默认文本与推理模型后端（<code>deepseek/deepseek-v4.1-flash-uncensored</code>），支持超长上下文，无缝兼容 OpenAI 与 Anthropic SDK。</p>
+      <h3>BF16.ai · 专业 Uncensored（免审查）大模型 API</h3>
+      <p>默认文本与推理模型后端（<code>deepseek/deepseek-v4.1-flash-uncensored</code>）—— <strong>专业 Uncensored（免审查）大模型 API：低拒答率、零数据留存（Zero Data Retention）、高缓存命中率</strong>，无缝兼容 OpenAI 与 Anthropic SDK，非常适合生产级 AI 产品与多轮 Agent 工作流。</p>
       <p><strong>🎁 官方赞助专属福利：通过下方官方赞助链接注册，首充额外获得 20% 赠金！</strong><small>（官方赞助活动权益，具体适用细则以 BF16.ai 账户充值页为准。）</small></p>
       <p><a href="https://bf16.ai/?ref=s7racemv"><strong>立即通过官方赞助链接注册 BF16.ai（首充送 20%）→</strong></a></p>
     </td>
@@ -82,7 +82,7 @@ a7S Builder 内置可插拔 `ProviderRegistry`（随时可替换任意自定义�
   - 打开开关即可把你的产品同时变成外部 Agent 可调用的服务：公开 `/agent.md` 发现文档、`POST /api/v1/media/tasks` REST 接口（路由前缀 `/api/v1/media/*`，需安装 `media` + `agent-api`、激活 Commerce、开启 `media.external` 并具备对应令牌权限）与标准 Streamable HTTP `POST /mcp`，复用 `/account#keys` 用户级密钥、多级滑动窗口限流与幂等单次扣分。
 - **默认 8 语开箱即用**：
   - 内置英、简中、日、韩、德、法、西、葡 8 种语言，覆盖工作台、营销外壳（`/landing`、`/pricing`、`/blog`、`/changelog`、`/waitlist`）、8 语法律页（`/privacy`、`/terms`、`/refund`）及 8 语响应式 HTML 事务邮件。
-- **深度打通 `a7s.ai` 增长引擎、三渠道零代码收入归因与本机自动 CMO**：
+- **深度打通 `A7s.ai` 增长引擎、三渠道零代码收入归因与本机自动 CMO**：
   - 内置无阻塞 `a7s_visitor_id` 采集与严格 32 位小写 hex 校验，零代码透传至 **Stripe、Dodo Payments、Waffo Pancake** 结账 `metadata`（零 PII、零数据库迁移改动；据 [`a7s.ai/docs/revenue.md`](https://a7s.ai/docs/revenue.md)，首次触点保留 90 天、付款转化后延长至 400 天、支持 365 天历史订单回填；默认 `cookieless: true`）。
   - 集成隐私优先的 `/analytics-preview`、唯一站主只读看板 `/admin`，全面衔接官方 9 阶段 Agent 接入剧本 **`https://a7s.ai/agent.md`**、官方远程 MCP（`https://a7s.ai/mcp`，按连接器与认证权限暴露 20–46 个工具，见 [`a7s.ai/docs/mcp.md`](https://a7s.ai/docs/mcp.md)）、MIT 开源离线 Skills（`npx skills add A7s-AI/a7s`），以及 `pnpm growth site | read-event | cmo | preview | draft` 本机自动 CMO 工作流（读真实数据 → 隔离分支预览 → 获独立草稿授权后提 GitHub Draft PR）。
 
@@ -101,7 +101,7 @@ a7S Builder 内置可插拔 `ProviderRegistry`（随时可替换任意自定义�
 | **原子积分账本与退款收回** | **内置 D1 账本 + `/owner/directory`** | 需自建 | 需自建 | 需自建 | 基础积分表 | 需自建 | 需自建 | 需自建 |
 | **真实 AI 媒体 + 无服务器容器** | **BF16 + EvoLink + CF Containers** | 需自建 | 需自建 | 需自建 | AI 封装 | OpenAI 示例 | 需自建 | 需自建 |
 | **内置多语言（界面 + 法律页 + 邮件）** | **原生 8 语全覆盖** | 英文为主 | 支持扩展 | 多语言 | 多语言 | 英文为主 | 英文为主 | 英文为主 |
-| **增长看板与本机自动 CMO** | **a7S + `pnpm growth` 草稿 PR** | Plausible / GA | 需自建 | 需自建 | Plausible / GA | Plausible / GA | 需自建 | 需自建 |
+| **增长看板与本机自动 CMO** | **A7s.ai + `pnpm growth` 草稿 PR** | Plausible / GA | 需自建 | 需自建 | Plausible / GA | Plausible / GA | 需自建 | 需自建 |
 
 ### 坦诚的选型建议
 
@@ -150,7 +150,7 @@ pnpm dev
 | **Agent 容器与沙箱（`--add sandbox`）** | [modules/sandbox/sandbox/setup.zh-CN.md](modules/sandbox/sandbox/setup.zh-CN.md) | [modules/sandbox/sandbox/setup.md](modules/sandbox/sandbox/setup.md) |
 | **顾客真实媒体与站主工作室** | — | [template/media/setup.md](template/media/setup.md) · [owner-setup.md](template/media/owner-setup.md) |
 | **Cloudflare 部署验收与断点恢复** | [template/cloudflare.zh-CN.md](template/cloudflare.zh-CN.md) | [template/cloudflare.md](template/cloudflare.md) |
-| **a7S 增长看板与本机自动 CMO** | [guides/growth.zh-CN.md](guides/growth.zh-CN.md) · [analytics-admin.zh-CN.md](guides/analytics-admin.zh-CN.md) | [guides/growth.md](guides/growth.md) · [analytics-admin.md](guides/analytics-admin.md) |
+| **A7s.ai 增长看板与本机自动 CMO** | [guides/growth.zh-CN.md](guides/growth.zh-CN.md) · [analytics-admin.zh-CN.md](guides/analytics-admin.zh-CN.md) | [guides/growth.md](guides/growth.md) · [analytics-admin.md](guides/analytics-admin.md) |
 | **贡献指南、安全策略与第三方声明** | [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · [LICENSE](LICENSE) |
 
 ---

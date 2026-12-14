@@ -24,11 +24,6 @@ function activeSectionHash() {
     'menu',
     'faq',
     'start',
-    'step-1',
-    'step-2',
-    'step-3',
-    'step-4',
-    'docs',
   ]
   let current = ''
   for (const id of ids) {
@@ -229,29 +224,14 @@ function initExamples() {
       if (node.hidden) node.open = false
     })
   })
-
-  const studio = $('.studio')
-  const { beatTitles, beatLines, posterBrand, notes } = PAGE.showcase
-  const chooseBeat = bindGroup('beat', (index) => {
-    studio.dataset.scene = String(index)
-    $('.poster-text strong', studio).textContent = studio.dataset.kind === '0' ? posterBrand : beatTitles[index]
-    $('.poster-text span', studio).textContent = beatLines[index]
-  })
-  bindGroup('asset', (index) => {
-    studio.dataset.kind = String(index)
-    $('[data-opt="beat"]').hidden = index !== 1
-    $('#assetNote').textContent = notes[index]
-    chooseBeat(0)
-  })
 }
 
 function initPrompts() {
   const copy = PAGE.copy
-  const buttons = $$('[data-copy], #copy')
+  const buttons = $$('[data-copy]')
   const resetters = buttons.map((button) => {
-    const source = document.getElementById(button.dataset.copy || 'command')
-    const manual = $('#guideManual')
-    const feedback = button.dataset.copy ? $('.feedback', button.closest('.a7s-wish-wrap')) : $('#copyState')
+    const source = document.getElementById(button.dataset.copy)
+    const feedback = $('.feedback', button.closest('.a7s-wish-wrap'))
     const label = $('span', button)
     let timer
     function reset() {
@@ -259,23 +239,22 @@ function initPrompts() {
       label.textContent = copy.copyBtn
       button.classList.remove('copied')
       feedback.textContent = ''
-      if (manual) manual.hidden = true
     }
     button.addEventListener('click', async () => {
       reset()
       const text = source.textContent
-      const ok = await copyTextWithFallback(text, manual, source)
+      const ok = await copyTextWithFallback(text, null, source)
       if (source.textContent !== text) return
       button.classList.toggle('copied', ok)
       label.textContent = ok ? copy.copiedBtn : PAGE.controls?.manual || copy.copyBtn
-      if (button.dataset.copy) feedback.classList.toggle('sr', ok)
+      feedback.classList.toggle('sr', ok)
       feedback.textContent = ok ? copy.copiedMsg : copy.fallbackMsg
       if (ok) timer = setTimeout(reset, 2500)
     })
     return reset
   })
   const select = bindGroup('prompt', (index) => {
-    const p = PAGE.start ? { before: PAGE.start.before, after: PAGE.start.after[index] } : PAGE.prompts[index]
+    const p = { before: PAGE.start.before, after: PAGE.start.after[index] }
     for (const source of $$('#heroPrompt, #command')) {
       source.replaceChildren(p.before, $('.doc-url', source), p.after)
     }
@@ -284,39 +263,14 @@ function initPrompts() {
   for (const link of $$('[data-prompt]')) link.addEventListener('click', () => select(Number(link.dataset.prompt)))
 }
 
-function initGuideToc() {
-  const sections = $$('.prose section')
-  const links = $$('.toc a')
-  if (!sections.length || !links.length) return
-  let pending = false
-  const update = () => {
-    pending = false
-    const offset = Math.min(220, window.innerHeight / 3)
-    const idx = sections.findLastIndex((sec) => sec.getBoundingClientRect().top <= offset)
-    links.forEach((link, i) => {
-      if (i === Math.max(idx, 0)) link.setAttribute('aria-current', 'location')
-      else link.removeAttribute('aria-current')
-    })
-  }
-  const onScroll = () => {
-    if (pending) return
-    pending = true
-    requestAnimationFrame(update)
-  }
-  window.addEventListener('scroll', onScroll, { passive: true })
-  window.addEventListener('resize', onScroll)
-  update()
-}
-
 initStickyHeader()
 initMenus()
-if (PAGE) initPrompts()
 if (PAGE?.start) {
+  initPrompts()
   initTheme()
   initExamples()
   if (PAGE.cases) initThreeCases()
 }
-initGuideToc()
 
 
 function makeEl(tag, attrs = {}, ...children) {

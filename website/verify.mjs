@@ -11,7 +11,7 @@ if (process.argv[2] && !published) throw Error('Use no argument for local previe
 const origin = published ? root : 'http://127.0.0.1:44618'
 const report = { origin, started: new Date().toISOString(), pages: 0, assets: 0, redirects: 0, retired: 0, failures: [] }
 const languages = Object.keys(locales)
-const suffixes = ['', 'guide/']
+const suffixes = ['']
 const jobs = []
 const compare = (bytes, local) => {
   const sha = input => createHash('sha256').update(input).digest('hex')
@@ -49,7 +49,20 @@ for (const lang of languages) {
     assert.equal(new URL(headers.get('location'), origin).href, origin + '/' + lang + '/')
     report.redirects++
   }])
+  jobs.push(['/' + lang + '/guide/', async () => {
+    const { status, headers } = await fetchPath('/' + lang + '/guide/')
+    assert.equal(status, 308)
+    assert.equal(headers.get('location'), '/' + lang + '/#start')
+    report.redirects++
+  }])
 }
+
+jobs.push(['/guide/', async () => {
+  const { status, headers } = await fetchPath('/guide/', { 'Accept-Language': 'zh-CN,zh;q=0.9' })
+  assert.equal(status, 308)
+  assert.equal(headers.get('location'), '/zh/#start')
+  report.redirects++
+}])
 
 jobs.push(['/start.md', async () => {
   const { status, headers, bytes } = await fetchPath('/start.md', { 'Accept-Language': 'zh-CN,zh;q=0.9' })

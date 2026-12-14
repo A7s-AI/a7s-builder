@@ -11,8 +11,8 @@ export const locales = {
 
 export const root = 'https://builder.a7s.ai'
 export const startDocUrl = `${root}/start.md`
-export const demo = 'https://launch.a7s.ai/'
 export const repo = 'https://github.com/A7s-AI/a7s-builder'
+export const raphaelUrl = 'https://raphael.app/'
 export const contactEmail = 'builder@a7s.ai'
 
 export const localeKey = token => {

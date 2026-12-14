@@ -12,7 +12,6 @@ const font = (family, style) =>
 const logo = readFileSync('assets/mark.svg', 'utf8')
 const posterWide = bytes('assets/poster.webp', 'image/webp')
 const posterTall = bytes('assets/poster-vertical.webp', 'image/webp')
-const bookArt = bytes('assets/book.webp', 'image/webp')
 const fonts = [
   ['newsreader', 'normal'],
   ['newsreader', 'italic'],
@@ -28,11 +27,8 @@ const browser = await chromium.launch()
 try {
   const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1, offline: true })
   await page.route('**/*', (route) => route.abort())
-  async function shot(id, lang, title, art, caption, section) {
-    const gallery =
-      art === 'cases'
-        ? `<div class="showcase"><figure class="wide"><img src="${posterWide}" alt="wide"></figure><figure class="tall"><img src="${posterTall}" alt="tall"></figure></div>`
-        : `<img class="book-art" src="${bookArt}" alt="book">`
+  async function shot(id, lang, title, caption, section) {
+    const gallery = `<div class="showcase"><figure class="wide"><img src="${posterWide}" alt="wide"></figure><figure class="tall"><img src="${posterTall}" alt="tall"></figure></div>`
     await page.setContent(`<!doctype html><html lang="${locales[lang][1]}"><head>
       <meta charset="utf-8"><style>${fonts}
       *{box-sizing:border-box}
@@ -78,11 +74,9 @@ try {
       'home-' + locale,
       locale,
       t.hero.first + '<br>' + t.hero.second + '<i>' + t.hero.accent + '</i>',
-      'cases',
       'a7S Builder',
       t.hero.license,
     )
-    await shot('guide-' + locale, locale, t.guide.h2, 'book', 'a7S Builder', t.guide.over)
   }
 } finally {
   await browser.close()

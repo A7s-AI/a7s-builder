@@ -1,5 +1,4 @@
-import { demo, startDocUrl } from './locales.mjs'
-import { sunriseMountainSvg } from './artwork.mjs'
+import { raphaelUrl, startDocUrl } from './locales.mjs'
 
 const counts = [
   [800, 200],
@@ -300,7 +299,7 @@ function ledger(l, name) {
   return `<section id="ledger" class="sheet section split">
     <div class="story">${kicker(1, l.kicker)}
       <h2>${l.first}<br>${l.second}</h2>
-      <p>${l.story}</p><p>${l.reply}</p><p><b>${l.where}</b></p><p>${l.lookup}</p>
+      <p>${l.story}</p><p><b>${l.where}</b></p><p>${l.lookup}</p>
       ${options(
         'case',
         l.label,
@@ -349,7 +348,7 @@ function numbers(n, media) {
 }
 
 function raphaelNote(copy, portrait) {
-  const link = '<a href="https://raphael.app/" target="_blank" rel="noopener noreferrer">Raphael AI</a>'
+  const link = `<a href="${raphaelUrl}" target="_blank" rel="noopener noreferrer">Raphael AI</a>`
   const monthly = copy.monthly.replace('{users}', `<span>${copy.users}</span>`).replace('Raphael AI', link)
   return `<aside id="raphael" class="sheet" aria-labelledby="raphael-monthly">
     <div class="portrait"><img src="${portrait}" alt="" width="56" height="56"></div>
@@ -372,34 +371,20 @@ function capabilities(m) {
   </section>`
 }
 
-function launchStudio(s) {
-  return `<div class="example">
-    <blockquote>${s.quote}</blockquote>
-    ${options('asset', s.kicker, s.tabs, 1)}
-    <p id="assetNote" aria-live="polite">${s.notes[1]}</p>
-    <div class="studio" data-scene="0" data-kind="1">
-      <div class="scene">${sunriseMountainSvg()}
-        <div class="poster-text"><small>${s.posterSmall}</small><strong>${s.beatTitles[0]}</strong><span>${s.beatLines[0]}</span></div>
-      </div>
-      <div class="subtitles"><b>${s.srtName} · UTF-8</b>
-        ${s.beatLines.map((line, i) => `<div><small>00:${String(i * 5).padStart(2, '0')} → 00:${String(i * 5 + 5).padStart(2, '0')}</small>${line}</div>`).join('')}
-      </div>
-    </div>
-    ${options('beat', s.tabs[1], s.beats)}
-    <a class="inline" href="${demo}" target="_blank" rel="noopener noreferrer">${s.demoLink} ↗</a> · ${s.demoNote}
-  </div>`
-}
-
-function questions(f, showcase) {
+function questions(f) {
   const anchors = { 2: 'deploy', 3: 'product', 6: 'interfaces', 9: 'license' }
   return `<section class="sheet section questions" id="faq">
     <div id="access">${kicker(4, f.kicker)}<h2>${f.title}</h2></div>
-    <div>${f.items.map(([q, a], i) => `<details${anchors[i] ? ` id="${anchors[i]}"` : ''}><summary>${q}</summary><p>${a}</p>${i === 3 ? launchStudio(showcase) : ''}</details>`).join('')}</div>
+    <div>${f.items.map(([q, a], i) => `<details${anchors[i] ? ` id="${anchors[i]}"` : ''}><summary>${q}</summary><p>${a}</p></details>`).join('')}</div>
   </section>`
 }
 
-export function renderHome(t, icon, prompt, raphaelPortrait, caseMedia) {
+export function renderHome(t, icon, prompt, raphaelPortrait, caseMedia, a7sHref) {
   const { hero: h, start, guide, controls } = t
+  const leadThird = h.lead[2].replace(
+    'A7s.ai',
+    `<a class="a7s-inline-brand" href="${a7sHref}" target="_blank" rel="noopener noreferrer">A7s.ai</a>`,
+  )
   function command(id) {
     return `<div class="a7s-cmd-box">
       <div class="a7s-cmd-say" id="${id}">${prompt}</div>
@@ -411,7 +396,7 @@ export function renderHome(t, icon, prompt, raphaelPortrait, caseMedia) {
     <section class="a7s-wrap a7s-hero" id="home">
       <div class="a7s-hero-over">${h.eyebrow}<i class="a7s-license-sep"></i><a href="#license" class="a7s-license-link">${h.license}</a></div>
       <h1><span class="a7s-phrase">${h.first.trimEnd()}</span>${h.first.endsWith(' ') ? ' ' : ''}<span class="a7s-phrase">${h.second}<em>${h.accent}</em></span></h1>
-      <p class="a7s-hero-lead"><span>${h.lead[0]}</span><span>${h.lead[1]}</span><br>${h.lead[2]}</p>
+      <p class="a7s-hero-lead"><span>${h.lead[0]}</span><span>${h.lead[1]}</span><br>${leadThird}</p>
       <div class="a7s-wish-wrap">${command('heroPrompt')}
         <div class="a7s-hero-hints"><span>Codex　Orca　Claude Code　Antigravity</span><a href="#start">${controls.more} ↓</a></div>
       </div>
@@ -421,7 +406,7 @@ export function renderHome(t, icon, prompt, raphaelPortrait, caseMedia) {
     ${numbers(t.numbers, caseMedia)}
     ${raphaelNote(t.raphael, raphaelPortrait)}
     ${capabilities(t.menu)}
-    ${questions(t.faq, t.showcase)}
+    ${questions(t.faq)}
     <section class="closing section sheet" id="start">
       <h2>${start.title}</h2>
       ${options('prompt', start.label, start.tabs)}

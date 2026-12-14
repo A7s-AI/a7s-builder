@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
-import { locales, root, startDocUrl, demo, contactEmail, language } from '../locales.mjs'
+import { locales, root, repo, raphaelUrl, startDocUrl, contactEmail, language } from '../locales.mjs'
 import worker, { route } from '../worker.mjs'
 
 const read = (file) => readFileSync(new URL(file, import.meta.url), 'utf8')
@@ -10,7 +10,7 @@ const get = (path) => read('../public' + path)
 const parse = (url) => new URL(url, root)
 const readHTML = (path) => get(path + 'index.html')
 const all = Object.keys(locales)
-const suffixes = ['', 'guide/']
+const suffixes = ['']
 const pages = new Map(
   all.flatMap((lang) =>
     suffixes.map((part) => {
@@ -21,10 +21,13 @@ const pages = new Map(
 )
 const shaMatches = (prefix, bytes) => createHash('sha256').update(bytes).digest('hex').startsWith(prefix)
 
-test('eight locales render overview, guide, and synced start.md', () => {
+test('eight locales render overview and synced start.md without legacy /guide/ pages', () => {
   assert.equal(all.length, 8)
-  assert.equal(pages.size, 16)
+  assert.equal(pages.size, 8)
   assert.equal(get('/start.md'), read('../../START.md'))
+  for (const lang of all) {
+    assert.ok(!readdirSync(new URL('../public/' + lang, import.meta.url)).includes('guide'), lang)
+  }
 })
 
 test('published /start.md contains zero bare relative links and every repo link exists', () => {
@@ -105,7 +108,7 @@ test('every page has valid SEO metadata, links, anchors, JSON-LD, and footer lic
       const url = new URL(href, root + path)
       if (url.origin !== root) {
         assert.equal(url.protocol, 'https:')
-        if (url.hostname === 'launch.a7s.ai') assert.equal(url.href, demo)
+        assert.notEqual(url.hostname, 'launch.a7s.ai')
         continue
       }
       if (url.pathname === '/start.md' || url.pathname === '/favicon.svg') {
@@ -121,26 +124,58 @@ test('every page has valid SEO metadata, links, anchors, JSON-LD, and footer lic
     }
     assert.doesNotMatch(
       html,
-      /undefined|null<\/|noindex|<form\b|<textarea\b|<iframe\b|\/compare\/|workers\.dev|Private beta|私有内测|尚未启用|\bCursor\b|\bwrangler\b|AI Gateway|计划.{0,6}开源|开源日期还没定|release planned|no release date|無償公開予定|日程は未定|공개 예정|날짜는 미정|Freigabe unter MIT geplant|Termin gibt es noch nicht|licence MIT prévue|date reste à fixer|bajo MIT prevista|no hay fecha|Plano de abrir o código|não há data|START\.zh-CN\.md/i,
+      /undefined|null<\/|noindex|<form\b|<textarea\b|<iframe\b|\/compare\/|workers\.dev|Private beta|私有内测|尚未启用|\bCursor\b|\bwrangler\b|AI Gateway|launch\.a7s\.ai|Daybreak|Inter · Newsreader · Lucide|licenses\.[a-f0-9]+\.txt|计划.{0,6}开源|开源日期还没定|release planned|no release date|無償公開予定|日程は未定|공개 예정|날짜는 미정|Freigabe unter MIT geplant|Termin gibt es noch nicht|licence MIT prévue|date reste à fixer|bajo MIT prevista|no hay fecha|Plano de abrir o código|não há data|START\.zh-CN\.md/i,
     )
     for (const [, attrs] of html.matchAll(/<a ([^>]*href="https:[^"]+"[^>]*)>/g)) {
       assert.ok(attrs.includes('rel="noopener noreferrer"'), attrs)
     }
+
+    // Header top-right CTA must be GitHub link; footer must have exactly 4 primary links and 3 meta items
+    assert.match(html, new RegExp(`<a class="start-link" href="${repo.replaceAll('/', '\\/')}"[^>]*>GitHub `))
+    const footerHtml = html.match(/<footer[\s\S]*?<\/footer>/)?.[0] ?? ''
+    assert.ok(!footerHtml.includes('class="link"'), `${path} footer must not repeat back-to-top link`)
+    const footerLinks = [...footerHtml.match(/<div class="footer-links">([\s\S]*?)<\/div>/)[1].matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)]
+    const expectedA7s = lang === 'zh' ? 'https://a7s.ai/zh/' : 'https://a7s.ai/'
+    assert.deepEqual(
+      footerLinks.map((m) => [m[1], m[2]]),
+      [
+        [repo, 'GitHub ↗'],
+        ['/start.md', 'start.md'],
+        [expectedA7s, 'A7s.ai ↗'],
+        [raphaelUrl, 'Raphael AI ↗'],
+      ],
+      path,
+    )
+    const footerMeta = footerHtml.match(/<div class="footer-meta">([\s\S]*?)<\/div>/)[1]
+    assert.equal([...footerMeta.matchAll(/<(?:span|a)\b/g)].length, 3, path)
+    // Hero lead line 3 must link A7s.ai cleanly
+    assert.ok(
+      html.includes(`<a class="a7s-inline-brand" href="${expectedA7s}" target="_blank" rel="noopener noreferrer">A7s.ai</a>`),
+      `${path} missing lightweight A7s.ai link in hero lead`,
+    )
   }
 })
 
-test('all 32 home prompts and 24 guide prompts use the same canonical Markdown URL once', async () => {
+test('all 32 home prompts use the same canonical Markdown URL once', async () => {
   for (const lang of all) {
     const { default: t } = await import('../content/' + lang + '.mjs')
     const home = t.start.after.map((after) => t.start.before + startDocUrl + after)
-    const guide = t.guide.prompts.map((p) => p.before + startDocUrl + p.after)
     assert.equal(new Set(home).size, 4)
-    assert.equal(new Set(guide).size, 3)
-    for (const text of [...home, ...guide]) {
+    for (const text of home) {
       assert.equal(text.split(startDocUrl).length - 1, 1, lang)
       assert.doesNotMatch(text, /[\u200B-\u200D\uFEFF]/, lang)
     }
   }
+})
+
+test('Chinese copy enforces Liu Xiaopai anti-AI-tone rules and A7s.ai brand disambiguation', async () => {
+  const zhSrc = read('../content/zh.mjs')
+  const zhHtml = readHTML('/zh/')
+  assert.ok(zhHtml.includes('用 A7s.ai 分析用户行为'))
+  assert.ok(zhHtml.includes('接上 <a class="a7s-inline-brand" href="https://a7s.ai/zh/" target="_blank" rel="noopener noreferrer">A7s.ai</a>，看访客从哪来，付钱前用过哪些功能。'))
+  const forbidden = /自愿接入|由你决定是否接入|领域编排|防重积分账本|预制交互样例|合并请求|站点地图|模型密钥|用户来信|分享贴|，“|的委托|——|\ba7S\b(?! Builder)/
+  assert.doesNotMatch(zhSrc, forbidden)
+  assert.doesNotMatch(zhHtml.replace(/<script[\s\S]*?<\/script>/g, ''), /自愿接入|由你决定是否接入|领域编排|防重积分账本|预制交互样例|合并请求|站点地图|模型密钥|用户来信|分享贴|，“|的委托/)
 })
 
 test('complete localizations, consistent examples and no default copy leaking into home pages', async () => {
@@ -174,7 +209,7 @@ test('complete localizations, consistent examples and no default copy leaking in
     assert.equal(t.cases.film.shots.length, 4)
     assert.equal(t.cases.offer.rights.length, 4)
     assert.equal(t.cases.books.pages.length, 6)
-    assert.ok(html.includes(demo))
+    assert.ok(!html.includes('launch.a7s.ai'))
     assert.ok(html.includes('href="#license"'))
     assert.ok(html.includes(t.hero.license))
     assert.ok(html.includes('Codex　Orca　Claude Code　Antigravity'), lang)
@@ -220,10 +255,11 @@ test('the founder note identifies Raphael AI and its monthly users only once, ou
   }
   for (const lang of all) {
     const html = readHTML('/' + lang + '/')
+    const main = html.match(/<main[\s\S]*?<\/main>/)?.[0] ?? ''
     const note = html.match(/<aside id="raphael"[\s\S]*?<\/aside>/)?.[0]
     assert.ok(note && html.indexOf(note) > html.indexOf('id="numbers"'))
     assert.ok(html.indexOf(note) < html.indexOf('id="menu"'))
-    assert.equal(html.match(/Raphael AI/g)?.length, 1)
+    assert.equal(main.match(/Raphael AI/g)?.length, 1)
     assert.match(note, /<a href="https:\/\/raphael\.app\/" [^>]+>Raphael AI<\/a>/)
     assert.ok(note.includes('<span>' + audiences[lang] + '</span>'))
     const { default: t } = await import('../content/' + lang + '.mjs')
@@ -418,7 +454,21 @@ test('worker serves /start.md as 200 text/markdown without Accept-Language redir
 
   assert.equal(language('zz,zh-TW;q=0.5,FR-fr;q=0.9'), 'fr')
   assert.equal(route(parse('/?lang=ja'), 'en').redirect, '/ja/')
-  assert.equal(route(parse('/zh/guide'), 'en').redirect, '/zh/guide/')
   assert.equal(route(parse('/start.md'), 'zh-CN').file, '/start.md')
   assert.equal(route(parse('/START.md'), 'zh-CN').redirect, '/start.md')
+
+  // Legacy /guide and /:lang/guide routes permanently redirect (308) to /:lang/#start
+  for (const [legacyPath, accept, expectedLocation] of [
+    ['/guide', 'en-US,en;q=0.9', '/en/#start'],
+    ['/guide/', 'zh-CN,zh;q=0.9', '/zh/#start'],
+    ['/guide/', 'nl', '/en/#start'],
+    ['/zh/guide', 'en', '/zh/#start'],
+    ['/zh/guide/', 'en', '/zh/#start'],
+    ['/pt-BR/guide', 'fr', '/pt/#start'],
+    ...all.map((lang) => [`/${lang}/guide/`, 'en', `/${lang}/#start`]),
+  ]) {
+    const res = await req(legacyPath, { headers: { 'Accept-Language': accept } })
+    assert.equal(res.status, 308, legacyPath)
+    assert.equal(res.headers.get('location'), expectedLocation, legacyPath)
+  }
 })
