@@ -58,7 +58,9 @@ function decode(row: Row | null): Job | null {
 }
 
 export class MediaStore {
-  constructor(private db: D1) {}
+  private db: D1
+
+  constructor(db: D1) { this.db = db }
 
   async create(job: Job, serialize = false) {
     await this.db.prepare(`INSERT INTO starter_media_jobs

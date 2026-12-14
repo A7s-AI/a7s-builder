@@ -16,6 +16,15 @@ async function fixture(t) {
   return dir
 }
 
+// Node 26 removed this flag; type stripping is on by default.
+const removedFlag = '--experimental-transform-types'
+
+function assertNoRemovedFlag(scripts, where) {
+  for (const [name, script] of Object.entries(scripts)) {
+    if (name.startsWith('test')) assert.ok(!script.includes(removedFlag), `${where} script ${name} must not rely on the flag removed in Node 26`)
+  }
+}
+
 function create(target, ...args) {
   return execFileSync(process.execPath, [join(root, 'scripts/create.mjs'), '--target', target, ...args], {
     encoding: 'utf8',
@@ -27,7 +36,6 @@ test('template core runtime hardening unit suite passes directly', () => {
   execFileSync(
     process.execPath,
     [
-      '--experimental-transform-types',
       '--import',
       './tests/media/ts-resolution.mjs',
       '--test',
@@ -90,6 +98,7 @@ test('marketing module generates cleanly, supports brief inference, and preserve
 
   const pkg = JSON.parse(await readFile(join(target, 'package.json'), 'utf8'))
   assert.ok(pkg.scripts['test:marketing'])
+  assertNoRemovedFlag(pkg.scripts, 'generated')
   assert.equal(pkg.license, 'MIT')
   assert.equal(pkg.author, 'A7s AI <builder@a7s.ai>')
 
@@ -97,7 +106,6 @@ test('marketing module generates cleanly, supports brief inference, and preserve
   execFileSync(
     process.execPath,
     [
-      '--experimental-transform-types',
       '--import',
       './tests/media/ts-resolution.mjs',
       '--test',
@@ -159,11 +167,11 @@ test('sandbox module generates cleanly, supports brief inference, preserves cust
 
   const pkg = JSON.parse(await readFile(join(target, 'package.json'), 'utf8'))
   assert.ok(pkg.scripts['test:sandbox'])
+  assertNoRemovedFlag(pkg.scripts, 'generated sandbox')
 
   execFileSync(
     process.execPath,
     [
-      '--experimental-transform-types',
       '--import',
       './tests/media/ts-resolution.mjs',
       '--test',
@@ -204,6 +212,9 @@ test('root package metadata, LICENSE, and THIRD_PARTY_NOTICES are complete and b
 
   const templatePkg = JSON.parse(await readFile(join(root, 'template/package.json'), 'utf8'))
   assert.equal(templatePkg.engines.node, '>=24.0.0')
+  assertNoRemovedFlag(templatePkg.scripts, 'template')
+  const projectChecks = await readFile(join(root, 'scripts/project-checks.mjs'), 'utf8')
+  assert.ok(!projectChecks.includes(removedFlag), 'project-checks pins must not rely on the flag removed in Node 26')
 
   const templateStarter = JSON.parse(await readFile(join(root, 'template/starter.json'), 'utf8'))
   assert.equal(templateStarter.version, '1.0.0')
@@ -638,7 +649,7 @@ test('P2-05: read-only MCP liveMcpResponse rejects write tools with JSON-RPC -32
   `
   execFileSync(
     process.execPath,
-    ['--experimental-transform-types', '--import', './tests/media/ts-resolution.mjs', '--input-type=module', '-e', script],
+    ['--import', './tests/media/ts-resolution.mjs', '--input-type=module', '-e', script],
     { cwd: join(root, 'template'), stdio: 'pipe' },
   )
 })

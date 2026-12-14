@@ -21,13 +21,13 @@ export function configureProjectChecks(content, { commerce, media, marketing, sa
   }
   if (commerce) manifest.scripts['test:commerce'] ??= 'node --test "commerce/tests/*.test.ts"'
   if (media) {
-    manifest.scripts['test:media'] ??= 'node --experimental-transform-types --import ./tests/media/ts-resolution.mjs --test ./tests/media/contracts.mjs ./tests/media/owner-contracts.mjs ./tests/media/runtime-hardening.mjs'
+    manifest.scripts['test:media'] ??= 'node --import ./tests/media/ts-resolution.mjs --test ./tests/media/contracts.mjs ./tests/media/owner-contracts.mjs ./tests/media/runtime-hardening.mjs'
   }
   if (marketing) {
-    manifest.scripts['test:marketing'] ??= 'node --experimental-transform-types --import ./tests/media/ts-resolution.mjs --test ./tests/marketing/contracts.mjs ./tests/marketing/ssr-contracts.mjs'
+    manifest.scripts['test:marketing'] ??= 'node --import ./tests/media/ts-resolution.mjs --test ./tests/marketing/contracts.mjs ./tests/marketing/ssr-contracts.mjs'
   }
   if (sandbox) {
-    manifest.scripts['test:sandbox'] ??= 'node --experimental-transform-types --import ./tests/media/ts-resolution.mjs --test ./tests/sandbox/contracts.mjs'
+    manifest.scripts['test:sandbox'] ??= 'node --import ./tests/media/ts-resolution.mjs --test ./tests/sandbox/contracts.mjs'
   }
   return JSON.stringify(manifest) === before ? content : JSON.stringify(manifest, null, 2) + '\n'
 }

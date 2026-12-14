@@ -131,7 +131,7 @@ test('renderer shares readiness, observes exit, and submits a concurrent encode 
   const { readFile } = await import('node:fs/promises')
   const { stripTypeScriptTypes } = await import('node:module')
   const source = await readFile(new URL('../template/src/media/renderer.ts', import.meta.url), 'utf8')
-  const js = stripTypeScriptTypes(source.replace("import { DurableObject } from 'cloudflare:workers'", 'class DurableObject {}'), { mode: 'transform' })
+  const js = stripTypeScriptTypes(source.replace("import { DurableObject } from 'cloudflare:workers'", 'class DurableObject {}'), { mode: 'strip' })
   const { MediaRenderer } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'))
   const ready = Promise.withResolvers()
   const exited = Promise.withResolvers()
