@@ -1,0 +1,60 @@
+# AGENTS.md — Repository Engineering & Contribution Rules for a7S Builder
+
+This repository is **a7S Builder v1.0.0** (MIT, by A7s AI). These instructions apply to contributors and coding agents (**Codex**, **Orca**, **Claude Code**, **Antigravity**) working inside `a7s-builder`.
+
+> **Building a new product with a7S Builder?** Read [START.md](START.md) (also published at `https://builder.a7s.ai/start.md`) instead of editing this generator repository directly.
+
+## 1. Core Architectural Invariants
+
+- **Search Live Docs — Never Trust Stale Pre-Trained Memory**: Whenever checking Cloudflare bindings, `cf` CLI syntax, Containers/Sandbox APIs, Turnstile, or external AI/payment/analytics SDKs, verify against live official docs (`https://developers.cloudflare.com/llms.txt`, `https://developers.cloudflare.com/cf/llms.txt`, `https://bf16.ai/llms.txt`, `https://evolink.ai/llms.txt`, `https://evolink.ai/docs/llms.txt`, `https://a7s.ai/agent.md`, `https://a7s.ai/llms.txt`) and local `pnpm exec cf cli search` / `pnpm exec cf schema`.
+- **Deep `a7s.ai` Growth & Revenue Attribution Invariants**:
+  - Checkout in `modules/commerce/` non-blockingly reads `window.a7s?.('visitor')`, validates strictly against `/^[a-f0-9]{32}$/` (silently stripping PII/invalid values), and forwards `a7s_visitor_id` into Stripe, Dodo Payments, and Waffo Pancake metadata with zero schema changes.
+  - `scripts/growth/tags.mjs` recognizes all 4 official scripts (`a7s.js`, `a7s-quality.js`, `a7s-privacy.js`, `a7s-quality-privacy.js`); agent growth setup integrates `https://a7s.ai/agent.md`, the remote MCP (`https://a7s.ai/mcp`, 20–46 tools by connector/auth scope per `https://a7s.ai/docs/mcp.md`), and `npx skills add A7s-AI/a7s`.
+- **Default Provider & Infrastructure Routing Rules (Cloudflare + EvoLink + BF16.ai)**:
+  - **All LLMs / Text / Reasoning → BF16.ai** (`https://api.bf16.ai/v1` OpenAI / `https://api.bf16.ai` Anthropic; live models `GET https://api.bf16.ai/v1/models`; official MCP `npx -y bf16-mcp-server`).
+  - **All Multimodal (Audio/TTS/Music, Image, Video) → EvoLink** (`https://api.evolink.ai`; live catalog `https://evolink.ai/llms.txt` & `GET https://direct.evolink.ai/v1/models`; official MCP `https://mcp.evolink.ai/mcp` or `npx -y @evolinkai/mcp`).
+  - **All Infrastructure → Cloudflare (`cf` CLI Only — Zero `wrangler`)**: Every template, module, script, and website build must use the pinned official `cf` CLI (`cf@1.0.0`, `cloudflare.config.ts`). **NEVER** add `wrangler` to `package.json`, lockfiles, scripts, or generated output, and **NEVER** generate `wrangler.toml` or `wrangler.jsonc`. Core triad: **Cloudflare Workers (Static Assets) + D1 + R2**, plus default **Cloudflare Email**, opt-in **Turnstile** (`template/src/turnstile.ts`, focused on template sign-up and sign-in flows: email magic-link login/sign-up, password registration, and password login), and **Containers / `@cloudflare/sandbox` / Workflows / Agents SDK / Browser Rendering** as needed.
+- **Runtime Requirement**: **Node.js 24 LTS+** (compatible with Node 26 LTS, `engines.node: ">=24.0.0"`) and `pnpm 10.34.5`.
+- **Two-Layer On-Demand Modularity**:
+  - **Layer 1 (`scripts/create.mjs`)**: 10 physical modules (`launch-assistant`, `image`, `video`, `tts`, `agent-api`, `media`, `sandbox`, `a7s`, `marketing`, `commerce` / `credit-packs`). Incremental `--add` must preserve user-customized `src/routes/index.tsx` and keep `base-upgrade.mjs` compatibility intact.
+  - **Layer 2 (`modules/commerce/`)**: Feature flags control auth methods, teams, agent keys, mail channels, Turnstile bot protection, and payment providers without splitting the numbered migration chain (`0001..0008`).
+- **Protect the Commerce Ledger**: Never modify existing numbered SQL migrations (`modules/commerce/commerce/migrations/0001..0008`) or break the atomic credit/billing invariants without matching regression tests.
+- **SOLID Extension Points**:
+  - AI providers: `template/src/media/ai/registry.ts` (`ProviderRegistry`)
+  - Payments: `modules/commerce/src/commerce/providers/` (`registerPaymentProvider` / `registerProviderPolicy`)
+  - Mail: `modules/commerce/src/commerce/mail/` (`MailProvider`, Cloudflare Email Service default)
+- **Design System**: All UI tokens must use the `--a7s-*` namespace (light warm rice paper `#FAF8F3` + `#8F2429`; dark obsidian inkstone `#141311` + `#C94A4E`).
+
+## 2. Canonical Documentation Rules
+
+- `START.md` is the **single canonical agent onboarding guide** synced byte-for-byte to `website/public/start.md` during `website/` builds.
+  - Every non-anchor link in `START.md` must be an absolute `https://` URL (repository links must use `https://github.com/A7s-AI/a7s-builder/blob/main/...` and point to existing files and headings).
+- Keep `docs/assets/ai-liuxiaopai-qr.png` pixel-lossless and metadata-free; `website/generate.mjs` publishes it to the fixed unhashed path `/assets/ai-liuxiaopai-qr.png` with `Cache-Control: public, max-age=3600, must-revalidate`.
+- Never commit secrets, personal local paths, EXIF/XMP metadata in images, or unattributed third-party assets. Update [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) whenever adding external assets or dependencies.
+
+## 3. Repository Layout
+
+- `scripts/` — Generator CLI (`create.mjs`), base upgrade safety (`base-upgrade.mjs`), growth/CMO CLI (`growth.mjs`), and root test suites (`*.test.mjs`).
+- `template/` — Base Cloudflare Workers + TanStack Start application template (including `template/AGENTS.md` and `template/CLAUDE.md` shipped into every generated project).
+- `modules/commerce/` — Optional accounts, teams, credits ledger, multi-channel mail, and Stripe / Dodo / Waffo payment integration.
+- `modules/marketing/` — Optional 8-language `/landing`, `/pricing`, `/blog`, `/changelog`, and `/waitlist` shell.
+- `guides/` & `docs/` — Installation, configuration, analytics admin, and growth/CMO guides.
+- `website/` — Multi-language static marketing site and Cloudflare Worker (`builder.a7s.ai`).
+
+## 4. Required Quality Gates
+
+Before committing changes to `a7s-builder`, verify:
+
+```sh
+# 1. Root generator, doc link, and hardening tests
+pnpm test
+
+# 2. Website generation, unit tests, build, and E2E (subshell preserves repo root cwd)
+(cd website && pnpm install --frozen-lockfile && pnpm test && pnpm build && pnpm test:e2e)
+
+# 3. End-to-end generated full-module smoke test (in a disposable directory outside the repo)
+pnpm create:starter --target /tmp/a7s-check --preset launch-assistant --add marketing,media,credit-packs,sandbox
+(cd /tmp/a7s-check && pnpm install --frozen-lockfile && pnpm run lint && pnpm typecheck && pnpm build && pnpm run test:core && pnpm run test:commerce && pnpm run test:marketing && pnpm run test:sandbox && STARTER_COMMERCE_FIXTURE="$PWD" pnpm run test:media && pnpm run deploy:check)
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md) for contribution and vulnerability disclosure workflows.

@@ -1,0 +1,190 @@
+<div align="center">
+
+# a7S Builder
+
+**Turn a single wish into a production-ready AI product on Cloudflare.**
+
+[![Version](https://img.shields.io/badge/version-v1.0.0-8F2429?style=flat-square)](https://github.com/A7s-AI/a7s-builder/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-1D1C1A?style=flat-square)](LICENSE)
+[![Website](https://img.shields.io/badge/website-builder.a7s.ai-FAF8F3?style=flat-square&labelColor=1D1C1A)](https://builder.a7s.ai/en/)
+[![Agent Guide](https://img.shields.io/badge/agent%20guide-%2Fstart.md-8F2429?style=flat-square)](https://builder.a7s.ai/start.md)
+[![Cloudflare Native](https://img.shields.io/badge/Cloudflare%20Native-cf%20CLI-F38020?style=flat-square&logo=cloudflare&logoColor=white)](docs/INSTALLATION.md)
+[![Feedback](https://img.shields.io/badge/feedback-Issues-24292F?style=flat-square&logo=github)](https://github.com/A7s-AI/a7s-builder/issues/new/choose)
+
+[简体中文](README.zh-CN.md) · [Agent Guide (`START.md`)](START.md) · **[Project Overview](https://builder.a7s.ai/en/)** · [Sponsors](#sponsors) · [Architecture](#core-architecture) · [Starter Comparison](#starter-comparison) · [Quick Start](#quick-start) · [About](#about-the-author--community)
+
+</div>
+
+---
+
+Copy one sentence into **Codex · Orca · Claude Code · Antigravity** and preview your product locally at **$0**:
+
+```text
+Please read https://builder.a7s.ai/start.md first, then turn “Create a poster and a narrated, captioned 15-second video from one product description” into a production-ready product. Show me a preview first.
+```
+
+> **Recommended Model & Harness (Updated Dec 2026)**
+> - **Best Model**: **`GPT-6.3-Astra`** — consistently strongest on long-horizon architecture decomposition, Cloudflare resource binding, and multi-module verification.
+> - **Best Harness**: **Codex** or **[Orca](https://orca.dev)** (Git worktree-isolated multi-agent execution & clean diff review; also fully compatible with **Claude Code** and **Antigravity**).
+> - *Frontier models evolve quickly — we continuously benchmark and update this recommendation.*
+
+> Build in your own coding agent. Follow the [start guide](https://builder.a7s.ai/en/guide/) to preview locally in minutes with zero Docker setup. To inspect [Launch Studio](https://launch.a7s.ai/) online, sign in with a test access code — official online demos return only pre-made samples.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/hero-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="./docs/assets/hero-light.png" />
+    <img alt="a7S Builder workspace, 1,280-credit ledger account center, and growth analytics dashboard" src="./docs/assets/hero-light.png" width="100%" />
+  </picture>
+</p>
+
+---
+
+## Sponsors
+
+a7S Builder ships with battle-tested default AI providers through a pluggable `ProviderRegistry` (swap to any vendor anytime). Huge thanks to our official sponsors powering the default model stack:
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>BF16.ai — Default Text &amp; Reasoning LLM Gateway</h3>
+      <p>Default LLM backend (<code>deepseek/deepseek-v4.1-flash-uncensored</code>) with million-token context support and drop-in OpenAI &amp; Anthropic SDK compatibility.</p>
+      <p><strong>🎁 Official Sponsor Perk: Register via the link below to get an extra 20% bonus credit on your first top-up!</strong> <small>(Official sponsor offer; subject to BF16.ai billing terms at checkout.)</small></p>
+      <p><a href="https://bf16.ai/?ref=s7racemv"><strong>Claim 20% First Top-Up Bonus on BF16.ai →</strong></a></p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>EvoLink — Default Image, Video &amp; TTS Gateway</h3>
+      <p>Default multimodal generation backend powering image (<code>doubao-seedream-5.0-flash</code>), video (<code>wan2.6-text-to-video</code>), and narration TTS (<code>qwen-audio-3.1-tts-flash</code> / <code>doubao-seed-audio-1-0</code>).</p>
+      <p>Unified async task polling, callback verification, and predictable per-generation pricing.</p>
+      <p><a href="https://evolink.ai/signup?aff=GGx8"><strong>Sign up for EvoLink via Official Sponsor Link →</strong></a></p>
+    </td>
+  </tr>
+</table>
+
+---
+
+## Core Architecture
+
+Born from the same production architecture behind **Raphael AI (3M+ monthly active users)**, a7S Builder is an MIT-licensed, agent-native AI product starter built natively for **Cloudflare** — designed for **Codex · Orca · Claude Code · Antigravity** from line one.
+
+- **Wish-Driven Scaffolding & Two-Layer On-Demand Modularity**:
+  - **Layer 1 (10 Physical Modules)**: Start lean with `--modules` or `--brief`, then grow incrementally with `--add` (`launch-assistant`, `image`, `video`, `tts`, `agent-api`, `media`, `sandbox`, `marketing`, `a7s`, `commerce`/`credit-packs`) — your customized homepage `src/routes/index.tsx` is always preserved.
+  - **Layer 2 (Progressive Commerce Switches)**: Enable free sign-in and `/account` first, then turn on Google OAuth, PBKDF2 password auth, teams, Agent keys, Cloudflare Email, Turnstile bot protection, and payment gateways purely via configuration — zero database migration surgery.
+- **100% Cloudflare-Native Core Triad (`Workers + D1 + R2`, `cf` CLI Only, Zero `wrangler`)**:
+  - Standardized on **Cloudflare Workers (with Static Assets) + D1 + private R2** as the core foundation, paired with **Cloudflare Email Service** (default transactional email), opt-in **Cloudflare Turnstile** bot defense (canonical `siteverify` on template account sign-up and sign-in: email magic-link login/sign-up, password registration, and password login), **Queues + Cron + Access**, and **Serverless Cloudflare Containers & `@cloudflare/sandbox`** (`MEDIA_RENDERER` pool 4–32 slots + `--add sandbox` isolated agent execution).
+  - Managed exclusively with the pinned official Cloudflare **`cf` CLI** and `cloudflare.config.ts`.
+- **Full-Loop Payments: 3 Gateways × 3 Billing Models**:
+  - **Stripe**, **Dodo Payments**, and **Waffo Pancake** are all end-to-end wired for **Subscriptions**, **Credit Packs**, and **One-Time Feature Unlocks** — with site-wide default + per-SKU provider routing, unified buyer checkout, webhook signature verification, idempotent grants, Stripe proration review routing, Dodo discount verification, and cross-batch full-refund reclaim.
+- **Strict Ledger Isolation & Owner Governance**:
+  - Personal and Team workspaces keep credits, orders, files, and API keys strictly isolated.
+  - `/owner/directory` gives site owners audited user management, bans, manual credit adjustments, and review queue resolution with an immutable audit trail.
+- **Agent-Ready Product Surface**:
+  - Expose your own product to external agents out of the box via **`POST /api/v1/media/tasks` REST API** (prefix `/api/v1/media/*`, requires `media` + `agent-api`, active Commerce, `media.external`, and scoped user keys), Streamable HTTP **`POST /mcp`**, and **`GET /agent.md`** — sharing user-scoped `/account#keys`, sliding-window rate limits, and idempotent single-charge billing.
+- **8 Languages Built In**:
+  - English, 简体中文, 日本語, 한국어, Deutsch, Français, Español, and Português across the UI, marketing shell (`/landing`, `/pricing`, `/blog`, `/changelog`, `/waitlist`), legal pages (`/privacy`, `/terms`, `/refund`), and responsive HTML transactional emails.
+- **Deep `a7s.ai` Growth Engine, Zero-Code Revenue Attribution & Local Automated CMO**:
+  - Built-in non-blocking `a7s_visitor_id` propagation across **Stripe, Dodo Payments, and Waffo Pancake** checkouts for zero-code revenue attribution (strict 32-hex validation, zero PII, zero DB schema changes; per [`a7s.ai/docs/revenue.md`](https://a7s.ai/docs/revenue.md), first-touch retains 90 days, extends to 400 days after conversion, and supports 365-day historical backfill; defaults to `cookieless: true`).
+  - Privacy-first `/analytics-preview`, single-owner `/admin` dashboard, full support for `https://a7s.ai/agent.md` (9-phase agent playbook), the official remote MCP (`https://a7s.ai/mcp`, exposing 20–46 tools depending on connector and auth scope — see [`a7s.ai/docs/mcp.md`](https://a7s.ai/docs/mcp.md)), MIT offline skills (`npx skills add A7s-AI/a7s`), and the local automated CMO workflow (`pnpm growth site | read-event | cmo | preview | draft`) proposing conversion upgrades via GitHub Draft PRs once explicitly authorized.
+
+---
+
+## Starter Comparison
+
+An objective look at how **a7S Builder** compares with popular commercial (closed-source) and open-source SaaS starters (capability overview based on publicly available documentation; pricing varies by vendor promotions and tiers):
+
+| Dimension | **a7S Builder** | ShipFast | MakerKit | Supastarter | ShipAny | Open SaaS (Wasp) | Next.js SaaS Starter | Cloudflare SaaS Stack |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **License & Pricing Tier** | **MIT Free & Open Source** | Paid Proprietary | Paid Proprietary | Paid Proprietary | Paid Proprietary | MIT Free & Open Source | MIT Free & Open Source | MIT Free & Open Source |
+| **Primary Runtime** | **Cloudflare Workers (`cf` CLI)** | Vercel / Node | Next.js / Remix | Next.js / Nuxt | Next.js / CF | Wasp (Node) | Next.js (Vercel) | Cloudflare Pages / Next |
+| **Agent-Native Workflow** | **Wish-driven `START.md` + `AGENTS.md` + incremental `--add` + `/mcp` + deploy/growth loop** | Partial | Manual setup | Static rules / agent skills | Partial | Manual setup | Manual setup | Manual setup |
+| **Payment Gateways** | **Stripe + Dodo + Waffo** (Sub / Credits / One-time) | Stripe / Lemon Squeezy | Stripe / Lemon Squeezy | Stripe / Lemon Squeezy / Polar / Creem | Stripe / Creem | Stripe / Lemon Squeezy | Stripe | Stripe |
+| **Atomic Credit Ledger & Refund Reclaim** | **Built-in D1 ledger + `/owner/directory`** | DIY | DIY | DIY | Credits table | DIY | DIY | DIY |
+| **Live AI Media + Serverless Containers** | **BF16 + EvoLink + CF Containers** | DIY | DIY | DIY | AI wrappers | OpenAI demo | DIY | DIY |
+| **Built-in i18n (UI + Legal + Email)** | **8 languages built in** | English base | i18n ready | Multi-lang | Multi-lang | English base | English base | English base |
+| **Growth Analytics & Local CMO Loop** | **a7S + `pnpm growth` Draft PRs** | Plausible / GA | DIY | DIY | Plausible / GA | Plausible / GA | DIY | DIY |
+
+### When to Choose What
+
+- **Choose ShipFast / MakerKit / Supastarter / ShipAny** if your team already standardizes on Next.js + Prisma/Supabase/Drizzle, wants a large library of pre-styled SaaS admin templates, and prefers buying a commercial template ecosystem.
+- **Choose Open SaaS / Next.js SaaS Starter / Cloudflare SaaS Stack** if you specifically want a minimal Next.js or Wasp learning scaffold to wire billing, auth, and AI workflows by hand.
+- **Choose a7S Builder** if you want a **free MIT, Cloudflare-native** foundation engineered for **Codex · Orca · Claude Code · Antigravity** — where a single wish gets you from a **$0 Docker-free local preview** to Workers + D1 + R2, multi-gateway payments, an atomic credit ledger, Turnstile protection, serverless AI media/agent sandboxes, 8-language marketing & legal pages, external `/mcp` APIs, and an optional local CMO loop.
+
+---
+
+## Quick Start
+
+### Path A · Wish-Driven with Your Coding Agent (Recommended)
+
+Paste the wish at the top of this README into **Codex**, **[Orca](https://orca.dev)**, **Claude Code**, or **Antigravity**. Your agent reads `https://builder.a7s.ai/start.md`, aligns on your product idea, runs `--plan`, scaffolds a **Docker-free $0 local preview**, and customizes the app into your actual product.
+
+### Path B · Manual CLI (3-Minute Docker-Free Local Preview)
+
+Requires **Node.js 24 LTS+** (`>=24.0.0`, compatible with Node 26 LTS) and **`pnpm 10.34.5`**:
+
+```sh
+git clone --depth 1 --branch main https://github.com/A7s-AI/a7s-builder.git a7s-builder
+cd a7s-builder
+pnpm create:starter --target ../my-product --preset launch-assistant --plan
+pnpm create:starter --target ../my-product --preset launch-assistant
+cd ../my-product
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+- **Local preview cost**: **$0** (no Docker, no API keys, no merchant accounts).
+- **Going live starter budget**: Cloudflare Workers Paid (**$5/mo**, generous D1/R2 free tiers) + roughly **$10** across BF16.ai and EvoLink to verify real AI generation.
+- Every generated project includes built-in **`AGENTS.md`** & **`CLAUDE.md`** so your coding agent keeps following Cloudflare `cf` CLI, SOLID extension, and `--a7s-*` design rules for the lifetime of the repo.
+
+---
+
+## Documentation Matrix
+
+| Guide | English | 简体中文 |
+| --- | --- | --- |
+| **Agent Build & Launch Guide** | [START.md](START.md) (`builder.a7s.ai/start.md`) | Unified canonical guide (auto-matches user language) |
+| **Installation & Incremental `--add`** | [docs/INSTALLATION.md](docs/INSTALLATION.md) | [docs/INSTALLATION.zh-CN.md](docs/INSTALLATION.zh-CN.md) |
+| **Environment & Configuration Reference** | [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | [docs/CONFIGURATION.zh-CN.md](docs/CONFIGURATION.zh-CN.md) |
+| **Accounts, Mail & 3-Gateway Payments** | [modules/commerce/commerce/setup.md](modules/commerce/commerce/setup.md) | [modules/commerce/commerce/setup.zh-CN.md](modules/commerce/commerce/setup.zh-CN.md) |
+| **Files, Agent Keys & Owner Directory** | [modules/commerce/commerce/resources.md](modules/commerce/commerce/resources.md) | [modules/commerce/commerce/resources.zh-CN.md](modules/commerce/commerce/resources.zh-CN.md) |
+| **Marketing Shell (`/landing`, `/pricing`, `/blog`)** | [modules/marketing/marketing/setup.md](modules/marketing/marketing/setup.md) | [modules/marketing/marketing/setup.zh-CN.md](modules/marketing/marketing/setup.zh-CN.md) |
+| **Agent Sandbox & Containers (`--add sandbox`)** | [modules/sandbox/sandbox/setup.md](modules/sandbox/sandbox/setup.md) | [modules/sandbox/sandbox/setup.zh-CN.md](modules/sandbox/sandbox/setup.zh-CN.md) |
+| **Live Customer Media & Owner Studio** | [template/media/setup.md](template/media/setup.md) · [owner-setup.md](template/media/owner-setup.md) | — |
+| **Cloudflare Deployment & Recovery** | [template/cloudflare.md](template/cloudflare.md) | [template/cloudflare.zh-CN.md](template/cloudflare.zh-CN.md) |
+| **a7S Growth & Local Automated CMO** | [guides/growth.md](guides/growth.md) · [analytics-admin.md](guides/analytics-admin.md) | [guides/growth.zh-CN.md](guides/growth.zh-CN.md) · [analytics-admin.zh-CN.md](guides/analytics-admin.zh-CN.md) |
+| **Contributing, Security & Legal** | [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · [LICENSE](LICENSE) |
+
+---
+
+## About the Author & Community
+
+<table>
+  <tr>
+    <td width="62%" valign="top">
+      <h3>Liu Xiaopai (刘小排)</h3>
+      <p>Founder of <strong>Raphael AI</strong> (3M+ MAU) and <strong>A7s AI</strong>. Building open-source, agent-native infrastructure so solo builders and small teams can turn sharp ideas into revenue-generating AI products.</p>
+      <ul>
+        <li><strong>X (Twitter)</strong>: <a href="https://x.com/bourneliu66">@bourneliu66</a></li>
+        <li><strong>WeChat Official Account</strong>: <strong>刘小排r</strong> (scan QR on the right)</li>
+        <li><strong>Free Product Idea Brainstorming</strong>: Scan the <strong>AI Liu Xiaopai</strong> WeChat Mini Program QR code (<a href="./docs/assets/ai-liuxiaopai-qr.png"><code>docs/assets/ai-liuxiaopai-qr.png</code></a>) for free office-hours-style product coaching</li>
+        <li><strong>Feedback &amp; Feature Wishes</strong>: <a href="https://github.com/A7s-AI/a7s-builder/issues/new/choose">GitHub Issues</a></li>
+        <li><strong>Support &amp; Security</strong>: <code>builder@a7s.ai</code></li>
+      </ul>
+    </td>
+    <td width="19%" align="center" valign="top">
+      <img src="https://raw.githubusercontent.com/A7s-AI/.github/main/assets/wechat-qrcode.jpg" alt="WeChat Official Account: 刘小排r" width="148" />
+      <br />
+      <sub><strong>WeChat · 刘小排r</strong></sub>
+    </td>
+    <td width="19%" align="center" valign="top">
+      <img src="./docs/assets/ai-liuxiaopai-qr.png" alt="AI Liu Xiaopai — Free Product Advisor" width="148" />
+      <br />
+      <sub><strong>AI Liu Xiaopai · Free Advisor</strong></sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## License
+
+Original source code and synthetic example data in this repository are licensed under the [MIT License](LICENSE) © 2026 A7s AI. Reserved brand marks, founder-authorized endorsement portraits, and the official WeChat Mini Program QR code (`docs/assets/ai-liuxiaopai-qr.png`), along with third-party software/font/media notices, are detailed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [MEDIA-LICENSE.txt](template/public/sample/MEDIA-LICENSE.txt).

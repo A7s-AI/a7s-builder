@@ -1,0 +1,993 @@
+// Progressive enhancement for a7S Builder. All core content renders statically without JS.
+const $ = (selector, root = document) => root.querySelector(selector)
+const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector))
+
+const dataNode = $('#a7s-page-data')
+const PAGE = dataNode ? JSON.parse(dataNode.textContent) : null
+
+function initStickyHeader() {
+  const bar = $('.nav-bar')
+  if (!bar) return
+  const sync = () => bar.classList.toggle('scrolled', window.scrollY > 12)
+  window.addEventListener('scroll', sync, { passive: true })
+  sync()
+}
+
+function activeSectionHash() {
+  if (location.hash && document.getElementById(location.hash.slice(1))) return location.hash
+  if (window.scrollY < 160) return ''
+  const ids = [
+    'sample',
+    'ledger',
+    'numbers',
+    'raphael',
+    'menu',
+    'faq',
+    'start',
+    'step-1',
+    'step-2',
+    'step-3',
+    'step-4',
+    'docs',
+  ]
+  let current = ''
+  for (const id of ids) {
+    const el = document.getElementById(id)
+    if (el && el.getBoundingClientRect().top <= 150) current = '#' + id
+  }
+  return current
+}
+
+function initMenus() {
+  const navInner = $('.nav-inner')
+  const menuBtn = $('.menu-btn')
+  const langDetails = $('#languages')
+  const langSummary = langDetails ? $('summary', langDetails) : null
+  const langLinks = langDetails ? $$('.lang-menu a', langDetails) : []
+
+  const closeMobile = () => {
+    if (!navInner || !menuBtn) return
+    navInner.classList.remove('open')
+    menuBtn.setAttribute('aria-expanded', 'false')
+  }
+
+  const syncLangHashes = () => {
+    const hash = activeSectionHash()
+    for (const link of langLinks) {
+      const base = link.getAttribute('href').split('#')[0]
+      link.setAttribute('href', base + hash)
+    }
+  }
+
+  if (langDetails) {
+    langDetails.addEventListener('toggle', () => {
+      if (langDetails.open) syncLangHashes()
+    })
+    for (const link of langLinks) {
+      link.addEventListener('click', syncLangHashes)
+    }
+    langDetails.addEventListener('keydown', (event) => {
+      if (!langDetails.open) return
+      const idx = langLinks.indexOf(document.activeElement)
+      if (event.key === 'Escape') {
+        langDetails.open = false
+        langSummary?.focus()
+        event.preventDefault()
+      } else if (event.key === 'ArrowDown') {
+        event.preventDefault()
+        langLinks[(idx + 1 + langLinks.length) % langLinks.length]?.focus()
+      } else if (event.key === 'ArrowUp') {
+        event.preventDefault()
+        langLinks[(idx - 1 + langLinks.length) % langLinks.length]?.focus()
+      } else if (event.key === 'Home') {
+        event.preventDefault()
+        langLinks[0]?.focus()
+      } else if (event.key === 'End') {
+        event.preventDefault()
+        langLinks[langLinks.length - 1]?.focus()
+      }
+    })
+  }
+
+  window.addEventListener('hashchange', syncLangHashes)
+
+  document.addEventListener('click', (event) => {
+    if (menuBtn && event.target.closest('.menu-btn')) {
+      const open = navInner.classList.toggle('open')
+      menuBtn.setAttribute('aria-expanded', String(open))
+      if (langDetails) langDetails.open = false
+      return
+    }
+    if (!event.target.closest('.site-nav')) closeMobile()
+    if (langDetails && !event.target.closest('#languages')) langDetails.open = false
+
+    const faqLink = event.target.closest(
+      'a[href="#deploy"], a[href="#interfaces"], a[href="#faq"], a[href="#license"]',
+    )
+    if (faqLink && faqLink.hash) {
+      const target = document.getElementById(faqLink.hash.slice(1))
+      if (target?.tagName === 'DETAILS') target.open = true
+    }
+  })
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return
+    closeMobile()
+    if (langDetails?.open) {
+      langDetails.open = false
+      langSummary?.focus()
+    }
+  })
+}
+
+async function copyTextWithFallback(text, manualEl, primaryEl) {
+  let ok = false
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    try {
+      await navigator.clipboard.writeText(text)
+      ok = true
+    } catch {
+      ok = false
+    }
+  }
+  if (!ok) {
+    const target = manualEl || primaryEl
+    if (manualEl) {
+      manualEl.textContent = text
+      manualEl.hidden = false
+    }
+    try {
+      const range = document.createRange()
+      range.selectNodeContents(target)
+      const selection = window.getSelection()
+      selection.removeAllRanges()
+      selection.addRange(range)
+      ok = document.execCommand('copy')
+      if (ok) {
+        selection.removeAllRanges()
+        if (manualEl) manualEl.hidden = true
+      } else {
+        target.focus()
+      }
+    } catch {
+      if (manualEl) {
+        manualEl.textContent = text
+        manualEl.hidden = false
+        manualEl.focus()
+      }
+    }
+  }
+  return ok
+}
+
+function bindGroup(key, update) {
+  const buttons = $$(`[data-opt="${key}"] button`)
+  function select(index) {
+    buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(index === i)))
+    update(index)
+  }
+  buttons.forEach((button, i) => button.addEventListener('click', () => select(i)))
+  return select
+}
+
+function initTheme() {
+  const button = $('#themeBtn')
+  const media = matchMedia('(prefers-color-scheme: dark)')
+  let choice
+  try {
+    choice = sessionStorage.getItem('builder-theme')
+  } catch {}
+  function render() {
+    const dark = choice ? choice === 'dark' : media.matches
+    document.body.dataset.theme = dark ? 'dark' : 'light'
+    $('span', button).textContent = dark ? PAGE.controls.light : PAGE.controls.dark
+    button.setAttribute('aria-label', dark ? PAGE.controls.lightAria : PAGE.controls.darkAria)
+  }
+  button.addEventListener('click', () => {
+    choice = document.body.dataset.theme === 'dark' ? 'light' : 'dark'
+    try {
+      sessionStorage.setItem('builder-theme', choice)
+    } catch {}
+    render()
+  })
+  media.addEventListener('change', render)
+  render()
+}
+
+function initExamples() {
+  bindGroup('case', (index) => {
+    $$('.receipt').forEach((node, i) => (node.hidden = i !== index))
+  })
+  bindGroup('unit', (index) => {
+    $$('[data-count]').forEach((node) => (node.textContent = index ? node.dataset.share : node.dataset.count))
+    $('#metricNote').textContent = PAGE.units[index]
+  })
+  const experiment = $('#experiment')
+  const toggle = $('#testBtn')
+  function expand(open) {
+    experiment.hidden = !open
+    toggle.setAttribute('aria-expanded', String(open))
+    toggle.textContent = PAGE.experiment[Number(open)]
+    if (open) {
+      experiment.focus({ preventScroll: true })
+      experiment.scrollIntoView({ block: 'start' })
+    }
+  }
+  toggle.addEventListener('click', () => expand(experiment.hidden))
+  function revealTarget() {
+    const target = document.getElementById(location.hash.slice(1))
+    if (target === experiment) expand(true)
+    if (target?.matches('details')) target.open = true
+  }
+  revealTarget()
+  window.addEventListener('hashchange', revealTarget)
+  bindGroup('filter', (index) => {
+    const count = [5, 9, 11, 16][index]
+    $('#plan').textContent = PAGE.plans[index]
+    $$('.index details').forEach((node, i) => {
+      node.hidden = i >= count
+      if (node.hidden) node.open = false
+    })
+  })
+
+  const studio = $('.studio')
+  const { beatTitles, beatLines, posterBrand, notes } = PAGE.showcase
+  const chooseBeat = bindGroup('beat', (index) => {
+    studio.dataset.scene = String(index)
+    $('.poster-text strong', studio).textContent = studio.dataset.kind === '0' ? posterBrand : beatTitles[index]
+    $('.poster-text span', studio).textContent = beatLines[index]
+  })
+  bindGroup('asset', (index) => {
+    studio.dataset.kind = String(index)
+    $('[data-opt="beat"]').hidden = index !== 1
+    $('#assetNote').textContent = notes[index]
+    chooseBeat(0)
+  })
+}
+
+function initPrompts() {
+  const copy = PAGE.copy
+  const buttons = $$('[data-copy], #copy')
+  const resetters = buttons.map((button) => {
+    const source = document.getElementById(button.dataset.copy || 'command')
+    const manual = $('#guideManual')
+    const feedback = button.dataset.copy ? $('.feedback', button.closest('.a7s-wish-wrap')) : $('#copyState')
+    const label = $('span', button)
+    let timer
+    function reset() {
+      clearTimeout(timer)
+      label.textContent = copy.copyBtn
+      button.classList.remove('copied')
+      feedback.textContent = ''
+      if (manual) manual.hidden = true
+    }
+    button.addEventListener('click', async () => {
+      reset()
+      const text = source.textContent
+      const ok = await copyTextWithFallback(text, manual, source)
+      if (source.textContent !== text) return
+      button.classList.toggle('copied', ok)
+      label.textContent = ok ? copy.copiedBtn : PAGE.controls?.manual || copy.copyBtn
+      if (button.dataset.copy) feedback.classList.toggle('sr', ok)
+      feedback.textContent = ok ? copy.copiedMsg : copy.fallbackMsg
+      if (ok) timer = setTimeout(reset, 2500)
+    })
+    return reset
+  })
+  const select = bindGroup('prompt', (index) => {
+    const p = PAGE.start ? { before: PAGE.start.before, after: PAGE.start.after[index] } : PAGE.prompts[index]
+    for (const source of $$('#heroPrompt, #command')) {
+      source.replaceChildren(p.before, $('.doc-url', source), p.after)
+    }
+    resetters.forEach((reset) => reset())
+  })
+  for (const link of $$('[data-prompt]')) link.addEventListener('click', () => select(Number(link.dataset.prompt)))
+}
+
+function initGuideToc() {
+  const sections = $$('.prose section')
+  const links = $$('.toc a')
+  if (!sections.length || !links.length) return
+  let pending = false
+  const update = () => {
+    pending = false
+    const offset = Math.min(220, window.innerHeight / 3)
+    const idx = sections.findLastIndex((sec) => sec.getBoundingClientRect().top <= offset)
+    links.forEach((link, i) => {
+      if (i === Math.max(idx, 0)) link.setAttribute('aria-current', 'location')
+      else link.removeAttribute('aria-current')
+    })
+  }
+  const onScroll = () => {
+    if (pending) return
+    pending = true
+    requestAnimationFrame(update)
+  }
+  window.addEventListener('scroll', onScroll, { passive: true })
+  window.addEventListener('resize', onScroll)
+  update()
+}
+
+initStickyHeader()
+initMenus()
+if (PAGE) initPrompts()
+if (PAGE?.start) {
+  initTheme()
+  initExamples()
+  if (PAGE.cases) initThreeCases()
+}
+initGuideToc()
+
+
+function makeEl(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag)
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue
+    if (k === 'className') node.className = v
+    else if (k === 'dataset') Object.assign(node.dataset, v)
+    else node.setAttribute(k, v === true ? '' : String(v))
+  }
+  for (const child of children) {
+    if (child == null) continue
+    node.append(typeof child === 'string' ? document.createTextNode(child) : child)
+  }
+  return node
+}
+
+function makeSym(id) {
+  const ns = 'http://www.w3.org/2000/svg'
+  const svg = document.createElementNS(ns, 'svg')
+  svg.setAttribute('aria-hidden', 'true')
+  const use = document.createElementNS(ns, 'use')
+  use.setAttribute('href', `#a7s-i-${id}`)
+  svg.append(use)
+  return svg
+}
+
+function initThreeCases() {
+  const section = $('#sample')
+  if (!section || !PAGE?.cases) return
+  const C = PAGE.cases
+  const MEDIA = PAGE.caseMedia
+  const fmt = (n) => n.toLocaleString('en-US')
+  const money = (n) => '$' + fmt(n)
+
+  let toastTimer
+  function notify(msg) {
+    const toast = $('#a7s-toast')
+    if (!toast) return
+    clearTimeout(toastTimer)
+    toast.textContent = msg
+    toastTimer = setTimeout(() => {
+      toast.textContent = ''
+    }, 2400)
+  }
+
+  // Case tabs & left column switcher
+  const tabs = $$('.a7s-tabs [role="tab"]', section)
+  const movie = $('#a7s-movie')
+  function chooseCase(idx) {
+    tabs.forEach((tab, j) => {
+      tab.setAttribute('aria-selected', String(j === idx))
+      tab.tabIndex = j === idx ? 0 : -1
+      const panel = document.getElementById(tab.getAttribute('aria-controls'))
+      if (panel) panel.hidden = j !== idx
+    })
+    if (idx !== 0 && movie && !movie.paused) movie.pause()
+    const p = C.products[idx]
+    $('#a7s-case-num').textContent = '0' + (idx + 1)
+    $('#a7s-case-product').textContent = p.product
+    $('#a7s-case-pitch').textContent = p.pitch
+    $('#a7s-case-person').textContent = p.person
+    $('#a7s-case-job').textContent = p.job
+    $('#a7s-case-quote').textContent = p.request
+    $('#a7s-case-file').textContent = p.file
+    $$('#a7s-case-portrait [data-avatar]').forEach((node, j) => (node.hidden = j !== idx))
+    $$('#a7s-case-attachment [data-att-icon]').forEach((node, j) => (node.hidden = j !== idx))
+    const priceEl = $('#a7s-case-price')
+    const [priceBefore, priceAfter = ''] = p.priceTemplate.split('{price}')
+    priceEl.replaceChildren(
+      document.createTextNode(priceBefore),
+      makeEl('strong', {}, p.priceValue),
+      document.createTextNode(priceAfter),
+    )
+    const promptText = C.promptTemplate
+      .replace('{url}', PAGE.startDocUrl)
+      .replace('{product}', p.product)
+      .replace('{task}', p.task)
+      .replace('{billing}', p.billing)
+    $('#a7s-case-prompt').textContent = promptText
+    const inspect = $('#a7s-case-inspect')
+    if (inspect) inspect.open = false
+    $('#a7s-case-question').textContent = C.analysisPrefix + p.question
+  }
+
+  tabs.forEach((tab, i) => {
+    tab.addEventListener('click', () => chooseCase(i))
+    tab.addEventListener('keydown', (e) => {
+      const next = { ArrowLeft: (i + 2) % 3, ArrowRight: (i + 1) % 3, Home: 0, End: 2 }[e.key]
+      if (next != null) {
+        e.preventDefault()
+        chooseCase(next)
+        tabs[next].focus()
+      }
+    })
+  })
+
+  for (const btn of $$('[data-case-copy]', section)) {
+    btn.addEventListener('click', async () => {
+      const targetId = btn.dataset.caseCopy
+      const source = document.getElementById(targetId)
+      if (!source) return
+      const ok = await copyTextWithFallback(source.textContent, null, source)
+      if (ok) notify(targetId === 'a7s-draft' ? C.copiedDraftToast : C.copiedBuildToast)
+      else notify(PAGE.copy.fallbackMsg)
+    })
+  }
+
+  initFilmCase(C.film, MEDIA, movie, notify)
+  initOfferCase(C.offer, money)
+  initBooksCase(C.books, fmt)
+}
+
+function initFilmCase(F, MEDIA, movie, notify) {
+  const theater = $('#a7s-theater')
+  const scrub = $('#a7s-scrub')
+  const cover = $('#a7s-cover')
+  const playBtn = $('#a7s-play')
+  const soundBtn = $('#a7s-sound')
+  const expandBtn = $('#a7s-expand')
+  const saveMovie = $('#a7s-save-movie')
+  const qualityEl = $('#a7s-quality')
+  const clockEl = $('#a7s-clock')
+  const shots = $$('.a7s-frames button')
+  const formats = $$('[data-ratio]')
+  if (!movie || !theater || !scrub) return
+
+  let ratio = 'wide'
+  let loadedRatio = ''
+  let point = 0
+  let idleTimer = 0
+  const totalDur = () => (movie.duration > 0 && Number.isFinite(movie.duration) ? movie.duration : 15)
+  const fmtClock = (sec) => '0:' + String(Math.floor(Math.max(0, sec))).padStart(2, '0')
+
+  function syncTime(forcedTime) {
+    const t = forcedTime != null ? forcedTime : movie.currentTime || point
+    const dur = totalDur()
+    theater.classList.toggle('a7s-midway', t > 0.2 && t < dur - 0.2)
+    scrub.max = String(dur)
+    scrub.value = String(t)
+    scrub.style.setProperty('--a7s-scrub-pct', `${(100 * t) / dur}%`)
+    clockEl.textContent = `${fmtClock(t)} / ${fmtClock(Math.round(dur))}`
+    scrub.setAttribute(
+      'aria-valuetext',
+      F.scrubText.replace('{t}', t.toFixed(1)).replace('{total}', dur.toFixed(1)),
+    )
+    shots.forEach((btn, i) => {
+      const start = Number(btn.dataset.time)
+      const nextStart = shots[i + 1] ? Number(shots[i + 1].dataset.time) : Infinity
+      btn.setAttribute('aria-current', String(t >= start && t < nextStart))
+    })
+  }
+
+  function wakeControls() {
+    clearTimeout(idleTimer)
+    theater.classList.remove('a7s-quiet')
+    idleTimer = setTimeout(() => {
+      if (!movie.paused) theater.classList.add('a7s-quiet')
+    }, 2000)
+  }
+
+  function syncPlayback() {
+    const paused = movie.paused
+    theater.classList.toggle('a7s-playing', !paused)
+    const iconId = movie.ended ? 'repeat' : paused ? 'play' : 'pause'
+    const btnLabel = movie.ended ? F.replayBtn : paused ? F.play : F.pause
+    const coverLabel = movie.ended ? F.coverReplay : paused ? F.coverPlay : F.coverPause
+    playBtn.replaceChildren(makeSym(iconId))
+    playBtn.setAttribute('aria-label', btnLabel)
+    cover.setAttribute('aria-label', coverLabel)
+    cover.firstElementChild.replaceChildren(makeSym(iconId))
+    wakeControls()
+    syncTime()
+  }
+
+  function videoUrl(r) {
+    return r === 'tall' ? MEDIA.tallVideo : MEDIA.wideVideo
+  }
+
+  function ensureLoaded(targetTime) {
+    if (loadedRatio === ratio && movie.getAttribute('src')) {
+      if (targetTime != null) {
+        movie.currentTime = Math.min(targetTime, totalDur())
+        point = movie.currentTime
+        syncTime()
+      }
+      return
+    }
+    const desiredTime = targetTime != null ? targetTime : point
+    const wasMuted = movie.muted
+    loadedRatio = ratio
+    movie.src = videoUrl(ratio)
+    movie.muted = wasMuted
+    movie.addEventListener(
+      'loadedmetadata',
+      () => {
+        if (desiredTime > 0) movie.currentTime = Math.min(desiredTime, totalDur())
+        syncPlayback()
+      },
+      { once: true },
+    )
+    movie.load()
+  }
+
+  function startPlay(targetTime) {
+    ensureLoaded(targetTime)
+    if (movie.ended && targetTime == null) movie.currentTime = 0
+    movie.play().catch((err) => {
+      if (err && err.name !== 'AbortError') {
+        syncPlayback()
+        notify(F.playError)
+      }
+    })
+  }
+
+  function jumpTo(seconds) {
+    const clamped = Math.max(0, Math.min(seconds, totalDur()))
+    point = clamped
+    if (loadedRatio === ratio && movie.getAttribute('src')) {
+      movie.currentTime = clamped
+      syncTime()
+    } else {
+      ensureLoaded(clamped)
+      syncTime(clamped)
+    }
+    wakeControls()
+  }
+
+  function setRatio(nextRatio) {
+    if (nextRatio === ratio) return
+    const wasLoaded = Boolean(loadedRatio && movie.getAttribute('src'))
+    const wasPlaying = !movie.paused
+    const wasMuted = movie.muted
+    if (wasLoaded && movie.readyState > 0) point = movie.currentTime
+    if (wasPlaying) movie.pause()
+    ratio = nextRatio
+    const tall = ratio === 'tall'
+    theater.classList.toggle('a7s-vertical', tall)
+    formats.forEach((btn) => btn.setAttribute('aria-pressed', String(btn.dataset.ratio === ratio)))
+    movie.poster = tall ? MEDIA.tallPoster : MEDIA.widePoster
+    saveMovie.href = videoUrl(ratio)
+    saveMovie.download = tall ? 'next-stop-vertical.mp4' : 'next-stop.mp4'
+    qualityEl.textContent = tall ? F.qualityTall : F.qualityWide
+    if (wasLoaded) {
+      loadedRatio = ratio
+      movie.src = videoUrl(ratio)
+      movie.muted = wasMuted
+      movie.addEventListener(
+        'loadedmetadata',
+        () => {
+          if (point > 0) movie.currentTime = Math.min(point, totalDur())
+          syncPlayback()
+        },
+        { once: true },
+      )
+      movie.load()
+      if (wasPlaying) startPlay()
+    } else {
+      syncTime(point)
+    }
+  }
+
+  function syncSound() {
+    soundBtn.replaceChildren(makeSym(movie.muted ? 'mute' : 'volume'))
+    soundBtn.setAttribute('aria-label', movie.muted ? F.unmute : F.mute)
+  }
+
+  function syncExpanded() {
+    const active = Boolean(document.fullscreenElement) || theater.classList.contains('a7s-max')
+    expandBtn.setAttribute('aria-label', active ? F.exitFullscreen : F.fullscreen)
+    expandBtn.replaceChildren(makeSym(active ? 'collapse' : 'expand'))
+  }
+
+  function toggleFullscreen() {
+    if (document.fullscreenElement) document.exitFullscreen()
+    else if (theater.classList.contains('a7s-max')) {
+      theater.classList.remove('a7s-max')
+      syncExpanded()
+    } else if (theater.requestFullscreen && document.fullscreenEnabled) {
+      theater.requestFullscreen().catch(() => {
+        theater.classList.add('a7s-max')
+        syncExpanded()
+      })
+    } else if (movie.webkitEnterFullscreen) {
+      ensureLoaded()
+      movie.webkitEnterFullscreen()
+    } else {
+      theater.classList.add('a7s-max')
+      syncExpanded()
+    }
+  }
+
+  const togglePlay = () => (movie.paused ? startPlay() : movie.pause())
+  cover.addEventListener('click', togglePlay)
+  playBtn.addEventListener('click', togglePlay)
+  soundBtn.addEventListener('click', () => {
+    movie.muted = !movie.muted
+    syncSound()
+  })
+  $('#a7s-replay').addEventListener('click', () => {
+    point = 0
+    startPlay(0)
+  })
+  expandBtn.addEventListener('click', toggleFullscreen)
+  document.addEventListener('fullscreenchange', syncExpanded)
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && theater.classList.contains('a7s-max')) toggleFullscreen()
+  })
+  theater.addEventListener('pointermove', wakeControls)
+  theater.addEventListener('focusin', wakeControls)
+  theater.addEventListener('pointerdown', wakeControls)
+  theater.addEventListener('keydown', (e) => {
+    if (e.target === scrub) return
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault()
+      const base = loadedRatio === ratio && movie.getAttribute('src') ? movie.currentTime : point
+      jumpTo(base + (e.key === 'ArrowLeft' ? -1 : 1))
+    }
+  })
+  movie.addEventListener('play', syncPlayback)
+  movie.addEventListener('pause', syncPlayback)
+  movie.addEventListener('ended', syncPlayback)
+  movie.addEventListener('timeupdate', () => syncTime())
+  movie.addEventListener('volumechange', syncSound)
+  scrub.addEventListener('input', () => jumpTo(Number(scrub.value)))
+  shots.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const t = Number(btn.dataset.time)
+      point = t
+      startPlay(t)
+    })
+  })
+  formats.forEach((btn) => btn.addEventListener('click', () => setRatio(btn.dataset.ratio)))
+  syncTime(0)
+  syncSound()
+}
+
+function initOfferCase(O, money) {
+  const prices = [1200, 600, 500, 900]
+  const checks = $$('#a7s-rights input[type="checkbox"]')
+  const allBtn = $('#a7s-all')
+  const limitedBtn = $('#a7s-limited')
+  const amountEl = $('#a7s-amount')
+  const diffEl = $('#a7s-diff')
+  const commentEl = $('#a7s-comment')
+  const draftEl = $('#a7s-draft')
+  const previewBtn = $('#a7s-preview')
+  const dialog = $('#a7s-offer-preview')
+  const previewBody = $('#a7s-preview-body')
+  const closeBtn = $('#a7s-preview-close')
+  const exportBtn = $('#a7s-export-offer')
+  if (!checks.length || !amountEl || !dialog) return
+
+  const selection = () => [true, ...checks.map((box) => box.checked)]
+
+  function updateQuote() {
+    const picked = selection()
+    const total = prices.reduce((sum, v, i) => sum + (picked[i] ? v : 0), 0)
+    const diff = total - 2000
+    const chosen = O.draftItemNames.filter((_, i) => picked[i]).join(O.listJoin)
+    const omitted = O.draftItemNames.filter((_, i) => !picked[i]).join(O.listJoin)
+    allBtn.setAttribute('aria-pressed', String(picked.every(Boolean)))
+    limitedBtn.setAttribute('aria-pressed', String(picked[1] && !picked[2] && !picked[3]))
+    amountEl.textContent = money(total)
+    diffEl.textContent = (diff > 0 ? O.overBudget : O.underBudget).replace('{diff}', money(Math.abs(diff)))
+    diffEl.classList.toggle('a7s-ok', diff <= 0)
+    commentEl.textContent = diff > 0 ? O.commentOver : O.commentUnder.replace('{omitted}', omitted)
+    const tmpl = omitted ? O.draftPartial : O.draftAll
+    draftEl.textContent = tmpl
+      .replace('{chosen}', chosen)
+      .replace('{total}', money(total))
+      .replace('{omitted}', omitted)
+  }
+
+  checks.forEach((box) => box.addEventListener('change', updateQuote))
+  allBtn.addEventListener('click', () => {
+    checks.forEach((box) => (box.checked = true))
+    updateQuote()
+  })
+  limitedBtn.addEventListener('click', () => {
+    checks.forEach((box, i) => (box.checked = i === 0))
+    updateQuote()
+  })
+  updateQuote()
+
+  function renderBrandPreview() {
+    const picked = selection()
+    const totalOut = makeEl('output', { id: 'a7s-pv-total' })
+    const pvChecks = []
+    const rowsWrap = makeEl('div')
+    const recalc = () => {
+      const sum = prices.reduce((acc, v, i) => acc + (!i || pvChecks[i - 1].checked ? v : 0), 0)
+      totalOut.textContent = money(sum)
+    }
+    O.rights.forEach(([name, note], i) => {
+      const textWrap = makeEl('span', {}, name, makeEl('small', {}, note))
+      const priceNode = makeEl('b', {}, money(prices[i]))
+      if (i === 0) {
+        rowsWrap.append(
+          makeEl('div', { className: 'a7s-pv-row' }, makeEl('span', { className: 'a7s-pv-fixed', 'aria-label': O.fixedAria }, '✓'), textWrap, priceNode),
+        )
+      } else {
+        const input = makeEl('input', { type: 'checkbox' })
+        input.checked = picked[i]
+        pvChecks.push(input)
+        const label = makeEl('label', { className: 'a7s-pv-row' + (picked[i] ? '' : ' a7s-unchecked') }, input, textWrap, priceNode)
+        input.addEventListener('change', () => {
+          label.classList.toggle('a7s-unchecked', !input.checked)
+          recalc()
+        })
+        rowsWrap.append(label)
+      }
+    })
+    recalc()
+    previewBody.replaceChildren(
+      makeEl('div', { className: 'a7s-pv-head' }, makeEl('b', {}, O.previewHeaderBrand), makeEl('small', {}, O.previewHeaderMeta)),
+      makeEl('h3', { className: 'a7s-pv-title' }, O.previewHeading),
+      makeEl('p', { className: 'a7s-pv-intro' }, O.previewIntro),
+      rowsWrap,
+      makeEl('div', { className: 'a7s-pv-foot' }, makeEl('span', {}, O.previewTotalLabel), totalOut),
+      makeEl('p', { className: 'a7s-pv-note' }, O.previewNote),
+    )
+  }
+
+  previewBtn.addEventListener('click', () => {
+    renderBrandPreview()
+    dialog.showModal()
+    closeBtn.focus()
+  })
+  closeBtn.addEventListener('click', () => dialog.close())
+  dialog.addEventListener('click', (e) => {
+    if (e.target === dialog) dialog.close()
+  })
+
+  function buildStandaloneHtml() {
+    const safe = (s) => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+    const picked = selection()
+    const payload = JSON.stringify(O.rights.map(([name, note], i) => [name, prices[i], note, picked[i]])).replaceAll('<', '\\u003c')
+    return `<!doctype html>
+<html lang="${safe(PAGE.lang || 'en')}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${safe(O.title)}</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fbfaf7;color:#24231f;font:15px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+main{margin:auto;width:min(100%,590px);padding:clamp(18px,5vw,35px)}
+header,label,.base,footer{display:flex;align-items:center;gap:14px;border-bottom:1px solid #ddd7ca;padding:17px 0}
+header{justify-content:space-between;padding-top:0;border-color:#29251d}
+header b{color:#b84120}small,aside{display:block;font-size:13px;color:#5b554a}
+h1{font:700 clamp(24px,6vw,32px)/1.3 'Songti SC',STSong,Georgia,serif;margin:22px 0 5px}
+p{font-size:14px;margin:0 0 15px;color:#4a453c}
+label,input{cursor:pointer}input,.fixed{width:19px;height:19px;margin:0;accent-color:#b84120}
+.fixed{text-align:center;font-size:13px}label b,.base b{margin-left:auto;font:500 16px ui-monospace,Menlo,monospace}
+label:has(:not(:checked)) input:not(:checked)~b{color:#655e52;text-decoration:line-through}
+footer{border:0;justify-content:space-between}output{font:700 31px Georgia,serif;color:#b84120}
+@media print{main{padding:0}input{appearance:none}input:checked:before{content:"✓"}}
+</style></head>
+<body><main><header><b>${safe(O.previewHeaderBrand)}</b><small>${safe(O.previewHeaderMeta)}</small></header>
+<h1>${safe(O.previewHeading)}</h1><p>${safe(O.previewIntro)}</p>
+<div id="items"></div><footer>${safe(O.previewTotalLabel)} <output id="total"></output></footer>
+<aside>${safe(O.previewNote)}</aside></main>
+<script>
+const rows=${payload};
+const money=n=>'$'+n.toLocaleString('en-US');
+const box=document.getElementById('items');
+rows.forEach(([name,n,desc,picked],i)=>{
+ const row=document.createElement(i?'label':'div');
+ if(!i)row.className='base';
+ if(i){const cb=document.createElement('input');cb.type='checkbox';cb.checked=picked;row.append(cb)}
+ else{const fx=document.createElement('span');fx.className='fixed';fx.textContent='✓';row.append(fx)}
+ const sp=document.createElement('span');sp.textContent=name;
+ const sm=document.createElement('small');sm.textContent=desc;sp.append(sm);
+ const b=document.createElement('b');b.textContent=money(n);
+ row.append(sp,b);box.append(row);
+});
+const checks=[...box.querySelectorAll('input')];
+function calc(){document.getElementById('total').value=money(rows.reduce((sum,r,i)=>sum+(!i||checks[i-1].checked?r[1]:0),0))}
+box.addEventListener('change',calc);calc();
+</script></body></html>`
+  }
+
+  exportBtn.addEventListener('click', () => {
+    const href = URL.createObjectURL(new Blob([buildStandaloneHtml()], { type: 'text/html;charset=utf-8' }))
+    const link = makeEl('a', { href, download: O.downloadFile })
+    document.body.append(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(href), 60000)
+  })
+}
+
+function initBooksCase(B, fmt) {
+  const grid = $('#a7s-grid')
+  const titleBar = $('#a7s-ledger-title')
+  const proofEl = $('#a7s-proof')
+  const filterBtns = $$('#a7s-filters [data-filter]')
+  const pageBtns = $$('#a7s-pages [data-page]')
+  if (!grid || !titleBar || !proofEl) return
+
+  const rawWorkbook = [
+    { amount: 4800, received: 4800, refund: 0, next: false, due: '2026-11-05', payment: '2026-11-01', ref: 'S-2611-01', arrived: '2026-11-05' },
+    { amount: 5300, received: 5300, refund: 0, next: false, due: '2026-11-09', payment: '2026-11-03', ref: 'S-2611-02', arrived: '2026-11-09' },
+    { amount: 2600, received: 2600, refund: 0, next: false, due: '2026-11-10', payment: '2026-11-04', ref: 'S-2611-03', arrived: '2026-11-10' },
+    { amount: 7200, received: 7200, refund: 0, next: false, due: '2026-11-12', payment: '2026-11-06', ref: 'S-2611-04', arrived: '2026-11-12' },
+    { amount: 3900, received: 3900, refund: 0, next: false, due: '2026-11-13', payment: '2026-11-09', ref: 'S-2611-05', arrived: '2026-11-13' },
+    { amount: 4100, received: 4100, refund: 0, next: false, due: '2026-11-17', payment: '2026-11-11', ref: 'S-2611-06', arrived: '2026-11-17' },
+    { amount: 6800, received: 6800, refund: 0, next: false, due: '2026-11-19', payment: '2026-11-13', ref: 'S-2611-07', arrived: '2026-11-19' },
+    { amount: 5300, received: 5300, refund: 0, next: false, due: '2026-11-20', payment: '2026-11-16', ref: 'S-2611-08', arrived: '2026-11-20' },
+    { amount: 3900, received: 0, refund: 0, next: true, due: '2026-12-02', payment: '2026-11-25' },
+    { amount: 2500, received: 0, refund: 0, next: true, due: '2026-12-04', payment: '2026-11-27' },
+    { amount: 1800, received: 0, refund: 1800, next: false, due: '2026-11-25', payment: '2026-11-19', refundRef: 'R-2611-01', refunded: '2026-11-23' },
+    { amount: 440, received: 0, refund: 0, next: false, due: '2026-11-26', payment: '2026-11-20' },
+  ]
+  const orders = rawWorkbook.map((o, i) => ({
+    ...o,
+    k: o.received ? 0 : o.next ? 1 : o.refund ? 2 : 3,
+    id: 'O-' + String(i + 1).padStart(3, '0'),
+  }))
+  const byKind = (k) => orders.filter((o) => o.k === k)
+  const sum = (rows) => rows.reduce((acc, o) => acc + o.amount, 0)
+  const diffOrders = orders.filter((o) => o.k !== 0)
+  const findOrder = (id) => orders.find((o) => o.id === id)
+
+  let sheet = 0
+  let filter = 0
+  let activeId = ''
+
+  function makeOrderButton(id) {
+    const btn = makeEl('button', { type: 'button', dataset: { id } }, id)
+    btn.addEventListener('click', () => {
+      if (sheet === 0) {
+        const rec = findOrder(id)
+        if (rec) openSheet(1, rec.k, id)
+        grid.focus({ preventScroll: true })
+      } else {
+        activeId = id
+        renderProof()
+      }
+    })
+    return btn
+  }
+
+  function renderProof() {
+    const rec = findOrder(activeId)
+    $$('#a7s-grid tbody tr').forEach((tr) => {
+      const btn = tr.querySelector('[data-id]')
+      tr.classList.toggle('a7s-selected', Boolean(rec && btn && btn.dataset.id === activeId))
+    })
+    if (!rec) {
+      const [lead, text] = B.sheetHints[sheet]
+      proofEl.replaceChildren(makeEl('b', {}, lead), document.createTextNode(text))
+      return
+    }
+    const evidence = [
+      rec.due ? B.proofDue.replace('{v}', rec.due) : '',
+      rec.ref ? B.proofRef.replace('{v}', rec.ref) : '',
+      rec.refundRef ? B.proofRefundRef.replace('{v}', rec.refundRef) : '',
+    ].filter(Boolean)
+    const calc = B.proofCalc
+      .replace('{amount}', fmt(rec.amount))
+      .replace('{received}', fmt(rec.received))
+      .replace('{diff}', fmt(rec.amount - rec.received))
+    const detail = (evidence.length ? evidence.join(B.proofJoin) + ' ' : '') + B.explanations[rec.k]
+    const tracePages = [1, 3, 4, 5].filter((i) => i !== sheet && (i !== 4 || rec.k === 2) && (i !== 5 || rec.k === 0))
+    const traceRow = makeEl(
+      'div',
+      { className: 'a7s-trace-row' },
+      ...tracePages.map((targetSheet) => {
+        const btn = makeEl('button', { type: 'button', dataset: { trace: targetSheet } }, B.proofTrace.replace('{page}', B.pages[targetSheet]))
+        btn.addEventListener('click', () => {
+          openSheet(targetSheet, 0, rec.id)
+          const row = $('#a7s-grid tr.a7s-selected')
+          if (row) {
+            grid.scrollTop = row.getBoundingClientRect().top - grid.getBoundingClientRect().top - 51
+            row.querySelector('button')?.focus({ preventScroll: true })
+          }
+        })
+        return btn
+      }),
+    )
+    proofEl.replaceChildren(makeEl('b', {}, rec.id), document.createTextNode(calc + ' ' + detail), traceRow)
+  }
+
+  function renderBook() {
+    filterBtns.forEach((btn) => btn.setAttribute('aria-pressed', String(Number(btn.dataset.filter) === filter)))
+    pageBtns.forEach((btn) => btn.setAttribute('aria-pressed', String(Number(btn.dataset.page) === sheet)))
+
+    let rows = orders
+    if (sheet === 1 && filter) rows = byKind(filter)
+    if (sheet === 2) rows = byKind(3)
+    if (sheet === 4) rows = byKind(2)
+    if (sheet === 5) rows = byKind(0)
+
+    let head
+    let bodyRows
+    if (sheet === 0) {
+      head = B.headersSummary
+      bodyRows = [1, 2, 3].map((k) => {
+        const list = byKind(k)
+        const drillBtn = makeEl('button', { type: 'button', dataset: { drill: k } }, B.kinds[k])
+        drillBtn.addEventListener('click', () => openSheet(1, k))
+        const idCell = makeEl('td')
+        list.forEach((o, idx) => {
+          if (idx > 0) idCell.append(document.createTextNode(B.orderJoin))
+          idCell.append(makeOrderButton(o.id))
+        })
+        return makeEl('tr', {}, makeEl('td', {}, drillBtn), makeEl('td', {}, fmt(sum(list))), makeEl('td', {}, String(list.length)), idCell)
+      })
+    } else {
+      let matrix
+      if (sheet === 3) {
+        head = B.headersOrders
+        matrix = rows.map((o) => [o.id, o.amount, o.payment, o.due, B.reasons[o.k]])
+      } else if (sheet === 4) {
+        head = B.headersRefunds
+        matrix = rows.map((o) => [o.id, o.refund, B.fullRefundStatus, o.refundRef || '', o.refunded || ''])
+      } else if (sheet === 5) {
+        head = B.headersSettlements
+        matrix = rows.map((o) => [o.id, o.received, o.arrived || '2026-11', o.ref || ''])
+      } else {
+        head = B.headersDetail
+        matrix = rows.map((o) => [o.id, o.amount, o.received, o.amount - o.received, B.kinds[o.k]])
+      }
+      bodyRows = matrix.map((cells) =>
+        makeEl(
+          'tr',
+          { className: cells[0] === activeId ? 'a7s-selected' : '' },
+          ...cells.map((val, colIdx) =>
+            makeEl('td', {}, colIdx === 0 && findOrder(val) ? makeOrderButton(val) : typeof val === 'number' ? fmt(val) : String(val)),
+          ),
+        ),
+      )
+    }
+
+    const titleText =
+      sheet === 0
+        ? B.summaryTitle.replace('{n}', String(diffOrders.length))
+        : B.sheetTitle.replace('{name}', filter ? B.kinds[filter] : B.pages[sheet]).replace('{n}', String(rows.length))
+    if (filter || sheet === 2) {
+      const resetBtn = makeEl('button', { type: 'button', id: 'a7s-reset-filter' }, B.resetFilter)
+      resetBtn.addEventListener('click', () => openSheet(1))
+      titleBar.replaceChildren(makeEl('b', {}, titleText), resetBtn)
+    } else {
+      titleBar.replaceChildren(makeEl('b', {}, titleText), makeEl('small', {}, B.clickOrderHint))
+    }
+
+    const table = makeEl(
+      'table',
+      { 'aria-label': B.pages[sheet] },
+      makeEl('thead', {}, makeEl('tr', {}, ...head.map((col) => makeEl('th', { scope: 'col' }, col)))),
+      makeEl('tbody', {}, ...bodyRows),
+    )
+    grid.dataset.sheet = String(sheet)
+    grid.replaceChildren(table)
+    grid.scrollTop = 0
+    grid.scrollLeft = 0
+    renderProof()
+  }
+
+  function openSheet(nextSheet, nextFilter = 0, nextId = '') {
+    sheet = nextSheet
+    filter = nextFilter
+    activeId = nextId || (nextSheet === 2 ? 'O-012' : nextFilter ? byKind(nextFilter)[0].id : '')
+    renderBook()
+  }
+
+  pageBtns.forEach((btn) => btn.addEventListener('click', () => openSheet(Number(btn.dataset.page))))
+  filterBtns.forEach((btn) =>
+    btn.addEventListener('click', () => {
+      const k = Number(btn.dataset.filter)
+      if (filter === k) openSheet(0)
+      else openSheet(1, k)
+    }),
+  )
+  openSheet(0)
+}

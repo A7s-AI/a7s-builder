@@ -1,0 +1,424 @@
+import assert from 'node:assert/strict'
+import { readFileSync, readdirSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { test } from 'node:test'
+import { locales, root, startDocUrl, demo, contactEmail, language } from '../locales.mjs'
+import worker, { route } from '../worker.mjs'
+
+const read = (file) => readFileSync(new URL(file, import.meta.url), 'utf8')
+const get = (path) => read('../public' + path)
+const parse = (url) => new URL(url, root)
+const readHTML = (path) => get(path + 'index.html')
+const all = Object.keys(locales)
+const suffixes = ['', 'guide/']
+const pages = new Map(
+  all.flatMap((lang) =>
+    suffixes.map((part) => {
+      const path = '/' + lang + '/' + part
+      return [path, readHTML(path)]
+    }),
+  ),
+)
+const shaMatches = (prefix, bytes) => createHash('sha256').update(bytes).digest('hex').startsWith(prefix)
+
+test('eight locales render overview, guide, and synced start.md', () => {
+  assert.equal(all.length, 8)
+  assert.equal(pages.size, 16)
+  assert.equal(get('/start.md'), read('../../START.md'))
+})
+
+test('published /start.md contains zero bare relative links and every repo link exists', () => {
+  const repoBlobPrefix = 'https://github.com/A7s-AI/a7s-builder/blob/main/'
+  for (const [label, markdown] of [['website/public/start.md', get('/start.md')]]) {
+    const links = [...markdown.matchAll(/\[[^\]]+\]\(([^)]+)\)/g)].map((m) => m[1])
+    assert.ok(links.length > 0, label)
+    for (const target of links) {
+      if (target.startsWith('#')) continue
+      assert.match(target, /^https:\/\//, `${label} must not contain bare relative link: ${target}`)
+      if (target.startsWith(repoBlobPrefix)) {
+        const relWithHash = target.slice(repoBlobPrefix.length)
+        const [relPath, hash] = relWithHash.split('#')
+        const body = read('../../' + relPath)
+        assert.ok(body.length > 0, `${label} broken repo link: ${relPath}`)
+        if (hash) {
+          const decoded = decodeURIComponent(hash)
+          const anchors = [...body.matchAll(/^#+ (.+)$/gm)].map(([, title]) =>
+            title
+              .toLowerCase()
+              .replace(/[^\p{L}\p{N}\s-]/gu, '')
+              .trim()
+              .replaceAll(/\s+/g, '-'),
+          )
+          assert.ok(anchors.includes(decoded), `${label} missing anchor #${decoded} in ${relPath}`)
+        }
+      }
+    }
+  }
+})
+
+test('sitemap and robots cover exactly the rendered localized pages', () => {
+  const urls = [...get('/sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]).sort()
+  assert.deepEqual(urls, [...pages.keys()].map((path) => root + path).sort())
+  assert.equal(get('/robots.txt').trim(), `User-agent: *\nAllow: /\nSitemap: ${root}/sitemap.xml`)
+})
+
+test('every page has valid SEO metadata, links, anchors, JSON-LD, and footer licensing', () => {
+  const titles = new Set()
+  const descriptions = new Set()
+  for (const [path, html] of pages) {
+    const lang = path.split('/')[1]
+    const suffix = path.slice(4)
+    const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1])
+    assert.equal(new Set(ids).size, ids.length, path)
+    assert.equal((html.match(/<h1\b/g) || []).length, 1, path)
+
+    const title = html.match(/<title>(.+?)<\/title>/)[1]
+    assert.ok(title.length <= 72, title)
+    assert.ok(!titles.has(title) && title.includes('a7S Builder'), title)
+    titles.add(title)
+
+    const summary = html.match(/<meta name="description" content="(.+?)">/)[1]
+    assert.ok(summary.length > 20 && summary.length <= 185 && !descriptions.has(summary), path)
+    descriptions.add(summary)
+
+    assert.ok(html.includes(`<html lang="${locales[lang][1]}">`), path)
+    assert.ok(html.includes(`rel="canonical" href="${root + path}"`), path)
+    assert.ok(html.includes(`hreflang="x-default" href="${root}/en/${suffix}"`), path)
+    assert.ok(html.includes('© 2026 A7s AI'), path)
+    assert.ok(html.includes(`mailto:${contactEmail}`), path)
+    assert.ok(html.includes('>MIT<'), path)
+
+    for (const alt of all) {
+      assert.ok(html.includes(`hreflang="${locales[alt][1]}" href="${root}/${alt}/${suffix}"`), path)
+      assert.ok(html.includes(`hreflang="${locales[alt][1]}" href="/${alt}/${suffix}"`), path)
+    }
+
+    const schema = JSON.parse(html.match(/<script type="application\/ld\+json">(.+?)<\/script>/)[1])
+    assert.equal(schema['@graph'][1].url, root + path)
+    const preview = parse(schema['@graph'][1].image)
+    const imgBytes = readFileSync(new URL('../public' + preview.pathname, import.meta.url))
+    assert.equal(imgBytes.readUInt16BE(0), 0xffd8)
+    assert.ok(shaMatches(preview.pathname.split('.')[1], imgBytes))
+
+    for (const [, href] of html.matchAll(/(?:src|srcset|href)="([^"]+)"/g)) {
+      if (href.startsWith('mailto:')) continue
+      const url = new URL(href, root + path)
+      if (url.origin !== root) {
+        assert.equal(url.protocol, 'https:')
+        if (url.hostname === 'launch.a7s.ai') assert.equal(url.href, demo)
+        continue
+      }
+      if (url.pathname === '/start.md' || url.pathname === '/favicon.svg') {
+        assert.ok(readFileSync(new URL('../public' + url.pathname, import.meta.url)).length > 0)
+      } else if (url.pathname.startsWith('/assets/')) {
+        const bytes = readFileSync(new URL('../public' + url.pathname, import.meta.url))
+        assert.ok(shaMatches(url.pathname.split('.')[1], bytes))
+      } else {
+        const doc = pages.get(url.pathname)
+        assert.ok(doc, `${path} -> ${href}`)
+        if (url.hash) assert.ok(doc.includes(`id="${url.hash.slice(1)}"`), `${path} -> ${href}`)
+      }
+    }
+    assert.doesNotMatch(
+      html,
+      /undefined|null<\/|noindex|<form\b|<textarea\b|<iframe\b|\/compare\/|workers\.dev|Private beta|私有内测|尚未启用|\bCursor\b|\bwrangler\b|AI Gateway|计划.{0,6}开源|开源日期还没定|release planned|no release date|無償公開予定|日程は未定|공개 예정|날짜는 미정|Freigabe unter MIT geplant|Termin gibt es noch nicht|licence MIT prévue|date reste à fixer|bajo MIT prevista|no hay fecha|Plano de abrir o código|não há data|START\.zh-CN\.md/i,
+    )
+    for (const [, attrs] of html.matchAll(/<a ([^>]*href="https:[^"]+"[^>]*)>/g)) {
+      assert.ok(attrs.includes('rel="noopener noreferrer"'), attrs)
+    }
+  }
+})
+
+test('all 32 home prompts and 24 guide prompts use the same canonical Markdown URL once', async () => {
+  for (const lang of all) {
+    const { default: t } = await import('../content/' + lang + '.mjs')
+    const home = t.start.after.map((after) => t.start.before + startDocUrl + after)
+    const guide = t.guide.prompts.map((p) => p.before + startDocUrl + p.after)
+    assert.equal(new Set(home).size, 4)
+    assert.equal(new Set(guide).size, 3)
+    for (const text of [...home, ...guide]) {
+      assert.equal(text.split(startDocUrl).length - 1, 1, lang)
+      assert.doesNotMatch(text, /[\u200B-\u200D\uFEFF]/, lang)
+    }
+  }
+})
+
+test('complete localizations, consistent examples and no default copy leaking into home pages', async () => {
+  const dicts = await Promise.all(all.map(async (lang) => (await import('../content/' + lang + '.mjs')).default))
+  function strings(object, path = '') {
+    if (typeof object === 'string') {
+      assert.ok(object.trim().length, path)
+      return { [path]: object }
+    }
+    return Object.assign({}, ...Object.entries(object).map(([k, v]) => strings(v, path + '.' + k)))
+  }
+  const base = strings(dicts[0])
+  for (const [i, lang] of all.entries()) {
+    const t = dicts[i]
+    const values = strings(t)
+    assert.deepEqual(Object.keys(values), Object.keys(base), lang)
+    if (!['zh', 'ja'].includes(lang)) assert.doesNotMatch(JSON.stringify(t), /\p{Script=Han}/u)
+    if (lang !== 'en') {
+      for (const [key, value] of Object.entries(values)) {
+        if (!key.startsWith('.guide.') && /[A-Za-z]{2,} [a-z]{2,} [a-z]{2,}/.test(value)) {
+          assert.notEqual(value, base[key], lang + key)
+        }
+      }
+    }
+    const html = readHTML('/' + lang + '/')
+    assert.equal(t.menu.items.length, 16)
+    assert.equal(t.menu.stack.length, 6)
+    assert.equal(t.faq.items.length, 10)
+    assert.equal(t.ledger.cases.length, 4)
+    assert.equal(t.cases.products.length, 3)
+    assert.equal(t.cases.film.shots.length, 4)
+    assert.equal(t.cases.offer.rights.length, 4)
+    assert.equal(t.cases.books.pages.length, 6)
+    assert.ok(html.includes(demo))
+    assert.ok(html.includes('href="#license"'))
+    assert.ok(html.includes(t.hero.license))
+    assert.ok(html.includes('Codex　Orca　Claude Code　Antigravity'), lang)
+    assert.doesNotMatch(html, /本次预览|语言预览|当前为中文稿|<iframe/i)
+    assert.match(html, /<video id="a7s-movie" playsinline preload="none" poster="\/assets\/poster\.[a-f0-9]{16}\.webp"/)
+    assert.doesNotMatch(html, /<video[^>]+src=/i, `${lang} video must load strictly on demand`)
+    assert.match(html, /href="\/assets\/next-stop\.[a-f0-9]{16}\.mp4"/)
+    assert.match(html, /href="\/assets\/reconciliation\.[a-f0-9]{16}\.xlsx"/)
+    assert.match(html, /<img src="\/assets\/raphael\.[a-f0-9]{16}\.webp" alt=""/)
+    for (const id of [
+      'sample',
+      'panel-film',
+      'panel-offer',
+      'panel-books',
+      'a7s-offer-preview',
+      'ledger',
+      'numbers',
+      'menu',
+      'product',
+      'insights',
+      'matrix',
+      'deploy',
+      'interfaces',
+      'access',
+      'license',
+      'start',
+    ]) {
+      assert.ok(html.includes('id="' + id + '"'), lang + ' ' + id)
+    }
+  }
+  const css = read('../home.css')
+  assert.doesNotMatch(css, /infinite|url\(/i)
+  assert.match(css, /prefers-reduced-motion/)
+  for (const [, token] of css.matchAll(/(--[a-z0-9-]+)\s*:/gi)) assert.ok(token.startsWith('--a7s-'), token)
+  const app = read('../client.js')
+  assert.doesNotMatch(app, /fetch\(|sendBeacon|XMLHttpRequest|WebSocket|\.innerHTML/)
+})
+
+test('the founder note identifies Raphael AI and its monthly users only once, outside the sample data', async () => {
+  const audiences = {
+    zh: '300 万人', en: '3 million', ja: '300万人', ko: '300만 명',
+    de: '3 Millionen', fr: '3 millions', es: '3 millones', pt: '3 milhões',
+  }
+  for (const lang of all) {
+    const html = readHTML('/' + lang + '/')
+    const note = html.match(/<aside id="raphael"[\s\S]*?<\/aside>/)?.[0]
+    assert.ok(note && html.indexOf(note) > html.indexOf('id="numbers"'))
+    assert.ok(html.indexOf(note) < html.indexOf('id="menu"'))
+    assert.equal(html.match(/Raphael AI/g)?.length, 1)
+    assert.match(note, /<a href="https:\/\/raphael\.app\/" [^>]+>Raphael AI<\/a>/)
+    assert.ok(note.includes('<span>' + audiences[lang] + '</span>'))
+    const { default: t } = await import('../content/' + lang + '.mjs')
+    assert.ok(note.includes(t.raphael.architecture))
+    assert.doesNotMatch(note, /\{users\}/)
+  }
+})
+
+test('CSS tokens use --a7s-* exclusively with approved rice-paper and crimson seal palette', () => {
+  const css = read('../style.css')
+  const defs = [...css.matchAll(/(--[a-z0-9-]+)\s*:/gi)].map((m) => m[1])
+  assert.ok(defs.length > 10)
+  for (const name of defs) assert.ok(name.startsWith('--a7s-'), `Non-namespaced CSS token: ${name}`)
+  for (const hex of ['#FAF8F3', '#F2EFE7', '#1D1C1A', '#8F2429', '#141311', '#1D1B18', '#F2EFE9', '#C94A4E']) {
+    assert.ok(css.includes(hex), `Missing palette token ${hex}`)
+  }
+})
+
+test('package.json contains MIT license, author, repository, homepage, and bugs metadata', () => {
+  const pkg = JSON.parse(read('../package.json'))
+  assert.equal(pkg.license, 'MIT')
+  assert.equal(pkg.author, 'A7s AI <builder@a7s.ai>')
+  assert.equal(pkg.homepage, 'https://builder.a7s.ai')
+  assert.equal(pkg.repository.url, 'https://github.com/A7s-AI/a7s-builder.git')
+  assert.equal(pkg.bugs.email, 'builder@a7s.ai')
+})
+
+test('worker serves /start.md as 200 text/markdown without Accept-Language redirect and 308 for /START.md', async () => {
+  assert.deepEqual(
+    readdirSync(new URL('../public/', import.meta.url)).sort(),
+    [...all, 'assets', 'favicon.svg', 'robots.txt', 'sitemap.xml', 'start.md'].sort(),
+  )
+  assert.doesNotMatch(
+    read('../cloudflare.config.ts'),
+    /bindings\.(secret|d1|r2|queue|kv)|workersDev: true|previewUrls: true/,
+  )
+
+  const env = {
+    ASSETS: {
+      async fetch(request) {
+        const path = new URL(request.url).pathname
+        const etag = '"asset-etag-v1"'
+        if (request.headers.get('if-none-match') === etag) {
+          return new Response(null, { status: 304, headers: { ETag: etag } })
+        }
+        try {
+          const data = readFileSync(new URL('../public' + path, import.meta.url))
+          const headers = new Headers({ ETag: etag, 'Content-Length': String(data.byteLength) })
+          if (path.endsWith('.mp4')) headers.set('Content-Type', 'video/mp4')
+          return new Response(request.method === 'HEAD' ? null : data, { status: 200, headers })
+        } catch {
+          return new Response(null, { status: 404 })
+        }
+      },
+    },
+  }
+  const req = (path, init) => worker.fetch(new Request(parse(path), init), env)
+
+  const qrRes = await req('/assets/ai-liuxiaopai-qr.png')
+  assert.equal(qrRes.status, 200)
+  assert.equal(qrRes.headers.get('cache-control'), 'public, max-age=3600, must-revalidate')
+  const qrBytes = Buffer.from(await qrRes.arrayBuffer())
+  assert.equal(qrBytes.subarray(0, 4).toString('hex'), '89504e47')
+  const qrSource = readFileSync(new URL('../../docs/assets/ai-liuxiaopai-qr.png', import.meta.url))
+  assert.ok(qrBytes.equals(qrSource), 'served QR PNG must match docs/assets/ai-liuxiaopai-qr.png byte-for-byte')
+
+  const hashedAsset = readdirSync(new URL('../public/assets/', import.meta.url)).find((file) =>
+    /\.[a-f0-9]{16}\.\w+$/.test(file),
+  )
+  assert.ok(hashedAsset, 'expected at least one content-hashed asset')
+  const hashedRes = await req('/assets/' + hashedAsset)
+  assert.equal(hashedRes.status, 200)
+  assert.equal(hashedRes.headers.get('cache-control'), 'public, max-age=31536000, immutable')
+
+  const startRes = await req('/start.md', { headers: { 'Accept-Language': 'zh-CN,zh;q=0.9' } })
+  assert.equal(startRes.status, 200)
+  assert.equal(startRes.headers.get('content-type'), 'text/markdown; charset=utf-8')
+  assert.equal(startRes.headers.get('vary'), null)
+  assert.match(startRes.headers.get('cache-control') || '', /max-age=300/)
+  const startText = await startRes.text()
+  assert.equal(startText, read('../../START.md'))
+  assert.ok(startText.split('\n').length >= 1200, 'START.md must stay >= 1200 lines')
+
+  const upperRes = await req('/START.md', { headers: { 'Accept-Language': 'zh-CN' } })
+  assert.equal(upperRes.status, 308)
+  assert.equal(upperRes.headers.get('location'), '/start.md')
+  assert.equal(upperRes.headers.get('vary'), null)
+
+  const zhHead = await req('/zh/', { method: 'HEAD' })
+  assert.equal(zhHead.status, 200)
+  assert.equal(await zhHead.text(), '')
+  assert.equal(zhHead.headers.get('content-language'), 'zh-CN')
+  assert.match(zhHead.headers.get('content-security-policy') || '', /media-src 'self'/)
+
+  const assetFiles = readdirSync(new URL('../public/assets/', import.meta.url))
+  const mp4File = assetFiles.find((f) => /^next-stop\.[a-f0-9]{16}\.mp4$/.test(f))
+  const mp4TallFile = assetFiles.find((f) => /^next-stop-vertical\.[a-f0-9]{16}\.mp4$/.test(f))
+  const xlsxFile = assetFiles.find((f) => /^reconciliation\.[a-f0-9]{16}\.xlsx$/.test(f))
+  assert.ok(mp4File && mp4TallFile && xlsxFile, 'hashed mp4 & xlsx assets must exist')
+  for (const file of [mp4File, mp4TallFile, xlsxFile]) {
+    const res = await req('/assets/' + file, { method: 'HEAD' })
+    assert.equal(res.status, 200, file)
+    assert.equal(res.headers.get('cache-control'), 'public, max-age=31536000, immutable')
+  }
+
+  for (const [file, srcName] of [
+    [mp4File, 'next-stop.mp4'],
+    [mp4TallFile, 'next-stop-vertical.mp4'],
+  ]) {
+    const source = readFileSync(new URL('../assets/' + srcName, import.meta.url))
+    const total = source.byteLength
+
+    const headRes = await req('/assets/' + file, { method: 'HEAD' })
+    assert.equal(headRes.status, 200)
+    assert.equal(headRes.headers.get('accept-ranges'), 'bytes')
+    assert.equal(headRes.headers.get('content-length'), String(total))
+    assert.equal((await headRes.arrayBuffer()).byteLength, 0)
+
+    const fullRes = await req('/assets/' + file)
+    assert.equal(fullRes.status, 200)
+    assert.equal(fullRes.headers.get('accept-ranges'), 'bytes')
+    assert.equal(fullRes.headers.get('cache-control'), 'public, max-age=31536000, immutable')
+    assert.equal((await fullRes.arrayBuffer()).byteLength, total)
+
+    const r1 = await req('/assets/' + file, { headers: { Range: 'bytes=0-1' } })
+    assert.equal(r1.status, 206)
+    assert.equal(r1.headers.get('content-range'), `bytes 0-1/${total}`)
+    assert.equal(r1.headers.get('content-length'), '2')
+    assert.equal(r1.headers.get('accept-ranges'), 'bytes')
+    assert.equal(r1.headers.get('content-type'), 'video/mp4')
+    assert.ok(Buffer.from(await r1.arrayBuffer()).equals(source.subarray(0, 2)))
+
+    const r2 = await req('/assets/' + file, { headers: { Range: 'bytes=2-13' } })
+    assert.equal(r2.status, 206)
+    assert.equal(r2.headers.get('content-range'), `bytes 2-13/${total}`)
+    assert.equal(r2.headers.get('content-length'), '12')
+    assert.ok(Buffer.from(await r2.arrayBuffer()).equals(source.subarray(2, 14)))
+
+    const rSuffix = await req('/assets/' + file, { headers: { Range: 'bytes=-8' } })
+    assert.equal(rSuffix.status, 206)
+    assert.equal(rSuffix.headers.get('content-range'), `bytes ${total - 8}-${total - 1}/${total}`)
+    assert.ok(Buffer.from(await rSuffix.arrayBuffer()).equals(source.subarray(total - 8)))
+
+    const rOpen = await req('/assets/' + file, { headers: { Range: `bytes=${total - 4}-` } })
+    assert.equal(rOpen.status, 206)
+    assert.equal(rOpen.headers.get('content-range'), `bytes ${total - 4}-${total - 1}/${total}`)
+    assert.ok(Buffer.from(await rOpen.arrayBuffer()).equals(source.subarray(total - 4)))
+
+    const rOut = await req('/assets/' + file, { headers: { Range: 'bytes=99999999-100000000' } })
+    assert.equal(rOut.status, 416)
+    assert.equal(rOut.headers.get('content-range'), `bytes */${total}`)
+    assert.equal((await rOut.arrayBuffer()).byteLength, 0)
+
+    const rBad = await req('/assets/' + file, { headers: { Range: 'items=0-1' } })
+    assert.equal(rBad.status, 416)
+    assert.equal(rBad.headers.get('content-range'), `bytes */${total}`)
+
+    const rMulti = await req('/assets/' + file, { headers: { Range: 'bytes=0-1, 4-5' } })
+    assert.equal(rMulti.status, 200)
+    assert.equal((await rMulti.arrayBuffer()).byteLength, total)
+
+    const rIfRangeMiss = await req('/assets/' + file, {
+      headers: { Range: 'bytes=0-1', 'If-Range': '"stale-etag"' },
+    })
+    assert.equal(rIfRangeMiss.status, 200)
+    assert.equal((await rIfRangeMiss.arrayBuffer()).byteLength, total)
+
+    const rIfRangeHit = await req('/assets/' + file, {
+      headers: { Range: 'bytes=0-1', 'If-Range': '"asset-etag-v1"' },
+    })
+    assert.equal(rIfRangeHit.status, 206)
+    assert.equal(rIfRangeHit.headers.get('content-range'), `bytes 0-1/${total}`)
+
+    const r304 = await req('/assets/' + file, { headers: { 'If-None-Match': '"asset-etag-v1"' } })
+    assert.equal(r304.status, 304)
+    assert.equal(r304.headers.get('accept-ranges'), 'bytes')
+  }
+
+  for (const missingPath of [
+    '/compare/',
+    '/en/compare/',
+    '/zh/compare/',
+    '/api/version',
+    '/admin',
+    '/zh/index.html',
+  ]) {
+    const res = await req(missingPath)
+    assert.equal(res.status, 404, missingPath)
+    assert.equal(res.headers.get('x-robots-tag'), 'noindex')
+    assert.equal((await req(missingPath, { method: 'POST' })).status, 405)
+  }
+
+  assert.equal(language('zz,zh-TW;q=0.5,FR-fr;q=0.9'), 'fr')
+  assert.equal(route(parse('/?lang=ja'), 'en').redirect, '/ja/')
+  assert.equal(route(parse('/zh/guide'), 'en').redirect, '/zh/guide/')
+  assert.equal(route(parse('/start.md'), 'zh-CN').file, '/start.md')
+  assert.equal(route(parse('/START.md'), 'zh-CN').redirect, '/start.md')
+})

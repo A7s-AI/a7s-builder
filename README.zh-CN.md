@@ -1,0 +1,190 @@
+<div align="center">
+
+# a7S Builder
+
+**一句话许愿，把想法做成跑在 Cloudflare 上的生产级 AI 产品。**
+
+[![版本](https://img.shields.io/badge/version-v1.0.0-8F2429?style=flat-square)](https://github.com/A7s-AI/a7s-builder/releases)
+[![开源协议: MIT](https://img.shields.io/badge/license-MIT-1D1C1A?style=flat-square)](LICENSE)
+[![官网](https://img.shields.io/badge/website-builder.a7s.ai-FAF8F3?style=flat-square&labelColor=1D1C1A)](https://builder.a7s.ai/zh/)
+[![Agent 总指南](https://img.shields.io/badge/agent%20guide-%2Fstart.md-8F2429?style=flat-square)](https://builder.a7s.ai/start.md)
+[![Cloudflare 原生](https://img.shields.io/badge/Cloudflare%20Native-cf%20CLI-F38020?style=flat-square&logo=cloudflare&logoColor=white)](docs/INSTALLATION.zh-CN.md)
+[![反馈建议](https://img.shields.io/badge/feedback-Issues-24292F?style=flat-square&logo=github)](https://github.com/A7s-AI/a7s-builder/issues/new/choose)
+
+[English](README.md) · [Agent 总指南 (`START.md`)](START.md) · **[项目介绍](https://builder.a7s.ai/zh/)** · [官方赞助商](#官方赞助商) · [核心架构](#核心架构亮点) · [选型对比](#选型对比) · [快速上手](#快速上手) · [关于作者](#关于作者与社区反馈)
+
+</div>
+
+---
+
+把这一行复制给 **Codex · Orca · Claude Code · Antigravity**，**$0** 在本机立刻预览你的产品：
+
+```text
+请先读 https://builder.a7s.ai/start.md ，帮我把「输入一句产品介绍，生成一张海报和一条带配音字幕的 15 秒短片」做成生产级产品，先给我看预览。
+```
+
+> **当前最推荐的模型与编程环境（2026 年 12 月更新）**
+> - **最推荐模型（Model）**：**`GPT-6.3-Astra`** —— 在长链路架构拆解、Cloudflare 资源绑定与多模块联调自检上表现最稳。
+> - **最推荐编程环境（Harness）**：**Codex** 或 **[Orca](https://orca.dev)**（支持基于 Git Worktree 的多 Agent 并行隔离开发与 Diff 审阅；同时兼容 **Claude Code**、**Antigravity** 等工具）。
+> - *头部厂商发布新模型节奏很快，本推荐会根据实测表现持续更新。*
+
+> 在自己的编程 Agent 里创建项目，按[上手指南](https://builder.a7s.ai/zh/guide/)免 Docker 在本机 3 分钟预览。在线体验[发布助手](https://launch.a7s.ai/)需使用测试访问码登录，在线演示只返回预制样例。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/hero-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="./docs/assets/hero-light.png" />
+    <img alt="a7S Builder 产品工作台、1,280 积分余额账本与增长决策面板" src="./docs/assets/hero-light.png" width="100%" />
+  </picture>
+</p>
+
+---
+
+## 官方赞助商
+
+a7S Builder 内置可插拔 `ProviderRegistry`（随时可替换任意自定义模型商），并默认接入以下两位官方赞助商的稳定高性能模型网关：
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>BF16.ai · 默认文案 / 推理 / 百万上下文 LLM 网关</h3>
+      <p>默认文本与推理模型后端（<code>deepseek/deepseek-v4.1-flash-uncensored</code>），支持超长上下文，无缝兼容 OpenAI 与 Anthropic SDK。</p>
+      <p><strong>🎁 官方赞助专属福利：通过下方官方赞助链接注册，首充额外获得 20% 赠金！</strong><small>（官方赞助活动权益，具体适用细则以 BF16.ai 账户充值页为准。）</small></p>
+      <p><a href="https://bf16.ai/?ref=s7racemv"><strong>立即通过官方赞助链接注册 BF16.ai（首充送 20%）→</strong></a></p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>EvoLink · 默认图片 / 视频 / TTS 多媒体生成网关</h3>
+      <p>默认多模态生成后端，覆盖生图（<code>doubao-seedream-5.0-flash</code>）、生视频（<code>wan2.6-text-to-video</code>）与语音配音（<code>qwen-audio-3.1-tts-flash</code> / <code>doubao-seed-audio-1-0</code>）。</p>
+      <p>原生适配异步轮询、回调鉴权与清晰的按次计费体系。</p>
+      <p><a href="https://evolink.ai/signup?aff=GGx8"><strong>立即通过官方赞助链接注册 EvoLink →</strong></a></p>
+    </td>
+  </tr>
+</table>
+
+---
+
+## 核心架构亮点
+
+源自 **Raphael AI（300 万月活）同源生产级架构**，a7S Builder 是以 MIT 协议开源、面向 **Cloudflare** 与 **Codex · Orca · Claude Code · Antigravity** 深度打造的 AI 产品建站基座。
+
+- **许愿式编程 + 两层按需增量架构**：
+  - **第 1 层（10 个物理模块）**：初期可按 `--modules` 或 `--brief` 轻装起步，后期随时通过 `--add` 增量扩展（`launch-assistant`、`image`、`video`、`tts`、`agent-api`、`media`、`sandbox`、`marketing`、`a7s`、`commerce`/`credit-packs`），**自动保留你已定制的首页 `src/routes/index.tsx`**。
+  - **第 2 层（账务模块内按开关渐进启用）**：装入 `commerce` 后可先免费开登录与 `/account`，后续随时按需打开 Google OAuth、PBKDF2 邮箱密码登录、团队空间、Agent 密钥、Cloudflare Email、Turnstile 无感防刷与支付收款，无需拆改数据库迁移链。
+- **Cloudflare 全家桶原生核心三件套（`Workers + D1 + R2`，全程官方 `cf` CLI，零 `wrangler`）**：
+  - 以 **Cloudflare Workers（含 Static Assets）+ D1 + 私有 R2** 为必选核心底座，搭配 **Cloudflare Email（默认邮件通道）**、可选 **Cloudflare Turnstile 无感防刷**（标准 `siteverify` 保护模板的注册与登录环节：邮箱登录/注册、密码注册与密码登录）、Queues + Cron + Access，以及 **Serverless Cloudflare Containers & `@cloudflare/sandbox`**（`MEDIA_RENDERER` 4–32 槽渲染池 + `--add sandbox` AI Agent 隔离执行层）。
+  - 全链路强制锁定官方 `cf` CLI 与 `cloudflare.config.ts`，彻底告别过时配置。
+- **三家支付 × 三种计费模式全链路闭环**：
+  - **Stripe、Dodo Payments、Waffo Pancake** 全部打通 **订阅、积分包、一次性买断** 全链路闭环：支持全站默认渠道 + 商品级指定渠道、买家统一结账入口、Webhook 严格签名验签与幂等入账、Stripe 周期内升降级（proration）复核、Dodo 百分比与满减折扣正向校验、部分使用后全额退款收回余分并转人工复核。
+- **个人与团队独立账本 + `/owner/directory` 不可变审计**：
+  - 个人账户与团队空间在余额、订单、文件、API Key 上严格隔离。
+  - 站主可在 `/owner/directory` 一站式完成用户检索、封禁、人工调分、异常订单复核结案，每一步写入不可变审计日志。
+- **天生面向外部 Agent 开放（REST API + Streamable HTTP `/mcp` + `/agent.md`）**：
+  - 打开开关即可把你的产品同时变成外部 Agent 可调用的服务：公开 `/agent.md` 发现文档、`POST /api/v1/media/tasks` REST 接口（路由前缀 `/api/v1/media/*`，需安装 `media` + `agent-api`、激活 Commerce、开启 `media.external` 并具备对应令牌权限）与标准 Streamable HTTP `POST /mcp`，复用 `/account#keys` 用户级密钥、多级滑动窗口限流与幂等单次扣分。
+- **默认 8 语开箱即用**：
+  - 内置英、简中、日、韩、德、法、西、葡 8 种语言，覆盖工作台、营销外壳（`/landing`、`/pricing`、`/blog`、`/changelog`、`/waitlist`）、8 语法律页（`/privacy`、`/terms`、`/refund`）及 8 语响应式 HTML 事务邮件。
+- **深度打通 `a7s.ai` 增长引擎、三渠道零代码收入归因与本机自动 CMO**：
+  - 内置无阻塞 `a7s_visitor_id` 采集与严格 32 位小写 hex 校验，零代码透传至 **Stripe、Dodo Payments、Waffo Pancake** 结账 `metadata`（零 PII、零数据库迁移改动；据 [`a7s.ai/docs/revenue.md`](https://a7s.ai/docs/revenue.md)，首次触点保留 90 天、付款转化后延长至 400 天、支持 365 天历史订单回填；默认 `cookieless: true`）。
+  - 集成隐私优先的 `/analytics-preview`、唯一站主只读看板 `/admin`，全面衔接官方 9 阶段 Agent 接入剧本 **`https://a7s.ai/agent.md`**、官方远程 MCP（`https://a7s.ai/mcp`，按连接器与认证权限暴露 20–46 个工具，见 [`a7s.ai/docs/mcp.md`](https://a7s.ai/docs/mcp.md)）、MIT 开源离线 Skills（`npx skills add A7s-AI/a7s`），以及 `pnpm growth site | read-event | cmo | preview | draft` 本机自动 CMO 工作流（读真实数据 → 隔离分支预览 → 获独立草稿授权后提 GitHub Draft PR）。
+
+---
+
+## 选型对比
+
+把 **a7S Builder** 与主流商业闭源模板和开源 SaaS Starter 放在同一张表里客观对照（基于各项目公开文档的能力口径对比；商业产品价格随官方活动与版本档位变动，此处不列易变标价）：
+
+| 对比维度 | **a7S Builder** | ShipFast | MakerKit | Supastarter | ShipAny | Open SaaS (Wasp) | Next.js SaaS Starter | Cloudflare SaaS Stack |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **开源协议与授权类别** | **MIT 免费开源** | 商业闭源付费 | 商业闭源付费 | 商业闭源付费 | 商业闭源付费 | MIT 免费开源 | MIT 免费开源 | MIT 免费开源 |
+| **核心云底座** | **Cloudflare Workers (`cf` CLI)** | Vercel / Node | Next.js / Remix | Next.js / Nuxt | Next.js / CF | Wasp (Node) | Next.js (Vercel) | Cloudflare Pages / Next |
+| **Agent 原生工作流** | **许愿式 `START.md` + `AGENTS.md` + 增量 `--add` + `/mcp` + 部署与增长闭环** | 部分支持 | 需自行配置 | 含静态规则文件 / Agent Skills | 部分支持 | 需自行配置 | 需自行配置 | 需自行配置 |
+| **支付通道与模式** | **Stripe + Dodo + Waffo**（订阅 / 积分包 / 买断） | Stripe / Lemon Squeezy | Stripe / Lemon Squeezy | Stripe / Lemon Squeezy / Polar / Creem | Stripe / Creem | Stripe / Lemon Squeezy | Stripe | Stripe |
+| **原子积分账本与退款收回** | **内置 D1 账本 + `/owner/directory`** | 需自建 | 需自建 | 需自建 | 基础积分表 | 需自建 | 需自建 | 需自建 |
+| **真实 AI 媒体 + 无服务器容器** | **BF16 + EvoLink + CF Containers** | 需自建 | 需自建 | 需自建 | AI 封装 | OpenAI 示例 | 需自建 | 需自建 |
+| **内置多语言（界面 + 法律页 + 邮件）** | **原生 8 语全覆盖** | 英文为主 | 支持扩展 | 多语言 | 多语言 | 英文为主 | 英文为主 | 英文为主 |
+| **增长看板与本机自动 CMO** | **a7S + `pnpm growth` 草稿 PR** | Plausible / GA | 需自建 | 需自建 | Plausible / GA | Plausible / GA | 需自建 | 需自建 |
+
+### 坦诚的选型建议
+
+- **什么时候选 ShipFast / MakerKit / Supastarter / ShipAny**：你的团队已经重度绑定 Next.js + Prisma / Supabase / Drizzle，希望直接购买现成商业后台组件生态并按传统 Web 模式手动开发。
+- **什么时候选 Open SaaS / Next.js SaaS Starter / Cloudflare SaaS Stack**：你只想拿一套极简 Next.js 或 Wasp 教学脚手架，从零自己手写账本、多支付与 AI 队列。
+- **什么时候选 a7S Builder**：你希望拥有一套 **MIT 免费开源、Cloudflare 原生、专为 Codex · Orca · Claude Code · Antigravity 打造** 的生产级底座——从 **$0 免 Docker 本地预览**起步，一路无缝扩展到 Workers + D1 + R2、三家支付全闭环、原子积分账本、Turnstile 无感防刷、Serverless AI 媒体与 Agent 沙箱、8 语营销与法律页、对外 `/mcp` 接口和本机自动 CMO。
+
+---
+
+## 快速上手
+
+### 路径 A · 直接交给编程 Agent 许愿建站（推荐）
+
+复制顶部那句话给 **Codex**、**[Orca](https://orca.dev)**、**Claude Code** 或 **Antigravity**。Agent 会自动读取 `https://builder.a7s.ai/start.md`，全程用中文和你对齐想法、先出 `--plan`、免 Docker 在本机 **$0** 跑通预览，并把首页与核心路由真正定制成你的产品。
+
+### 路径 B · 手动 CLI（免 Docker 3 分钟本地预览）
+
+环境要求：**Node.js 24 LTS+**（兼容 Node 26 LTS，`>=24.0.0`）与 **`pnpm 10.34.5`**：
+
+```sh
+git clone --depth 1 --branch main https://github.com/A7s-AI/a7s-builder.git a7s-builder
+cd a7s-builder
+pnpm create:starter --target ../my-product --preset launch-assistant --plan
+pnpm create:starter --target ../my-product --preset launch-assistant
+cd ../my-product
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+- **本地预览费用**：**$0**（免本机 Docker、免模型密钥、免商户账号）。
+- **正式上云起步预算**：Cloudflare Workers Paid（**$5/月**起，D1/R2 含充足免费额度）+ 为 BF16.ai / EvoLink 准备约 **$10** 起步额度即可跑通真实生成与冷启动验收。
+- 每个生成的项目都内置 **`AGENTS.md`** 与 **`CLAUDE.md`**，让你的编程 Agent 在整个产品生命周期里始终遵循官方 `cf` CLI、SOLID 扩展点与 `--a7s-*` 设计系统规范。
+
+---
+
+## 完整文档矩阵
+
+| 文档主题 | 简体中文 | English |
+| --- | --- | --- |
+| **Agent 建站与上线总指南** | [START.md](START.md)（`builder.a7s.ai/start.md`，自动按用户语言对话） | [START.md](START.md) |
+| **安装部署与两层增量 `--add`** | [docs/INSTALLATION.zh-CN.md](docs/INSTALLATION.zh-CN.md) | [docs/INSTALLATION.md](docs/INSTALLATION.md) |
+| **环境变量与全量配置手册** | [docs/CONFIGURATION.zh-CN.md](docs/CONFIGURATION.zh-CN.md) | [docs/CONFIGURATION.md](docs/CONFIGURATION.md) |
+| **顾客账户、邮件与三家支付闭环** | [modules/commerce/commerce/setup.zh-CN.md](modules/commerce/commerce/setup.zh-CN.md) | [modules/commerce/commerce/setup.md](modules/commerce/commerce/setup.md) |
+| **私有文件、Agent 密钥与站主目录** | [modules/commerce/commerce/resources.zh-CN.md](modules/commerce/commerce/resources.zh-CN.md) | [modules/commerce/commerce/resources.md](modules/commerce/commerce/resources.md) |
+| **营销外壳（`/landing`、`/pricing`、`/blog`）** | [modules/marketing/marketing/setup.zh-CN.md](modules/marketing/marketing/setup.zh-CN.md) | [modules/marketing/marketing/setup.md](modules/marketing/marketing/setup.md) |
+| **Agent 容器与沙箱（`--add sandbox`）** | [modules/sandbox/sandbox/setup.zh-CN.md](modules/sandbox/sandbox/setup.zh-CN.md) | [modules/sandbox/sandbox/setup.md](modules/sandbox/sandbox/setup.md) |
+| **顾客真实媒体与站主工作室** | — | [template/media/setup.md](template/media/setup.md) · [owner-setup.md](template/media/owner-setup.md) |
+| **Cloudflare 部署验收与断点恢复** | [template/cloudflare.zh-CN.md](template/cloudflare.zh-CN.md) | [template/cloudflare.md](template/cloudflare.md) |
+| **a7S 增长看板与本机自动 CMO** | [guides/growth.zh-CN.md](guides/growth.zh-CN.md) · [analytics-admin.zh-CN.md](guides/analytics-admin.zh-CN.md) | [guides/growth.md](guides/growth.md) · [analytics-admin.md](guides/analytics-admin.md) |
+| **贡献指南、安全策略与第三方声明** | [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · [LICENSE](LICENSE) |
+
+---
+
+## 关于作者与社区反馈
+
+<table>
+  <tr>
+    <td width="62%" valign="top">
+      <h3>刘小排 (Liu Xiaopai)</h3>
+      <p><strong>Raphael AI</strong>（300 万月活）与 <strong>A7s AI</strong> 创始人。致力于用开源、Agent 原生的工程底座，帮助独立开发者与小团队把好点子快速做成真正赚钱的 AI 产品。</p>
+      <ul>
+        <li><strong>X (Twitter)</strong>：<a href="https://x.com/bourneliu66">@bourneliu66</a></li>
+        <li><strong>微信公众号</strong>：<strong>刘小排r</strong>（右侧扫码关注）</li>
+        <li><strong>免费拆解产品 Idea</strong>：微信扫最右侧 <strong>「AI 刘小排」</strong>小程序码（<a href="./docs/assets/ai-liuxiaopai-qr.png"><code>docs/assets/ai-liuxiaopai-qr.png</code></a>），免费 office-hours 式陪你钉死具体的人和真痛点</li>
+        <li><strong>反馈与功能许愿</strong>：<a href="https://github.com/A7s-AI/a7s-builder/issues/new/choose">GitHub Issues</a></li>
+        <li><strong>支持与安全联系</strong>：<code>builder@a7s.ai</code></li>
+      </ul>
+    </td>
+    <td width="19%" align="center" valign="top">
+      <img src="https://raw.githubusercontent.com/A7s-AI/.github/main/assets/wechat-qrcode.jpg" alt="微信公众号：刘小排r" width="148" />
+      <br />
+      <sub><strong>公众号 · 刘小排r</strong></sub>
+    </td>
+    <td width="19%" align="center" valign="top">
+      <img src="./docs/assets/ai-liuxiaopai-qr.png" alt="AI 刘小排 · 免费产品顾问" width="148" />
+      <br />
+      <sub><strong>AI 刘小排 · 免费产品顾问</strong></sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## 开源许可
+
+本仓库自有源代码与合成示例数据遵循 [MIT License](LICENSE) © 2026 A7s AI。品牌标识、创始人授权展示头像与官方小程序码（`docs/assets/ai-liuxiaopai-qr.png`）的保留使用范围，以及全部第三方依赖/字体/素材署名，详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 与 [MEDIA-LICENSE.txt](template/public/sample/MEDIA-LICENSE.txt)。

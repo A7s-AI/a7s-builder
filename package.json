@@ -1,0 +1,26 @@
+{
+  "name": "@a7s-ai/a7s-builder",
+  "private": true,
+  "version": "1.0.0",
+  "license": "MIT",
+  "author": "A7s AI <builder@a7s.ai>",
+  "homepage": "https://builder.a7s.ai",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/A7s-AI/a7s-builder.git"
+  },
+  "bugs": {
+    "url": "https://github.com/A7s-AI/a7s-builder/issues",
+    "email": "builder@a7s.ai"
+  },
+  "type": "module",
+  "packageManager": "pnpm@10.34.5",
+  "scripts": {
+    "create:starter": "node scripts/create.mjs",
+    "test": "node --test scripts/*.test.mjs",
+    "growth": "node scripts/growth.mjs"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  }
+}

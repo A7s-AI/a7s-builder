@@ -1,0 +1,33 @@
+# a7S Builder website
+
+This package builds the eight-language homepage with three prebuilt interactive product examples (Animated MV Studio, Creator Offer Builder, and Store Reconciliation), the quick start guide, and canonical `/start.md` on [builder.a7s.ai](https://builder.a7s.ai/en/). The homepage FAQ also includes a prebuilt Launch Studio example. The [separate demo](https://launch.a7s.ai/) runs on its own host. Generated products use the separate `template/` tree.
+
+## Preview and verify
+
+Use a Node.js version supported by `package.json` and the pinned pnpm. From `website/`, run:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm test
+pnpm build
+pnpm test:e2e
+```
+
+The browser suite uses a local Playwright Chromium installation and starts its own preview server. Set `BUILDER_SITE_PORT` to override the isolated local test port.
+
+## Build & content notes
+
+- `pnpm generate` copies the repository root `START.md` into `public/start.md` and renders all eight locales (`en`, `zh`, `ja`, `ko`, `de`, `es`, `fr`, `pt`) along with content-addressed CSS, JS, fonts, WebP stills, H.264/AAC MP4 clips (`preload="none"`), Excel workbooks, and OpenGraph assets.
+- Edit copy in `content/<locale>.mjs`. Keep the four homepage prompts separate from the three guide examples. The renderer supplies the same English start URL to each one.
+- `home.mjs` renders the three login-free interactive product examples, credit ledger receipts, and channel funnel numbers. `client.js` switches the prebuilt examples, loads MP4 clips strictly on demand, computes all 8 creator offer combinations, renders a brand-view modal preview plus standalone offline HTML export, and drives the 6-sheet reconciliation workbook view. The stage filters show the first 5, 9, 11 or all 16 entries in the capability list.
+- The founder supplied the Raphael AI monthly user count and shared architecture statement. Keep that note separate from the sample examples. The small portrait in `assets/raphael.webp` comes from the public Raphael AI header. The site serves it locally.
+- `GET /start.md` always serves `200 OK` with `Content-Type: text/markdown; charset=utf-8` and never redirects on `Accept-Language`. `GET /START.md` returns `308 Permanent Redirect` to `/start.md`.
+- `pnpm social` regenerates the checked-in OpenGraph covers (`assets/social/home-*.jpg` and `guide-*.jpg`) offline.
+- The only Worker binding is `ASSETS`. The website contains no secrets, account endpoints, inference routes, or event collectors.
+- License: Free and open source under the MIT License · Author: A7s AI (`builder@a7s.ai`).
+
+## 中文维护说明
+
+这里是 [a7S Builder 官网](https://builder.a7s.ai/zh/) 的独立源码。页面中的三个互动产品案例（动画 MV 工作室、视频博主报价助手、电商对账助手）、积分小票与渠道数据均为免登录预制示例。Builder 自有代码已按 MIT 协议免费开源。八种语言共用唯一英文启动文档 `/start.md`。
+
+安装依赖后，在本目录依次运行 `pnpm test`、`pnpm build`、`pnpm check:deploy` 与 `pnpm test:e2e`，检查静态页面、Worker、八语布局、交互与无障碍。运行浏览器测试前，先关闭当前工作区手动启动的 Vite 预览服务。

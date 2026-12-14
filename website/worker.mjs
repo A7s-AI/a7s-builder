@@ -1,0 +1,179 @@
+import { language, localeKey, locales, root } from './locales.mjs'
+
+const knownPages = new Set(['', 'guide'])
+
+// Each public HTML document has an explicit language path.
+// /start.md is a canonical language-neutral Markdown resource and NEVER redirects on Accept-Language.
+export function route(url, accept) {
+  const { pathname: path, searchParams } = url
+  if (path === '/start.md') return { file: '/start.md', markdown: true }
+  if (path === '/START.md') return { redirect: '/start.md', temporary: false }
+  if (path === '/sitemap.xml' || path === '/robots.txt' || path === '/favicon.svg' ||
+      /^\/assets\/[a-z0-9.-]+\.(css|js|webp|woff2|txt|jpg|png|mp4|xlsx)$/.test(path)) {
+    return { file: path }
+  }
+  if (path === '/favicon.ico') return { redirect: '/favicon.svg', temporary: false }
+
+  const preferred = localeKey(searchParams.get('lang')) ?? language(accept)
+  const match = path.match(/^\/(?:([a-z]{2}(?:[-_][a-z]{2,4})?)(?:\/|$))?(guide)?\/?$/i)
+  const lang = match?.[1] && localeKey(match[1])
+  const slug = match?.[2]?.toLowerCase() ?? ''
+  if (!match || (match[1] && !lang) || !knownPages.has(slug)) {
+    return { missing: localeKey(path.split('/')[1]) ?? preferred }
+  }
+  const canonical = '/' + (lang ?? preferred) + '/' + (slug ? slug + '/' : '')
+  if (!lang || canonical !== path) {
+    const query = new URLSearchParams(searchParams)
+    query.delete('lang')
+    return { redirect: canonical + (query.size ? '?' + query : ''), temporary: !lang }
+  }
+  return { file: canonical + 'index.html', lang }
+}
+
+const hashedAssetPattern = /^\/assets\/.+\.[a-f0-9]{16}\.[a-z0-9]+$/
+
+export function parseSingleByteRange(rangeHeader, total) {
+  if (typeof rangeHeader !== 'string' || !Number.isSafeInteger(total) || total < 0) return { status: 416 }
+  const trimmed = rangeHeader.trim()
+  const unitMatch = /^bytes=(.+)$/i.exec(trimmed)
+  if (!unitMatch) return { status: 416 }
+  const spec = unitMatch[1].trim()
+  if (spec.includes(',')) return { status: 200 }
+  const match = /^(\d*)-(\d*)$/.exec(spec)
+  if (!match || (!match[1] && !match[2])) return { status: 416 }
+  if (total === 0) return { status: 416 }
+  const [, startStr, endStr] = match
+  if (!startStr) {
+    const suffix = Number(endStr)
+    if (!Number.isSafeInteger(suffix) || suffix <= 0) return { status: 416 }
+    const start = Math.max(0, total - suffix)
+    return { status: 206, start, end: total - 1 }
+  }
+  const start = Number(startStr)
+  if (!Number.isSafeInteger(start) || start >= total) return { status: 416 }
+  if (!endStr) return { status: 206, start, end: total - 1 }
+  const end = Number(endStr)
+  if (!Number.isSafeInteger(end) || start > end) return { status: 416 }
+  return { status: 206, start, end: Math.min(end, total - 1) }
+}
+
+export function ifRangeMatches(ifRange, headers) {
+  if (!ifRange) return true
+  const trimmed = ifRange.trim()
+  if (trimmed.startsWith('W/') || trimmed.startsWith('"')) {
+    const etag = headers.get('ETag')?.trim()
+    return Boolean(etag && !trimmed.startsWith('W/') && !etag.startsWith('W/') && trimmed === etag)
+  }
+  const lastModified = headers.get('Last-Modified')?.trim()
+  return Boolean(lastModified && trimmed === lastModified)
+}
+
+const securityHeaders = {
+  'Content-Security-Policy': "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self'",
+  'Referrer-Policy': 'no-referrer',
+  'X-Content-Type-Options': 'nosniff',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url)
+    const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+    if (!isLocal && url.hostname !== new URL(root).hostname) return new Response(null, { status: 404 })
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      return new Response(null, { status: 405, headers: { ...securityHeaders, Allow: 'GET, HEAD' } })
+    }
+    const target = route(url, request.headers.get('Accept-Language'))
+    if (target.redirect) {
+      return new Response(null, {
+        status: target.temporary ? 302 : 308,
+        headers: {
+          ...securityHeaders,
+          Location: target.redirect,
+          'Cache-Control': target.temporary ? 'no-store' : 'public, max-age=3600',
+          ...(target.temporary ? { Vary: 'Accept-Language' } : {}),
+        },
+      })
+    }
+    const isMp4 = Boolean(target.file?.endsWith('.mp4'))
+    const get = (filePath, method = request.method, forwardRange = !isMp4) => {
+      const headers = new Headers()
+      const keys = forwardRange
+        ? ['range', 'if-range', 'if-none-match', 'if-modified-since']
+        : ['if-none-match', 'if-modified-since']
+      for (const key of keys) {
+        const val = request.headers.get(key)
+        if (val) headers.set(key, val)
+      }
+      return env.ASSETS.fetch(new Request(new URL(filePath, url), { method, headers }))
+    }
+    let response = target.file && await get(target.file)
+    const missing = !response || response.status === 404
+    const lang = target.lang ?? target.missing ?? 'en'
+    if (missing) response = await get('/' + lang + '/404.html', request.method, false)
+
+    const output = new Headers(response.headers)
+    for (const [key, value] of Object.entries(securityHeaders)) output.set(key, value)
+    if (missing) {
+      output.set('X-Robots-Tag', 'noindex')
+      output.set('Content-Language', locales[lang][1])
+      output.set('Cache-Control', 'no-store')
+    } else if (target.markdown) {
+      output.set('Content-Type', 'text/markdown; charset=utf-8')
+      output.set('Cache-Control', 'public, max-age=300, must-revalidate')
+      output.delete('Vary')
+    } else {
+      if (target.lang) output.set('Content-Language', locales[lang][1])
+      const cacheControl = !target.file.startsWith('/assets/')
+        ? 'public, max-age=0, must-revalidate'
+        : hashedAssetPattern.test(target.file)
+          ? 'public, max-age=31536000, immutable'
+          : 'public, max-age=3600, must-revalidate'
+      output.set('Cache-Control', cacheControl)
+    }
+
+    if (!missing && isMp4) {
+      output.set('Accept-Ranges', 'bytes')
+      if (!output.get('Content-Type')) output.set('Content-Type', 'video/mp4')
+      if (response.status === 304) {
+        return new Response(null, { status: 304, headers: output })
+      }
+      if (request.method === 'HEAD') {
+        if (!output.has('Content-Length')) {
+          const sized = await get(target.file, 'GET', false)
+          const total = (await sized.arrayBuffer()).byteLength
+          output.set('Content-Length', String(total))
+        }
+        return new Response(null, { status: response.status, headers: output })
+      }
+      const rangeHeader = request.headers.get('Range')
+      if (rangeHeader && response.status === 200) {
+        const bytes = await response.arrayBuffer()
+        const total = bytes.byteLength
+        if (!ifRangeMatches(request.headers.get('If-Range'), output)) {
+          output.set('Content-Length', String(total))
+          return new Response(bytes, { status: 200, headers: output })
+        }
+        const parsed = parseSingleByteRange(rangeHeader, total)
+        if (parsed.status === 416) {
+          output.set('Content-Range', `bytes */${total}`)
+          output.set('Content-Length', '0')
+          return new Response(null, { status: 416, headers: output })
+        }
+        if (parsed.status === 206) {
+          const slice = bytes.slice(parsed.start, parsed.end + 1)
+          output.set('Content-Range', `bytes ${parsed.start}-${parsed.end}/${total}`)
+          output.set('Content-Length', String(slice.byteLength))
+          return new Response(slice, { status: 206, headers: output })
+        }
+        output.set('Content-Length', String(total))
+        return new Response(bytes, { status: 200, headers: output })
+      }
+    }
+
+    return new Response(request.method === 'HEAD' ? null : response.body, {
+      status: missing ? 404 : response.status,
+      headers: output,
+    })
+  },
+}

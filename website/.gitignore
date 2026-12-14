@@ -1,0 +1,6 @@
+/dist/
+/node_modules/
+/.cloudflare/
+/playwright-report/
+/test-results/
+/public/

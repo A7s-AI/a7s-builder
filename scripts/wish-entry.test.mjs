@@ -1,0 +1,276 @@
+import assert from 'node:assert/strict'
+import { readdir, readFile } from 'node:fs/promises'
+import test from 'node:test'
+
+const root = new URL('../', import.meta.url)
+const read = path => readFile(new URL(path, root), 'utf8')
+
+const repository = 'https://github.com/A7s-AI/a7s-builder'
+const startGuide = 'https://builder.a7s.ai/start.md'
+const advisorQrUrl = 'https://builder.a7s.ai/assets/ai-liuxiaopai-qr.png'
+
+const readmeSpecs = [
+  {
+    file: 'README.md',
+    zh: false,
+    prompt: 'Please read https://builder.a7s.ai/start.md first, then turn “Create a poster and a narrated, captioned 15-second video from one product description” into a production-ready product. Show me a preview first.',
+    site: 'https://builder.a7s.ai/en/',
+    siteLabel: 'Project Overview',
+    demoLabel: 'Launch Studio',
+    phrases: ['Build in your own coding agent', 'test access code', 'only pre-made samples'],
+  },
+  {
+    file: 'README.zh-CN.md',
+    zh: true,
+    prompt: '请先读 https://builder.a7s.ai/start.md ，帮我把「输入一句产品介绍，生成一张海报和一条带配音字幕的 15 秒短片」做成生产级产品，先给我看预览。',
+    site: 'https://builder.a7s.ai/zh/',
+    siteLabel: '项目介绍',
+    demoLabel: '发布助手',
+    phrases: ['在自己的编程 Agent 里创建项目', '测试访问码', '只返回预制样例'],
+  },
+]
+
+function githubAnchor(title) {
+  return title
+    .toLowerCase()
+    .replace(/[`*_~]/g, '')
+    .replace(/[^\p{L}\p{N}\s-]/gu, '')
+    .trim()
+    .replaceAll(' ', '-')
+}
+
+function extractAnchors(markdown) {
+  const seen = new Map()
+  const anchors = []
+  let inFence = false
+  for (const line of markdown.split('\n')) {
+    if (/^```/.test(line.trim())) {
+      inFence = !inFence
+      continue
+    }
+    if (inFence) continue
+    const match = line.match(/^#{1,6} (.+)$/)
+    if (!match) continue
+    const base = githubAnchor(match[1])
+    const count = seen.get(base) ?? 0
+    seen.set(base, count + 1)
+    anchors.push(count === 0 ? base : `${base}-${count}`)
+  }
+  return anchors
+}
+
+for (const spec of readmeSpecs) {
+  test(`${spec.file} opens with v1.0.0 metadata, wish prompt, sponsors, hero, comparison, and author`, async () => {
+    const entry = await read(spec.file)
+    assert.ok(entry.includes('# a7S Builder'))
+    assert.ok(entry.includes('v1.0.0'))
+    assert.ok(entry.includes('](START.md)'))
+    assert.ok(entry.includes(['```text', spec.prompt, '```'].join('\n')))
+    assert.ok(entry.includes(startGuide))
+    assert.ok(entry.includes('https://bf16.ai/?ref=s7racemv'))
+    assert.ok(entry.includes('https://evolink.ai/signup?aff=GGx8'))
+    assert.ok(entry.includes('./docs/assets/hero-light.png'))
+    assert.ok(entry.includes('./docs/assets/hero-dark.png'))
+    assert.ok(entry.includes('./docs/assets/ai-liuxiaopai-qr.png'))
+    assert.ok(entry.includes('https://x.com/bourneliu66'))
+    assert.ok(entry.includes('GPT-6.3-Astra'))
+    assert.ok(entry.includes('https://orca.dev'))
+    assert.ok(entry.includes('Codex · Orca · Claude Code · Antigravity'))
+    assert.ok(entry.includes('builder@a7s.ai'))
+    assert.ok(entry.includes(`[${spec.siteLabel}](${spec.site})`))
+    assert.ok(entry.includes(`](${spec.site}guide/)`))
+    assert.ok(entry.includes(`[${spec.demoLabel}](https://launch.a7s.ai/)`))
+    for (const phrase of spec.phrases) assert.ok(entry.includes(phrase), phrase)
+    assert.doesNotMatch(entry, /\/compare\/|private beta|私有内测|私有仓库|计划以 MIT 许可开源|\bCursor\b|AI Gateway/i)
+  })
+}
+
+test('canonical START.md enforces agent rules, preview-first flow, owner deployment, and analytics access', async () => {
+  const doc = await read('START.md')
+  assert.ok(doc.split('\n').length >= 1200, `START.md must be encyclopedic (>=1200 lines), got ${doc.split('\n').length}`)
+  assert.doesNotMatch(doc, /\bCursor\b|AI Gateway/i)
+  assert.doesNotMatch(doc, /"demoMode"\s*:\s*(?:true|false)/)
+  const blocks = [...doc.matchAll(/^[ \t]*```sh\n([\s\S]*?)\n[ \t]*```$/gm)]
+  assert.ok(blocks.length >= 3, 'expected preview, existing-site plan, and owner deployment shell blocks')
+
+  const previewSteps = blocks[0][1].split('\n')
+  assert.doesNotMatch(blocks[0][1], /media:owner|deploy|--secrets-file/)
+  assert.deepEqual(previewSteps.slice(0, 3), [
+    'git clone --depth 1 --branch main ' + repository + '.git a7s-builder',
+    'cd a7s-builder',
+    'git rev-parse HEAD',
+  ])
+  const create = 'pnpm create:starter --target ../my-product --preset launch-assistant'
+  assert.deepEqual(previewSteps.slice(-5), [
+    create + ' --plan',
+    create,
+    'cd ../my-product',
+    'pnpm install --frozen-lockfile',
+    'pnpm dev',
+  ])
+
+  const ownerCmd = 'pnpm media:owner --secrets-file /absolute/private/keys.json'
+  const ownerBlock = blocks.find(block => block[1].trim() === ownerCmd)
+  assert.ok(ownerBlock, 'expected exact owner studio command block')
+  const preflight = doc.indexOf('pnpm media:owner --dry-run')
+  assert.ok(preflight > blocks[0].index && preflight < ownerBlock.index)
+  const setup = doc.slice(preflight, ownerBlock.index)
+  for (const name of ['0600', 'EVOLINK_API_KEY', 'BF16_API_KEY']) assert.ok(setup.includes(name), name)
+
+  for (const required of [
+    'https://github.com/A7s-AI/a7s-builder',
+    'https://builder.a7s.ai',
+    'First-Reply Orientation Rule',
+    'Search Live Docs',
+    'https://developers.cloudflare.com/llms.txt',
+    'https://developers.cloudflare.com/cf/llms.txt',
+    'cf cli search',
+    'cf schema',
+    'GPT-6.3-Astra',
+    'https://orca.dev',
+    'gh issue create --repo A7s-AI/a7s-builder',
+    'https://challenges.cloudflare.com/turnstile/v0/siteverify',
+    '--add sandbox',
+    `![AI Liu Xiaopai — Free Product Advisor (WeChat Scan)](${advisorQrUrl})`,
+    'Node.js 24 LTS+',
+    'pnpm 10.34.5',
+    'NEVER install or invoke `wrangler`',
+    '$10',
+    'https://bf16.ai/?ref=s7racemv',
+    'https://api.bf16.ai/v1/models',
+    'https://bf16.ai/llms.txt',
+    'npx -y bf16-mcp-server',
+    'https://evolink.ai/signup?aff=GGx8',
+    'https://mcp.evolink.ai/mcp',
+    'npx -y @evolinkai/mcp',
+    'https://evolink.ai/llms.txt',
+    'https://evolink.ai/docs/llms.txt',
+    'https://direct.evolink.ai/v1/models',
+    '@cloudflare/sandbox',
+    'STARTER_COMMERCE_EMAIL=true',
+    'node commerce/local.mjs',
+    '--rotate',
+    '/media',
+    '/analytics-preview?lang=en',
+    '/admin?lang=en',
+    'analyticsAdmin.read',
+    'A7S_STATS_API_KEY',
+    'https://a7s.ai/agent.md',
+    'https://a7s.ai/mcp',
+    'https://a7s.ai/docs/mcp.md',
+    'npx skills add A7s-AI/a7s',
+    'a7s_visitor_id',
+    'a7s-privacy.js',
+    'a7s-quality-privacy.js',
+    'pnpm growth',
+    '@bourneliu66',
+    'builder@a7s.ai',
+  ]) {
+    assert.ok(doc.includes(required), `START.md missing required token: ${required}`)
+  }
+
+  const repoBlob = repository + '/blob/main/'
+  for (const guide of [
+    'docs/INSTALLATION.md',
+    'docs/CONFIGURATION.md',
+    'guides/analytics-admin.md',
+    'guides/growth.md',
+    'modules/commerce/commerce/setup.md',
+    'modules/commerce/commerce/resources.md',
+    'modules/marketing/marketing/setup.md',
+    'modules/sandbox/sandbox/setup.md',
+    'template/cloudflare.md',
+    'template/media/owner-setup.md',
+    'template/media/setup.md',
+  ]) {
+    assert.ok(doc.includes('](' + repoBlob + guide), `START.md missing repo link: ${guide}`)
+  }
+  const account = await read('modules/commerce/commerce/setup.md')
+  assert.ok(account.includes('](resources.md)'))
+  const resources = await read('modules/commerce/commerce/resources.md')
+  for (const route of ['/account#files', '/account#keys', '/owner/directory']) {
+    assert.ok(resources.includes(route), route)
+  }
+  assert.equal(JSON.parse(await read('template/package.json')).scripts['media:owner'], 'node media/owner-setup.mjs')
+})
+
+test('P1-6: public English and Chinese docs match real /api/v1/media/* HTTP routes in template/src/media/http.ts', async () => {
+  const httpSource = await read('template/src/media/http.ts')
+  assert.ok(httpSource.includes("path === '/tasks'"), 'expected POST /api/v1/media/tasks route in http.ts')
+  assert.ok(httpSource.includes("path === '/usage'"), 'expected GET /api/v1/media/usage route in http.ts')
+  assert.ok(httpSource.includes('cancel|assets\\/([a-z]+)'), 'expected GET/HEAD /api/v1/media/tasks/:id/assets/:asset route in http.ts')
+
+  const publicDocs = [
+    'README.md',
+    'README.zh-CN.md',
+    'START.md',
+    'docs/CONFIGURATION.md',
+    'docs/CONFIGURATION.zh-CN.md',
+    'docs/INSTALLATION.md',
+    'docs/INSTALLATION.zh-CN.md',
+  ]
+  const idSeg = '(?::[a-zA-Z0-9_-]+|\\{[a-zA-Z0-9_-]+\\}|[a-zA-Z0-9_-]+)'
+  const allowedByMethod = {
+    POST: [
+      /^\/api\/v1\/media\/tasks$/,
+      new RegExp(`^/api/v1/media/tasks/${idSeg}/cancel$`),
+    ],
+    GET: [
+      /^\/api\/v1\/media\/usage$/,
+      /^\/api\/v1\/media\/tasks$/,
+      new RegExp(`^/api/v1/media/tasks/${idSeg}$`),
+      new RegExp(`^/api/v1/media/tasks/${idSeg}/assets/${idSeg}$`),
+    ],
+    HEAD: [
+      new RegExp(`^/api/v1/media/tasks/${idSeg}/assets/${idSeg}$`),
+    ],
+  }
+  for (const file of publicDocs) {
+    const doc = await read(file)
+    // Forbid stale `POST /api/v1/media` without `/tasks`
+    assert.doesNotMatch(
+      doc,
+      /POST\s+\/api\/v1\/media(?![/a-zA-Z0-9_-])/,
+      `${file} must use POST /api/v1/media/tasks instead of POST /api/v1/media`,
+    )
+    for (const [, method, route] of doc.matchAll(/\b(GET|POST|HEAD)\s+(\/api\/v1\/media[^\s`)"',。，；]*)/g)) {
+      const patterns = allowedByMethod[method] ?? []
+      assert.ok(
+        patterns.some(pat => pat.test(route)),
+        `${file} has invalid ${method} media route: ${method} ${route}`,
+      )
+    }
+  }
+})
+
+test('repository, docs, templates, and module guides link to existing files and headings', async () => {
+  const prefix = repository + '/blob/main/'
+  const folders = [
+    '',
+    'docs/',
+    'guides/',
+    'modules/commerce/commerce/',
+    'modules/marketing/marketing/',
+    'modules/sandbox/sandbox/',
+    'template/',
+    'template/media/',
+  ]
+  for (const folder of folders) {
+    for (const file of await readdir(new URL(folder, root))) {
+      if (!file.endsWith('.md')) continue
+      const source = new URL(folder + file, root)
+      const doc = await readFile(source, 'utf8')
+      for (const [, link] of doc.matchAll(/\]\(([^)]+)\)/g)) {
+        if (link === repository || (/^https?:/.test(link) && !link.startsWith(prefix))) continue
+        const target = link.startsWith(prefix) ? new URL(link.slice(prefix.length), root) : new URL(link, source)
+        const heading = decodeURIComponent(target.hash.slice(1))
+        target.hash = ''
+        const body = await readFile(target, 'utf8')
+        if (heading) {
+          const anchors = extractAnchors(body)
+          assert.ok(anchors.includes(heading), `${folder + file} → ${link} (missing #${heading})`)
+        }
+      }
+    }
+  }
+})

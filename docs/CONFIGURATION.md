@@ -1,0 +1,115 @@
+# Configuration & Environment Reference
+
+[简体中文](CONFIGURATION.zh-CN.md) · [Installation Guide](INSTALLATION.md) · [Agent Guide (`START.md`)](../START.md)
+
+a7S Builder cleanly separates **build-time configuration** (read from `site.config.json` and shell `STARTER_*` variables during `cf build` / `cf deploy`) from **runtime Worker bindings & secrets** (read from `env.*` via `.dev.vars` locally or Cloudflare Worker secrets in production).
+
+> See [`template/.dev.vars.example`](../template/.dev.vars.example) for a copy-ready runtime template. Never commit `.dev.vars`, `.env*`, or `*.secrets.json`.
+
+---
+
+## 1. How `DEMO_MODE` Is Derived (Live AI & Commerce Activation)
+
+`site.config.json` **does not** have a `demoMode` field — adding a `demoMode` key to `site.config.json` is a no-op. Instead, the Worker's `DEMO_MODE` binding is **automatically derived at build time** by `cloudflare.config.ts` and `commerce/bindings.ts` (and strictly asserted by `scripts/deployment.mjs` as `DEMO_MODE === String(!commerce && !media)`):
+
+- **Default (`DEMO_MODE='true'`)**: Every generation route returns prebuilt sample files at **$0 cost** even if `BF16_API_KEY` or `EVOLINK_API_KEY` is present in `.dev.vars`.
+- **Automatic switch to `DEMO_MODE='false'`**: Happens automatically whenever **either** condition is active (and `officialDemo` / `testProtection` are `false`):
+  1. **Live Media** (`template/scripts/runtime.ts` `checkRuntime()` contract): Requires `media` to be installed **and** either active Commerce (`STARTER_COMMERCE_ACTIVE=true`) or dedicated standalone `owner` mode (`pnpm media:owner`), then merge `media.enabled: true` together with `units` for your installed capabilities, `callbackOrigin`, and `outputHosts` into `site.config.json` (plus matching D1/R2/Queue/Container resources). Enabling Commerce alone without `media.enabled: true` sets `DEMO_MODE='false'` for Commerce routes but does **not** emit `MEDIA_LIVE`.
+  2. **Live Commerce**: Build-time shell variable `STARTER_COMMERCE_ACTIVE=true` is set (along with `STARTER_COMMERCE_DB_ID`, `STARTER_COMMERCE_ORIGIN`, and `STARTER_COMMERCE_MODE`).
+- **Official website showcase vs. self-hosted project**: Prebuilt demos on `builder.a7s.ai` and `launch.a7s.ai` (`officialDemo: true`) are permanently locked to Demo Mode. To test **real AI generation** in your own self-hosted project:
+  1. Ensure `officialDemo: false` and `testProtection: false` in `site.config.json`.
+  2. Install `media` and select active Commerce (`STARTER_COMMERCE_ACTIVE=true`) or standalone `owner` mode (`pnpm media:owner`), then merge `media.enabled: true` plus `media.units` (matching installed capabilities), `media.callbackOrigin`, and `media.outputHosts` into `site.config.json`.
+  3. Provide `BF16_API_KEY` and/or `EVOLINK_API_KEY` in untracked `.dev.vars` (for local `cf dev`) or an external `0600` JSON secrets file (for `cf deploy` / `media:owner`).
+
+---
+
+## 2. Build-Time Shell Variables (`process.env.STARTER_*`)
+
+Set these in the shell **before** `cf build` / `cf deploy` (they are compiled into Worker bindings by `cloudflare.config.ts`, `commerce/bindings.ts`, and `media/config.ts` — placing them only in `.dev.vars` has no effect):
+
+| Variable | Module | Default | Description |
+| --- | --- | --- | --- |
+| `STARTER_RATE_LIMIT_DB_ID` | Core | unset | D1 UUID to bind shared `RATE_LIMIT_DB` (`migrations/0001_rate_limits.sql`); falls back to process-local memory when unset |
+| `STARTER_TURNSTILE_SITE_KEY` / `STARTER_TURNSTILE_HOSTNAMES` | Core / Turnstile | unset | Enable optional **Cloudflare Turnstile** bot protection on template account sign-up and sign-in (email magic-link login/sign-up `login`, password registration `signup`, password login `login`); binds `TURNSTILE_SECRET_KEY` secret |
+| `STARTER_MEDIA_OWNER_DB_ID` | Media Owner | unset | Dedicated D1 UUID for owner studio (`pnpm media:owner` manages this automatically) |
+| `STARTER_MEDIA_OWNER_ORIGIN` | Media Owner | unset | Exact HTTPS Worker origin for owner studio |
+| `STARTER_VERSION_READ_TOKEN` | Deploy CLI | unset | Local bearer token used by `scripts/deploy.mjs` to inspect protected `/api/version` |
+| `STARTER_COMMERCE_ACTIVE` | Commerce | unset | Set `'true'` to bind Commerce D1, auth, mail, and payment configuration |
+| `STARTER_COMMERCE_DB_ID` | Commerce | unset | Required D1 UUID when `STARTER_COMMERCE_ACTIVE=true` |
+| `STARTER_COMMERCE_ORIGIN` | Commerce | unset | Exact origin (`https://...`, or `http://127.0.0.1:<port>` in `test` mode) |
+| `STARTER_COMMERCE_MODE` | Commerce | unset | Required `'test'` or `'live'` when Commerce is active |
+| `STARTER_COMMERCE_TEAMS` | Commerce | `'false'` | Enable optional team workspaces & invitations |
+| `STARTER_COMMERCE_AGENT` | Commerce | `'false'` | Enable user-scoped `/account#keys` Agent API tokens |
+| `STARTER_COMMERCE_PASSWORD` | Commerce | unset | Set `'true'` to enable PBKDF2-SHA256 email + password auth |
+| `STARTER_COMMERCE_GOOGLE` | Commerce | unset | Set `'true'` (HTTPS origin only) to enable Google OpenID Connect |
+| `STARTER_COMMERCE_EMAIL` | Commerce Mail | unset | Set `'true'` to bind **Cloudflare Email Service** (`COMMERCE_EMAIL`, **recommended default**) |
+| `STARTER_COMMERCE_MAIL_PROVIDER` | Commerce Mail | auto | Optional explicit selector: `cloudflare` \| `resend` \| `smtp_relay`. Setting `cloudflare` also binds `COMMERCE_EMAIL` symmetrically |
+| `STARTER_COMMERCE_RESEND` | Commerce Mail | unset | Set `'true'` to enable Resend HTTP API (`COMMERCE_RESEND_API_KEY`) |
+| `STARTER_COMMERCE_SMTP_RELAY` | Commerce Mail | unset | Set `'true'` to enable HTTPS SMTP Relay (`COMMERCE_SMTP_RELAY_URL`; add `STARTER_COMMERCE_SMTP_RELAY_AUTH=true` for bearer token) |
+| `STARTER_COMMERCE_REVIEW` | Commerce | unset | Set `'true'` to bind `COMMERCE_REVIEW_OWNER` for `/owner/directory` review queue |
+| `STARTER_COMMERCE_CATALOG` | Commerce | auto | Automatically bound when any payment provider flag is enabled; set `'true'` to force catalog binding |
+| `STARTER_STRIPE_ENABLED` / `..._KEEP_EXISTING` | Payments · Stripe | unset | Enable Stripe for new checkouts / retain webhook & portal access when retiring |
+| `STARTER_DODO_ENABLED` / `..._KEEP_EXISTING` | Payments · Dodo | unset | Enable Dodo Payments for new checkouts / retain webhook & portal access |
+| `STARTER_WAFFO_ENABLED` / `..._KEEP_EXISTING` / `STARTER_WAFFO_CUSTOM_WEBHOOK_KEY` | Payments · Waffo | unset | Enable Waffo Pancake for new checkouts / retain existing / bind custom `WAFFO_WEBHOOK_PUBLIC_KEY` |
+
+---
+
+## 3. Runtime Secrets (`--secrets-file`), Text Bindings, Resource Bindings & Custom Extensions
+
+> **Strict `validateSecrets()` rule (`template/scripts/deployment.mjs`)**: `--secrets-file` may **only** contain secret keys actually declared in the compiled `.cloudflare/output/v1/workers/default/worker.config.json` manifest — passing undeclared keys such as `SITE_URL`, `MEDIA_TEXT_PROVIDER`, `RATE_LIMIT_MCP_MAX`, or `SANDBOX_IMAGE` fails deployment with `Remove undeclared keys from --secrets-file.`. Run `pnpm run deploy:check` to inspect the exact secret names required by your current build.
+
+### 3.1 Declared Runtime Secrets (Eligible for `--secrets-file` / `.dev.vars`)
+
+| Secret Key | When Declared in `worker.config.json` | Notes |
+| --- | --- | --- |
+| `DEMO_ACCESS_CODE` & `SESSION_SECRET` | **Always (default first deploy)** | Required on every default build (independent random strings: 24+ / 32+ chars) |
+| `VERSION_READ_TOKEN` | Only when `site.config.json` sets `testProtection: true` | 32+ char bearer token for protected `/api/version` inspection |
+| `TURNSTILE_SECRET_KEY` | When `STARTER_TURNSTILE_SITE_KEY` is set at build time | Cloudflare Turnstile secret for canonical `siteverify` (10s timeout, strict `action`/`hostname`) |
+| `BF16_API_KEY` | When Live Media is built with `units['launch-assistant']` or `units['agent-api']` | [BF16.ai official sponsor — +20% first top-up bonus](https://bf16.ai/?ref=s7racemv) (official sponsor offer; subject to BF16.ai billing terms at checkout) |
+| `EVOLINK_API_KEY` | When Live Media is built with `units['launch-assistant']`, `image`, `video`, or `tts` | [EvoLink official sponsor](https://evolink.ai/signup?aff=GGx8) |
+| `MEDIA_ACCEPTANCE_SUBJECT_HASH` / `MEDIA_ACCEPTANCE_TASK_KEY` / `MEDIA_ACCEPTANCE_QUOTE` | Only when `media.acceptanceOnly: true` in `site.config.json` | Single-shot acceptance gate secrets (`template/media/config.ts`) |
+| `MEDIA_OWNER_LOGIN_HASH` | Owner studio mode (`pnpm media:owner`) | 64-hex SHA-256 hash managed automatically by `pnpm media:owner` |
+| `COMMERCE_AUTH_SECRET` | When `STARTER_COMMERCE_ACTIVE=true` | Required 32+ char HMAC signing secret |
+| `COMMERCE_GOOGLE_ID` / `COMMERCE_GOOGLE_SECRET` | When `STARTER_COMMERCE_GOOGLE=true` | Google OAuth credentials (callback `<origin>/api/commerce/google/callback`) |
+| `COMMERCE_REVIEW_OWNER` | When `STARTER_COMMERCE_REVIEW=true` | Authorized owner email for `/owner/directory` review & audit actions |
+| `COMMERCE_CATALOG` | When any payment provider or `STARTER_COMMERCE_CATALOG=true` is enabled | JSON catalog defining `defaultProvider`, per-SKU `provider`, `kind` (`subscription` \| `pack` \| `feature`), `amount`, `units`, and `refs` |
+| `COMMERCE_EMAIL_FROM` / `COMMERCE_RESEND_API_KEY` / `COMMERCE_SMTP_RELAY_URL` / `COMMERCE_SMTP_RELAY_TOKEN` | According to enabled mail flags (`STARTER_COMMERCE_EMAIL` / `RESEND` / `SMTP_RELAY`) | `COMMERCE_EMAIL_FROM` required for any mail channel; Resend/SMTP secrets only when those flags are enabled |
+| `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | When `STARTER_STRIPE_ENABLED=true` (or `_KEEP_EXISTING`) | Webhook endpoint: `/api/commerce/webhooks/stripe` |
+| `DODO_API_KEY` / `DODO_WEBHOOK_SECRET` / `DODO_BUSINESS_ID` | When `STARTER_DODO_ENABLED=true` (or `_KEEP_EXISTING`) | Webhook endpoint: `/api/commerce/webhooks/dodo` |
+| `WAFFO_MERCHANT_ID` / `WAFFO_PRIVATE_KEY` / `WAFFO_STORE_ID` / `WAFFO_WEBHOOK_PUBLIC_KEY` | When `STARTER_WAFFO_ENABLED=true` (custom key requires `_CUSTOM_WEBHOOK_KEY=true`) | Webhook endpoint: `/api/commerce/webhooks/waffo` |
+| `A7S_OWNER_EMAIL` | Whenever `analyticsAdmin.enabled: true` (even if `read: false`) | Single authorized owner email for `/admin` (`template/src/admin/bindings.ts`) |
+| `A7S_STATS_API_KEY` | Only when `analyticsAdmin.enabled: true` **and** `analyticsAdmin.read: true` | Workspace-wide read-only Stats API secret (alongside text bindings `A7S_SITE_ID`, `A7S_LIVE_VERIFIED_FROM`) |
+
+### 3.2 Compiled Text Bindings & `site.config.json` Switches (Not in `--secrets-file`)
+
+| Binding / Config | Source | Notes |
+| --- | --- | --- |
+| `SITE_URL` | `site.config.json` (`seo.siteUrl`) | Compiled as text binding for `/robots.txt` and `/sitemap.xml` |
+| `TURNSTILE_SITE_KEY` / `TURNSTILE_HOSTNAMES` | Build-time `STARTER_TURNSTILE_*` | Compiled as text bindings (omitted when `officialDemo: true`) |
+| `publicAgentGuide` (`site.config.json`) | `false` by default | Publishes anonymous `GET /agent.md` capability discovery |
+| `media.external` (`site.config.json`) | `false` by default | Enables **`POST /api/v1/media/tasks`** (prefix `/api/v1/media/*`) and Streamable HTTP `POST /mcp` (requires `media` + `agent-api`, active Commerce, and scoped `/account#keys`) |
+| `media.rendererPoolSize` (`site.config.json`) | `4` (max `32`) | Cloudflare Containers `MEDIA_RENDERER` pool concurrency |
+
+### 3.3 Cloudflare Resource Bindings (Declared in `cloudflare.config.ts`)
+
+| Binding | Type | Notes |
+| --- | --- | --- |
+| `COMMERCE_DB` / `MEDIA_OWNER_DB` / `RATE_LIMIT_DB` / `WAITLIST_DB` | D1 Database | Keep Owner and Commerce in separate D1 databases; bind `WAITLIST_DB` (or `COMMERCE_DB`) in production for `/waitlist` |
+| `MEDIA_BUCKET` | Private R2 | User-scoped private uploads & generated deliverables |
+| `COMMERCE_EMAIL` | Cloudflare Email Service | Default mail binding via `STARTER_COMMERCE_EMAIL=true` or `STARTER_COMMERCE_MAIL_PROVIDER=cloudflare` |
+| `MEDIA_RENDERER` / `MEDIA_QUEUE` | Containers DO + Queue | Provisioned when Live Media + `launch-assistant` is enabled |
+
+### 3.4 Optional Extension Env Vars (Declare Explicitly in `cloudflare.config.ts` Before Using in Production)
+
+> **Default Routing Rules**: Use **BF16.ai** for all text/reasoning LLMs (`https://api.bf16.ai/v1` OpenAI / `https://api.bf16.ai` Anthropic; live models `GET https://api.bf16.ai/v1/models`; docs `https://bf16.ai/llms.txt`; official MCP `npx -y bf16-mcp-server`). Use **EvoLink** for all multimodal models — audio/TTS/music, image, and video (`https://api.evolink.ai`; live catalog `https://evolink.ai/llms.txt`, `https://evolink.ai/docs/llms.txt`, `GET https://direct.evolink.ai/v1/models`; official remote MCP `https://mcp.evolink.ai/mcp` or stdio `npx -y @evolinkai/mcp`).
+
+The optional runtime overrides below work in local `.dev.vars` or when you explicitly add matching `bindings.text(...)` / `bindings.secret()` / DO bindings to `cloudflare.config.ts` (never place undeclared keys in `--secrets-file`):
+
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `BF16_BASE_URL` / `BF16_MODEL` | `https://api.bf16.ai` / `deepseek/deepseek-v4.1-flash-uncensored` | OpenAI/Anthropic-compatible endpoint & default LLM (locked in owner mode) |
+| `EVOLINK_BASE_URL` | `https://api.evolink.ai` | Multimodal gateway URL (locked in owner mode) |
+| `MEDIA_TEXT_PROVIDER` / `MEDIA_IMAGE_PROVIDER` / `MEDIA_VIDEO_PROVIDER` / `MEDIA_TTS_PROVIDER` | `bf16` / `evolink` | Strategy keys in `src/media/ai/registry.ts` (`ProviderRegistry`; default models: `doubao-seedream-5.0-flash`, `wan2.6-text-to-video`, `qwen-audio-3.1-tts-flash` / owner `doubao-seed-audio-1-0`) |
+| `RATE_LIMIT_{SESSION,OWNER_SESSION,MEDIA_API,MCP,WAITLIST}_{MAX,WINDOW}` | `20/60`, `10/60`, `60/60`, `60/60`, `5/60` | Per-bucket sliding-window overrides |
+| `WAITLIST_ALLOW_MEMORY_PREVIEW` | loopback only | Optional local preview fallback when no D1 is bound |
+| `SANDBOX_IMAGE` / `SANDBOX_SESSION_ID` / `SANDBOX_RUNNER_TOKEN` / `SANDBOX_CONTAINER` | `docker.io/cloudflare/sandbox:latest` / `default` / dry-run | Optional `--add sandbox` caller-side bindings; requires deploying a companion `@cloudflare/sandbox` Durable Object runner (see `sandbox/runner-do.example.ts`) for live execution |
