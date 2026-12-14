@@ -352,3 +352,53 @@ export default defineConfig({
   assert.match(await readFile(join(target, 'src/routes/media.tsx'), 'utf8'), /createFileRoute\('\/media'\)/)
   assert.equal(JSON.parse(create(target, '--add', 'media')).written, 0)
 })
+
+test('a declined marketing or sandbox keyword only vetoes its own scope, keeping a requested sibling', async t => {
+  const dir = await fixture(t)
+  const brief = join(dir, 'wish.md')
+  const modules = async text => {
+    await writeFile(brief, text)
+    return JSON.parse(create(dir, '--brief', brief, '--plan')).modules
+  }
+  const wants = async (text, name) => (await modules(text)).includes(name)
+  // A request in another scope is kept, and "不要" about something else is not a decline.
+  assert.deepEqual(await modules('官网不要，沙箱'), ['sandbox'])
+  assert.deepEqual(await modules('不要博客和沙箱，但要官网'), ['marketing'])
+  assert.ok(await wants('要官网和定价页，但不要博客。', 'marketing'))
+  assert.ok(await wants('不要博客，要官网', 'marketing'))
+  assert.ok(await wants('landing page and pricing page, but no changelog', 'marketing'))
+  assert.ok(await wants('需要代码沙箱，但不要容器沙箱', 'sandbox'))
+  assert.ok(await wants('官网弹窗不要', 'marketing'))
+  assert.ok(await wants('landing page popup not needed', 'marketing'))
+  // A request that precedes the declined keyword in the same scope is kept, as before.
+  assert.deepEqual(await modules('官网更新日志不要'), ['marketing'])
+  assert.deepEqual(await modules('landing page blog not needed'), ['marketing'])
+  assert.deepEqual(await modules('去掉博客，官网不要弹窗'), ['marketing'])
+  // "都不错" is not a negation.
+  assert.deepEqual(await modules('官网都不错'), ['marketing'])
+  // After a "、" a bare item continues a list that opens with a negation, nothing else.
+  assert.deepEqual(await modules('不需要登录、沙箱'), [])
+  assert.deepEqual(await modules('弹窗不要的话、沙箱'), ['sandbox'])
+  // A decline in a wording the old code did not know carries over into a bare keyword
+  // only; an item that says more is a request of its own.
+  assert.ok(!(await wants('去掉博客，更新日志和邮件订阅', 'marketing')))
+  assert.ok(!(await wants('no blog, waitlist, or newsletter', 'marketing')))
+  assert.deepEqual(await modules('别建官网，博客留着'), ['marketing'])
+  assert.deepEqual(await modules('去掉官网、博客留着'), ['marketing'])
+  assert.deepEqual(await modules('别做博客，官网留着'), ['marketing'])
+  // A brief the old code declined keeps its result.
+  assert.ok(!(await wants('不要博客，官网还没想好', 'marketing')))
+  // A declined list stays declined, whatever the wording or the line breaks.
+  assert.ok(!(await wants('Build an image tool without marketing or blog.', 'marketing')))
+  assert.ok(!(await wants('no blog, waitlist or newsletter', 'marketing')))
+  assert.ok(!(await wants('不要博客，官网也别做', 'marketing')))
+  assert.ok(!(await wants('不要博客。官网先不要', 'marketing')))
+  assert.ok(!(await wants('博客不要，沙箱别做', 'sandbox')))
+  assert.ok(!(await wants('官网、博客都不要', 'marketing')))
+  assert.ok(!(await wants('不要博客和沙箱', 'sandbox')))
+  assert.ok(!(await wants('I do not want a blog or a sandbox', 'sandbox')))
+  assert.ok(!(await wants('不要价格页', 'marketing')))
+  assert.ok(!(await wants("Don't generate a blog", 'marketing')))
+  assert.ok(!(await wants('不要生成博客', 'marketing')))
+  assert.ok(!(await wants('without a\nlanding page', 'marketing')))
+})
