@@ -418,3 +418,36 @@ test('the only brief file in a new directory is honored when --target goes throu
   assert.deepEqual(plan.modules, ['video', 'marketing'])
   assert.ok(plan.wouldWrite > 0)
 })
+
+test('drops the default og:image unless the project has the sample poster, and keeps a custom one', async t => {
+  const dir = await fixture(t)
+  const ogImage = async project => JSON.parse(await readFile(join(project, 'site.config.json'), 'utf8')).seo.ogImage
+  const bare = join(dir, 'bare')
+  create(bare)
+  assert.equal(await ogImage(bare), '')
+  // The poster only ships with the image and launch-assistant modules.
+  for (const [name, args] of [['video', ['--modules', 'video']], ['voice', ['--modules', 'tts']]]) {
+    const project = join(dir, name)
+    create(project, ...args)
+    assert.equal(await ogImage(project), '')
+  }
+  const wish = join(dir, 'wish')
+  await mkdir(wish)
+  await writeFile(join(wish, 'wish.md'), '做一个带落地页的视频工具')
+  create(wish, '--brief', join(wish, 'wish.md'))
+  assert.equal(await ogImage(wish), '')
+  const poster = join(dir, 'poster')
+  create(poster, '--modules', 'image')
+  assert.equal(await ogImage(poster), '/sample/poster.jpg')
+  create(poster, '--add', 'marketing')
+  assert.equal(await ogImage(poster), '/sample/poster.jpg')
+  const config = join(bare, 'site.config.json')
+  const custom = JSON.parse(await readFile(config, 'utf8'))
+  await writeFile(config, JSON.stringify({ ...custom, seo: { ...custom.seo, ogImage: 'https://example.com/share.png' } }, null, 2) + '\n')
+  create(bare, '--add', 'marketing')
+  assert.equal(await ogImage(bare), 'https://example.com/share.png')
+  // A config the owner broke is left as is.
+  await writeFile(config, '{ oops')
+  create(bare, '--add', 'marketing')
+  assert.equal(await readFile(config, 'utf8'), '{ oops')
+})

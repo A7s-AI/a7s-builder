@@ -237,6 +237,17 @@ async function sameFile(a, b) {
   }
 }
 
+// Drop only the template default; a value the owner set is kept as is, and a
+// file that does not parse is left alone.
+function withoutMissingShareImage(content) {
+  let value
+  try { value = JSON.parse(content) }
+  catch { return content }
+  if (value.seo?.ogImage !== '/sample/poster.jpg') return content
+  value.seo.ogImage = ''
+  return JSON.stringify(value, null, 2) + '\n'
+}
+
 async function readJson(path) {
   if (!(await exists(path))?.isFile()) return null
   return JSON.parse(await readFile(path, 'utf8'))
@@ -370,6 +381,12 @@ async function create() {
     outputs.set(path, next)
     if (previous && !previous.equals(next)) replacements.set(path, previous)
   }
+  // The template default points at /sample/poster.jpg, which only the image and
+  // launch-assistant modules copy. Without that file every page would offer a
+  // missing share image, so drop the default while the project has none. It is not
+  // restored when the poster is added later: an empty value may be the owner's own.
+  const hasPoster = assets.has('poster.jpg') || Boolean((await exists(join(target, 'public/sample/poster.jpg')))?.isFile())
+  if (!hasPoster) await updateOutput('site.config.json', withoutMissingShareImage)
   // Compute the expected final __root.tsx for the combined target module set (existing U added)
   // BEFORE planning shared-base upgrades so adding non-Commerce modules (e.g. `--add a7s`)
   // never strips CommerceNavigation from an already-installed Commerce project.
