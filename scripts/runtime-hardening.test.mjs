@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -35,6 +35,91 @@ test('template core runtime hardening unit suite passes directly', () => {
     ],
     { cwd: join(root, 'template'), stdio: 'pipe' },
   )
+})
+
+async function ciDeployStep(target) {
+  const workflow = (await readFile(join(target, '.github/workflows/ci.yml'), 'utf8')).replaceAll('\r\n', '\n')
+  const envBlock = workflow.match(/^    env:\n((?:      .+\n)+)    steps:/m)?.[1]
+  assert.ok(envBlock, 'Missing job environment')
+  const env = Object.fromEntries(envBlock.trimEnd().split('\n').map(line => {
+    const entry = line.match(/^      (\w+): '([^']*)'$/)
+    assert.ok(entry, 'Unexpected job environment entry: ' + line)
+    return entry.slice(1)
+  }))
+  // Capture the complete literal block up to the next YAML field or step.
+  const block = workflow.match(/^      - name: Cloudflare deployment dry-run check\n        run: \|\n((?:          .*(?:\n|$)|\n)+)/m)?.[1]
+  assert.ok(block, 'Missing deployment dry-run step')
+  return { env, script: block.replace(/^          /gm, '') }
+}
+
+const ubuntuShell = { skip: process.platform === 'win32' && 'The Ubuntu workflow requires Bash' }
+
+test('generated CI enables test Commerce only for account-authenticated admin dry runs', ubuntuShell, async t => {
+  const target = await fixture(t)
+  create(target, '--name', 'admin-check', '--modules', 'marketing,commerce,a7s')
+  const { env, script } = await ciDeployStep(target)
+  const path = join(target, 'site.config.json')
+  const site = JSON.parse(await readFile(path, 'utf8'))
+  async function bindings(analyticsAdmin, media, overrides = {}) {
+    await writeFile(path, JSON.stringify({ ...site, analyticsAdmin, media }))
+    // Exercise the workflow's shell with a stand-in for pnpm, without building or deploying.
+    return execFileSync('bash', ['-ec', `
+      pnpm() {
+        test "$*" = 'run deploy:check'
+        echo "$STARTER_COMMERCE_ACTIVE|$STARTER_COMMERCE_MODE|$STARTER_COMMERCE_ORIGIN"
+      }
+      ${script}
+    `], { cwd: target, env: { PATH: process.env.PATH, ...env, ...overrides }, encoding: 'utf8' }).trim()
+  }
+  const account = { enabled: true, auth: 'account', read: false }
+  const example = 'true|test|https://admin-check.example.workers.dev'
+  const callbackOrigin = 'https://admin-check.team.workers.dev'
+  const media = { enabled: true, units: { image: 1 }, callbackOrigin }
+  assert.equal(await bindings(), 'false||')
+  assert.equal(await bindings({ enabled: false, auth: 'account' }), 'false||')
+  assert.equal(await bindings({ enabled: true, auth: 'access' }), 'false||')
+  assert.equal(await bindings(account), example)
+  assert.equal(await bindings(account, { ...media, enabled: false }), example)
+  assert.equal(await bindings(account, { ...media, ownerMode: true }), example)
+  assert.equal(await bindings(account, { ...media, units: { 'agent-api': 1 } }), example)
+  assert.equal(await bindings(account, media), 'true|test|' + callbackOrigin)
+  assert.equal(await bindings(account, undefined, { STARTER_COMMERCE_ORIGIN: callbackOrigin }), 'true|test|' + callbackOrigin)
+})
+
+test('generated CI dry run checks explicit and inferred media callback origins', ubuntuShell, async t => {
+  const target = await fixture(t)
+  create(target, '--name', 'admin-check', '--modules', 'marketing,commerce,a7s,image,media,agent-api')
+  const { env, script } = await ciDeployStep(target)
+  const path = join(target, 'site.config.json')
+  const site = JSON.parse(await readFile(path, 'utf8'))
+  site.analyticsAdmin = { enabled: true, auth: 'account', read: false }
+  site.media = { ...site.media, enabled: true, units: { image: 1 } }
+  const clean = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('STARTER_')))
+  execFileSync('pnpm', ['install', '--frozen-lockfile'], { cwd: target, env: clean, stdio: 'pipe' })
+  async function dryRun(callbackOrigin, explicit) {
+    await writeFile(path, JSON.stringify({ ...site, media: { ...site.media, callbackOrigin } }))
+    const vars = { ...clean, ...env }
+    if (explicit !== undefined) vars.STARTER_COMMERCE_ORIGIN = explicit
+    const result = spawnSync('bash', ['-ec', script], { cwd: target, env: vars, encoding: 'utf8' })
+    if (result.error) throw result.error
+    return { status: result.status, output: result.stdout + result.stderr }
+  }
+  const team = 'https://admin-check.team.workers.dev'
+  for (const explicit of [team, undefined]) {
+    const result = await dryRun(team, explicit)
+    assert.equal(result.status, 0, result.output)
+    assert.match(result.output, /Build and cf deploy --dry-run passed/)
+  }
+  for (const [callback, explicit, error] of [
+    [team, 'https://admin-check.other.workers.dev', /Match media\.callbackOrigin/],
+    [undefined, undefined, /Match media\.callbackOrigin/],
+    ['https://example.org', undefined, /Use the exact HTTPS workers\.dev origin/],
+    [team, 'http://admin-check.team.workers.dev', /Match media\.callbackOrigin/],
+  ]) {
+    const result = await dryRun(callback, explicit)
+    assert.notEqual(result.status, 0, result.output)
+    assert.match(result.output, error)
+  }
 })
 
 test('marketing module generates cleanly, supports brief inference, and preserves custom homepage on incremental --add', async t => {
