@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { intervalLabel, locale, locales, messages } from '../commerce/messages.ts'
 import { AccountSlot, hasFiles, hasKeys } from '../commerce/account-slot.tsx'
 import { announceChange, monitorSpace, onOtherTabChange, viewKey } from '../commerce/account-events.ts'
+import { forgetCheckout, rememberCheckout, watchCheckout } from '../commerce/checkout-return.ts'
 import { destination } from '../commerce/return.ts'
 import { resolveRequestedSku } from '../commerce/offer-selection.ts'
 import { settingsCopy } from '../commerce/settings-copy.ts'
@@ -70,7 +71,7 @@ async function api<T>(path: string, config: Options = {}) {
     signal: config.signal, cache: 'no-store',
   })
   const value = await result.json()
-  config.signal?.throwIfAborted()
+  if (config.signal?.aborted) throw new Error('aborted')
   if (!result.ok) throw new Error(value.error)
   return value as T
 }
@@ -79,36 +80,6 @@ function noticeFor(error: unknown): Notice {
   const code = error instanceof Error ? error.message : ''
   return code === 'invalid_link' ? 'invalid' : ['scope_changed', 'sign_in_required'].includes(code) ? 'changed'
     : code === 'checkout_pending' ? 'pending' : code === 'commerce_unavailable' || code === 'mail_unavailable' ? 'unavailable' : 'error'
-}
-
-// A tab-local hint only. The authenticated ledger is the source of payment status.
-const returnKey = 'starter-checkout:return'
-function pendingReturn(scope: string, billing: Billing) {
-  try {
-    let raw = sessionStorage.getItem(returnKey)
-    if (!raw) return
-    const hint = JSON.parse(raw)
-    if (hint?.scope === scope && Number.isSafeInteger(hint.expires) && hint.expires > Date.now() &&
-        billing.orders.some(order => order.id === hint.order && order.status === 'open')) {
-      // Visibility changes can reload the dashboard. Keep one budget for the whole return.
-      const expires = Math.min(hint.expires, Date.now() + 45_000)
-      const order = hint.order as string
-      const delays = [2000, 4000, 7000, 11000, 15000]
-      let attempt = Number.isSafeInteger(hint.attempt) && hint.attempt > 0 ? hint.attempt : 0
-      const save = () => {
-        raw = JSON.stringify({ scope, order, expires, attempt })
-        sessionStorage.setItem(returnKey, raw)
-      }
-      save()
-      return {
-        order, expires,
-        current: () => sessionStorage.getItem(returnKey) === raw,
-        delay: () => delays[attempt],
-        advance: () => { attempt++; save() },
-      }
-    }
-    sessionStorage.removeItem(returnKey)
-  } catch { /* Storage can be unavailable or contain an older format. */ }
 }
 
 function Account() {
@@ -133,65 +104,46 @@ function Account() {
   const copy = messages[language]
   const words = settingsCopy[language]
 
-  function watchPayment(snapshot: Dashboard, options: { signal: AbortSignal; scope: string; session?: string }) {
-    const hint = pendingReturn(options.scope, snapshot.billing)
-    if (!hint) return
-    const { order: orderId, expires, advance, delay } = hint
-    const { signal } = options
-    const stop = new AbortController()
-    const current = () => !stop.signal.aborted && !signal.aborted && hint.current()
-    let timer: number
-    const finish = () => {
-      stop.abort()
-      window.clearTimeout(timer)
-      window.clearTimeout(deadline)
-      signal.removeEventListener('abort', finish)
-      if (!signal.aborted && hint.current()) sessionStorage.removeItem(returnKey)
-    }
-    const deadline = window.setTimeout(finish, expires - Date.now())
-    signal.addEventListener('abort', finish, { once: true })
-    setNotice(previous => previous ?? 'pending')
+  const retryPayment = useRef<(() => void) | undefined>(undefined)
 
-    // Serial reads only. Keep the dashboard mounted so profile edits survive confirmation.
-    async function check() {
-      if (!current() || Date.now() >= expires) return finish()
-      if (document.visibilityState !== 'visible') return
-      const request = { ...options, signal: AbortSignal.any([stop.signal, AbortSignal.timeout(5000)]) }
-      try {
-        advance()
-        const billing = await api<Billing>('billing', request)
-        if (!current()) return finish()
-        const order = billing.orders.find(item => item.id === orderId)
-        if (!order) return finish()
-        if (order.status === 'open') return schedule()
-        const [access, space] = await Promise.all([
-          api<Access>('entitlements', request),
-          order.kind === 'subscription' && snapshot.space.settings
-            ? api<AccountState>('account?settings=1', request) : snapshot.space,
-        ])
-        if (!current()) return finish()
-        if (viewKey(space) !== viewKey(snapshot.space)) throw new Error('scope_changed')
-        setDashboard(previous => previous === snapshot ? { ...snapshot, space, billing, access } : previous)
-        setNotice(previous => previous === 'pending' ? undefined : previous)
-        finish()
-      } catch (error) {
-        if (!current()) return finish()
-        if (noticeFor(error) === 'changed') {
-          finish()
-          void refresh('changed')
-        } else schedule()
+  function watchPayment(snapshot: Dashboard, options: { signal: AbortSignal; scope: string; session?: string }) {
+    const { space } = snapshot
+    const identity = viewKey(space)
+    function update(patch: Partial<Dashboard>) {
+      setDashboard(previous => previous && viewKey(previous.space) === identity && !options.signal.aborted
+        ? { ...previous, ...patch } : previous)
+    }
+
+    retryPayment.current = watchCheckout(space, snapshot.billing.orders, options.signal, async (id, signal, initialPaid) => {
+      const request = { ...options, signal }
+      const billing = initialPaid ? snapshot.billing : await api<Billing>('billing', request)
+      const order = billing.orders.find(item => item.id === id)
+      if (!order || order.status === 'open') return false
+      // Show a confirmed charge even if the following entitlement or settings read fails.
+      if (!initialPaid) update({ billing })
+      // The first pair of parallel reads may straddle a payment. Read access after billing.
+      const access = await api<Access>('entitlements', request)
+      update({ access })
+      if (order.kind === 'subscription') {
+        if (space.settings) {
+          const next = await api<AccountState>('account?settings=1', request)
+          if (viewKey(next) !== identity) throw new Error('scope_changed')
+          update({ space: next })
+        }
+        // A payment can precede activation. Other subscriptions and credit balances are unrelated.
+        if (order.status === 'paid' && !access.subscriptions.includes(id)) return false
       }
-    }
-    function schedule() {
-      const wait = delay()
-      if (!wait) return finish()
-      timer = window.setTimeout(check, wait)
-    }
-    schedule()
+      return true
+    }, () => {
+      retryPayment.current = undefined
+      setNotice(previous => previous === 'pending' ? undefined : previous)
+    }, () => void refresh('changed'))
+    if (retryPayment.current) setNotice(previous => previous ?? 'pending')
   }
 
   async function refresh(message?: Notice) {
     focused.current?.abort()
+    retryPayment.current = undefined
     const controller = new AbortController()
     focused.current = controller
     const signal = controller.signal
@@ -216,6 +168,7 @@ function Account() {
       setDashboard(snapshot)
       if (readiness.status === 'ready') watchPayment(snapshot, options)
     } catch (error) {
+      if (!signal.aborted && noticeFor(error) === 'changed') forgetCheckout()
       if (!signal.aborted && !(error instanceof Error && error.message === 'sign_in_required')) {
         setService(undefined)
         setNotice(noticeFor(error))
@@ -320,7 +273,7 @@ function Account() {
       void refreshRef.current()
     }
     window.addEventListener('hashchange', receiveLink)
-    const resumed = () => { if (document.visibilityState === 'visible') void refreshRef.current() }
+    const resumed = () => { if (document.visibilityState === 'visible' && !retryPayment.current) void refreshRef.current() }
     const restored = (event: PageTransitionEvent) => { if (event.persisted) resetRef.current() }
     document.addEventListener('visibilitychange', resumed)
     window.addEventListener('pageshow', restored)
@@ -460,7 +413,7 @@ function Account() {
       {banner && <p className="commerce-note" role="status">{words[banner]}</p>}
       {notice && <p className="commerce-note" role="status">{copy[notice]}
         {['error', 'unavailable', 'changed', 'pending'].includes(notice) && <button type="button" disabled={busy}
-          onClick={() => void refresh()}>{words.retry}</button>}
+          onClick={() => notice === 'pending' ? retryPayment.current?.() : void refresh()}>{words.retry}</button>}
       </p>}
       {!service ? null : service.status === 'protected_demo' ? <p>{copy.unavailable}</p>
         : service.status === 'setup' ? help(copy.setupLocal)
@@ -616,7 +569,7 @@ function DashboardView({ space, access, billing, memberRows, language, local, ca
   const [saved, setSaved] = useState(false)
   const [sessions, setSessions] = useState(settings?.sessions ?? [])
   const request = <T,>(path: string, config: Options = {}) => api<T>(path, { signal, scope, session: space.session, ...config })
-  const changed = () => { announceChange(); return refresh() }
+  const changed = () => { forgetCheckout(); announceChange(); return refresh() }
   const slot = { scope, session: space.session, language, role: space.role, kind: space.kind, onScopeChanged: () => void refresh('changed') }
 
   async function act(callback: () => Promise<void>) {
@@ -672,6 +625,7 @@ function DashboardView({ space, access, billing, memberRows, language, local, ca
   type StoredCheckoutAttempt = { key: string; order?: string; language: string; a7sVisitorId: string | null }
 
   function clearCheckoutSnapshots(accountId?: string) {
+    forgetCheckout()
     try {
       const prefix = accountId ? `starter-checkout:${accountId}/` : 'starter-checkout:'
       for (let i = sessionStorage.length - 1; i >= 0; i -= 1) {
@@ -710,9 +664,7 @@ function DashboardView({ space, access, billing, memberRows, language, local, ca
         : { sku, key: attempt.key, language: attempt.language }
       const result = await request<{ order: string; url: string }>('checkout', { scope, form })
       sessionStorage.setItem(bucket, JSON.stringify({ ...attempt, order: result.order }))
-      try {
-        sessionStorage.setItem(returnKey, JSON.stringify({ scope, order: result.order, expires: Date.now() + 30 * 60_000 }))
-      } catch { /* An optional refresh hint must not prevent checkout. */ }
+      rememberCheckout(space, result.order)
       location.assign(result.url)
     } catch (error) {
       if (error instanceof Error && ['checkout_expired', 'idempotency_conflict'].includes(error.message)) {
@@ -830,6 +782,7 @@ function DashboardView({ space, access, billing, memberRows, language, local, ca
               <p>{settings.method === 'google' ? 'Google' : copy[settings.method]}{settings.linkedGoogle ? ' · ' + words.googleLinked : ''}</p>
             </div>
               <button type="button" disabled={busy} onClick={() => void act(async () => {
+                clearCheckoutSnapshots()
                 await request('logout', { form: {} })
                 await changed()
               })}>{words.switchUser}</button>
