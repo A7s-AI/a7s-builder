@@ -4,6 +4,16 @@ All notable user-visible changes to **a7S Builder** are documented in this file.
 
 Format: [Semantic Versioning](https://semver.org/) · Release notes are generated from `.changesets/` cards via `pnpm release:prepare`.
 
+## v1.0.10
+
+Released 2026-12-15 · [Compare with v1.0.9](https://github.com/A7s-AI/a7s-builder/compare/v1.0.9...v1.0.10)
+
+### Bug Fixes
+
+- Generated projects now run the full Launch film test only when both the media and Launch Assistant modules are installed. The test reports the relative path of any missing sample, renderer, or media migration.
+
+  For existing projects, merge the [changes to `template/tests/media/contracts.mjs`](https://github.com/A7s-AI/a7s-builder/commit/0aac39b9e02bdee5275fd0f3f97103be68b7a1f2#diff-91a947ec913f3d1402cbe203319b48dd28938e94860d98bbc33d97ec2d5e142e) into your own `tests/media/contracts.mjs`, keeping any local customizations.
+
 ## v1.0.9
 
 Released 2026-12-15 · [Compare with v1.0.8](https://github.com/A7s-AI/a7s-builder/compare/v1.0.8...v1.0.9)
