@@ -4,6 +4,18 @@ All notable user-visible changes to **a7S Builder** are documented in this file.
 
 Format: [Semantic Versioning](https://semver.org/) · Release notes are generated from `.changesets/` cards via `pnpm release:prepare`.
 
+## v1.0.9
+
+Released 2026-12-15 · [Compare with v1.0.8](https://github.com/A7s-AI/a7s-builder/compare/v1.0.8...v1.0.9)
+
+### Features
+
+- Add a first-party A7s analytics reverse proxy, server-side AI crawler collection, conversion event tracking, UTM attribution, and a language-neutral llms index to the project website.
+
+  - Serve `/_a7s/s.js` and `/_a7s/e` from the Cloudflare Worker with strict public-IP validation, bounded 8 KiB body streaming, status allowlisting, runtime `<script>` injection when `A7S_SITE_KEY` is configured, and non-blocking `waitUntil` AI crawler reporting without relaxing CSP.
+  - Preserve `?utm_*` parameters across locale redirects, switch `Referrer-Policy` to `strict-origin-when-cross-origin`, and append UTM parameters with `rel="noopener"` on human-facing A7s links on the homepage and README files while keeping all machine and protocol endpoints clean.
+  - Publish a language-neutral `/llms.txt` (`200 text/plain`) alongside `/start.md`.
+
 ## v1.0.8
 
 Released 2026-12-15 · [Compare with v1.0.7](https://github.com/A7s-AI/a7s-builder/compare/v1.0.7...v1.0.8)

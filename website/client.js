@@ -5,6 +5,45 @@ const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selec
 const dataNode = $('#a7s-page-data')
 const PAGE = dataNode ? JSON.parse(dataNode.textContent) : null
 
+function track(name, props) {
+  try {
+    window.a7s?.(name, props)
+  } catch {}
+}
+
+function initLinkTracking() {
+  document.addEventListener('click', (event) => {
+    const link = event.target?.closest?.('a[href]')
+    if (!link) return
+    const href = link.getAttribute('href') || ''
+    if (link.matches('header .start-link, header .gh-link')) {
+      track('click_github_repo', { placement: 'header' })
+      return
+    }
+    if (link.closest('footer') && href === 'https://github.com/A7s-AI/a7s-builder') {
+      track('click_github_repo', { placement: 'footer' })
+      return
+    }
+    if (link.classList.contains('doc-url')) {
+      const placement = link.closest('#heroPrompt') ? 'hero' : link.closest('#command') ? 'closing' : ''
+      if (placement) track('open_start_md', { placement })
+      return
+    }
+    if (link.closest('footer') && href === '/start.md') {
+      track('open_start_md', { placement: 'footer' })
+      return
+    }
+    if (/^https:\/\/a7s\.ai\/(?:zh\/)?(?:\?|#|$)/.test(href)) {
+      const placement = link.closest('.a7s-hero')
+        ? 'hero'
+        : link.closest('footer')
+          ? 'footer'
+          : 'body'
+      track('click_a7s_analytics', { placement })
+    }
+  })
+}
+
 function initStickyHeader() {
   const bar = $('.nav-bar')
   if (!bar) return
@@ -67,6 +106,7 @@ function initMenus() {
     for (const link of langLinks) {
       link.addEventListener('click', () => {
         setLangCookie(link.dataset.lang)
+        if (link.dataset.lang) track('switch_locale', { locale: link.dataset.lang })
         syncLangHashes()
       })
     }
@@ -237,6 +277,8 @@ function initExamples() {
 
 function initPrompts() {
   const copy = PAGE.copy
+  const promptScenes = ['custom', 'mv', 'quote', 'existing']
+  let activePromptIndex = 0
   const buttons = $$('[data-copy]')
   const resetters = buttons.map((button) => {
     const source = document.getElementById(button.dataset.copy)
@@ -251,8 +293,10 @@ function initPrompts() {
     }
     button.addEventListener('click', async () => {
       reset()
+      const scene = button.dataset.copy === 'heroPrompt' ? 'hero' : (promptScenes[activePromptIndex] || 'custom')
       const text = source.textContent
       const ok = await copyTextWithFallback(text, null, source)
+      if (ok) track('copy_start_prompt', { scene })
       if (source.textContent !== text) return
       button.classList.toggle('copied', ok)
       label.textContent = ok ? copy.copiedBtn : PAGE.controls?.manual || copy.copyBtn
@@ -263,6 +307,7 @@ function initPrompts() {
     return reset
   })
   const select = bindGroup('prompt', (index) => {
+    activePromptIndex = index
     const p = { before: PAGE.start.before, after: PAGE.start.after[index] }
     for (const source of $$('#heroPrompt, #command')) {
       source.replaceChildren(p.before, $('.doc-url', source), p.after)
@@ -274,6 +319,7 @@ function initPrompts() {
 
 initStickyHeader()
 initMenus()
+initLinkTracking()
 if (PAGE?.start) {
   initPrompts()
   initTheme()
@@ -327,9 +373,14 @@ function initThreeCases() {
   }
 
   // Case tabs & left column switcher
+  const caseKeys = ['mv', 'quote', 'reconcile']
+  const trackDemo = (demo, action) => track('demo_interact', { case: demo, demo, action })
+  let activeCaseIdx = 0
   const tabs = $$('.a7s-tabs [role="tab"]', section)
   const movie = $('#a7s-movie')
   function chooseCase(idx) {
+    activeCaseIdx = idx
+    trackDemo(caseKeys[idx] || 'mv', 'switch_tab')
     tabs.forEach((tab, j) => {
       tab.setAttribute('aria-selected', String(j === idx))
       tab.tabIndex = j === idx ? 0 : -1
@@ -382,18 +433,24 @@ function initThreeCases() {
       const targetId = btn.dataset.caseCopy
       const source = document.getElementById(targetId)
       if (!source) return
+      const isDraft = targetId === 'a7s-draft'
+      trackDemo(isDraft ? 'quote' : (caseKeys[activeCaseIdx] || 'mv'), isDraft ? 'copy_draft' : 'copy_prompt')
       const ok = await copyTextWithFallback(source.textContent, null, source)
-      if (ok) notify(targetId === 'a7s-draft' ? C.copiedDraftToast : C.copiedBuildToast)
+      if (ok) notify(isDraft ? C.copiedDraftToast : C.copiedBuildToast)
       else notify(PAGE.copy.fallbackMsg)
     })
   }
 
-  initFilmCase(C.film, MEDIA, movie, notify)
-  initOfferCase(C.offer, money)
-  initBooksCase(C.books, fmt)
+  $('#a7s-case-inspect summary', section)?.addEventListener('click', () => {
+    trackDemo(caseKeys[activeCaseIdx] || 'mv', 'inspect_prompt')
+  })
+
+  initFilmCase(C.film, MEDIA, movie, notify, trackDemo)
+  initOfferCase(C.offer, money, trackDemo)
+  initBooksCase(C.books, fmt, trackDemo)
 }
 
-function initFilmCase(F, MEDIA, movie, notify) {
+function initFilmCase(F, MEDIA, movie, notify, trackDemo) {
   const theater = $('#a7s-theater')
   const scrub = $('#a7s-scrub')
   const cover = $('#a7s-cover')
@@ -572,21 +629,33 @@ function initFilmCase(F, MEDIA, movie, notify) {
     }
   }
 
-  const togglePlay = () => (movie.paused ? startPlay() : movie.pause())
+  const togglePlay = () => {
+    trackDemo('mv', 'toggle_play')
+    return movie.paused ? startPlay() : movie.pause()
+  }
   cover.addEventListener('click', togglePlay)
   playBtn.addEventListener('click', togglePlay)
   soundBtn.addEventListener('click', () => {
+    trackDemo('mv', 'toggle_mute')
     movie.muted = !movie.muted
     syncSound()
   })
   $('#a7s-replay').addEventListener('click', () => {
+    trackDemo('mv', 'replay')
     point = 0
     startPlay(0)
   })
-  expandBtn.addEventListener('click', toggleFullscreen)
+  expandBtn.addEventListener('click', () => {
+    trackDemo('mv', 'toggle_fullscreen')
+    toggleFullscreen()
+  })
+  saveMovie.addEventListener('click', () => trackDemo('mv', 'download'))
   document.addEventListener('fullscreenchange', syncExpanded)
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && theater.classList.contains('a7s-max')) toggleFullscreen()
+    if (e.key === 'Escape' && theater.classList.contains('a7s-max')) {
+      trackDemo('mv', 'exit_fullscreen')
+      toggleFullscreen()
+    }
   })
   theater.addEventListener('pointermove', wakeControls)
   theater.addEventListener('focusin', wakeControls)
@@ -595,6 +664,7 @@ function initFilmCase(F, MEDIA, movie, notify) {
     if (e.target === scrub) return
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault()
+      trackDemo('mv', 'seek_key')
       const base = loadedRatio === ratio && movie.getAttribute('src') ? movie.currentTime : point
       jumpTo(base + (e.key === 'ArrowLeft' ? -1 : 1))
     }
@@ -605,19 +675,26 @@ function initFilmCase(F, MEDIA, movie, notify) {
   movie.addEventListener('timeupdate', () => syncTime())
   movie.addEventListener('volumechange', syncSound)
   scrub.addEventListener('input', () => jumpTo(Number(scrub.value)))
+  scrub.addEventListener('change', () => trackDemo('mv', 'scrub'))
   shots.forEach((btn) => {
     btn.addEventListener('click', () => {
+      trackDemo('mv', 'jump_shot')
       const t = Number(btn.dataset.time)
       point = t
       startPlay(t)
     })
   })
-  formats.forEach((btn) => btn.addEventListener('click', () => setRatio(btn.dataset.ratio)))
+  formats.forEach((btn) =>
+    btn.addEventListener('click', () => {
+      trackDemo('mv', 'switch_ratio')
+      setRatio(btn.dataset.ratio)
+    }),
+  )
   syncTime(0)
   syncSound()
 }
 
-function initOfferCase(O, money) {
+function initOfferCase(O, money, trackDemo) {
   const prices = [1200, 600, 500, 900]
   const checks = $$('#a7s-rights input[type="checkbox"]')
   const allBtn = $('#a7s-all')
@@ -654,12 +731,19 @@ function initOfferCase(O, money) {
       .replace('{omitted}', omitted)
   }
 
-  checks.forEach((box) => box.addEventListener('change', updateQuote))
+  checks.forEach((box) =>
+    box.addEventListener('change', () => {
+      trackDemo('quote', 'toggle_right')
+      updateQuote()
+    }),
+  )
   allBtn.addEventListener('click', () => {
+    trackDemo('quote', 'preset_all')
     checks.forEach((box) => (box.checked = true))
     updateQuote()
   })
   limitedBtn.addEventListener('click', () => {
+    trackDemo('quote', 'preset_limited')
     checks.forEach((box, i) => (box.checked = i === 0))
     updateQuote()
   })
@@ -687,6 +771,7 @@ function initOfferCase(O, money) {
         pvChecks.push(input)
         const label = makeEl('label', { className: 'a7s-pv-row' + (picked[i] ? '' : ' a7s-unchecked') }, input, textWrap, priceNode)
         input.addEventListener('change', () => {
+          trackDemo('quote', 'toggle_preview_right')
           label.classList.toggle('a7s-unchecked', !input.checked)
           recalc()
         })
@@ -705,6 +790,7 @@ function initOfferCase(O, money) {
   }
 
   previewBtn.addEventListener('click', () => {
+    trackDemo('quote', 'open_preview')
     renderBrandPreview()
     dialog.showModal()
     closeBtn.focus()
@@ -713,6 +799,7 @@ function initOfferCase(O, money) {
   dialog.addEventListener('click', (e) => {
     if (e.target === dialog) dialog.close()
   })
+  dialog.addEventListener('close', () => trackDemo('quote', 'close_preview'))
 
   function buildStandaloneHtml() {
     const safe = (s) => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
@@ -760,6 +847,7 @@ box.addEventListener('change',calc);calc();
   }
 
   exportBtn.addEventListener('click', () => {
+    trackDemo('quote', 'export_html')
     const href = URL.createObjectURL(new Blob([buildStandaloneHtml()], { type: 'text/html;charset=utf-8' }))
     const link = makeEl('a', { href, download: O.downloadFile })
     document.body.append(link)
@@ -769,7 +857,7 @@ box.addEventListener('change',calc);calc();
   })
 }
 
-function initBooksCase(B, fmt) {
+function initBooksCase(B, fmt, trackDemo) {
   const grid = $('#a7s-grid')
   const titleBar = $('#a7s-ledger-title')
   const proofEl = $('#a7s-proof')
@@ -808,6 +896,7 @@ function initBooksCase(B, fmt) {
   function makeOrderButton(id) {
     const btn = makeEl('button', { type: 'button', dataset: { id } }, id)
     btn.addEventListener('click', () => {
+      trackDemo('reconcile', 'select_order')
       if (sheet === 0) {
         const rec = findOrder(id)
         if (rec) openSheet(1, rec.k, id)
@@ -848,6 +937,7 @@ function initBooksCase(B, fmt) {
       ...tracePages.map((targetSheet) => {
         const btn = makeEl('button', { type: 'button', dataset: { trace: targetSheet } }, B.proofTrace.replace('{page}', B.pages[targetSheet]))
         btn.addEventListener('click', () => {
+          trackDemo('reconcile', 'trace_sheet')
           openSheet(targetSheet, 0, rec.id)
           const row = $('#a7s-grid tr.a7s-selected')
           if (row) {
@@ -878,7 +968,10 @@ function initBooksCase(B, fmt) {
       bodyRows = [1, 2, 3].map((k) => {
         const list = byKind(k)
         const drillBtn = makeEl('button', { type: 'button', dataset: { drill: k } }, B.kinds[k])
-        drillBtn.addEventListener('click', () => openSheet(1, k))
+        drillBtn.addEventListener('click', () => {
+          trackDemo('reconcile', 'drill_category')
+          openSheet(1, k)
+        })
         const idCell = makeEl('td')
         list.forEach((o, idx) => {
           if (idx > 0) idCell.append(document.createTextNode(B.orderJoin))
@@ -918,7 +1011,10 @@ function initBooksCase(B, fmt) {
         : B.sheetTitle.replace('{name}', filter ? B.kinds[filter] : B.pages[sheet]).replace('{n}', String(rows.length))
     if (filter || sheet === 2) {
       const resetBtn = makeEl('button', { type: 'button', id: 'a7s-reset-filter' }, B.resetFilter)
-      resetBtn.addEventListener('click', () => openSheet(1))
+      resetBtn.addEventListener('click', () => {
+        trackDemo('reconcile', 'reset_filter')
+        openSheet(1)
+      })
       titleBar.replaceChildren(makeEl('b', {}, titleText), resetBtn)
     } else {
       titleBar.replaceChildren(makeEl('b', {}, titleText), makeEl('small', {}, B.clickOrderHint))
@@ -944,13 +1040,20 @@ function initBooksCase(B, fmt) {
     renderBook()
   }
 
-  pageBtns.forEach((btn) => btn.addEventListener('click', () => openSheet(Number(btn.dataset.page))))
+  pageBtns.forEach((btn) =>
+    btn.addEventListener('click', () => {
+      trackDemo('reconcile', 'switch_sheet')
+      openSheet(Number(btn.dataset.page))
+    }),
+  )
   filterBtns.forEach((btn) =>
     btn.addEventListener('click', () => {
+      trackDemo('reconcile', 'filter_category')
       const k = Number(btn.dataset.filter)
       if (filter === k) openSheet(0)
       else openSheet(1, k)
     }),
   )
+  $('#a7s-save-books')?.addEventListener('click', () => trackDemo('reconcile', 'download'))
   openSheet(0)
 }

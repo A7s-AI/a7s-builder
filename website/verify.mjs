@@ -13,9 +13,30 @@ const report = { origin, started: new Date().toISOString(), pages: 0, assets: 0,
 const languages = Object.keys(locales)
 const suffixes = ['']
 const jobs = []
+const expectA7sSiteKey = (process.env.EXPECT_A7S_SITE_KEY || '').trim()
+if (expectA7sSiteKey && !/^s_[A-Za-z0-9_-]{4,128}$/.test(expectA7sSiteKey)) {
+  throw Error(`Invalid EXPECT_A7S_SITE_KEY: ${expectA7sSiteKey}`)
+}
+
 const compare = (bytes, local) => {
   const sha = input => createHash('sha256').update(input).digest('hex')
   return sha(bytes) === sha(readFileSync('public' + local))
+}
+const injectedA7sTagPattern =
+  /\n?  <script defer data-site="s_[A-Za-z0-9_-]{4,128}" data-api="\/_a7s\/e" data-scroll-depth data-outbound-links data-url-privacy="standard" referrerpolicy="no-referrer" src="\/_a7s\/s\.js"><\/script>\n(?=<\/head>)/
+const compareHtml = (bytes, local) => {
+  const html = bytes.toString('utf8')
+  if (expectA7sSiteKey) {
+    const tagMatches = html.match(/src="\/_a7s\/s\.js"/g) || []
+    assert.equal(tagMatches.length, 1, `expected exactly one /_a7s/s.js script tag in ${local}`)
+    const exactTag = `  <script defer data-site="${expectA7sSiteKey}" data-api="/_a7s/e" data-scroll-depth data-outbound-links data-url-privacy="standard" referrerpolicy="no-referrer" src="/_a7s/s.js"></script>\n`
+    assert.ok(html.includes(`${exactTag}</head>`), `missing exact A7s tag for ${expectA7sSiteKey} in ${local}`)
+    const stripped = html.replace(`${exactTag}</head>`, '</head>')
+    return compare(Buffer.from(stripped, 'utf8'), local)
+  }
+  if (compare(bytes, local)) return true
+  const stripped = html.replace(injectedA7sTagPattern, '\n')
+  return compare(Buffer.from(stripped, 'utf8'), local)
 }
 
 async function fetchPath(path, headers = {}) {
@@ -33,7 +54,7 @@ for (const lang of languages) {
       assert.equal(status, 200)
       assert.match(headers.get('content-type') || '', /text\/html/)
       assert.equal(headers.get('content-language'), locales[lang][1])
-      assert.equal(headers.get('referrer-policy'), 'no-referrer')
+      assert.equal(headers.get('referrer-policy'), 'strict-origin-when-cross-origin')
       assert.doesNotMatch(headers.get('x-robots-tag') || '', /noindex/i)
       assert.ok(!headers.has('set-cookie'), 'unexpected cookie')
       if (lang === 'en') {
@@ -44,7 +65,7 @@ for (const lang of languages) {
       assert.ok(html.includes('rel="canonical" href="' + root + path + '"'), 'wrong canonical')
       assert.ok(html.includes('hreflang="x-default" href="' + root + '/' + suffix + '"'))
       assert.doesNotMatch(html, /noindex|<textarea\b|<form\b|<iframe\b|\/api\/|\/sample\/|analytics-preview|workers\.dev/)
-      assert.ok(compare(bytes, path + 'index.html'), 'content differs from this build')
+      assert.ok(compareHtml(bytes, path + 'index.html'), 'content differs from this build')
       report.pages++
     }])
   }
@@ -57,7 +78,7 @@ for (const lang of languages) {
         assert.equal(resHeaders.get('content-language'), locales.en[1])
         assert.equal(resHeaders.get('vary'), 'Accept-Language, Cookie')
         assert.equal(resHeaders.get('cache-control'), 'private, no-store')
-        assert.ok(compare(bytes, '/index.html'), 'content differs from this build')
+        assert.ok(compareHtml(bytes, '/index.html'), 'content differs from this build')
       }
       report.pages++
       return
@@ -115,6 +136,19 @@ jobs.push(['/START.md', async () => {
   assert.equal(status, 308)
   assert.equal(headers.get('location'), '/start.md')
   report.redirects++
+}])
+
+jobs.push(['/llms.txt', async () => {
+  const { status, headers, bytes } = await fetchPath('/llms.txt', { 'Accept-Language': 'zh-CN,zh;q=0.9' })
+  assert.equal(status, 200)
+  assert.match(headers.get('content-type') || '', /^text\/plain\s*;\s*charset=utf-8$/i)
+  assert.doesNotMatch(headers.get('vary') || '', /Accept-Language|Cookie/i)
+  assert.ok(compare(bytes, '/llms.txt'), 'llms.txt differs from build')
+  const body = bytes.toString('utf8')
+  assert.ok(body.includes('https://builder.a7s.ai/start.md'))
+  assert.ok(body.includes('https://a7s.ai/llms.txt'))
+  assert.doesNotMatch(body, /utm_/i)
+  report.assets++
 }])
 
 jobs.push(['/assets/ai-liuxiaopai-qr.png', async () => {

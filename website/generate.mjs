@@ -89,6 +89,11 @@ function socialCover(id) {
 }
 
 const extAttrs = 'target="_blank" rel="noopener noreferrer"'
+const a7sExtAttrs = 'target="_blank" rel="noopener"'
+const a7sReferralHref = (lang, campaign) => {
+  const base = lang === 'zh' ? 'https://a7s.ai/zh/' : 'https://a7s.ai/'
+  return `${base}?utm_source=builder&utm_medium=referral&utm_campaign=${campaign}&utm_content=${lang}`
+}
 const promptMarkup = (before, after, docTitle) =>
   `${esc(before)}<a class="doc-url" href="${startDocUrl}" title="${esc(docTitle)}" ${extAttrs}>${startDocUrl}</a>${esc(after)}`
 
@@ -99,7 +104,8 @@ for (const lang of allLangs) {
   const { default: t } = await import(`./content/${lang}.mjs`)
   const [nativeName, htmlLang, ogLocale, shortCode] = locales[lang]
   const homePath = localeHomePath(lang)
-  const a7sHref = lang === 'zh' ? 'https://a7s.ai/zh/' : 'https://a7s.ai/'
+  const a7sHeroHref = a7sReferralHref(lang, 'hero_a7s')
+  const a7sFooterHref = a7sReferralHref(lang, 'footer_a7s')
 
   function renderHeader(subpath) {
     const isHome = subpath === ''
@@ -152,14 +158,14 @@ for (const lang of allLangs) {
 
   function renderFooter(isHome) {
     const linkMap = {
-      repo: [repo, true],
-      start: ['/start.md', false],
-      a7s: [a7sHref, true],
-      raphael: [raphaelUrl, true],
+      repo: [repo, true, extAttrs],
+      start: ['/start.md', false, ''],
+      a7s: [a7sFooterHref, true, a7sExtAttrs],
+      raphael: [raphaelUrl, true, extAttrs],
     }
     const linksHtml = t.footer.links.map(([key, label]) => {
-      const [href, isExt] = linkMap[key]
-      return `<a href="${href}"${isExt ? ` ${extAttrs}` : ''}>${esc(label)}${isExt ? ' ↗' : ''}</a>`
+      const [href, isExt, attrs] = linkMap[key]
+      return `<a href="${esc(href)}"${isExt ? ` ${attrs}` : ''}>${esc(label)}${isExt ? ' ↗' : ''}</a>`
     }).join('')
     return `<footer class="${isHome ? 'sheet' : 'wrap'} site-footer">
       <div class="footer-top">
@@ -253,7 +259,7 @@ for (const lang of allLangs) {
   // client payload uses the original text for textContent and the clipboard.
   const labels = JSON.parse(JSON.stringify(t), (_, v) => typeof v === 'string' ? esc(v) : v)
   const prompt = promptMarkup(start.before, start.after[0], hero.docTitle)
-  writePage('', t.title, t.description, renderHome(labels, icon, prompt, raphaelPortrait, caseMedia, a7sHref), homeData)
+  writePage('', t.title, t.description, renderHome(labels, icon, prompt, raphaelPortrait, caseMedia, a7sHeroHref), homeData)
 
   const missingHtml = `<section class="empty-state wrap">
     <div class="over"><span>404</span>a7S Builder</div>
@@ -266,7 +272,30 @@ for (const lang of allLangs) {
   writePage('404.html', `404 · a7S Builder`, t.missingBody, missingHtml)
 }
 
+const llmsTxt = `# a7S Builder
+
+> MIT open-source, agent-native full-stack AI product starter for Cloudflare Workers, D1, R2, Queues, Containers, and Sandbox.
+
+Turn a single product wish into a production-ready AI web app with sign-in, multi-gateway payments (Waffo Pancake, Dodo Payments, Stripe), an atomic credit ledger, 8-language UI and emails, and external agent APIs (\`/agent.md\`, \`/mcp\`, REST).
+
+## Canonical Agent Entrypoint
+
+- [Start Guide](${startDocUrl}): Single canonical onboarding and architecture specification for coding agents (preview-first scaffolding, incremental \`--add\` modules, official Cloudflare \`cf\` CLI deployment, and verification gates).
+
+## Project & Source
+
+- [Homepage & Interactive Demos](${root}/): Login-free interactive product demos, credit ledger walkthroughs, and 8-language overview.
+- [Open-Source Repository (MIT)](${repo}): Generator CLI, Cloudflare templates, commerce/marketing/sandbox modules, and documentation.
+
+## Companion Analytics Ecosystem (A7s.ai)
+
+- [A7s.ai Documentation Index](https://a7s.ai/llms.txt): Web, AI crawler, and revenue analytics for products built with a7S Builder.
+- [A7s.ai Agent Playbook](https://a7s.ai/agent.md): Automated setup playbook for first-party tags, server-side AI crawler collection, custom events, and revenue attribution.
+- [A7s.ai Remote MCP](https://a7s.ai/mcp): Official Streamable HTTP MCP server for querying traffic, funnels, and revenue.
+`
+
+write('llms.txt', llmsTxt)
 write('robots.txt', `User-agent: *\nAllow: /\nSitemap: ${root}/sitemap.xml\n`)
 write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${sitemapUrls.map(url => `  <url><loc>${url}</loc><lastmod>${lastmod}</lastmod></url>`).join('\n')}\n</urlset>\n`)
 
-console.log('Rendered %s pages + /start.md in %s languages.', sitemapUrls.length, allLangs.length)
+console.log('Rendered %s pages + /start.md + /llms.txt in %s languages.', sitemapUrls.length, allLangs.length)

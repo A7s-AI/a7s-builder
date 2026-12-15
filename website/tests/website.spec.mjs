@@ -81,6 +81,20 @@ test('GET /start.md returns 200 text/markdown without Accept-Language redirect a
   })
   expect(upper.status()).toBe(308)
   expect(upper.headers()['location']).toBe('/start.md')
+
+  const llms = await request.get('/llms.txt', {
+    maxRedirects: 0,
+    headers: { 'Accept-Language': 'zh-CN,zh;q=0.9', Cookie: 'a7s_builder_lang=zh' },
+  })
+  expect(llms.status()).toBe(200)
+  expect(llms.headers()['content-type']).toMatch(/^text\/plain\s*;\s*charset=utf-8$/i)
+  expect(llms.headers()['referrer-policy']).toBe('strict-origin-when-cross-origin')
+  const llmsText = await llms.text()
+  expect(llmsText).toContain('https://builder.a7s.ai/start.md')
+  expect(llmsText).toContain('https://a7s.ai/llms.txt')
+  expect(llmsText).toContain('https://a7s.ai/agent.md')
+  expect(llmsText).toContain('https://a7s.ai/mcp')
+  expect(llmsText).not.toMatch(/utm_/i)
 })
 
 const buttons = (page, key) => page.locator(`[data-opt="${key}"] button`)
@@ -516,5 +530,214 @@ test('MP4 assets serve RFC 9110 single byte ranges (206/416/GET/HEAD) on live pr
     expect(r416.status()).toBe(416)
     expect(r416.headers()['content-range']).toBe(`bytes */${total}`)
     expect((await r416.body()).byteLength).toBe(0)
+  }
+})
+
+test('all 6 A7s conversion events emit exact payloads when window.a7s is mocked and remain error-free when undefined', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: baseURL })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.addInitScript(() => {
+    window.__a7sEvents = []
+    window.a7s = (name, props) => {
+      window.__a7sEvents.push([name, props])
+    }
+  })
+
+  await page.goto('/')
+  // Strictly zero events during page initialization / automatic rendering
+  expect(await page.evaluate(() => window.__a7sEvents)).toEqual([])
+
+  // Prevent external/new-tab navigations from leaving the test harness while letting bubble click handlers run
+  await page.evaluate(() => {
+    document.addEventListener('click', (e) => {
+      const a = e.target?.closest?.('a[href]')
+      if (!a) return
+      const href = a.getAttribute('href') || ''
+      if (href.startsWith('https://') || href === '/start.md' || a.hasAttribute('data-lang')) {
+        e.preventDefault()
+      }
+    })
+  })
+
+  // 1. copy_start_prompt: hero + all 4 closing scenes (emitted only when copy succeeds)
+  await page.locator('[data-copy="heroPrompt"]').click()
+  await page.locator('[data-copy="command"]').click()
+  await buttons(page, 'prompt').nth(1).click()
+  await page.locator('[data-copy="command"]').click()
+  await buttons(page, 'prompt').nth(2).click()
+  await page.locator('[data-copy="command"]').click()
+  await buttons(page, 'prompt').nth(3).click()
+  await page.locator('[data-copy="command"]').click()
+
+  // 2. click_github_repo: header + footer
+  await page.locator('header .start-link').click()
+  await page.locator(`footer .footer-links a[href="${repo}"]`).click()
+
+  // 3. open_start_md: hero + closing + footer
+  await page.locator('#heroPrompt a.doc-url').click()
+  await page.locator('#command a.doc-url').click()
+  await page.locator('footer .footer-links a[href="/start.md"]').click()
+
+  // 4. demo_interact: mv (ratio + keyboard seek + Escape simulated fullscreen), quote (tab + preset + preview + checkbox + button/Esc close), reconcile (tab + drill + order + trace + filter + reset)
+  await page.locator('[data-ratio="tall"]').click()
+  await page.locator('#a7s-play').focus()
+  await page.keyboard.press('ArrowRight')
+  // Non-fullscreen Escape emits 0 events; simulated fullscreen (.a7s-max) Escape emits exactly 1 exit_fullscreen
+  await page.keyboard.press('Escape')
+  await page.evaluate(() => {
+    const theater = document.getElementById('a7s-theater')
+    Object.defineProperty(document, 'fullscreenEnabled', { value: false, configurable: true })
+    if (theater) theater.requestFullscreen = undefined
+  })
+  await page.locator('#a7s-expand').click()
+  await expect(page.locator('#a7s-theater')).toHaveClass(/a7s-max/)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#a7s-theater')).not.toHaveClass(/a7s-max/)
+
+  await page.locator('#t-offer').click()
+  await page.locator('#a7s-limited').click()
+  await page.locator('#a7s-preview').click()
+  await page.locator('#a7s-preview-body input[type="checkbox"]').last().check()
+  await page.locator('#a7s-preview-close').click()
+  await page.locator('#a7s-preview').click()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#a7s-offer-preview')).toBeHidden()
+  await page.locator('#t-books').click()
+  await page.locator('#a7s-grid [data-drill="1"]').click()
+  await page.locator('#a7s-grid [data-id]').first().click()
+  await page.locator('#a7s-proof [data-trace]').first().click()
+  await page.locator('#a7s-filters [data-filter="3"]').click()
+  await page.locator('#a7s-reset-filter').click()
+
+  // 5. click_a7s_analytics: hero + footer (and verify rel="noopener" without noreferrer + UTM)
+  const heroA7s = page.locator('.a7s-hero a.a7s-inline-brand')
+  const footerA7s = page.locator('footer .footer-links a[href^="https://a7s.ai/"]')
+  await expect(heroA7s).toHaveAttribute('rel', 'noopener')
+  await expect(heroA7s).toHaveAttribute(
+    'href',
+    'https://a7s.ai/?utm_source=builder&utm_medium=referral&utm_campaign=hero_a7s&utm_content=en',
+  )
+  await expect(footerA7s).toHaveAttribute('rel', 'noopener')
+  await expect(footerA7s).toHaveAttribute(
+    'href',
+    'https://a7s.ai/?utm_source=builder&utm_medium=referral&utm_campaign=footer_a7s&utm_content=en',
+  )
+  await heroA7s.click()
+  await footerA7s.click()
+
+  // 6. switch_locale
+  await page.locator('#languages summary').click()
+  await page.locator('#languages a[data-lang="zh"]').click()
+
+  const events = await page.evaluate(() => window.__a7sEvents)
+  expect(events).toEqual([
+    ['copy_start_prompt', { scene: 'hero' }],
+    ['copy_start_prompt', { scene: 'custom' }],
+    ['copy_start_prompt', { scene: 'mv' }],
+    ['copy_start_prompt', { scene: 'quote' }],
+    ['copy_start_prompt', { scene: 'existing' }],
+    ['click_github_repo', { placement: 'header' }],
+    ['click_github_repo', { placement: 'footer' }],
+    ['open_start_md', { placement: 'hero' }],
+    ['open_start_md', { placement: 'closing' }],
+    ['open_start_md', { placement: 'footer' }],
+    ['demo_interact', { case: 'mv', demo: 'mv', action: 'switch_ratio' }],
+    ['demo_interact', { case: 'mv', demo: 'mv', action: 'seek_key' }],
+    ['demo_interact', { case: 'mv', demo: 'mv', action: 'toggle_fullscreen' }],
+    ['demo_interact', { case: 'mv', demo: 'mv', action: 'exit_fullscreen' }],
+    ['demo_interact', { case: 'quote', demo: 'quote', action: 'switch_tab' }],
+    ['demo_interact', { case: 'quote', demo: 'quote', action: 'preset_limited' }],
+    ['demo_interact', { case: 'quote', demo: 'quote', action: 'open_preview' }],
+    ['demo_interact', { case: 'quote', demo: 'quote', action: 'toggle_preview_right' }],
+    ['demo_interact', { case: 'quote', demo: 'quote', action: 'close_preview' }],
+    ['demo_interact', { case: 'quote', demo: 'quote', action: 'open_preview' }],
+    ['demo_interact', { case: 'quote', demo: 'quote', action: 'close_preview' }],
+    ['demo_interact', { case: 'reconcile', demo: 'reconcile', action: 'switch_tab' }],
+    ['demo_interact', { case: 'reconcile', demo: 'reconcile', action: 'drill_category' }],
+    ['demo_interact', { case: 'reconcile', demo: 'reconcile', action: 'select_order' }],
+    ['demo_interact', { case: 'reconcile', demo: 'reconcile', action: 'trace_sheet' }],
+    ['demo_interact', { case: 'reconcile', demo: 'reconcile', action: 'filter_category' }],
+    ['demo_interact', { case: 'reconcile', demo: 'reconcile', action: 'reset_filter' }],
+    ['click_a7s_analytics', { placement: 'hero' }],
+    ['click_a7s_analytics', { placement: 'footer' }],
+    ['switch_locale', { locale: 'zh' }],
+  ])
+
+  // Verify delayed clipboard.writeText still emits copy_start_prompt with original scene when user switches scene before resolution, without clobbering new scene UI
+  await context.clearCookies()
+  const delayedCopyPage = await context.newPage()
+  try {
+    await delayedCopyPage.addInitScript(() => {
+      window.__a7sEvents = []
+      window.__copiedTexts = []
+      window.a7s = (name, props) => window.__a7sEvents.push([name, props])
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText(text) {
+            window.__copiedTexts.push(text)
+            return new Promise((resolve) => {
+              window.__resolveCopy = resolve
+            })
+          },
+        },
+      })
+    })
+    await delayedCopyPage.setViewportSize({ width: 1440, height: 900 })
+    await delayedCopyPage.goto('/')
+    await delayedCopyPage.locator('[data-copy="command"]').click()
+    expect(await delayedCopyPage.evaluate(() => window.__a7sEvents)).toEqual([])
+    await buttons(delayedCopyPage, 'prompt').nth(1).click()
+    await delayedCopyPage.evaluate(() => window.__resolveCopy?.())
+    await expect.poll(() => delayedCopyPage.evaluate(() => window.__a7sEvents)).toEqual([
+      ['copy_start_prompt', { scene: 'custom' }],
+    ])
+    await expect(delayedCopyPage.locator('[data-copy="command"]')).toHaveText('Copy prompt')
+    await expect(delayedCopyPage.locator('[data-copy="command"]')).not.toHaveClass(/\bcopied\b/)
+    expect(await delayedCopyPage.evaluate(() => window.__copiedTexts.length)).toBe(1)
+  } finally {
+    await delayedCopyPage.close()
+  }
+
+  // Verify copy_start_prompt emits ZERO events when both Clipboard API and execCommand('copy') fail
+  const failCopyPage = await context.newPage()
+  try {
+    await failCopyPage.addInitScript(() => {
+      window.__a7sEvents = []
+      window.a7s = (name, props) => window.__a7sEvents.push([name, props])
+      Object.defineProperty(navigator, 'clipboard', { value: undefined })
+      document.execCommand = () => false
+    })
+    await failCopyPage.setViewportSize({ width: 1440, height: 900 })
+    await failCopyPage.goto('/')
+    await failCopyPage.locator('[data-copy="heroPrompt"]').click()
+    await failCopyPage.locator('[data-copy="command"]').click()
+    expect(await failCopyPage.evaluate(() => window.__a7sEvents)).toEqual([])
+  } finally {
+    await failCopyPage.close()
+  }
+
+  // Verify zero errors when window.a7s is completely undefined
+  const cleanPage = await context.newPage()
+  const cleanErrors = []
+  cleanPage.on('console', (msg) => {
+    if (msg.type() === 'error') cleanErrors.push(msg.text())
+  })
+  cleanPage.on('pageerror', (err) => cleanErrors.push(err.message))
+  try {
+    await cleanPage.setViewportSize({ width: 1440, height: 900 })
+    await cleanPage.goto('/zh/')
+    expect(await cleanPage.evaluate(() => typeof window.a7s)).toBe('undefined')
+    await cleanPage.locator('[data-copy="heroPrompt"]').click()
+    await cleanPage.locator('#t-offer').click()
+    await cleanPage.locator('#a7s-limited').click()
+    await cleanPage.locator('#t-books').click()
+    expect(cleanErrors).toEqual([])
+  } finally {
+    await cleanPage.close()
   }
 })

@@ -103,7 +103,7 @@ a7S Builder 在 **AI 模型**（**BF16.ai** + **EvoLink**）与 **收款渠道**
   - 打开开关即可把你的产品同时变成外部 Agent 可调用的服务：公开 `/agent.md` 发现文档、`POST /api/v1/media/tasks` REST 接口（路由前缀 `/api/v1/media/*`，需安装 `media` + `agent-api`、激活 Commerce、开启 `media.external` 并具备对应令牌权限）与标准 Streamable HTTP `POST /mcp`，复用 `/account#keys` 用户级密钥、多级滑动窗口限流与幂等单次扣分。
 - **默认 8 语开箱即用**：
   - 内置英、简中、日、韩、德、法、西、葡 8 种语言，覆盖工作台、营销外壳（`/landing`、`/pricing`、`/blog`、`/changelog`、`/waitlist`）、8 语法律页（`/privacy`、`/terms`、`/refund`）及 8 语响应式 HTML 事务邮件。
-- **用 [A7s.ai](https://a7s.ai/zh/) 分析用户行为，让 Agent 帮你找问题、出改版**：
+- **用 [A7s.ai](https://a7s.ai/zh/?utm_source=github&utm_medium=readme&utm_campaign=a7s_builder_readme&utm_content=zh) 分析用户行为，让 Agent 帮你找问题、出改版**：
   - 接上后能看清用户从哪来、在页面上点了什么、卡在哪一步，也能把匿名访问和 **Waffo Pancake、Dodo Payments、Stripe** 的真实收款对上账（自动无阻塞透传 32 位小写 hex 匿名 `a7s_visitor_id`，不碰隐私信息、不改数据库表；默认 `cookieless: true`，留存与历史订单回填细则见 [`a7s.ai/docs/revenue.md`](https://a7s.ai/docs/revenue.md)）。
   - 自带隐私优先的 `/analytics-preview` 示例看板与只限站主可见的 `/admin`，同时接好 [`https://a7s.ai/agent.md`](https://a7s.ai/agent.md)、官方远程 MCP（`https://a7s.ai/mcp`，按连接器与认证权限提供 20–46 个工具，见 [`a7s.ai/docs/mcp.md`](https://a7s.ai/docs/mcp.md)）和 MIT 开源离线 Skills（`npx skills add A7s-AI/a7s`）。平时可在本机运行 `pnpm growth site | read-event | cmo | preview | draft`，让 Agent 读完真实数据，先在隔离分支改一版给你预览，点头后再提 GitHub Draft PR。
 

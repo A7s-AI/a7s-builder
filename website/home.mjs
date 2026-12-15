@@ -382,9 +382,10 @@ function questions(f) {
 
 export function renderHome(t, icon, prompt, raphaelPortrait, caseMedia, a7sHref) {
   const { hero: h, start, guide, controls } = t
+  const safeA7sHref = a7sHref.replaceAll('&', '&amp;').replaceAll('"', '&quot;')
   const leadThird = h.lead[2].replace(
     'A7s.ai',
-    `<a class="a7s-inline-brand" href="${a7sHref}" target="_blank" rel="noopener noreferrer">A7s.ai</a>`,
+    `<a class="a7s-inline-brand" href="${safeA7sHref}" target="_blank" rel="noopener">A7s.ai</a>`,
   )
   function command(id) {
     return `<div class="a7s-cmd-box">

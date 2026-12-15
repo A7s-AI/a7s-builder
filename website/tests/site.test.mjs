@@ -131,7 +131,12 @@ test('every page has valid SEO metadata, links, anchors, JSON-LD, and footer lic
       /undefined|null<\/|noindex|<form\b|<textarea\b|<iframe\b|\/compare\/|workers\.dev|Private beta|私有内测|尚未启用|\bCursor\b|\bwrangler\b|AI Gateway|launch\.a7s\.ai|Daybreak|Inter · Newsreader · Lucide|licenses\.[a-f0-9]+\.txt|计划.{0,6}开源|开源日期还没定|release planned|no release date|無償公開予定|日程は未定|공개 예정|날짜는 미정|Freigabe unter MIT geplant|Termin gibt es noch nicht|licence MIT prévue|date reste à fixer|bajo MIT prevista|no hay fecha|Plano de abrir o código|não há data|START\.zh-CN\.md/i,
     )
     for (const [, attrs] of html.matchAll(/<a ([^>]*href="https:[^"]+"[^>]*)>/g)) {
-      assert.match(attrs, /\brel="noopener noreferrer(?:\s+sponsored)?"/, attrs)
+      if (/href="https:\/\/a7s\.ai\//.test(attrs)) {
+        assert.match(attrs, /\brel="noopener"/, attrs)
+        assert.doesNotMatch(attrs, /\bnoreferrer\b/, attrs)
+      } else {
+        assert.match(attrs, /\brel="noopener noreferrer(?:\s+sponsored)?"/, attrs)
+      }
     }
     const sponsorsHtml = html.match(/<section[^>]*id="sponsors"[\s\S]*?<\/section>/)?.[0] ?? ''
     assert.ok(sponsorsHtml, `${path} missing #sponsors section`)
@@ -151,22 +156,24 @@ test('every page has valid SEO metadata, links, anchors, JSON-LD, and footer lic
     const footerHtml = html.match(/<footer[\s\S]*?<\/footer>/)?.[0] ?? ''
     assert.ok(!footerHtml.includes('class="link"'), `${path} footer must not repeat back-to-top link`)
     const footerLinks = [...footerHtml.match(/<div class="footer-links">([\s\S]*?)<\/div>/)[1].matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)]
-    const expectedA7s = lang === 'zh' ? 'https://a7s.ai/zh/' : 'https://a7s.ai/'
+    const a7sBase = lang === 'zh' ? 'https://a7s.ai/zh/' : 'https://a7s.ai/'
+    const expectedFooterA7s = `${a7sBase}?utm_source=builder&amp;utm_medium=referral&amp;utm_campaign=footer_a7s&amp;utm_content=${lang}`
+    const expectedHeroA7s = `${a7sBase}?utm_source=builder&amp;utm_medium=referral&amp;utm_campaign=hero_a7s&amp;utm_content=${lang}`
     assert.deepEqual(
       footerLinks.map((m) => [m[1], m[2]]),
       [
         [repo, 'GitHub ↗'],
         ['/start.md', 'start.md'],
-        [expectedA7s, 'A7s.ai ↗'],
+        [expectedFooterA7s, 'A7s.ai ↗'],
         [raphaelUrl, 'Raphael AI ↗'],
       ],
       path,
     )
     const footerMeta = footerHtml.match(/<div class="footer-meta">([\s\S]*?)<\/div>/)[1]
     assert.equal([...footerMeta.matchAll(/<(?:span|a)\b/g)].length, 3, path)
-    // Hero lead line 3 must link A7s.ai cleanly
+    // Hero lead line 3 must link A7s.ai cleanly with UTM & rel="noopener" (no noreferrer)
     assert.ok(
-      html.includes(`<a class="a7s-inline-brand" href="${expectedA7s}" target="_blank" rel="noopener noreferrer">A7s.ai</a>`),
+      html.includes(`<a class="a7s-inline-brand" href="${expectedHeroA7s}" target="_blank" rel="noopener">A7s.ai</a>`),
       `${path} missing lightweight A7s.ai link in hero lead`,
     )
   }
@@ -188,7 +195,11 @@ test('Chinese copy enforces Liu Xiaopai anti-AI-tone rules and A7s.ai brand disa
   const zhSrc = read('../content/zh.mjs')
   const zhHtml = readHTML('/zh/')
   assert.ok(zhHtml.includes('用 A7s.ai 分析用户行为'))
-  assert.ok(zhHtml.includes('用 <a class="a7s-inline-brand" href="https://a7s.ai/zh/" target="_blank" rel="noopener noreferrer">A7s.ai</a> 分析用户行为，知道该改什么。'))
+  assert.ok(
+    zhHtml.includes(
+      '用 <a class="a7s-inline-brand" href="https://a7s.ai/zh/?utm_source=builder&amp;utm_medium=referral&amp;utm_campaign=hero_a7s&amp;utm_content=zh" target="_blank" rel="noopener">A7s.ai</a> 分析用户行为，知道该改什么。',
+    ),
+  )
   const forbidden = /自愿接入|由你决定是否接入|领域编排|防重积分账本|预制交互样例|合并请求|站点地图|模型密钥|用户来信|分享贴|，“|的委托|——|A7s\.ai 统计|\ba7S\b(?! Builder)/
   assert.doesNotMatch(zhSrc, forbidden)
   assert.doesNotMatch(zhHtml.replace(/<script[\s\S]*?<\/script>/g, ''), /自愿接入|由你决定是否接入|领域编排|防重积分账本|预制交互样例|合并请求|站点地图|模型密钥|用户来信|分享贴|，“|的委托|A7s\.ai 统计/)
@@ -307,12 +318,15 @@ test('package.json contains MIT license, author, repository, homepage, and bugs 
 test('worker serves /start.md as 200 text/markdown without Accept-Language redirect and 308 for /START.md', async () => {
   assert.deepEqual(
     readdirSync(new URL('../public/', import.meta.url)).sort(),
-    [...nonEnglish, '404.html', 'assets', 'favicon.svg', 'index.html', 'robots.txt', 'sitemap.xml', 'start.md'].sort(),
+    [...nonEnglish, '404.html', 'assets', 'favicon.svg', 'index.html', 'llms.txt', 'robots.txt', 'sitemap.xml', 'start.md'].sort(),
   )
+  const cfConfigSource = read('../cloudflare.config.ts')
   assert.doesNotMatch(
-    read('../cloudflare.config.ts'),
-    /bindings\.(secret|d1|r2|queue|kv)|workersDev: true|previewUrls: true/,
+    cfConfigSource,
+    /bindings\.(d1|r2|queue|kv)|workersDev: true|previewUrls: true/,
   )
+  assert.match(cfConfigSource, /compatibilityFlags:\s*\[\s*'enable_request_signal'\s*\]/)
+  assert.match(cfConfigSource, /BUILDER_A7S_ENABLED === 'true'/)
 
   const env = {
     ASSETS: {
