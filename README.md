@@ -4,7 +4,7 @@
 
 **Turn a single wish into a production-ready AI product on Cloudflare.**
 
-[![Version](https://img.shields.io/badge/version-v1.0.0-8F2429?style=flat-square)](https://github.com/A7s-AI/a7s-builder/releases)
+[![Release](https://img.shields.io/github/v/release/A7s-AI/a7s-builder?style=flat-square&color=8F2429)](https://github.com/A7s-AI/a7s-builder/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-1D1C1A?style=flat-square)](LICENSE)
 [![Website](https://img.shields.io/badge/website-builder.a7s.ai-FAF8F3?style=flat-square&labelColor=1D1C1A)](https://builder.a7s.ai/en/)
 [![Agent Guide](https://img.shields.io/badge/agent%20guide-%2Fstart.md-8F2429?style=flat-square)](https://builder.a7s.ai/start.md)
@@ -151,7 +151,7 @@ pnpm dev
 | **Live Customer Media & Owner Studio** | [template/media/setup.md](template/media/setup.md) · [owner-setup.md](template/media/owner-setup.md) | — |
 | **Cloudflare Deployment & Recovery** | [template/cloudflare.md](template/cloudflare.md) | [template/cloudflare.zh-CN.md](template/cloudflare.zh-CN.md) |
 | **A7s.ai User Behavior Analytics & Local Iteration** | [guides/growth.md](guides/growth.md) · [analytics-admin.md](guides/analytics-admin.md) | [guides/growth.zh-CN.md](guides/growth.zh-CN.md) · [analytics-admin.zh-CN.md](guides/analytics-admin.zh-CN.md) |
-| **Contributing, Security & Legal** | [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · [LICENSE](LICENSE) |
+| **Changelog, Contributing, Security & Legal** | [CHANGELOG.md](CHANGELOG.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · [LICENSE](LICENSE) |
 
 ---
 

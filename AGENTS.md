@@ -1,6 +1,6 @@
 # AGENTS.md — Repository Engineering & Contribution Rules for a7S Builder
 
-This repository is **a7S Builder v1.0.0** (MIT, by A7s AI). These instructions apply to contributors and coding agents (**Codex**, **Orca**, **Claude Code**, **Antigravity**) working inside `a7s-builder`.
+This repository is **a7S Builder** (MIT, by A7s AI). These instructions apply to contributors and coding agents (**Codex**, **Orca**, **Claude Code**, **Antigravity**) working inside `a7s-builder`.
 
 > **Building a new product with a7S Builder?** Read [START.md](START.md) (also published at `https://builder.a7s.ai/start.md`) instead of editing this generator repository directly.
 
@@ -34,20 +34,33 @@ This repository is **a7S Builder v1.0.0** (MIT, by A7s AI). These instructions a
 
 ## 3. Repository Layout
 
-- `scripts/` — Generator CLI (`create.mjs`), base upgrade safety (`base-upgrade.mjs`), growth/CMO CLI (`growth.mjs`), and root test suites (`*.test.mjs`).
+- `.changesets/` & `CHANGELOG.md` — Changeset cards (`.changesets/*.md`) and the authoritative English release history consumed by tag-driven releases.
+- `scripts/` — Generator CLI (`create.mjs`), base upgrade safety (`base-upgrade.mjs`), growth/CMO CLI (`growth.mjs`), release tooling (`scripts/release/`), and root test suites (`*.test.mjs`).
 - `template/` — Base Cloudflare Workers + TanStack Start application template (including `template/AGENTS.md` and `template/CLAUDE.md` shipped into every generated project).
 - `modules/commerce/` — Optional accounts, teams, credits ledger, multi-channel mail, and Stripe / Dodo / Waffo payment integration.
 - `modules/marketing/` — Optional 8-language `/landing`, `/pricing`, `/blog`, `/changelog`, and `/waitlist` shell.
 - `guides/` & `docs/` — Installation, configuration, analytics admin, and growth/CMO guides.
 - `website/` — Multi-language static marketing site and Cloudflare Worker (`builder.a7s.ai`).
 
-## 4. Required Quality Gates
+## 4. Release & Changeset Workflow
+
+- **When to add a changeset**: For any user-visible change (CLI, templates, modules, website, or public docs), add a Markdown card under `.changesets/<slug>.md` with YAML frontmatter (`type: breaking | feat | fix | docs` and `bump: major | minor | patch`). Skip changesets for internal-only refactors, test-only changes, or CI maintenance.
+- **Writing rules**:
+  - The first body line must be **exactly one plain-spoken, complete English sentence** ending with `.`, `!`, or `?` (validated via `Intl.Segmenter('en', { granularity: 'sentence' })`).
+  - Leave a blank line before optional additional context, upgrade notes, or external contributor credit (`Thanks @handle (#12).`).
+  - `type: breaking` requires `bump: major`, and any `bump: major` card is grouped under `### Breaking Changes`.
+- **Cutting a release**:
+  1. Preview with `pnpm release:prepare --dry-run`, then run `pnpm release:prepare` to consume `.changesets/*.md`, bump synchronized version files, and prepend `CHANGELOG.md`.
+  2. Verify with `pnpm release:check && pnpm test`, commit, and push an annotated `vX.Y.Z` tag.
+  3. Pushing `v*` triggers `.github/workflows/release.yml`, which extracts English notes from `CHANGELOG.md` to publish the GitHub Release and deploys `builder.a7s.ai` via the official `cf` CLI (`CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`).
+
+## 5. Required Quality Gates
 
 Before committing changes to `a7s-builder`, verify:
 
 ```sh
-# 1. Root generator, doc link, and hardening tests
-pnpm test
+# 1. Release consistency + root generator, doc link, and hardening tests
+pnpm release:check && pnpm test
 
 # 2. Website generation, unit tests, build, and E2E (subshell preserves repo root cwd)
 (cd website && pnpm install --frozen-lockfile && pnpm test && pnpm build && pnpm test:e2e)

@@ -1,7 +1,7 @@
 {
   "name": "@a7s-ai/a7s-builder",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.3",
   "license": "MIT",
   "author": "A7s AI <builder@a7s.ai>",
   "homepage": "https://builder.a7s.ai",
@@ -18,7 +18,10 @@
   "scripts": {
     "create:starter": "node scripts/create.mjs",
     "test": "node --test scripts/*.test.mjs",
-    "growth": "node scripts/growth.mjs"
+    "growth": "node scripts/growth.mjs",
+    "release:prepare": "node scripts/release/prepare.mjs",
+    "release:notes": "node scripts/release/extract-notes.mjs",
+    "release:check": "node scripts/release/check-changesets.mjs"
   },
   "engines": {
     "node": ">=24.0.0"

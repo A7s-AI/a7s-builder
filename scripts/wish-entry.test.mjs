@@ -62,10 +62,10 @@ function extractAnchors(markdown) {
 }
 
 for (const spec of readmeSpecs) {
-  test(`${spec.file} opens with v1.0.0 metadata, wish prompt, sponsors, hero, comparison, and author`, async () => {
+  test(`${spec.file} opens with release badge, wish prompt, sponsors, hero, comparison, and author`, async () => {
     const entry = await read(spec.file)
     assert.ok(entry.includes('# a7S Builder'))
-    assert.ok(entry.includes('v1.0.0'))
+    assert.ok(entry.includes('https://img.shields.io/github/v/release/A7s-AI/a7s-builder'))
     assert.ok(entry.includes('](START.md)'))
     assert.ok(entry.includes(['```text', spec.prompt, '```'].join('\n')))
     assert.ok(entry.includes(startGuide))

@@ -23,13 +23,19 @@ Thank you for helping make **a7S Builder** better! · 感谢你为 **a7S Builder
 5. **Protect Existing Commerce Migrations**: Never rewrite existing numbered SQL files in `modules/commerce/commerce/migrations/0001..0008`.
 6. **Secret & Privacy Hygiene**: Never commit API keys, webhook secrets, personal local paths, real cloud resource IDs, or unstripped image EXIF/XMP metadata.
 
+### Changesets & Releases
+
+- For any user-visible change, add a card in [`.changesets/`](.changesets/README.md) with `type` (`breaking | feat | fix | docs`) and `bump` (`major | minor | patch`). Skip changesets for internal refactors, tests, or CI-only tweaks.
+- Start the body with **one plain-spoken, complete English sentence** ending in `.`, `!`, or `?`, followed by a blank line and optional context or external credit (`Thanks @handle (#12).`).
+- Maintainers prepare releases with `pnpm release:prepare` (preview via `--dry-run`), which updates [CHANGELOG.md](CHANGELOG.md) and synchronized version manifests. Pushing a `vX.Y.Z` tag automatically publishes the GitHub Release and deploys `builder.a7s.ai` using the official `cf` CLI.
+
 ### Local Quality Gates (Run Before Opening a PR)
 
 ```sh
 set -e
 
-# 1. Root tests (generator, docs & anchor checks, runtime hardening)
-pnpm test
+# 1. Release consistency & root tests (generator, docs & anchor checks, runtime hardening)
+pnpm release:check && pnpm test
 
 # 2. Website build, unit tests, and E2E (subshell keeps repo root cwd intact)
 (cd website && pnpm install --frozen-lockfile && pnpm test && pnpm build && pnpm test:e2e)
@@ -68,8 +74,13 @@ pnpm create:starter --target /tmp/a7s-pr-check --preset launch-assistant --add m
 5. **保护账本迁移链**：切勿改写既有编号迁移 `modules/commerce/commerce/migrations/0001..0008`。
 6. **密钥与隐私红线**：切勿在代码、Issue 或 PR 中粘贴真实 API Key、Webhook 密钥、本机个人路径、真实云端资源 ID 或带 EXIF/XMP 元数据的图片。
 
+### 变更卡片（Changesets）与发版
+
+- 任何对用户可见的改动，请在 [`.changesets/`](.changesets/README.md) 新增卡片（纯内部重构、测试补充或 CI 调整无需填写）。正文首行须为**单句完整、说人话的英文**（以 `.`、`!` 或 `?` 结尾），空一行后可附补充说明或外部致谢 `Thanks @handle (#12).`。
+- 维护者发版时运行 `pnpm release:prepare` 更新 [CHANGELOG.md](CHANGELOG.md) 与全仓版本号，推送 `vX.Y.Z` tag 后将自动发布 GitHub Release 并通过官方 `cf` CLI 部署 `builder.a7s.ai`。
+
 ### 提交 PR 前必跑质检
 
-请在提交前完整运行上方英文段列出的 `pnpm test`、`website/` 测试与生成项目全量 `lint` / `typecheck` / `build` / `test:*` / `deploy:check`。
+请在提交前完整运行上方英文段列出的 `pnpm release:check`、`pnpm test`、`website/` 测试与生成项目全量 `lint` / `typecheck` / `build` / `test:*` / `deploy:check`。
 
 Need help or reporting a security issue? See [SECURITY.md](SECURITY.md) or email `builder@a7s.ai`.

@@ -191,7 +191,7 @@ test('generator silently supports upgrading legacy a7s-starter projects while em
 
 test('root package metadata, LICENSE, and THIRD_PARTY_NOTICES are complete and brand-clean', async () => {
   const rootPkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
-  assert.equal(rootPkg.version, '1.0.0')
+  assert.match(rootPkg.version, /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*)?$/)
   assert.equal(rootPkg.license, 'MIT')
   assert.equal(rootPkg.author, 'A7s AI <builder@a7s.ai>')
   assert.equal(rootPkg.homepage, 'https://builder.a7s.ai')
@@ -199,16 +199,17 @@ test('root package metadata, LICENSE, and THIRD_PARTY_NOTICES are complete and b
   assert.equal(rootPkg.engines.node, '>=24.0.0')
 
   const websitePkg = JSON.parse(await readFile(join(root, 'website/package.json'), 'utf8'))
-  assert.equal(websitePkg.version, '1.0.0')
+  assert.equal(websitePkg.version, rootPkg.version)
   assert.equal(websitePkg.engines.node, '>=24.0.0')
 
   const templatePkg = JSON.parse(await readFile(join(root, 'template/package.json'), 'utf8'))
+  assert.equal(templatePkg.version, rootPkg.version)
   assert.equal(templatePkg.engines.node, '>=24.0.0')
 
   const templateStarter = JSON.parse(await readFile(join(root, 'template/starter.json'), 'utf8'))
-  assert.equal(templateStarter.version, '1.0.0')
+  assert.equal(templateStarter.version, rootPkg.version)
   const templateMeta = await readFile(join(root, 'template/src/starter-meta.ts'), 'utf8')
-  assert.match(templateMeta, /version:\s*'1\.0\.0'/)
+  assert.ok(templateMeta.includes(`version: '${rootPkg.version}'`))
 
   const license = await readFile(join(root, 'LICENSE'), 'utf8')
   assert.match(license, /Copyright \(c\) 2026 A7s AI/)

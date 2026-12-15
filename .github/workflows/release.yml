@@ -1,0 +1,219 @@
+name: Release & Deploy Website
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish (for example: v1.0.3)'
+        required: true
+        type: string
+      deploy_website:
+        description: 'Deploy builder.a7s.ai after publishing the GitHub Release'
+        required: false
+        default: true
+        type: boolean
+      allow_rollback_deploy:
+        description: 'Explicitly allow deploying an older stable tag (rollback) to builder.a7s.ai'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: release-production
+  cancel-in-progress: false
+  queue: max
+
+permissions:
+  contents: read
+
+jobs:
+  github-release:
+    name: Publish GitHub Release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.policy.outputs.tag }}
+      prerelease: ${{ steps.policy.outputs.prerelease }}
+      is_latest_stable: ${{ steps.policy.outputs.is_latest_stable }}
+      highest_stable_tag: ${{ steps.policy.outputs.highest_stable_tag }}
+      commit_sha: ${{ steps.policy.outputs.commit_sha }}
+    steps:
+      - name: Checkout default branch with full tags for release tooling and CHANGELOG.md
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Validate SemVer §9 tag and compute release policy
+        id: policy
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG="$REF_NAME"
+          fi
+          node scripts/release/tag-policy.mjs --github-output "$GITHUB_OUTPUT" -- "$TAG"
+
+      - name: Extract authoritative English release notes
+        env:
+          TAG: ${{ steps.policy.outputs.tag }}
+        run: |
+          node scripts/release/extract-notes.mjs --out release-notes.md -- "$TAG"
+
+      - name: Create or update GitHub Release safely
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.policy.outputs.tag }}
+          PRERELEASE: ${{ steps.policy.outputs.prerelease }}
+          IS_LATEST_STABLE: ${{ steps.policy.outputs.is_latest_stable }}
+        run: |
+          api_stdout_file=$(mktemp)
+          api_stderr_file=$(mktemp)
+          trap 'rm -f "$api_stdout_file" "$api_stderr_file"' EXIT
+
+          set +e
+          gh api --include --method GET -- "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" >"$api_stdout_file" 2>"$api_stderr_file"
+          api_rc=$?
+          set -e
+
+          http_status=$(awk 'NR==1 && /^HTTP\// { print $2 }' "$api_stdout_file")
+          echo "Release lookup for ${TAG}: rc=${api_rc}, http_status=${http_status:-none}, prerelease=${PRERELEASE}, is_latest_stable=${IS_LATEST_STABLE}"
+
+          if [ "$api_rc" -eq 0 ] && [ "$http_status" = "200" ]; then
+            if [ "$PRERELEASE" = "true" ]; then
+              gh release edit --title "a7S Builder $TAG" --notes-file release-notes.md --prerelease -- "$TAG"
+            elif [ "$IS_LATEST_STABLE" = "true" ]; then
+              gh release edit --title "a7S Builder $TAG" --notes-file release-notes.md --latest -- "$TAG"
+            else
+              gh release edit --title "a7S Builder $TAG" --notes-file release-notes.md -- "$TAG"
+            fi
+          elif [ "$http_status" = "404" ]; then
+            if [ "$PRERELEASE" = "true" ]; then
+              gh release create --verify-tag --title "a7S Builder $TAG" --notes-file release-notes.md --prerelease --latest=false -- "$TAG"
+            elif [ "$IS_LATEST_STABLE" = "true" ]; then
+              gh release create --verify-tag --title "a7S Builder $TAG" --notes-file release-notes.md --latest -- "$TAG"
+            else
+              gh release create --verify-tag --title "a7S Builder $TAG" --notes-file release-notes.md --latest=false -- "$TAG"
+            fi
+          else
+            echo "Unexpected GitHub API error while checking existing release for ${TAG} (HTTP ${http_status:-unknown}):" >&2
+            cat "$api_stderr_file" >&2
+            exit 1
+          fi
+
+  deploy-website:
+    name: Deploy builder.a7s.ai
+    needs: github-release
+    if: >-
+      github.repository == 'A7s-AI/a7s-builder' &&
+      needs.github-release.outputs.prerelease != 'true' &&
+      (
+        (needs.github-release.outputs.is_latest_stable == 'true' && (github.event_name != 'workflow_dispatch' || inputs.deploy_website)) ||
+        (github.event_name == 'workflow_dispatch' && inputs.deploy_website && inputs.allow_rollback_deploy)
+      )
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      CF_SEND_TELEMETRY: 'false'
+    steps:
+      - name: Check required Cloudflare repository secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          missing=""
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            missing="${missing} CLOUDFLARE_API_TOKEN"
+          fi
+          if [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            missing="${missing} CLOUDFLARE_ACCOUNT_ID"
+          fi
+          if [ -n "$missing" ]; then
+            echo "Missing required GitHub repository secret(s):${missing}" >&2
+            echo "Configure CLOUDFLARE_API_TOKEN (Account: Workers Scripts: Edit, Account Settings: Read) and CLOUDFLARE_ACCOUNT_ID in Settings -> Secrets and variables -> Actions." >&2
+            exit 1
+          fi
+
+      - name: Checkout target release tag
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ needs.github-release.outputs.tag }}
+          persist-credentials: false
+
+      - name: Verify release tag commit and deploy target metadata
+        env:
+          TAG: ${{ needs.github-release.outputs.tag }}
+          EXPECTED_COMMIT_SHA: ${{ needs.github-release.outputs.commit_sha }}
+          IS_LATEST_STABLE: ${{ needs.github-release.outputs.is_latest_stable }}
+          HIGHEST_STABLE_TAG: ${{ needs.github-release.outputs.highest_stable_tag }}
+          ALLOW_ROLLBACK_DEPLOY: ${{ inputs.allow_rollback_deploy }}
+        run: |
+          ACTUAL_SHA=$(git rev-parse HEAD)
+          echo "Deploying builder.a7s.ai"
+          echo "  tag:                   ${TAG}"
+          echo "  commit_sha:            ${ACTUAL_SHA}"
+          echo "  is_latest_stable:      ${IS_LATEST_STABLE}"
+          echo "  highest_stable_tag:    ${HIGHEST_STABLE_TAG}"
+          echo "  allow_rollback_deploy: ${ALLOW_ROLLBACK_DEPLOY:-false}"
+          if [ "$ACTUAL_SHA" != "$EXPECTED_COMMIT_SHA" ]; then
+            echo "Checked-out commit (${ACTUAL_SHA}) does not match tag commit (${EXPECTED_COMMIT_SHA})." >&2
+            exit 1
+          fi
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+          cache-dependency-path: website/pnpm-lock.yaml
+
+      - name: Install website dependencies
+        run: pnpm --dir website install --frozen-lockfile
+
+      - name: Test, build, verify START.md parity, and run deploy dry-run
+        run: |
+          pnpm --dir website test
+          pnpm --dir website build
+          cmp -s START.md website/public/start.md
+          pnpm --dir website check:deploy
+
+      - name: Deploy builder.a7s.ai with official cf CLI
+        env:
+          TAG: ${{ needs.github-release.outputs.tag }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          pnpm --dir website exec cf deploy --prebuilt --mode production --tag "$TAG" --message "a7S Builder $TAG"
+
+      - name: Verify published site with edge-propagation retries
+        run: |
+          for attempt in 1 2 3; do
+            echo "Running published verification (attempt ${attempt}/3)..."
+            if node website/verify.mjs --published; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Verification attempt ${attempt} failed; waiting 45s for Cloudflare edge propagation..."
+              sleep 45
+            fi
+          done
+          echo "Published verification failed after 3 attempts." >&2
+          exit 1

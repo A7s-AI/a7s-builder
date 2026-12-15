@@ -1,0 +1,53 @@
+# Changelog
+
+All notable user-visible changes to **a7S Builder** are documented in this file.
+
+Format: [Semantic Versioning](https://semver.org/) · Release notes are generated from `.changesets/` cards via `pnpm release:prepare`.
+
+## v1.0.3
+
+Released 2026-12-15 · [Compare with v1.0.2](https://github.com/A7s-AI/a7s-builder/compare/v1.0.2...v1.0.3)
+
+### Features
+
+- Releases are now published automatically from version tags, with an English changelog and a matching website deploy. Contributors record user-visible changes as `.changesets/*.md` cards, and maintainers run `pnpm release:prepare` to update `CHANGELOG.md` and synchronized version manifests before tagging a release.
+
+## v1.0.2
+
+Released 2026-12-14 · [Compare with v1.0.1](https://github.com/A7s-AI/a7s-builder/compare/v1.0.1...v1.0.2)
+
+### Features
+
+- Made A7s.ai analytics copy plain-spoken and consistent across the 8-language website, READMEs, `START.md`, guides, and generated templates.
+- The generator now recognizes more ways to ask for user behavior analytics.
+
+### Documentation
+
+- Refreshed the English and Chinese light/dark README hero screenshots to match the updated homepage copy.
+
+## v1.0.1
+
+Released 2026-12-14 · [Compare with v1.0.0](https://github.com/A7s-AI/a7s-builder/compare/v1.0.0...v1.0.1)
+
+### Features
+
+- Consolidated the 8-language website around the three login-free interactive product demos, replaced legacy `/guide/` routes with permanent `308` redirects, and upgraded the README heroes to dedicated Retina light/dark screenshots for English and Chinese.
+
+### Bug Fixes
+
+- Removed an extra space in the Chinese Raphael AI monthly user count copy on the website and cleaned up legacy documentation links.
+
+## v1.0.0
+
+Released 2026-12-14 · [View commits](https://github.com/A7s-AI/a7s-builder/commits/v1.0.0)
+
+### Features
+
+- Launched **a7S Builder**, an MIT-licensed, Cloudflare-native AI product starter powered by the official `cf` CLI (`Workers + Static Assets + D1 + private R2`, Cloudflare Email, opt-in Turnstile, and serverless Containers / `@cloudflare/sandbox`).
+- Shipped two-layer on-demand modularity with 10 physical modules (`launch-assistant`, `image`, `video`, `tts`, `agent-api`, `media`, `sandbox`, `marketing`, `a7s`, `commerce`/`credit-packs`) and BF16.ai / EvoLink defaults via `ProviderRegistry`.
+- Added 3 payment gateways (Stripe, Dodo Payments, Waffo Pancake) backed by an atomic D1 credit ledger, alongside built-in 8-language UI, marketing, legal, and email support.
+- Included external `/api/v1/media/*` & Streamable HTTP `/mcp` APIs plus A7s.ai revenue attribution and local `pnpm growth` iteration workflows.
+
+### Documentation
+
+- Published the canonical self-contained agent onboarding guide (`START.md`, mirrored at `https://builder.a7s.ai/start.md`) together with installation, configuration, commerce, sandbox, media, and Cloudflare deployment guides.
