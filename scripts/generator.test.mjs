@@ -352,3 +352,102 @@ export default defineConfig({
   assert.match(await readFile(join(target, 'src/routes/media.tsx'), 'utf8'), /createFileRoute\('\/media'\)/)
   assert.equal(JSON.parse(create(target, '--add', 'media')).written, 0)
 })
+
+test('a declined marketing or sandbox keyword only vetoes its own scope, keeping a requested sibling', async t => {
+  const dir = await fixture(t)
+  const brief = join(dir, 'wish.md')
+  const modules = async text => {
+    await writeFile(brief, text)
+    return JSON.parse(create(dir, '--brief', brief, '--plan')).modules
+  }
+  const wants = async (text, name) => (await modules(text)).includes(name)
+  // A request in another scope is kept, and "不要" about something else is not a decline.
+  assert.deepEqual(await modules('官网不要，沙箱'), ['sandbox'])
+  assert.deepEqual(await modules('不要博客和沙箱，但要官网'), ['marketing'])
+  assert.ok(await wants('要官网和定价页，但不要博客。', 'marketing'))
+  assert.ok(await wants('不要博客，要官网', 'marketing'))
+  assert.ok(await wants('landing page and pricing page, but no changelog', 'marketing'))
+  assert.ok(await wants('需要代码沙箱，但不要容器沙箱', 'sandbox'))
+  assert.ok(await wants('官网弹窗不要', 'marketing'))
+  assert.ok(await wants('landing page popup not needed', 'marketing'))
+  // A request that precedes the declined keyword in the same scope is kept, as before.
+  assert.deepEqual(await modules('官网更新日志不要'), ['marketing'])
+  assert.deepEqual(await modules('landing page blog not needed'), ['marketing'])
+  assert.deepEqual(await modules('去掉博客，官网不要弹窗'), ['marketing'])
+  // "都不错" is not a negation.
+  assert.deepEqual(await modules('官网都不错'), ['marketing'])
+  // After a "、" a bare item continues a list that opens with a negation, nothing else.
+  assert.deepEqual(await modules('不需要登录、沙箱'), [])
+  assert.deepEqual(await modules('弹窗不要的话、沙箱'), ['sandbox'])
+  // A decline in a wording the old code did not know carries over into a bare keyword
+  // only; an item that says more is a request of its own.
+  assert.ok(!(await wants('去掉博客，更新日志和邮件订阅', 'marketing')))
+  assert.ok(!(await wants('no blog, waitlist, or newsletter', 'marketing')))
+  assert.deepEqual(await modules('别建官网，博客留着'), ['marketing'])
+  assert.deepEqual(await modules('去掉官网、博客留着'), ['marketing'])
+  assert.deepEqual(await modules('别做博客，官网留着'), ['marketing'])
+  // A brief the old code declined keeps its result.
+  assert.ok(!(await wants('不要博客，官网还没想好', 'marketing')))
+  // A declined list stays declined, whatever the wording or the line breaks.
+  assert.ok(!(await wants('Build an image tool without marketing or blog.', 'marketing')))
+  assert.ok(!(await wants('no blog, waitlist or newsletter', 'marketing')))
+  assert.ok(!(await wants('不要博客，官网也别做', 'marketing')))
+  assert.ok(!(await wants('不要博客。官网先不要', 'marketing')))
+  assert.ok(!(await wants('博客不要，沙箱别做', 'sandbox')))
+  assert.ok(!(await wants('官网、博客都不要', 'marketing')))
+  assert.ok(!(await wants('不要博客和沙箱', 'sandbox')))
+  assert.ok(!(await wants('I do not want a blog or a sandbox', 'sandbox')))
+  assert.ok(!(await wants('不要价格页', 'marketing')))
+  assert.ok(!(await wants("Don't generate a blog", 'marketing')))
+  assert.ok(!(await wants('不要生成博客', 'marketing')))
+  assert.ok(!(await wants('without a\nlanding page', 'marketing')))
+})
+
+test('the only brief file in a new directory is honored when --target goes through a symlink', { skip: process.platform === 'win32' && 'creating file symlinks needs extra privileges on Windows' }, async t => {
+  const dir = await fixture(t)
+  const real = join(dir, 'real')
+  const link = join(dir, 'link')
+  const project = join(real, 'project')
+  await mkdir(project, { recursive: true })
+  await symlink(real, link)
+  await writeFile(join(project, 'wish.md'), '做一个带落地页的视频工具')
+  const output = execFileSync(process.execPath,
+    [fileURLToPath(new URL('create.mjs', import.meta.url)), '--target', join(link, 'project'), '--brief', 'project/wish.md', '--plan'],
+    { cwd: link, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+  const plan = JSON.parse(output)
+  assert.deepEqual(plan.modules, ['video', 'marketing'])
+  assert.ok(plan.wouldWrite > 0)
+})
+
+test('drops the default og:image unless the project has the sample poster, and keeps a custom one', async t => {
+  const dir = await fixture(t)
+  const ogImage = async project => JSON.parse(await readFile(join(project, 'site.config.json'), 'utf8')).seo.ogImage
+  const bare = join(dir, 'bare')
+  create(bare)
+  assert.equal(await ogImage(bare), '')
+  // The poster only ships with the image and launch-assistant modules.
+  for (const [name, args] of [['video', ['--modules', 'video']], ['voice', ['--modules', 'tts']]]) {
+    const project = join(dir, name)
+    create(project, ...args)
+    assert.equal(await ogImage(project), '')
+  }
+  const wish = join(dir, 'wish')
+  await mkdir(wish)
+  await writeFile(join(wish, 'wish.md'), '做一个带落地页的视频工具')
+  create(wish, '--brief', join(wish, 'wish.md'))
+  assert.equal(await ogImage(wish), '')
+  const poster = join(dir, 'poster')
+  create(poster, '--modules', 'image')
+  assert.equal(await ogImage(poster), '/sample/poster.jpg')
+  create(poster, '--add', 'marketing')
+  assert.equal(await ogImage(poster), '/sample/poster.jpg')
+  const config = join(bare, 'site.config.json')
+  const custom = JSON.parse(await readFile(config, 'utf8'))
+  await writeFile(config, JSON.stringify({ ...custom, seo: { ...custom.seo, ogImage: 'https://example.com/share.png' } }, null, 2) + '\n')
+  create(bare, '--add', 'marketing')
+  assert.equal(await ogImage(bare), 'https://example.com/share.png')
+  // A config the owner broke is left as is.
+  await writeFile(config, '{ oops')
+  create(bare, '--add', 'marketing')
+  assert.equal(await readFile(config, 'utf8'), '{ oops')
+})
