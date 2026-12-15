@@ -4,6 +4,16 @@ All notable user-visible changes to **a7S Builder** are documented in this file.
 
 Format: [Semantic Versioning](https://semver.org/) · Release notes are generated from `.changesets/` cards via `pnpm release:prepare`.
 
+## v1.0.7
+
+Released 2026-12-15 · [Compare with v1.0.6](https://github.com/A7s-AI/a7s-builder/compare/v1.0.6...v1.0.7)
+
+### Bug Fixes
+
+- Align published website verification with root English locale routing so explicit English query overrides expect HTTP 200 instead of a redirect.
+
+  - `website/verify.mjs` now asserts `200` English HTML (with `Content-Language: en`, `Vary: Accept-Language, Cookie`, and `Cache-Control: private, no-store`) on `/?lang=en` for both default and `Accept-Language: zh-CN` requests, keeps `302` checks for the other seven locales, verifies `/guide/?lang=en` preserves `lang=en`, and allows 90s for `.mp4` asset verification on slow links.
+
 ## v1.0.6
 
 Released 2026-12-15 · [Compare with v1.0.5](https://github.com/A7s-AI/a7s-builder/compare/v1.0.5...v1.0.6)

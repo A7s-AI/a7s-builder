@@ -19,7 +19,8 @@ const compare = (bytes, local) => {
 }
 
 async function fetchPath(path, headers = {}) {
-  const response = await fetch(origin + path, { redirect: 'manual', credentials: 'omit', headers, signal: AbortSignal.timeout(20000) })
+  const timeoutMs = path.endsWith('.mp4') ? 90000 : 20000
+  const response = await fetch(origin + path, { redirect: 'manual', credentials: 'omit', headers, signal: AbortSignal.timeout(timeoutMs) })
   const bytes = Buffer.from(await response.arrayBuffer())
   return { status: response.status, headers: response.headers, bytes }
 }
@@ -48,6 +49,19 @@ for (const lang of languages) {
     }])
   }
   jobs.push(['/?lang=' + lang, async () => {
+    if (lang === 'en') {
+      for (const headers of [{}, { 'Accept-Language': 'zh-CN,zh;q=0.9' }]) {
+        const { status, headers: resHeaders, bytes } = await fetchPath('/?lang=en', headers)
+        assert.equal(status, 200)
+        assert.match(resHeaders.get('content-type') || '', /text\/html/)
+        assert.equal(resHeaders.get('content-language'), locales.en[1])
+        assert.equal(resHeaders.get('vary'), 'Accept-Language, Cookie')
+        assert.equal(resHeaders.get('cache-control'), 'private, no-store')
+        assert.ok(compare(bytes, '/index.html'), 'content differs from this build')
+      }
+      report.pages++
+      return
+    }
     const { status, headers } = await fetchPath('/?lang=' + lang)
     assert.equal(status, 302)
     assert.equal(new URL(headers.get('location'), origin).href, origin + homePath(lang))
@@ -74,6 +88,15 @@ jobs.push(['/guide/', async () => {
   const { status, headers } = await fetchPath('/guide/', { 'Accept-Language': 'zh-CN,zh;q=0.9' })
   assert.equal(status, 302)
   assert.equal(headers.get('location'), '/zh/#start')
+  assert.equal(headers.get('vary'), 'Accept-Language, Cookie')
+  assert.equal(headers.get('cache-control'), 'private, no-store')
+  report.redirects++
+}])
+
+jobs.push(['/guide/?lang=en', async () => {
+  const { status, headers } = await fetchPath('/guide/?lang=en', { 'Accept-Language': 'zh-CN,zh;q=0.9' })
+  assert.equal(status, 302)
+  assert.equal(headers.get('location'), '/?lang=en#start')
   assert.equal(headers.get('vary'), 'Accept-Language, Cookie')
   assert.equal(headers.get('cache-control'), 'private, no-store')
   report.redirects++
