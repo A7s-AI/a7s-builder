@@ -421,6 +421,9 @@ test('P1-1: generated project with real OpenRouter + ttsModel + bookends site.co
   })
   assert.match(out, /OPENROUTER_API_KEY/)
   assert.doesNotMatch(out, /BF16_API_KEY/)
+  // Node accepts redirect: 'error' even when the deployed Worker would reject it before sending.
+  const worker = JSON.parse(await readFile(join(target, '.cloudflare/output/v1/workers/default/worker.config.json'), 'utf8'))
+  assert.ok(worker.compatibilityFlags.includes('fetch_redirect_error') || worker.compatibilityDate >= '2026-12-22')
 })
 
 async function materializeLegacyV103Project(target, name) {
