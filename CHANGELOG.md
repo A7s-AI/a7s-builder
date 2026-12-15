@@ -4,6 +4,16 @@ All notable user-visible changes to **a7S Builder** are documented in this file.
 
 Format: [Semantic Versioning](https://semver.org/) · Release notes are generated from `.changesets/` cards via `pnpm release:prepare`.
 
+## v1.0.8
+
+Released 2026-12-15 · [Compare with v1.0.7](https://github.com/A7s-AI/a7s-builder/compare/v1.0.7...v1.0.8)
+
+### Bug Fixes
+
+- Generated CI workflows now use test Commerce bindings for deployment checks when administrators sign in with a site account. Thanks @netlogs (#11).
+- Customers returning from the billing portal keep the language they were using on the account page. Thanks @netlogs (#13).
+- Generated Workers can now send requests that reject redirects, including AI, reporting and payment requests. Includes a real Cloudflare `workerd` 302 regression test and a conservative exact-match upgrade for unmodified v1.0.0–v1.0.7 configurations (`guides/worker-redirect.md`). For customized projects with a compatibility date before 2026-12-22, add `fetch_redirect_error` to the Worker's `compatibilityFlags` in `cloudflare.config.ts`. Thanks @netlogs (#10).
+
 ## v1.0.7
 
 Released 2026-12-15 · [Compare with v1.0.6](https://github.com/A7s-AI/a7s-builder/compare/v1.0.6...v1.0.7)
