@@ -81,6 +81,36 @@ function noticeFor(error: unknown): Notice {
     : code === 'checkout_pending' ? 'pending' : code === 'commerce_unavailable' || code === 'mail_unavailable' ? 'unavailable' : 'error'
 }
 
+// A tab-local hint only. The authenticated ledger is the source of payment status.
+const returnKey = 'starter-checkout:return'
+function pendingReturn(scope: string, billing: Billing) {
+  try {
+    let raw = sessionStorage.getItem(returnKey)
+    if (!raw) return
+    const hint = JSON.parse(raw)
+    if (hint?.scope === scope && Number.isSafeInteger(hint.expires) && hint.expires > Date.now() &&
+        billing.orders.some(order => order.id === hint.order && order.status === 'open')) {
+      // Visibility changes can reload the dashboard. Keep one budget for the whole return.
+      const expires = Math.min(hint.expires, Date.now() + 45_000)
+      const order = hint.order as string
+      const delays = [2000, 4000, 7000, 11000, 15000]
+      let attempt = Number.isSafeInteger(hint.attempt) && hint.attempt > 0 ? hint.attempt : 0
+      const save = () => {
+        raw = JSON.stringify({ scope, order, expires, attempt })
+        sessionStorage.setItem(returnKey, raw)
+      }
+      save()
+      return {
+        order, expires,
+        current: () => sessionStorage.getItem(returnKey) === raw,
+        delay: () => delays[attempt],
+        advance: () => { attempt++; save() },
+      }
+    }
+    sessionStorage.removeItem(returnKey)
+  } catch { /* Storage can be unavailable or contain an older format. */ }
+}
+
 function Account() {
   const [language, setLanguage] = useState<Language>('en')
   const [service, setService] = useState<Service>()
@@ -103,6 +133,63 @@ function Account() {
   const copy = messages[language]
   const words = settingsCopy[language]
 
+  function watchPayment(snapshot: Dashboard, options: { signal: AbortSignal; scope: string; session?: string }) {
+    const hint = pendingReturn(options.scope, snapshot.billing)
+    if (!hint) return
+    const { order: orderId, expires, advance, delay } = hint
+    const { signal } = options
+    const stop = new AbortController()
+    const current = () => !stop.signal.aborted && !signal.aborted && hint.current()
+    let timer: number
+    const finish = () => {
+      stop.abort()
+      window.clearTimeout(timer)
+      window.clearTimeout(deadline)
+      signal.removeEventListener('abort', finish)
+      if (!signal.aborted && hint.current()) sessionStorage.removeItem(returnKey)
+    }
+    const deadline = window.setTimeout(finish, expires - Date.now())
+    signal.addEventListener('abort', finish, { once: true })
+    setNotice(previous => previous ?? 'pending')
+
+    // Serial reads only. Keep the dashboard mounted so profile edits survive confirmation.
+    async function check() {
+      if (!current() || Date.now() >= expires) return finish()
+      if (document.visibilityState !== 'visible') return
+      const request = { ...options, signal: AbortSignal.any([stop.signal, AbortSignal.timeout(5000)]) }
+      try {
+        advance()
+        const billing = await api<Billing>('billing', request)
+        if (!current()) return finish()
+        const order = billing.orders.find(item => item.id === orderId)
+        if (!order) return finish()
+        if (order.status === 'open') return schedule()
+        const [access, space] = await Promise.all([
+          api<Access>('entitlements', request),
+          order.kind === 'subscription' && snapshot.space.settings
+            ? api<AccountState>('account?settings=1', request) : snapshot.space,
+        ])
+        if (!current()) return finish()
+        if (viewKey(space) !== viewKey(snapshot.space)) throw new Error('scope_changed')
+        setDashboard(previous => previous === snapshot ? { ...snapshot, space, billing, access } : previous)
+        setNotice(previous => previous === 'pending' ? undefined : previous)
+        finish()
+      } catch (error) {
+        if (!current()) return finish()
+        if (noticeFor(error) === 'changed') {
+          finish()
+          void refresh('changed')
+        } else schedule()
+      }
+    }
+    function schedule() {
+      const wait = delay()
+      if (!wait) return finish()
+      timer = window.setTimeout(check, wait)
+    }
+    schedule()
+  }
+
   async function refresh(message?: Notice) {
     focused.current?.abort()
     const controller = new AbortController()
@@ -124,7 +211,10 @@ function Account() {
         api<Access>('entitlements', options), api<Billing>('billing', options),
         space.kind === 'team' && space.role === 'owner' ? api<Member[]>('members', options) : Promise.resolve([]),
       ])
-      if (!signal.aborted) setDashboard({ space, access, billing, memberRows })
+      if (signal.aborted) return
+      const snapshot = { space, access, billing, memberRows }
+      setDashboard(snapshot)
+      if (readiness.status === 'ready') watchPayment(snapshot, options)
     } catch (error) {
       if (!signal.aborted && !(error instanceof Error && error.message === 'sign_in_required')) {
         setService(undefined)
@@ -369,7 +459,7 @@ function Account() {
     {checking ? <p className="commerce-loading" role="status">{copy.checking}</p> : <>
       {banner && <p className="commerce-note" role="status">{words[banner]}</p>}
       {notice && <p className="commerce-note" role="status">{copy[notice]}
-        {['error', 'unavailable', 'changed'].includes(notice) && <button type="button" disabled={busy}
+        {['error', 'unavailable', 'changed', 'pending'].includes(notice) && <button type="button" disabled={busy}
           onClick={() => void refresh()}>{words.retry}</button>}
       </p>}
       {!service ? null : service.status === 'protected_demo' ? <p>{copy.unavailable}</p>
@@ -620,6 +710,9 @@ function DashboardView({ space, access, billing, memberRows, language, local, ca
         : { sku, key: attempt.key, language: attempt.language }
       const result = await request<{ order: string; url: string }>('checkout', { scope, form })
       sessionStorage.setItem(bucket, JSON.stringify({ ...attempt, order: result.order }))
+      try {
+        sessionStorage.setItem(returnKey, JSON.stringify({ scope, order: result.order, expires: Date.now() + 30 * 60_000 }))
+      } catch { /* An optional refresh hint must not prevent checkout. */ }
       location.assign(result.url)
     } catch (error) {
       if (error instanceof Error && ['checkout_expired', 'idempotency_conflict'].includes(error.message)) {
