@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 import { deploymentSecret } from './secret-paths.mjs'
 import { checkRuntime } from './runtime.ts'
 import { outputHosts } from '../media/output-hosts.ts'
+import { resolveTextProviderConfig } from '../media/text-provider.ts'
 
 export const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i
 export const output = resolve('.cloudflare/output/v1')
@@ -39,7 +40,7 @@ export function validateWorker(site, starter, worker) {
     throw new Error('Worker identity, assets, version metadata or access bindings disagree with site.config.json.')
   }
   if (site.testProtection && Object.keys(env).some(name =>
-    /^(COMMERCE_|STRIPE_|DODO_|WAFFO_|MEDIA_|BF16_|EVOLINK_)/.test(name) || env[name].type === 'ai')) {
+    /^(COMMERCE_|STRIPE_|DODO_|WAFFO_|MEDIA_|BF16_|EVOLINK_|OPENROUTER_|FAL_)/.test(name) || env[name].type === 'ai')) {
     throw new Error('Remove live service bindings from the protected Demo.')
   }
   const db = owner ? env.MEDIA_OWNER_DB?.id : env.COMMERCE_DB?.id
@@ -57,6 +58,40 @@ export function validateWorker(site, starter, worker) {
     throw new Error('Check Commerce D1, auth, mode and HTTPS origin. Local preview settings cannot be deployed.')
   }
   const resource = env.MEDIA_BUCKET?.name
+  if (media) {
+    const textConfig = resolveTextProviderConfig(site.media)
+    const expectedSelector = textConfig.selectorBinding
+    const expectedModel = textConfig.modelBinding
+    const expectedSecret = textConfig.secretKey
+
+    if (expectedSelector) {
+      if (env[expectedSelector.key]?.type !== 'text' || env[expectedSelector.key]?.value !== expectedSelector.value) {
+        throw new Error('Check compiled MEDIA_TEXT_PROVIDER binding against site.config.json.')
+      }
+    } else if (env.MEDIA_TEXT_PROVIDER) {
+      throw new Error('Remove unexpected MEDIA_TEXT_PROVIDER binding for the default text provider.')
+    }
+
+    for (const modelKey of ['BF16_MODEL', 'OPENROUTER_MODEL']) {
+      if (expectedModel?.key === modelKey) {
+        if (env[modelKey]?.type !== 'text' || env[modelKey]?.value !== expectedModel.value) {
+          throw new Error(`Check compiled ${modelKey} text binding against site.config.json.`)
+        }
+      } else if (env[modelKey]) {
+        throw new Error(`Remove conflicting ${modelKey} binding from Worker configuration.`)
+      }
+    }
+
+    for (const secretKey of ['BF16_API_KEY', 'OPENROUTER_API_KEY']) {
+      if (expectedSecret === secretKey) {
+        if (env[secretKey]?.type !== 'secret') {
+          throw new Error(`Check required ${secretKey} secret binding against site.config.json.`)
+        }
+      } else if (env[secretKey]) {
+        throw new Error(`Remove conflicting ${secretKey} secret binding from Worker configuration.`)
+      }
+    }
+  }
   if (media && Object.keys(site.media.units).some(kind => kind !== 'agent-api') &&
       env.MEDIA_OUTPUT_HOSTS?.value !== outputHosts(site.media.outputHosts)?.join(',')) {
     throw new Error('The deployed media output allowlist does not match the exact configured hosts.')

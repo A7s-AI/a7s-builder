@@ -1,7 +1,17 @@
 import { createHash } from 'node:crypto'
 import { Buffer } from 'node:buffer'
 import { readAcceptanceQuote, verifyNextStage } from './acceptance'
-import { configuration, configuredBookends, configuredBrand, configuredTtsModel, mediaDatabase, mediaOrigin, ownerEnvironment } from './config'
+import {
+  configuration,
+  configuredBookends,
+  configuredBrand,
+  configuredTextModel,
+  configuredTextProvider,
+  configuredTtsModel,
+  mediaDatabase,
+  mediaOrigin,
+  ownerEnvironment,
+} from './config'
 import { digest, mediaAssets, MediaError, normalized, object, validKey, type AccountContext,
   type D1, type MediaAsset, type MediaEnv, type MediaView, type Commerce } from './contracts'
 import {
@@ -173,10 +183,16 @@ export class MediaService {
       if (!units || (input.music && !this.config.services.music)) throw new MediaError('media_unavailable', 503)
       if (this.config.ownerFirstRun ? !confirmOwnerSpend : confirmUnits !== units) throw new MediaError('confirm_current_units', 409)
       const now = this.now()
+      const usesCopy = (steps[input.kind] as readonly string[]).includes('copy')
       await this.store.create({
         id: crypto.randomUUID(), taskId: null, accountId: context.accountId, taskKey, inputHash,
         status: 'reserving', units, revision: 0, nextAt: now, createdAt: now,
-        details: { input, account: context, acceptance, ttsModel: configuredTtsModel(this.env),
+        details: { input, account: context, acceptance,
+          ...(usesCopy ? {
+            textProvider: configuredTextProvider(this.env),
+            textModel: configuredTextModel(this.env),
+          } : {}),
+          ttsModel: configuredTtsModel(this.env),
           brand: configuredBrand(this.env.MEDIA_BRAND) ?? undefined,
           bookends: this.config.ownerFirstRun ? 'clip' : configuredBookends(this.env),
           step: 0, total: steps[input.kind].length, source: {}, files: {} },
@@ -363,6 +379,23 @@ export class MediaService {
         return
       }
       if (await this.blockIfOverBudget(claimed, name)) return
+      if (name === 'copy') {
+        const expectedProvider = claimed.details.textProvider
+        const expectedModel = claimed.details.textModel
+        const activeProvider = configuredTextProvider(this.env)
+        const activeModel = configuredTextModel(this.env)
+        if (expectedProvider === undefined) {
+          // Legacy queued jobs created without provider pinning may only run on the legacy default BF16 path.
+          if (activeProvider !== 'bf16') {
+            await this.fail(claimed, 'text_provider_changed')
+            return
+          }
+        } else if (expectedProvider !== activeProvider ||
+            (expectedModel !== undefined && expectedModel !== activeModel)) {
+          await this.fail(claimed, 'text_provider_changed')
+          return
+        }
+      }
       const sent = await this.store.update(claimed, { details: { ...claimed.details,
         stage: { name, state: 'sending', callback: name === 'copy' ? undefined : crypto.randomUUID(), since: this.now() } } })
       if (!sent) return
@@ -763,7 +796,12 @@ export class MediaService {
     const quote = readAcceptanceQuote(this.env.MEDIA_ACCEPTANCE_QUOTE)
     if (!fullWithMusic || taskKey !== this.env.MEDIA_ACCEPTANCE_TASK_KEY || hash !== this.env.MEDIA_ACCEPTANCE_SUBJECT_HASH ||
         !quote ||
+        (this.env.MEDIA_TEXT_PROVIDER && this.env.MEDIA_TEXT_PROVIDER.trim().toLowerCase() !== 'bf16') ||
+        (this.env.MEDIA_IMAGE_PROVIDER && this.env.MEDIA_IMAGE_PROVIDER.trim().toLowerCase() !== 'evolink') ||
+        (this.env.MEDIA_VIDEO_PROVIDER && this.env.MEDIA_VIDEO_PROVIDER.trim().toLowerCase() !== 'evolink') ||
+        (this.env.MEDIA_TTS_PROVIDER && this.env.MEDIA_TTS_PROVIDER.trim().toLowerCase() !== 'evolink') ||
         (this.env.BF16_MODEL && this.env.BF16_MODEL !== 'deepseek/deepseek-v4.1-flash-uncensored') ||
+        this.env.OPENROUTER_API_KEY || this.env.OPENROUTER_MODEL ||
         this.env.BF16_BASE_URL || this.env.EVOLINK_BASE_URL) {
       throw new MediaError('acceptance_scope_required', 403)
     }

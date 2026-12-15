@@ -85,7 +85,7 @@ async function deploy() {
   if (plan.protected && !(token?.length >= 32)) throw new Error('Supply a valid STARTER_VERSION_READ_TOKEN for protected readback.')
   const existing = worker ? secretNames(cf, name) : []
   validateSecrets(plan, secrets, existing)
-  if (plan.protected && existing.some(key => /^(COMMERCE_|MEDIA_|BF16_|EVOLINK_|STRIPE_|DODO_|WAFFO_)/.test(key))) {
+  if (plan.protected && existing.some(key => /^(COMMERCE_|MEDIA_|BF16_|EVOLINK_|OPENROUTER_|FAL_|STRIPE_|DODO_|WAFFO_)/.test(key))) {
     throw new Error('Choose a dedicated protected Demo Worker without live credentials.')
   }
   const identity = fingerprint([account, name, url, plan.mode])

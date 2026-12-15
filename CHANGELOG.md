@@ -4,6 +4,17 @@ All notable user-visible changes to **a7S Builder** are documented in this file.
 
 Format: [Semantic Versioning](https://semver.org/) · Release notes are generated from `.changesets/` cards via `pnpm release:prepare`.
 
+## v1.0.5
+
+Released 2026-12-15 · [Compare with v1.0.4](https://github.com/A7s-AI/a7s-builder/compare/v1.0.4...v1.0.5)
+
+### Features
+
+- Add a built-in OpenRouter text provider for standard Commerce live media and rewrite the onboarding guide with sponsor-first, zero-lock-in provider selection.
+
+  - Register `OpenRouterTextProvider` (`src/media/ai/openrouter-text.ts`) in `ProviderRegistry` with strict key/model isolation, fixed `https://openrouter.ai/api/v1/chat/completions` routing, unified `media.textProvider` / `media.openrouterModel` deployment checks, and explicit Owner Studio and paid acceptance guards.
+  - Add Quick Facts, an authoritative provider support matrix, live pricing lookup pointers, `cf auth` onboarding steps, runnable custom adapter instructions, `WAITLIST_DB` binding steps, and first-30-minute troubleshooting to `START.md` (synced with `AGENTS.md`, `template/AGENTS.md`, `README.md`, `README.zh-CN.md`, and `website/public/start.md`).
+
 ## v1.0.4
 
 Released 2026-12-15 · [Compare with v1.0.3](https://github.com/A7s-AI/a7s-builder/compare/v1.0.3...v1.0.4)

@@ -9,12 +9,85 @@ export const VERSION_FILES = Object.freeze([
   'website/package.json',
   'template/starter.json',
   'template/src/starter-meta.ts',
+  'START.md',
+  'template/AGENTS.md',
 ])
 
 export const RELEASE_BACKUP_DIR = '.changesets/.release-backup'
 
 const STARTER_META_VERSION_RE = /(version:\s*['"])([^'"]+)(['"])/
 const CLEANUP_RETRIES = 2
+
+const MARKDOWN_VERSION_RULES = Object.freeze({
+  'START.md': Object.freeze([
+    Object.freeze({
+      label: 'START.md heading',
+      pattern: /(# a7S Builder · Self-Contained Encyclopedic Agent Build & Launch Guide \(`v)([^`]+)(`\))/g,
+      expectedMatches: 1,
+    }),
+    Object.freeze({
+      label: 'START.md attribution',
+      pattern: /(- `a7S Builder` \(`v)([^`]+)(`, MIT, `https:\/\/github\.com\/A7s-AI\/a7s-builder`\))/g,
+      expectedMatches: 1,
+    }),
+  ]),
+  'template/AGENTS.md': Object.freeze([
+    Object.freeze({
+      label: 'template/AGENTS.md generated-with header',
+      pattern: /(This project was generated with \*\*a7S Builder v)([^\s*]+)(\*\*)/g,
+      expectedMatches: 1,
+    }),
+  ]),
+})
+
+function readMarkdownVersion(relativePath, content) {
+  const rules = MARKDOWN_VERSION_RULES[relativePath]
+  if (!rules) {
+    throw new Error(`No Markdown version rules configured for ${relativePath}.`)
+  }
+  const found = []
+  for (const rule of rules) {
+    const matches = [...content.matchAll(rule.pattern)]
+    if (matches.length !== rule.expectedMatches) {
+      throw new Error(
+        `Expected ${rule.expectedMatches} version match(es) for ${rule.label} in ${relativePath}, found ${matches.length}.`,
+      )
+    }
+    for (const match of matches) {
+      found.push({ label: rule.label, version: match[2] })
+    }
+  }
+  const first = found[0].version
+  const mismatch = found.find(item => item.version !== first)
+  if (mismatch) {
+    throw new Error(
+      `Internal version mismatch in ${relativePath}: ${found.map(item => `${item.label}=${item.version}`).join(', ')}.`,
+    )
+  }
+  return first
+}
+
+function replaceMarkdownVersion(relativePath, content, nextVersion) {
+  readMarkdownVersion(relativePath, content)
+  const rules = MARKDOWN_VERSION_RULES[relativePath]
+  let updated = content
+  for (const rule of rules) {
+    let count = 0
+    updated = updated.replace(rule.pattern, (_whole, prefix, _oldVer, suffix) => {
+      count++
+      return `${prefix}${nextVersion}${suffix}`
+    })
+    if (count !== rule.expectedMatches) {
+      throw new Error(
+        `Expected to replace ${rule.expectedMatches} occurrence(s) for ${rule.label} in ${relativePath}, replaced ${count}.`,
+      )
+    }
+  }
+  if (readMarkdownVersion(relativePath, updated) !== nextVersion) {
+    throw new Error(`Post-replacement verification failed for ${relativePath}.`)
+  }
+  return updated
+}
 
 function insertVersionIntoPackageJson(pkg, nextVersion) {
   if (Object.hasOwn(pkg, 'version')) {
@@ -89,6 +162,8 @@ export async function readVersionTargets(repoRoot) {
     if (relativePath.endsWith('.json')) {
       const parsed = JSON.parse(content)
       version = typeof parsed.version === 'string' ? parsed.version : null
+    } else if (relativePath.endsWith('.md')) {
+      version = readMarkdownVersion(relativePath, content)
     } else {
       const match = content.match(STARTER_META_VERSION_RE)
       version = match ? match[2] : null
@@ -139,6 +214,8 @@ export async function planVersionTargetWrites(repoRoot, nextVersion) {
       const parsed = JSON.parse(original)
       const updated = insertVersionIntoPackageJson(parsed, cleanVersion)
       nextContent = JSON.stringify(updated, null, 2) + '\n'
+    } else if (relativePath.endsWith('.md')) {
+      nextContent = replaceMarkdownVersion(relativePath, original, cleanVersion)
     } else {
       if (!STARTER_META_VERSION_RE.test(original)) {
         throw new Error(`Could not locate version property in ${relativePath}.`)

@@ -42,7 +42,7 @@ Please read https://builder.a7s.ai/start.md first, then turn “Create a poster 
 
 ## Sponsors
 
-a7S Builder ships with battle-tested default AI providers through a pluggable `ProviderRegistry` (swap to any vendor anytime). Huge thanks to our official sponsors powering the default model stack:
+a7S Builder recommends and pre-wires our official sponsors (**BF16.ai** for text and **EvoLink** for multimodal) through a pluggable `ProviderRegistry` — and you are never locked in: **OpenRouter** (text) is built in for standard Commerce live media, and **fal.ai** (multimodal) or any custom vendor can be plugged in anytime. Huge thanks to our official sponsors powering the default model stack:
 
 <table>
   <tr>
@@ -132,7 +132,7 @@ pnpm dev
 ```
 
 - **Local preview cost**: **$0** (no Docker, no API keys, no merchant accounts).
-- **Going live starter budget**: Cloudflare Workers Paid (**$5/mo**, generous D1/R2 free tiers) + roughly **$10** across BF16.ai and EvoLink to verify real AI generation.
+- **Going live starter budget**: Cloudflare Workers Paid (**$5/mo**, generous D1/R2 free tiers) + roughly **$10** starter API credit across your chosen AI providers (e.g. default sponsors BF16.ai + EvoLink, or OpenRouter + fal.ai) to verify real AI generation.
 - Every generated project includes built-in **`AGENTS.md`** & **`CLAUDE.md`** so your coding agent keeps following Cloudflare `cf` CLI, SOLID extension, and `--a7s-*` design rules for the lifetime of the repo.
 
 ---

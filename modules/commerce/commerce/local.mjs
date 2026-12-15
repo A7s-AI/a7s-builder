@@ -220,7 +220,7 @@ async function main() {
     throw new Error('Invalid local preview state. Choose another port to start an isolated preview.')
   }
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) =>
-    !/^(?:STARTER_(?:COMMERCE|STRIPE|DODO|WAFFO)_|CLOUDFLARE_API_TOKEN$|COMMERCE_|STRIPE_|DODO_|WAFFO_|BF16_|EVOLINK_)/.test(name)))
+    !/^(?:STARTER_(?:COMMERCE|STRIPE|DODO|WAFFO)_|CLOUDFLARE_API_TOKEN$|COMMERCE_|STRIPE_|DODO_|WAFFO_|BF16_|EVOLINK_|OPENROUTER_|FAL_)/.test(name)))
   Object.assign(env, {
     CLOUDFLARE_CF_FETCH_ENABLED: 'false',
     STARTER_COMMERCE_ACTIVE: 'true', STARTER_COMMERCE_MODE: 'test', STARTER_COMMERCE_LOCAL_PREVIEW: 'true',

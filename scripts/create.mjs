@@ -31,6 +31,12 @@ const features = {
   sandbox: [],
 }
 
+const OPENROUTER_ADDON_FILES = new Set([
+  'src/media/ai/openrouter-text.ts',
+  'src/media/ai/text-script.ts',
+  'media/text-provider.ts',
+])
+
 const { values } = parseArgs({
   options: {
     target: { type: 'string' },
@@ -350,9 +356,19 @@ async function create() {
     if (!outputs.has('public/sample/' + file)) throw new Error(`Sample file missing: ${file}`)
   }
   const skip = []
+  const keptCustomNotes = []
   for (const path of outputs.keys()) {
     await checkPath(target, path)
-    if ((await exists(join(target, path))) && !replacements.has(path)) skip.push(path)
+    const existing = await exists(join(target, path))
+    if (existing && !replacements.has(path)) {
+      skip.push(path)
+      if (OPENROUTER_ADDON_FILES.has(path) && existing.isFile()) {
+        const existingBytes = await readFile(join(target, path))
+        if (!existingBytes.equals(Buffer.from(outputs.get(path)))) {
+          keptCustomNotes.push(`Keeping existing customized ${path} (not overwritten).`)
+        }
+      }
+    }
   }
   const kept = new Set(skip)
   const pending = [...outputs.keys()].filter(path => !kept.has(path))
@@ -408,6 +424,9 @@ async function create() {
     guideZh: 'commerce/setup.zh-CN.md',
     homeNavigation: outputs.get('src/routes/__root.tsx').includes('<CommerceNavigation'),
   } : undefined
+  for (const note of keptCustomNotes) {
+    process.stderr.write(note + '\n')
+  }
   process.stdout.write(JSON.stringify({
     project: name,
     source: starter.source,

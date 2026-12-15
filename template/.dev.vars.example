@@ -59,14 +59,21 @@
 # ------------------------------------------------------------------------------
 # 2. AI Model Provider Secrets & Strategy Selection (Optional `--add media`)
 # ------------------------------------------------------------------------------
-# Default TextProvider (BF16) and Image/Video/TTS Providers (EvoLink).
+# Default TextProvider (BF16.ai, sponsor) and Image/Video/TTS Providers (EvoLink, sponsor).
+# Note: BF16_BASE_URL must be origin-only (https://api.bf16.ai, NO /v1 suffix — the adapter appends /v1/chat/completions).
 # BF16_API_KEY=
 # BF16_BASE_URL=https://api.bf16.ai
 # BF16_MODEL=deepseek/deepseek-v4.1-flash-uncensored
 # EVOLINK_API_KEY=
 # EVOLINK_BASE_URL=https://api.evolink.ai
 
-# Optional runtime strategy selectors when plugging custom providers into `ProviderRegistry`.
+# Built-in OpenRouter TextProvider alternative (standard Commerce live media only; not supported in Owner Studio or acceptanceOnly mode).
+# For production, also set `media.textProvider: "openrouter"` and `media.openrouterModel: "<model-id>"` in `site.config.json`.
+# MEDIA_TEXT_PROVIDER=openrouter
+# OPENROUTER_API_KEY=
+# OPENROUTER_MODEL=
+
+# Optional runtime strategy selectors when plugging custom providers into `ProviderRegistry` (defaults: bf16 / evolink).
 # MEDIA_TEXT_PROVIDER=bf16
 # MEDIA_IMAGE_PROVIDER=evolink
 # MEDIA_VIDEO_PROVIDER=evolink
@@ -137,8 +144,9 @@
 # ------------------------------------------------------------------------------
 # 8. Optional Agent Sandbox & Cloudflare Containers (`--add sandbox`)
 # Defaults to Dry-Run locally (zero local Docker required).
-# In production, bind `SANDBOX_CONTAINER` in `cloudflare.config.ts` using Cloudflare's
-# prebuilt image (`docker.io/cloudflare/sandbox:latest`).
+# Note: `docker.io/cloudflare/sandbox:latest` alone does NOT expose `POST /exec`.
+# For live isolated execution, deploy a companion Cloudflare Containers + `@cloudflare/sandbox`
+# Durable Object runner implementing `POST /exec` (see `sandbox/runner-do.example.ts`) and bind `SANDBOX_CONTAINER`.
 # ------------------------------------------------------------------------------
 # SANDBOX_IMAGE=docker.io/cloudflare/sandbox:latest
 # SANDBOX_SESSION_ID=default

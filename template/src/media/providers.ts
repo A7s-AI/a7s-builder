@@ -18,6 +18,7 @@ import {
 } from './ai/contracts'
 import { EvoLinkImageProvider, EvoLinkTtsProvider, EvoLinkVideoProvider } from './ai/evolink-media'
 import { fileFormat, imageExtension, providerId, readBytes, readObject } from './ai/http-transport'
+import { OpenRouterTextProvider } from './ai/openrouter-text'
 import {
   createDefaultProviderRegistry,
   defaultProviderRegistry,
@@ -59,6 +60,7 @@ export {
   imageExtension,
   isProviderReady,
   maxRendererPoolSize,
+  OpenRouterTextProvider,
   ProviderError,
   providerId,
   ProviderRegistry,

@@ -45,8 +45,8 @@ These values are illustrative site credits. Choose the cost for your own install
 
 | Capability | Runtime requirements |
 | --- | --- |
-| Copy | `BF16_API_KEY` |
-| Image, video, narration | `EVOLINK_API_KEY`, Worker callback origin and an exact output host allowlist |
+| Copy | `BF16_API_KEY` (default sponsor BF16.ai), or `OPENROUTER_API_KEY` when `media.textProvider: "openrouter"` + explicit `media.openrouterModel` are set (standard Commerce only; not supported in Owner Studio or `acceptanceOnly` mode) |
+| Image, video, narration | `EVOLINK_API_KEY` (default sponsor EvoLink), Worker callback origin and an exact output host allowlist (custom adapters such as fal.ai can be plugged into `ProviderRegistry` with their own secret and exact `media.outputHosts`) |
 | Release film and optional accompaniment | Private `MEDIA_RENDERER` Durable Object binding to Cloudflare Containers and all required model secrets |
 | Reservations, assets and usage | Installed Commerce bindings, private R2 bucket, Queue and both migration sets |
 | External REST and MCP | `media.external`, installed Agent API, Commerce Agent tokens enabled and the caller’s revocable token |

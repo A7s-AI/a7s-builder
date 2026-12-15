@@ -12,14 +12,14 @@ a7S Builder 严格区分 **构建期配置**（由 `site.config.json` 与 Shell 
 
 `site.config.json` **没有** `demoMode` 字段——在 `site.config.json` 里写 `demoMode` 键不会生效。Worker 的 `DEMO_MODE` 文本绑定由 `cloudflare.config.ts` 与 `commerce/bindings.ts` 在**构建期自动推导**（并且 `scripts/deployment.mjs` 强制断言 `DEMO_MODE === String(!commerce && !media)`）：
 
-- **默认状态（`DEMO_MODE='true'`）**：即使你在本地 `.dev.vars` 里填入了 `BF16_API_KEY` 或 `EVOLINK_API_KEY`，接口依然会返回 **$0 预制样例**。
+- **默认状态（`DEMO_MODE='true'`）**：即使你在本地 `.dev.vars` 里填入了 `BF16_API_KEY`、`OPENROUTER_API_KEY` 或 `EVOLINK_API_KEY`，接口依然会返回 **$0 预制样例**。
 - **自动切换为 `DEMO_MODE='false'`**：只要满足以下**任意一项**（且 `officialDemo` 与 `testProtection` 均为 `false`），构建期即自动关闭 Demo Mode：
   1. **开启真实媒体（Live Media，`template/scripts/runtime.ts` 的 `checkRuntime()` 强校验）**：须先安装 `media` 模块，**并且**处于激活 Commerce（`STARTER_COMMERCE_ACTIVE=true`）或独立 `owner` 模式（`pnpm media:owner`），再将 `media.enabled: true`、已安装能力对应的 `media.units`、`media.callbackOrigin` 与 `media.outputHosts` **合并**进 `site.config.json`（配齐对应 D1/R2/Queue/Container 资源）。仅激活 Commerce 而不设 `media.enabled: true` 会将 Commerce 路由切为 `DEMO_MODE='false'`，但**不会**生成 `MEDIA_LIVE`。
   2. **激活账户与计费（Live Commerce）**：构建期 Shell 环境变量设置 `STARTER_COMMERCE_ACTIVE=true`（同时配齐 `STARTER_COMMERCE_DB_ID`、`STARTER_COMMERCE_ORIGIN`、`STARTER_COMMERCE_MODE`）。
 - **官网预制演示 vs. 自托管项目**：`builder.a7s.ai` 与 `launch.a7s.ai`（`officialDemo: true`）永久锁定 Demo Mode。在**自托管项目**中调试真实 AI 文案 / 生图 / 配音 / 视频时：
   1. 确认 `site.config.json` 中 `officialDemo: false` 且 `testProtection: false`。
   2. 安装 `media` 并选择激活 Commerce（`STARTER_COMMERCE_ACTIVE=true`）或独立 `owner` 模式（`pnpm media:owner`），随后将 `media.enabled: true`、与已安装能力匹配的 `media.units`、`media.callbackOrigin` 与 `media.outputHosts` 合并写入 `site.config.json`。
-  3. 在未追踪的 `.dev.vars`（本地 `cf dev`）或仓库外 `0600` JSON 密钥文件（云端部署）中填入 `BF16_API_KEY` / `EVOLINK_API_KEY`。
+  3. 在未追踪的 `.dev.vars`（本地 `cf dev`）或仓库外 `0600` JSON 密钥文件（云端部署）中填入所选供应商密钥：默认赞助商 `BF16_API_KEY` / `EVOLINK_API_KEY`，或在普通 Commerce 在线生成配置 `media.textProvider: "openrouter"` + `media.openrouterModel` 时填入 `OPENROUTER_API_KEY`。
 
 ---
 
@@ -65,7 +65,8 @@ a7S Builder 严格区分 **构建期配置**（由 `site.config.json` 与 Shell 
 | `DEMO_ACCESS_CODE` & `SESSION_SECRET` | **默认首次部署即必填** | 所有默认构建均声明这两项（彼此独立的随机串，长度 ≥ 24 / ≥ 32 字符） |
 | `VERSION_READ_TOKEN` | 仅当 `site.config.json` 开启 `testProtection: true` | 受保护模式下校验 `/api/version` 所需的 32+ 字符令牌 |
 | `TURNSTILE_SECRET_KEY` | 构建期设置了 `STARTER_TURNSTILE_SITE_KEY` 时 | Cloudflare Turnstile 标准 `siteverify` 服务端密钥（10 秒 fail-closed，严查 `action` 与 `hostname`） |
-| `BF16_API_KEY` | 构建真实媒体且配置了 `units['launch-assistant']` 或 `units['agent-api']` 时 | [BF16.ai 官方赞助链接，首充多送 20% 赠金](https://bf16.ai/?ref=s7racemv)（官方赞助活动权益，具体适用细则以 BF16.ai 账户充值页为准） |
+| `BF16_API_KEY` | 构建真实媒体使用默认 `textProvider: 'bf16'` 且配置了 `units['launch-assistant']` 或 `units['agent-api']` 时 | [BF16.ai 官方赞助链接，首充多送 20% 赠金](https://bf16.ai/?ref=s7racemv)（官方赞助活动权益，具体适用细则以 BF16.ai 账户充值页为准） |
+| `OPENROUTER_API_KEY` | 仅当真实媒体配置了 `media.textProvider: 'openrouter'`（配显式 `media.openrouterModel`）且开启文本能力时 | 内置 OpenRouter 文本备选密钥（替代 `BF16_API_KEY`；仅限普通 Commerce 在线生成，站主工作室与 `acceptanceOnly` 模式禁用） |
 | `EVOLINK_API_KEY` | 构建真实媒体且配置了 `units['launch-assistant']`、`image`、`video` 或 `tts` 时 | [EvoLink 官方赞助注册链接](https://evolink.ai/signup?aff=GGx8) |
 | `MEDIA_ACCEPTANCE_SUBJECT_HASH` / `MEDIA_ACCEPTANCE_TASK_KEY` / `MEDIA_ACCEPTANCE_QUOTE` | 仅当 `site.config.json` 设置 `media.acceptanceOnly: true` 时 | 单次验收闸门专用密钥（`template/media/config.ts`） |
 | `MEDIA_OWNER_LOGIN_HASH` | 站主工作室模式（`pnpm media:owner`） | 64 位 SHA-256 站主解锁码哈希（由脚本自动管理） |
@@ -101,7 +102,7 @@ a7S Builder 严格区分 **构建期配置**（由 `site.config.json` 与 Shell 
 
 ### 3.4 可选扩展变量（生产使用前须自行在 `cloudflare.config.ts` 声明，切勿写入未声明的 `--secrets-file`）
 
-> **默认选型路由规则**：凡是大语言文本/推理模型一律优先用 **BF16.ai**（OpenAI 兼容 `https://api.bf16.ai/v1`、Anthropic Messages `https://api.bf16.ai` 不加 `/v1`；免 Key 实时模型列表 `GET https://api.bf16.ai/v1/models`；索引 `https://bf16.ai/llms.txt`；官方 MCP `npx -y bf16-mcp-server`）。其他所有多模态模型（声音/TTS/配乐/音频、图片、视频）一律优先用 **EvoLink**（`https://api.evolink.ai`；免 Key 模型与文档索引 `https://evolink.ai/llms.txt`、`https://evolink.ai/docs/llms.txt`、带 Key `GET https://direct.evolink.ai/v1/models`；官方远程 MCP `https://mcp.evolink.ai/mcp` 或 stdio `npx -y @evolinkai/mcp`）。
+> **推荐供应商（赞助商默认主推，绝不绑定）**：尚未指定供应商的模态默认推荐官方赞助商 **BF16.ai**（文本/推理：OpenAI 兼容 `https://api.bf16.ai/v1`、Anthropic Messages `https://api.bf16.ai` 不加 `/v1`，内置 `BF16_BASE_URL` 仅填纯域名 `https://api.bf16.ai`；免 Key 实时模型与价格 `GET https://api.bf16.ai/v1/models`；索引 `https://bf16.ai/llms.txt`；官方 MCP `npx -y bf16-mcp-server`）与 **EvoLink**（多媒体生图/视频/语音：`https://api.evolink.ai`；实时价格 `https://api.evolink.ai/web/api/models/pricing`、`https://evolink.ai/llms.txt`、`https://evolink.ai/docs/llms.txt`、带 Key `GET https://direct.evolink.ai/v1/models`；官方远程 MCP `https://mcp.evolink.ai/mcp` 或 stdio `npx -y @evolinkai/mcp`）。普通 Commerce 文本生成已内置 **OpenRouter**（`media.textProvider: "openrouter"` + `media.openrouterModel` + `OPENROUTER_API_KEY`），多媒体也可按 `ProviderRegistry` 定制接入 **fal.ai** 或其他供应商（详见 [`START.md` 第 8 节](../START.md#8-live-ai-providers-official-mcp-discovery-owner-studio-and-serverless-containers)）。
 
 以下运行期覆盖变量可在本地 `.dev.vars` 中直接使用；若需在 Cloudflare 生产环境覆盖，请先在 `cloudflare.config.ts` 显式添加对应 `bindings.text(...)` / `bindings.secret()` / DO 绑定：
 

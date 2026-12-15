@@ -1,7 +1,8 @@
 import { outputHosts } from './output-hosts.ts'
+import { resolveTextProviderConfig } from './text-provider.ts'
 import { createHash } from 'node:crypto'
 import { bindings, defineContainer, exports, triggers } from 'cf/config'
-import type { MediaBookends, MediaBrand, MediaTtsModel } from '../src/media/contracts.ts'
+import type { MediaBrand } from '../src/media/contracts.ts'
 
 export interface MediaSiteSettings {
   enabled?: boolean
@@ -11,10 +12,12 @@ export interface MediaSiteSettings {
   music?: boolean
   callbackOrigin?: string
   outputHosts?: string[]
+  textProvider?: string
   bf16Model?: string
-  ttsModel?: MediaTtsModel
+  openrouterModel?: string
+  ttsModel?: string
   brand?: MediaBrand
-  bookends?: MediaBookends
+  bookends?: string
   rendererPoolSize?: number
   units?: Record<string, number>
 }
@@ -40,6 +43,7 @@ export function mediaCloudflare(site: MediaSiteSettings | undefined, name: strin
     ? name + '-media'
     : name.slice(0, 42) + '-' + createHash('sha256').update(name).digest('hex').slice(0, 12) + '-media'
   const prices = site?.units ?? {}
+  const textProvider = enabled ? resolveTextProviderConfig(site) : null
   const rendererPool = poolSize(site?.rendererPoolSize)
   const renderer = enabled && prices['launch-assistant'] ? defineContainer({
     name: resource,
@@ -73,8 +77,9 @@ export function mediaCloudflare(site: MediaSiteSettings | undefined, name: strin
       ...(site.ttsModel ? { MEDIA_TTS_MODEL: bindings.text(site.ttsModel) } : {}),
       ...(site.brand ? { MEDIA_BRAND: bindings.text(JSON.stringify(site.brand)) } : {}),
       ...(site.bookends ? { MEDIA_BOOKENDS: bindings.text(site.bookends) } : {}),
-      ...(site.bf16Model ? { BF16_MODEL: bindings.text(site.bf16Model) } : {}),
-      ...(prices['launch-assistant'] || prices['agent-api'] ? { BF16_API_KEY: bindings.secret() } : {}),
+      ...(textProvider?.selectorBinding ? { [textProvider.selectorBinding.key]: bindings.text(textProvider.selectorBinding.value) } : {}),
+      ...(textProvider?.modelBinding ? { [textProvider.modelBinding.key]: bindings.text(textProvider.modelBinding.value) } : {}),
+      ...(textProvider?.secretKey ? { [textProvider.secretKey]: bindings.secret() } : {}),
       ...(prices['launch-assistant'] || prices.image || prices.video || prices.tts ? { EVOLINK_API_KEY: bindings.secret() } : {}),
       MEDIA_RENDERER: renderer ? bindings.durableObject({ worker: name, exportName: 'MediaRenderer' }) : false,
       ...(renderer ? { MEDIA_RENDERER_POOL_SIZE: bindings.text(String(rendererPool)) } : {}),

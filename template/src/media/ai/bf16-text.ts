@@ -1,8 +1,9 @@
 import { ownerMode, secureOrigin } from '../config'
-import { digest, object, type MediaEnv } from '../contracts'
+import { digest, type MediaEnv } from '../contracts'
 import type { Work } from '../store'
-import { ProviderError, type TextGenerationResult, type TextProvider } from './contracts'
-import { amount, endpoint, readObject, validText, wire } from './http-transport'
+import type { TextGenerationResult, TextProvider } from './contracts'
+import { amount, endpoint, readObject, wire } from './http-transport'
+import { parseChatCompletionScript, systemPromptForText } from './text-script'
 
 export class BF16TextProvider implements TextProvider {
   readonly name = 'bf16'
@@ -20,9 +21,7 @@ export class BF16TextProvider implements TextProvider {
 
   async generateCopy(work: Work, idempotencyKey: string): Promise<TextGenerationResult> {
     const launch = work.input.kind === 'launch-assistant'
-    const system = launch
-      ? 'Write in the language of the description. Output only a JSON object with copy (max 350 characters), scene (max 400 characters, portrait video visual with no text), and lines (exactly two narration lines, each at most 65 characters and spoken under six seconds: first a product introduction, second an action to take). No markup or sound directives in lines.'
-      : 'Write concise product launch copy in the language of the description. Return only the copy.'
+    const system = systemPromptForText(launch)
     const user = await digest(JSON.stringify([work.account?.accountId, work.account?.userId]))
     const acceptance = Boolean(work.acceptance)
     const byok = ownerMode(this.env)
@@ -50,26 +49,9 @@ export class BF16TextProvider implements TextProvider {
       'submit',
     )
     const payload = await readObject(response)
-    if (!payload) throw new ProviderError('unknown', 'upstream_unavailable')
-    const choice = Array.isArray(payload.choices) ? object(payload.choices[0]) : null
-    const content = validText(object(choice?.message)?.content, 2400)
     const cost = amount(response.headers.get('X-BF16-Cost-USD'))
-    if (!launch) return { script: { copy: content, scene: '', lines: [] }, cost }
-    let script: Record<string, unknown> | null
-    try {
-      script = object(JSON.parse(content))
-    } catch {
-      throw new ProviderError('failed', 'invalid_script')
-    }
-    if (!Array.isArray(script?.lines) || script.lines.length !== 2) {
-      throw new ProviderError('failed', 'invalid_script')
-    }
     return {
-      script: {
-        copy: validText(script.copy, 350),
-        scene: validText(script.scene, 400),
-        lines: script.lines.map(line => validText(line, 65).replace(/[\r\n\t]+/g, ' ')),
-      },
+      script: parseChatCompletionScript(payload, launch),
       cost,
     }
   }

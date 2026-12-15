@@ -67,6 +67,21 @@ async function createFixedRepoFixture(t, startVersion = '1.0.2', { initGit = tru
     `export const starter = {\n  generator: 'a7s-builder',\n  version: '${startVersion}',\n  name: 'launch-assistant',\n  source: 'template',\n}\n`,
   )
   await writeFile(
+    join(dir, 'START.md'),
+    [
+      `# a7S Builder · Self-Contained Encyclopedic Agent Build & Launch Guide (\`v${startVersion}\`)`,
+      '',
+      'Sandbox package example stays pinned: `@cloudflare/sandbox@^1.0.3`.',
+      '',
+      `- \`a7S Builder\` (\`v${startVersion}\`, MIT, \`https://github.com/A7s-AI/a7s-builder\`) is open-sourced by Liu Xiaopai.`,
+      '',
+    ].join('\n'),
+  )
+  await writeFile(
+    join(dir, 'template/AGENTS.md'),
+    `# AGENTS.md\n\nThis project was generated with **a7S Builder v${startVersion}** (MIT).\n`,
+  )
+  await writeFile(
     join(dir, 'CHANGELOG.md'),
     [
       '# Changelog',
@@ -455,6 +470,11 @@ test('P1-1: fixed fixture supports --dry-run and consecutive releases (1.0.2 -> 
   for (const rel of ['package.json', 'template/package.json', 'website/package.json', 'template/starter.json']) {
     assert.equal(JSON.parse(await readFile(join(dir, rel), 'utf8')).version, '1.1.0', rel)
   }
+  const startAfterMinor = await readFile(join(dir, 'START.md'), 'utf8')
+  assert.match(startAfterMinor, /# a7S Builder .* \(`v1\.1\.0`\)/)
+  assert.match(startAfterMinor, /- `a7S Builder` \(`v1\.1\.0`, MIT/)
+  assert.match(startAfterMinor, /@cloudflare\/sandbox@\^1\.0\.3/, 'Must never rewrite sandbox package version in START.md')
+  assert.match(await readFile(join(dir, 'template/AGENTS.md'), 'utf8'), /\*\*a7S Builder v1\.1\.0\*\*/)
   assert.match(await readFile(join(dir, 'template/src/starter-meta.ts'), 'utf8'), /version:\s*'1\.1\.0'/)
 
   const changelog = await readFile(join(dir, 'CHANGELOG.md'), 'utf8')
@@ -581,10 +601,11 @@ test('P1-A: failure moving the second changeset card rolls back all 6 files and 
   }
 
   let renameCalls = 0
+  const secondCardRenameIndex = trackedPaths.length + 2
   const failSecondCardRenameFn = async (fromPath, toPath) => {
     renameCalls++
-    // 6 renames swap CHANGELOG + 5 version files; 7th moves a-first.md; 8th moves b-second.md -> fail here
-    if (renameCalls === 8) {
+    // trackedPaths.length renames swap CHANGELOG + VERSION_FILES; +1 moves a-first.md; +2 moves b-second.md -> fail here
+    if (renameCalls === secondCardRenameIndex) {
       throw new Error('Simulated error moving second changeset card')
     }
     return rename(fromPath, toPath)
@@ -636,8 +657,9 @@ test('P1-A: failure during Phase 2 target rename rolls back previously swapped f
   await assertNoReleaseTempFiles(dir)
 })
 
-test('R4 commit-point: 1st and 8th backup unlink failures succeed with warnings, consistent state, and ignored leftovers', async t => {
-  for (const failTargetIndex of [1, 8]) {
+test('R4 commit-point: first and last backup unlink failures succeed with warnings, consistent state, and ignored leftovers', async t => {
+  const lastBackupIndex = VERSION_FILES.length + 1 + 2 // CHANGELOG + VERSION_FILES + 2 changeset cards
+  for (const failTargetIndex of [1, lastBackupIndex]) {
     const dir = await createFixedRepoFixture(t, '1.0.2')
     await writeFile(join(dir, '.changesets/a-fix.md'), '---\ntype: fix\nbump: patch\n---\n\nFirst card for cleanup test.\n')
     await writeFile(join(dir, '.changesets/b-feat.md'), '---\ntype: feat\nbump: minor\n---\n\nSecond card for cleanup test.\n')
@@ -711,10 +733,11 @@ test('R4 rollback failure: preserves unrestored package.json backup, reports rec
   }
 
   const rootPkgPath = join(dir, 'package.json')
+  const secondCardRenameIndex = trackedPaths.length + 2
   let renameCalls = 0
   const failSecondCardRenameFn = async (fromPath, toPath) => {
     renameCalls++
-    if (renameCalls === 8) {
+    if (renameCalls === secondCardRenameIndex) {
       throw new Error('Simulated error moving second card')
     }
     return rename(fromPath, toPath)

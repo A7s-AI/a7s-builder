@@ -53,6 +53,8 @@ test('filterSandboxEnv strictly strips host Worker secrets even if listed in all
       LANG: 'en_US.UTF-8',
       BF16_API_KEY: 'bf16-live',
       EVOLINK_API_KEY: 'evo-live',
+      OPENROUTER_API_KEY: 'or-live',
+      FAL_KEY: 'fal-live',
       STRIPE_SECRET_KEY: 'sk_live_xxx',
       TURNSTILE_SECRET_KEY: 'ts_live_xxx',
       COMMERCE_AUTH_SECRET: 'auth_secret',
@@ -60,7 +62,7 @@ test('filterSandboxEnv strictly strips host Worker secrets even if listed in all
       CF_API_TOKEN: 'cf_tok',
       CUSTOM_TOKEN: 'tok_123',
     },
-    ['SAFE_TASK_ID', 'BF16_API_KEY', 'STRIPE_SECRET_KEY', 'CUSTOM_TOKEN'],
+    ['SAFE_TASK_ID', 'BF16_API_KEY', 'OPENROUTER_API_KEY', 'FAL_KEY', 'STRIPE_SECRET_KEY', 'CUSTOM_TOKEN'],
   )
   assert.deepEqual(filtered, { SAFE_TASK_ID: 'task-42' })
 })

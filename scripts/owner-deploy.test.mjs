@@ -5,7 +5,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import test from 'node:test'
 import { writePrivate } from '../template/media/private-files.mjs'
 
@@ -74,4 +74,28 @@ test('the 2-key owner command provisions and verifies a ' + initial + ' project 
   const rotated = await readState()
   assert.equal(rotated.db, first.db)
   assert.notEqual(rotated.hash, first.hash)
+})
+
+test('ownerSetup explicitly blocks non-default text provider (OpenRouter) and conflicting media settings without mutating site.config.json', async t => {
+  const conflicts = [
+    [{ textProvider: 'openrouter', openrouterModel: 'openai/gpt-4.1-mini' }, /Owner studio currently supports only the default BF16\.ai \+ EvoLink/],
+    [{ textProvider: '   ' }, /bf16 or openrouter/],
+    [{ acceptanceOnly: true }, /media\.acceptanceOnly/],
+    [{ acceptanceOnly: 'true' }, /media\.acceptanceOnly/],
+    [{ bf16Model: 'qwen/qwen4-35b-a3b-uncensored' }, /media\.bf16Model/],
+  ]
+  for (const [mediaPatch, pattern] of conflicts) {
+    const dir = await mkdtemp(join(tmpdir(), 'starter-owner-conflict-block-'))
+    t.after(() => rm(dir, { force: true, recursive: true }))
+    const project = join(dir, 'project')
+    execFileSync(process.execPath, [join(repository, 'scripts/create.mjs'), '--target', project, '--name', 'fixture-owner-or', '--preset', 'launch-assistant'])
+    const sitePath = join(project, 'site.config.json')
+    const site = JSON.parse(await readFile(sitePath, 'utf8'))
+    const customized = { ...site, media: mediaPatch }
+    const before = JSON.stringify(customized, null, 2) + '\n'
+    await writeFile(sitePath, before)
+    const { ownerSetup } = await import(pathToFileURL(join(project, 'media/owner-setup.mjs')).href)
+    await assert.rejects(() => ownerSetup(project, { 'dry-run': true }), pattern)
+    assert.equal(await readFile(sitePath, 'utf8'), before)
+  }
 })

@@ -11,6 +11,8 @@ export interface Stage {
 
 export interface Work {
   input: MediaInput
+  textProvider?: string
+  textModel?: string
   ttsModel?: MediaTtsModel
   brand?: MediaBrand
   bookends?: MediaBookends

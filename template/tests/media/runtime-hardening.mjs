@@ -12,6 +12,7 @@ import {
 import {
   consistentRendererSlot,
   createDefaultProviderRegistry,
+  OpenRouterTextProvider,
   ProviderError,
   Providers,
   RendererPool,
@@ -21,7 +22,7 @@ import {
 import { mediaHttp } from '../../src/media/http.ts'
 import { ownerSession } from '../../src/media/owner.ts'
 import { MediaService, sweepCommerceFilePurges } from '../../src/media/service.ts'
-import { configuration } from '../../src/media/config.ts'
+import { configuration, secureOrigin } from '../../src/media/config.ts'
 import { digest, MediaError, normalized, validKey } from '../../src/media/contracts.ts'
 import {
   buildHeadMeta,
@@ -1169,4 +1170,334 @@ test('Turnstile opt-in verifier passes through when unconfigured and enforces ca
     }),
     { ok: false, code: 'turnstile_verification_failed', status: 403 },
   )
+})
+
+test('OpenRouter text adapter supports agent-api & launch-assistant without BF16 key, enforces strict isolation, and blocks owner/acceptance modes', async t => {
+  // 1) Shared secureOrigin() stays strict (rejects path segments)
+  assert.equal(secureOrigin('https://api.bf16.ai'), 'https://api.bf16.ai')
+  assert.equal(secureOrigin('https://api.bf16.ai/v1'), null)
+  assert.equal(secureOrigin('https://openrouter.ai/api/v1'), null)
+
+  const baseCommerceEnv = {
+    DEMO_MODE: 'false',
+    MEDIA_LIVE: 'true',
+    COMMERCE_ORIGIN: origin,
+    COMMERCE_DB: {},
+    MEDIA_BUCKET: {},
+    MEDIA_QUEUE: {},
+    MEDIA_UNITS: '{"agent-api":1,"launch-assistant":10}',
+    MEDIA_CALLBACK_ORIGIN: origin,
+    MEDIA_OUTPUT_HOSTS: 'files.evolink.ai',
+    EVOLINK_API_KEY: 'evo-fixture',
+    MEDIA_RENDERER: {},
+  }
+  const dummyCommerce = {}
+
+  // 2) Default legacy configuration remains BF16 and ignores OPENROUTER_* keys
+  const legacyDefault = configuration(
+    { ...baseCommerceEnv, BF16_API_KEY: 'bf16-fixture' },
+    dummyCommerce,
+    () => true,
+  )
+  assert.equal(legacyDefault.services.copy, true)
+  const legacyRegistry = createDefaultProviderRegistry().resolve({ env: { BF16_API_KEY: 'bf16-fixture' }, fetcher: fetch }, undefined, ['text'])
+  assert.equal(legacyRegistry.text.name, 'bf16')
+  const defaultWithOnlyOpenRouterKey = configuration(
+    { ...baseCommerceEnv, OPENROUTER_API_KEY: 'or-fixture', OPENROUTER_MODEL: 'openai/gpt-4.1-mini' },
+    dummyCommerce,
+    () => true,
+  )
+  assert.equal(defaultWithOnlyOpenRouterKey.services.copy, false)
+
+  // 3) Explicit MEDIA_TEXT_PROVIDER=openrouter works with zero BF16_API_KEY
+  const openRouterEnv = {
+    ...baseCommerceEnv,
+    MEDIA_TEXT_PROVIDER: 'openrouter',
+    OPENROUTER_API_KEY: 'or-live-fixture',
+    OPENROUTER_MODEL: 'anthropic/claude-sonnet-4',
+  }
+  const openRouterCfg = configuration(openRouterEnv, dummyCommerce, () => true)
+  assert.equal(openRouterCfg.services.copy, true)
+  assert.equal(openRouterCfg.units['agent-api'], 1)
+  assert.equal(openRouterCfg.units['launch-assistant'], 10)
+
+  // 4) Both text outputs: agent-api copy & launch-assistant structured script; fixed OpenRouter URL; no BF16 headers; cost undefined
+  const calls = []
+  const okFetcher = async (url, init) => {
+    const body = JSON.parse(String(init.body))
+    calls.push({ url, headers: init.headers, body })
+    const isLaunch = Boolean(body.response_format)
+    const content = isLaunch
+      ? JSON.stringify({
+          copy: 'Crisp launch copy for tea timer.',
+          scene: 'Minimalist ceramic teapot steaming on warm linen table, portrait shot.',
+          lines: ['Steep every cup at the exact second.', 'Try Tea Timer free today.'],
+        })
+      : 'Concise agent-api launch copy.'
+    return Response.json(
+      { choices: [{ message: { content } }] },
+      { headers: { 'X-BF16-Cost-USD': '0.99' } },
+    )
+  }
+  const providers = new Providers(openRouterEnv, okFetcher, { modalities: ['text'] })
+  assert.ok(providers.ai.text instanceof OpenRouterTextProvider)
+
+  const copyRes = await providers.copy(
+    { input: { kind: 'agent-api', intro: 'Tea timer', music: false }, account: { userId: 'u1', accountId: 'a1', scopeVersion: 1 } },
+    'idem-copy-1',
+  )
+  assert.deepEqual(copyRes, { script: { copy: 'Concise agent-api launch copy.', scene: '', lines: [] }, cost: undefined })
+
+  const launchRes = await providers.copy(
+    { input: { kind: 'launch-assistant', intro: 'Tea timer', music: true }, account: { userId: 'u1', accountId: 'a1', scopeVersion: 1 } },
+    'idem-launch-1',
+  )
+  assert.deepEqual(launchRes, {
+    script: {
+      copy: 'Crisp launch copy for tea timer.',
+      scene: 'Minimalist ceramic teapot steaming on warm linen table, portrait shot.',
+      lines: ['Steep every cup at the exact second.', 'Try Tea Timer free today.'],
+    },
+    cost: undefined,
+  })
+  assert.equal(calls.length, 2)
+  for (const call of calls) {
+    assert.equal(call.url, 'https://openrouter.ai/api/v1/chat/completions')
+    assert.equal(call.headers.Authorization, 'Bearer or-live-fixture')
+    assert.equal(call.headers['X-BF16-Include-Cost'], undefined)
+    assert.equal(call.headers['X-BF16-Max-Price-Per-M-Output'], undefined)
+    assert.equal(call.body.model, 'anthropic/claude-sonnet-4')
+  }
+  assert.equal(calls[0].body.response_format, undefined)
+  assert.deepEqual(calls[1].body.response_format, { type: 'json_object' })
+  // Parity check with text-script.ts used by BF16
+  const { COPY_ONLY_SYSTEM_PROMPT, LAUNCH_SCRIPT_SYSTEM_PROMPT } = await import('../../src/media/ai/text-script.ts')
+  assert.equal(calls[0].body.messages[0].content, COPY_ONLY_SYSTEM_PROMPT)
+  assert.equal(calls[1].body.messages[0].content, LAUNCH_SCRIPT_SYSTEM_PROMPT)
+
+  // 5) Invalid script payloads rejected identically to BF16
+  for (const badContent of ['not json', JSON.stringify({ copy: 'ok', scene: '', lines: ['one', 'two'] }), JSON.stringify({ copy: 'ok', scene: 's', lines: ['only-one'] })]) {
+    const badProvider = new OpenRouterTextProvider(openRouterEnv, async () =>
+      Response.json({ choices: [{ message: { content: badContent } }] }),
+    )
+    await assert.rejects(
+      () => badProvider.generateCopy({ input: { kind: 'launch-assistant', intro: 'Tea', music: false } }, 'idem-bad'),
+      err => err instanceof ProviderError && err.outcome === 'failed' && err.issue === 'invalid_script',
+    )
+  }
+
+  // 6) Transport error classification (4xx rejected vs 5xx/network unknown)
+  const rejectedProvider = new OpenRouterTextProvider(openRouterEnv, async () => new Response('unauthorized', { status: 401 }))
+  await assert.rejects(
+    () => rejectedProvider.generateCopy({ input: { kind: 'agent-api', intro: 'Tea', music: false } }, 'idem-401'),
+    err => err instanceof ProviderError && err.outcome === 'failed' && err.issue === 'upstream_rejected',
+  )
+  const unavailableProvider = new OpenRouterTextProvider(openRouterEnv, async () => new Response('overloaded', { status: 503 }))
+  await assert.rejects(
+    () => unavailableProvider.generateCopy({ input: { kind: 'agent-api', intro: 'Tea', music: false } }, 'idem-503'),
+    err => err instanceof ProviderError && err.outcome === 'unknown' && err.issue === 'upstream_unavailable',
+  )
+
+  // 7) Missing/invalid model & zero cross-provider key borrowing or fallback
+  let fetchCalled = false
+  const neverFetch = async () => { fetchCalled = true; throw new Error('must not fetch') }
+  for (const brokenEnv of [
+    { MEDIA_TEXT_PROVIDER: 'openrouter', BF16_API_KEY: 'bf16-only', OPENROUTER_MODEL: 'openai/gpt-4.1-mini' },
+    { MEDIA_TEXT_PROVIDER: 'openrouter', OPENROUTER_API_KEY: 'or-only', BF16_MODEL: 'deepseek/deepseek-v4.1-flash-uncensored' },
+    { MEDIA_TEXT_PROVIDER: 'openrouter', OPENROUTER_API_KEY: 'or-only', OPENROUTER_MODEL: 'bad model with spaces' },
+    { MEDIA_TEXT_PROVIDER: 'openrouter', OPENROUTER_API_KEY: new Uint8Array([1, 2, 3]), OPENROUTER_MODEL: 42 },
+  ]) {
+    assert.equal(configuration({ ...baseCommerceEnv, ...brokenEnv }, dummyCommerce, () => true).services.copy, false)
+    const p = new OpenRouterTextProvider(brokenEnv, neverFetch)
+    assert.equal(p.isReady(), false)
+    await assert.rejects(
+      () => p.generateCopy({ input: { kind: 'agent-api', intro: 'Tea', music: false } }, 'idem-broken'),
+      err => err instanceof ProviderError && err.outcome === 'failed' && err.issue === 'provider_configuration',
+    )
+  }
+  assert.equal(fetchCalled, false)
+  assert.throws(
+    () => createDefaultProviderRegistry().resolve({ env: { MEDIA_TEXT_PROVIDER: 'fal' }, fetcher: neverFetch }, undefined, ['text']),
+    err => err instanceof ProviderError && err.outcome === 'failed' && err.issue === 'provider_configuration',
+  )
+
+  // 8) Owner mode & paid acceptance mode strictly reject OpenRouter
+  const ownerBlocked = configuration(
+    {
+      ...openRouterEnv,
+      MEDIA_OWNER_MODE: 'true',
+      MEDIA_OWNER_ORIGIN: origin,
+      MEDIA_OWNER_DB: {},
+      MEDIA_OWNER_LOGIN_HASH: 'a'.repeat(64),
+      BF16_API_KEY: 'bf16-fixture',
+    },
+    dummyCommerce,
+    () => true,
+  )
+  assert.equal(ownerBlocked.requested, false)
+  assert.equal(ownerBlocked.accountReady, false)
+
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  db.exec(readFileSync(new URL('../../media/migrations/0001_media_jobs.sql', import.meta.url), 'utf8'))
+  const account = { userId: 'u-acc', accountId: 'a-acc', scopeVersion: 1 }
+  const subjectHash = await digest(JSON.stringify([account.userId, account.accountId]))
+  const quote = JSON.stringify({
+    validUntil: 9_999_999,
+    usdNanosPerCredit: 10_000_000,
+    maxUsdNanos: 1_000_000_000,
+    voiceModel: 'qwen-audio-3.1-tts-flash',
+    ceilings: { copy: 100_000_000, image: 100_000_000, voice0: 100_000_000, voice1: 100_000_000, video: 500_000_000 },
+  })
+  const acceptanceService = new MediaService(
+    {
+      ...openRouterEnv,
+      COMMERCE_DB: localD1(db),
+      MEDIA_ACCEPTANCE_ONLY: 'true',
+      MEDIA_ACCEPTANCE_SUBJECT_HASH: subjectHash,
+      MEDIA_ACCEPTANCE_TASK_KEY: 'acceptance-key-001',
+      MEDIA_ACCEPTANCE_QUOTE: quote,
+    },
+    dummyCommerce,
+    () => true,
+    neverFetch,
+    () => 1_000,
+  )
+  await assert.rejects(
+    () => acceptanceService.submit(account, { taskKey: 'acceptance-key-001', kind: 'launch-assistant', intro: 'Tea', music: true, confirmUnits: 10 }),
+    err => err instanceof MediaError && err.status === 403 && err.code === 'acceptance_scope_required',
+  )
+})
+
+test('P1-3: queued copy jobs pin submission text provider & model and release holds with zero cross-provider requests on config change', async t => {
+  const runCrossSwitch = async ({ initialEnv, switchedEnv, dropPinnedFields = false }) => {
+    const db = new DatabaseSync(':memory:')
+    t.after(() => db.close())
+    db.exec(readFileSync(new URL('../../media/migrations/0001_media_jobs.sql', import.meta.url), 'utf8'))
+    const d1 = localD1(db)
+    const ledger = new Map()
+    const files = new Map()
+    const commerce = {
+      resolveAccount: async () => null,
+      async reserveTask(_db, context, { taskKey, units }) {
+        const taskId = 'task-' + taskKey
+        ledger.set(taskId, { taskId, taskKey, units, accountId: context.accountId, state: 'held' })
+        return { taskId }
+      },
+      async recoverTaskReservation() { return null },
+      async taskOwner(_db, id) {
+        const task = ledger.get(id)
+        return task && { ...task, authorized: true }
+      },
+      async canReadTask() { return true },
+      async settleTask(_db, id) {
+        const task = ledger.get(id)
+        if (task.state === 'held') task.state = 'spent'
+        return task.state
+      },
+      async releaseTask(_db, id) {
+        const task = ledger.get(id)
+        if (task.state === 'held') task.state = 'released'
+        return task.state
+      },
+    }
+    const bucket = {
+      async put(key, bytes) { files.set(key, bytes) },
+      async delete(keys) { for (const k of Array.isArray(keys) ? keys : [keys]) files.delete(k) },
+      async head(key) { const b = files.get(key); return b ? { size: b.length } : null },
+      async get() { return null },
+    }
+    const baseEnv = {
+      DEMO_MODE: 'false',
+      MEDIA_LIVE: 'true',
+      COMMERCE_ORIGIN: origin,
+      COMMERCE_DB: d1,
+      MEDIA_BUCKET: bucket,
+      MEDIA_QUEUE: { async send() {} },
+      MEDIA_UNITS: '{"agent-api":1}',
+    }
+    let clock = 1_000_000
+    let fetchCalls = 0
+    const mockFetch = async () => {
+      fetchCalls++
+      return Response.json({ choices: [{ message: { content: 'Legacy task copy ok.' } }] })
+    }
+    const account = { userId: 'u-pin', accountId: 'a-pin', scopeVersion: 1 }
+    const submitService = new MediaService({ ...baseEnv, ...initialEnv }, commerce, () => true, mockFetch, () => clock)
+    const submitted = await submitService.submit(account, {
+      taskKey: 'pin-check-key-001',
+      kind: 'agent-api',
+      intro: 'Private product draft',
+      confirmUnits: 1,
+    })
+    assert.equal(submitted.status, 'queued')
+
+    if (dropPinnedFields) {
+      const loaded = await submitService.store.task(submitted.taskId)
+      const legacyDetails = { ...loaded.details }
+      delete legacyDetails.textProvider
+      delete legacyDetails.textModel
+      await submitService.store.update(loaded, { details: legacyDetails })
+    }
+
+    const consumerService = new MediaService({ ...baseEnv, ...switchedEnv }, commerce, () => true, mockFetch, () => clock)
+    clock += 1_000
+    await consumerService.process(submitted.taskId)
+    clock += 1_000
+    await consumerService.process(submitted.taskId)
+    const finalJob = await consumerService.store.task(submitted.taskId)
+    return { finalJob, ledgerEntry: ledger.get(submitted.taskId), fetchCalls }
+  }
+
+  const bf16Env = { BF16_API_KEY: 'bf16-key' }
+  const openRouterEnv = {
+    MEDIA_TEXT_PROVIDER: 'openrouter',
+    OPENROUTER_API_KEY: 'or-key',
+    OPENROUTER_MODEL: 'openai/gpt-4.1-mini',
+  }
+
+  // 1) BF16 -> OpenRouter: zero cross-provider requests, hold released
+  const bfToOr = await runCrossSwitch({ initialEnv: bf16Env, switchedEnv: openRouterEnv })
+  assert.equal(bfToOr.fetchCalls, 0)
+  assert.equal(bfToOr.finalJob.status, 'failed')
+  assert.equal(bfToOr.finalJob.details.issue, 'text_provider_changed')
+  assert.equal(bfToOr.ledgerEntry.state, 'released')
+
+  // 2) OpenRouter -> BF16: zero cross-provider requests, hold released
+  const orToBf = await runCrossSwitch({ initialEnv: openRouterEnv, switchedEnv: bf16Env })
+  assert.equal(orToBf.fetchCalls, 0)
+  assert.equal(orToBf.finalJob.status, 'failed')
+  assert.equal(orToBf.finalJob.details.issue, 'text_provider_changed')
+  assert.equal(orToBf.ledgerEntry.state, 'released')
+
+  // 3) OpenRouter model change -> zero cross-provider requests, hold released
+  const orModelChange = await runCrossSwitch({
+    initialEnv: openRouterEnv,
+    switchedEnv: { ...openRouterEnv, OPENROUTER_MODEL: 'anthropic/claude-sonnet-4' },
+  })
+  assert.equal(orModelChange.fetchCalls, 0)
+  assert.equal(orModelChange.finalJob.status, 'failed')
+  assert.equal(orModelChange.finalJob.details.issue, 'text_provider_changed')
+  assert.equal(orModelChange.ledgerEntry.state, 'released')
+
+  // 4) Legacy job without pinned textProvider/textModel must refuse non-BF16 provider with zero requests and zero charges
+  const legacySwitched = await runCrossSwitch({
+    initialEnv: bf16Env,
+    switchedEnv: openRouterEnv,
+    dropPinnedFields: true,
+  })
+  assert.equal(legacySwitched.fetchCalls, 0)
+  assert.equal(legacySwitched.finalJob.status, 'failed')
+  assert.equal(legacySwitched.finalJob.details.issue, 'text_provider_changed')
+  assert.equal(legacySwitched.ledgerEntry.state, 'released')
+
+  // 5) Legacy job without pinned textProvider/textModel still completes on the legacy default BF16 path
+  const legacyBf16 = await runCrossSwitch({
+    initialEnv: bf16Env,
+    switchedEnv: bf16Env,
+    dropPinnedFields: true,
+  })
+  assert.equal(legacyBf16.fetchCalls, 1)
+  assert.equal(legacyBf16.finalJob.status, 'succeeded')
+  assert.equal(legacyBf16.ledgerEntry.state, 'spent')
 })

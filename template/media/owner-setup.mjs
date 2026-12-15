@@ -1,4 +1,5 @@
 import { outputHosts } from './output-hosts.ts'
+import { resolveTextProviderConfig } from './text-provider.ts'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { inside } from '../scripts/secret-paths.mjs'
@@ -73,12 +74,29 @@ export async function ownerSetup(project, options, deploy = invoke, env = proces
   if (env.STARTER_COMMERCE_ACTIVE === 'true' || (site.media?.enabled === true && site.media.ownerMode !== true)) {
     throw new Error('Choose a separate self-hosted project for owner mode. The existing Commerce setup has its own media access.')
   }
+  if (site.media?.acceptanceOnly !== undefined && site.media.acceptanceOnly !== false) {
+    throw new Error('Remove or disable media.acceptanceOnly in site.config.json before enabling Owner Studio.')
+  }
+  if (site.media?.bf16Model !== undefined && site.media.bf16Model !== 'deepseek/deepseek-v4.1-flash-uncensored') {
+    throw new Error('Remove custom media.bf16Model from site.config.json before enabling Owner Studio.')
+  }
+  if (env.MEDIA_TEXT_PROVIDER && env.MEDIA_TEXT_PROVIDER.trim().toLowerCase() !== 'bf16') {
+    throw new Error('Owner studio currently supports only the default BF16.ai + EvoLink provider pair. Use standard Commerce live media for OpenRouter.')
+  }
+  resolveTextProviderConfig({
+    ...site.media,
+    ownerMode: true,
+    acceptanceOnly: false,
+    units: { 'launch-assistant': 1 },
+  })
   const hosts = outputHosts(site.media?.outputHosts)
   if (!hosts) throw new Error('Specify one or more exact hostnames in media.outputHosts.')
   const next = { ...site, media: { ...site.media, enabled: true, ownerMode: true, external: false, acceptanceOnly: false,
     music: true, units: { 'launch-assistant': 1 }, bookends: 'clip', ttsModel: 'doubao-seed-audio-1-0',
     outputHosts: hosts } }
   delete next.media.bf16Model
+  delete next.media.textProvider
+  delete next.media.openrouterModel
   if (options['dry-run']) {
     return { mode: 'owner', worker: starter.name, deploy: false, origin: options.url ? workerOrigin(options.url, starter.name) : undefined }
   }

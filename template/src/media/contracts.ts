@@ -2,6 +2,7 @@ import type { RateLimitEnv } from '../rate-limit'
 
 export const mediaKinds = ['launch-assistant', 'image', 'video', 'tts', 'agent-api'] as const
 export type MediaKind = typeof mediaKinds[number]
+export type MediaTextProviderName = 'bf16' | 'openrouter'
 export type MediaTtsModel = 'qwen-audio-3.1-tts-flash' | 'doubao-seed-audio-1-0'
 export type MediaBookends = 'poster' | 'clip'
 
@@ -103,6 +104,8 @@ export interface MediaEnv extends RateLimitEnv {
   BF16_API_KEY?: string
   BF16_BASE_URL?: string
   BF16_MODEL?: string
+  OPENROUTER_API_KEY?: string
+  OPENROUTER_MODEL?: string
   EVOLINK_API_KEY?: string
   EVOLINK_BASE_URL?: string
 }

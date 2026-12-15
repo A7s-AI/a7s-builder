@@ -12,14 +12,14 @@ a7S Builder cleanly separates **build-time configuration** (read from `site.conf
 
 `site.config.json` **does not** have a `demoMode` field — adding a `demoMode` key to `site.config.json` is a no-op. Instead, the Worker's `DEMO_MODE` binding is **automatically derived at build time** by `cloudflare.config.ts` and `commerce/bindings.ts` (and strictly asserted by `scripts/deployment.mjs` as `DEMO_MODE === String(!commerce && !media)`):
 
-- **Default (`DEMO_MODE='true'`)**: Every generation route returns prebuilt sample files at **$0 cost** even if `BF16_API_KEY` or `EVOLINK_API_KEY` is present in `.dev.vars`.
+- **Default (`DEMO_MODE='true'`)**: Every generation route returns prebuilt sample files at **$0 cost** even if `BF16_API_KEY`, `OPENROUTER_API_KEY`, or `EVOLINK_API_KEY` is present in `.dev.vars`.
 - **Automatic switch to `DEMO_MODE='false'`**: Happens automatically whenever **either** condition is active (and `officialDemo` / `testProtection` are `false`):
   1. **Live Media** (`template/scripts/runtime.ts` `checkRuntime()` contract): Requires `media` to be installed **and** either active Commerce (`STARTER_COMMERCE_ACTIVE=true`) or dedicated standalone `owner` mode (`pnpm media:owner`), then merge `media.enabled: true` together with `units` for your installed capabilities, `callbackOrigin`, and `outputHosts` into `site.config.json` (plus matching D1/R2/Queue/Container resources). Enabling Commerce alone without `media.enabled: true` sets `DEMO_MODE='false'` for Commerce routes but does **not** emit `MEDIA_LIVE`.
   2. **Live Commerce**: Build-time shell variable `STARTER_COMMERCE_ACTIVE=true` is set (along with `STARTER_COMMERCE_DB_ID`, `STARTER_COMMERCE_ORIGIN`, and `STARTER_COMMERCE_MODE`).
 - **Official website showcase vs. self-hosted project**: Prebuilt demos on `builder.a7s.ai` and `launch.a7s.ai` (`officialDemo: true`) are permanently locked to Demo Mode. To test **real AI generation** in your own self-hosted project:
   1. Ensure `officialDemo: false` and `testProtection: false` in `site.config.json`.
   2. Install `media` and select active Commerce (`STARTER_COMMERCE_ACTIVE=true`) or standalone `owner` mode (`pnpm media:owner`), then merge `media.enabled: true` plus `media.units` (matching installed capabilities), `media.callbackOrigin`, and `media.outputHosts` into `site.config.json`.
-  3. Provide `BF16_API_KEY` and/or `EVOLINK_API_KEY` in untracked `.dev.vars` (for local `cf dev`) or an external `0600` JSON secrets file (for `cf deploy` / `media:owner`).
+  3. Provide your selected provider secrets — default sponsors `BF16_API_KEY` and/or `EVOLINK_API_KEY`, or `OPENROUTER_API_KEY` when `media.textProvider: "openrouter"` + `media.openrouterModel` are set in standard Commerce live media — in untracked `.dev.vars` (for local `cf dev`) or an external `0600` JSON secrets file (for `cf deploy` / `media:owner`).
 
 ---
 
@@ -65,7 +65,8 @@ Set these in the shell **before** `cf build` / `cf deploy` (they are compiled in
 | `DEMO_ACCESS_CODE` & `SESSION_SECRET` | **Always (default first deploy)** | Required on every default build (independent random strings: 24+ / 32+ chars) |
 | `VERSION_READ_TOKEN` | Only when `site.config.json` sets `testProtection: true` | 32+ char bearer token for protected `/api/version` inspection |
 | `TURNSTILE_SECRET_KEY` | When `STARTER_TURNSTILE_SITE_KEY` is set at build time | Cloudflare Turnstile secret for canonical `siteverify` (10s timeout, strict `action`/`hostname`) |
-| `BF16_API_KEY` | When Live Media is built with `units['launch-assistant']` or `units['agent-api']` | [BF16.ai official sponsor — +20% first top-up bonus](https://bf16.ai/?ref=s7racemv) (official sponsor offer; subject to BF16.ai billing terms at checkout) |
+| `BF16_API_KEY` | When Live Media uses default `textProvider: 'bf16'` with `units['launch-assistant']` or `units['agent-api']` | [BF16.ai official sponsor — +20% first top-up bonus](https://bf16.ai/?ref=s7racemv) (official sponsor offer; subject to BF16.ai billing terms at checkout) |
+| `OPENROUTER_API_KEY` | Only when Live Media sets `media.textProvider: 'openrouter'` (+ explicit `media.openrouterModel`) with `units['launch-assistant']` or `units['agent-api']` | Built-in OpenRouter text alternative (replaces `BF16_API_KEY`; standard Commerce live media only — blocked in Owner Studio and `acceptanceOnly` mode) |
 | `EVOLINK_API_KEY` | When Live Media is built with `units['launch-assistant']`, `image`, `video`, or `tts` | [EvoLink official sponsor](https://evolink.ai/signup?aff=GGx8) |
 | `MEDIA_ACCEPTANCE_SUBJECT_HASH` / `MEDIA_ACCEPTANCE_TASK_KEY` / `MEDIA_ACCEPTANCE_QUOTE` | Only when `media.acceptanceOnly: true` in `site.config.json` | Single-shot acceptance gate secrets (`template/media/config.ts`) |
 | `MEDIA_OWNER_LOGIN_HASH` | Owner studio mode (`pnpm media:owner`) | 64-hex SHA-256 hash managed automatically by `pnpm media:owner` |
@@ -101,7 +102,7 @@ Set these in the shell **before** `cf build` / `cf deploy` (they are compiled in
 
 ### 3.4 Optional Extension Env Vars (Declare Explicitly in `cloudflare.config.ts` Before Using in Production)
 
-> **Default Routing Rules**: Use **BF16.ai** for all text/reasoning LLMs (`https://api.bf16.ai/v1` OpenAI / `https://api.bf16.ai` Anthropic; live models `GET https://api.bf16.ai/v1/models`; docs `https://bf16.ai/llms.txt`; official MCP `npx -y bf16-mcp-server`). Use **EvoLink** for all multimodal models — audio/TTS/music, image, and video (`https://api.evolink.ai`; live catalog `https://evolink.ai/llms.txt`, `https://evolink.ai/docs/llms.txt`, `GET https://direct.evolink.ai/v1/models`; official remote MCP `https://mcp.evolink.ai/mcp` or stdio `npx -y @evolinkai/mcp`).
+> **Recommended Providers (Sponsors by Default, Zero Lock-In)**: By default for undecided modalities, use official sponsors **BF16.ai** for text/reasoning (`https://api.bf16.ai/v1` OpenAI / `https://api.bf16.ai` Anthropic; built-in `BF16_BASE_URL` origin-only `https://api.bf16.ai`; live models `GET https://api.bf16.ai/v1/models`; docs `https://bf16.ai/llms.txt`; official MCP `npx -y bf16-mcp-server`) and **EvoLink** for multimodal image/video/audio (`https://api.evolink.ai`; live pricing `https://api.evolink.ai/web/api/models/pricing`, `https://evolink.ai/llms.txt`, `https://evolink.ai/docs/llms.txt`, `GET https://direct.evolink.ai/v1/models`; official remote MCP `https://mcp.evolink.ai/mcp` or stdio `npx -y @evolinkai/mcp`). **OpenRouter** (`media.textProvider: "openrouter"`, `media.openrouterModel`, `OPENROUTER_API_KEY`) is built in for standard Commerce text generation, and **fal.ai** or other vendors can be plugged in via `ProviderRegistry` (see [`START.md` Section 8](../START.md#8-live-ai-providers-official-mcp-discovery-owner-studio-and-serverless-containers)).
 
 The optional runtime overrides below work in local `.dev.vars` or when you explicitly add matching `bindings.text(...)` / `bindings.secret()` / DO bindings to `cloudflare.config.ts` (never place undeclared keys in `--secrets-file`):
 

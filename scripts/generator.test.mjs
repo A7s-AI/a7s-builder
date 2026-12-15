@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { cp, mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { configure } from './growth/site.mjs'
 
+const root = fileURLToPath(new URL('../', import.meta.url))
 const scratch = fileURLToPath(new URL('../.scratch/', import.meta.url))
+const legacyV103MediaFixture = fileURLToPath(new URL('./fixtures/legacy-v103-media/', import.meta.url))
 
 async function fixture(t) {
   await mkdir(scratch, { recursive: true })
@@ -350,5 +353,277 @@ export default defineConfig({
   assert.equal(await readFile(entryPath, 'utf8'), 'User-owned homepage')
   assert.match(await readFile(typesPath, 'utf8'), /"allowImportingTsExtensions": true/)
   assert.match(await readFile(join(target, 'src/routes/media.tsx'), 'utf8'), /createFileRoute\('\/media'\)/)
+  assert.match(await readFile(join(target, 'src/media/ai/openrouter-text.ts'), 'utf8'), /class OpenRouterTextProvider/)
+  assert.match(await readFile(join(target, 'media/text-provider.ts'), 'utf8'), /resolveTextProviderConfig/)
   assert.equal(JSON.parse(create(target, '--add', 'media')).written, 0)
+})
+
+test('incremental --add on an existing project is idempotent and preserves customized homepage and site.config.json', async t => {
+  const target = await fixture(t)
+  create(target, '--modules', 'agent-api,media')
+  const homePath = join(target, 'src/routes/index.tsx')
+  const sitePath = join(target, 'site.config.json')
+  const customHome = 'export const Route = "custom-home"\n'
+  const customSite = JSON.stringify({
+    ...JSON.parse(await readFile(sitePath, 'utf8')),
+    media: { textProvider: 'openrouter', openrouterModel: 'openai/gpt-4.1-mini' },
+  }, null, 2) + '\n'
+  await writeFile(homePath, customHome)
+  await writeFile(sitePath, customSite)
+  const firstAdd = JSON.parse(create(target, '--add', 'marketing'))
+  assert.ok(firstAdd.written > 0)
+  assert.equal(await readFile(homePath, 'utf8'), customHome)
+  assert.equal(await readFile(sitePath, 'utf8'), customSite)
+  const secondAdd = JSON.parse(create(target, '--add', 'marketing,media'))
+  assert.equal(secondAdd.written, 0)
+  assert.equal(await readFile(homePath, 'utf8'), customHome)
+  assert.equal(await readFile(sitePath, 'utf8'), customSite)
+})
+
+test('P1-1: generated project with real OpenRouter + ttsModel + bookends site.config.json passes both typecheck and deploy:check', async t => {
+  const { writePrivate } = await import('../template/media/private-files.mjs')
+  const target = await fixture(t)
+  const secretsPath = target + '.secrets.json'
+  t.after(() => rm(secretsPath, { force: true }))
+  create(target, '--name', 'or-typecheck-app', '--modules', 'agent-api,media,commerce')
+  const sitePath = join(target, 'site.config.json')
+  const site = JSON.parse(await readFile(sitePath, 'utf8'))
+  site.media = {
+    enabled: true,
+    textProvider: 'openrouter',
+    openrouterModel: 'openai/gpt-4.1-mini',
+    ttsModel: 'qwen-audio-3.1-tts-flash',
+    bookends: 'poster',
+    units: { 'agent-api': 1 },
+  }
+  await writeFile(sitePath, JSON.stringify(site, null, 2) + '\n')
+  await writePrivate(secretsPath, {
+    DEMO_ACCESS_CODE: 'a'.repeat(28),
+    SESSION_SECRET: 'b'.repeat(36),
+    COMMERCE_AUTH_SECRET: 'c'.repeat(36),
+    OPENROUTER_API_KEY: 'sk-or-v1-test-placeholder-only',
+  })
+
+  const env = {
+    ...process.env,
+    STARTER_COMMERCE_ACTIVE: 'true',
+    STARTER_COMMERCE_MODE: 'live',
+    STARTER_COMMERCE_DB_ID: '11111111-2222-4333-8444-555555555555',
+    STARTER_COMMERCE_ORIGIN: 'https://or-typecheck-app.example.workers.dev',
+  }
+  execFileSync('pnpm', ['install', '--frozen-lockfile'], { cwd: target, env, stdio: 'pipe' })
+  execFileSync('pnpm', ['run', 'typecheck'], { cwd: target, env, stdio: 'pipe' })
+  const out = execFileSync('pnpm', ['run', 'deploy:check', '--secrets-file', secretsPath], {
+    cwd: target,
+    env,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  assert.match(out, /OPENROUTER_API_KEY/)
+  assert.doesNotMatch(out, /BF16_API_KEY/)
+})
+
+async function materializeLegacyV103Project(target, name) {
+  create(target, '--name', name, '--modules', 'agent-api,media')
+  for (const added of ['src/media/ai/openrouter-text.ts', 'src/media/ai/text-script.ts', 'media/text-provider.ts']) {
+    await rm(join(target, added), { force: true })
+  }
+  await cp(legacyV103MediaFixture, target, { recursive: true, force: true })
+}
+
+function runCreateResult(target, ...args) {
+  return spawnSync(process.execPath, [fileURLToPath(new URL('create.mjs', import.meta.url)), '--target', target, ...args], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+}
+
+test('P1-A/P2-4: self-contained OpenRouter files compile cleanly across five legacy v1.0.3 variants on repeated --add marketing runs without git history', async t => {
+  const selfContainedFiles = ['src/media/ai/openrouter-text.ts', 'src/media/ai/text-script.ts', 'media/text-provider.ts']
+  const cases = [
+    { label: 'vanilla-v103', mutate: null },
+    {
+      label: 'custom-openrouter-adapter',
+      mutate: async project => {
+        const regPath = join(project, 'src/media/ai/registry.ts')
+        const source = await readFile(regPath, 'utf8')
+        const customSnippet = `
+defaultProviderRegistry.registerText('openrouter', () => ({
+  name: 'openrouter',
+  isReady: () => true,
+  generateCopy: async () => ({ script: { copy: 'custom mock copy', scene: 'scene', lines: ['line 1', 'line 2'] }, cost: undefined }),
+}))
+`
+        const updated = source + customSnippet
+        await writeFile(regPath, updated)
+        return [{ path: regPath, expected: updated }]
+      },
+    },
+    {
+      label: 'comment-mentions-openrouter',
+      mutate: async project => {
+        const regPath = join(project, 'src/media/ai/registry.ts')
+        const source = await readFile(regPath, 'utf8')
+        const updated = `// Note: evaluating 'openrouter' later; keep legacy MediaEnv for now.\n` + source
+        await writeFile(regPath, updated)
+        return [{ path: regPath, expected: updated }]
+      },
+    },
+    {
+      label: 'subinterface-openrouter-env',
+      mutate: async project => {
+        const contractsPath = join(project, 'src/media/contracts.ts')
+        const contractsSource = await readFile(contractsPath, 'utf8')
+        const updatedContracts = contractsSource + `
+export interface OpenRouterEnv extends MediaEnv {
+  OPENROUTER_API_KEY?: string
+  OPENROUTER_MODEL?: string
+}
+`
+        await writeFile(contractsPath, updatedContracts)
+
+        const regPath = join(project, 'src/media/ai/registry.ts')
+        const regSource = await readFile(regPath, 'utf8')
+        const updatedReg = `import type { OpenRouterEnv } from '../contracts'\n` + regSource + `
+defaultProviderRegistry.registerText('openrouter', ({ env }) => ({
+  name: 'openrouter',
+  isReady: (runtimeEnv = env) => {
+    const typed = runtimeEnv as OpenRouterEnv
+    return Boolean(typed.OPENROUTER_API_KEY && typed.OPENROUTER_MODEL)
+  },
+  generateCopy: async () => ({ script: { copy: 'subinterface mock copy', scene: 'scene', lines: ['line 1', 'line 2'] }, cost: undefined }),
+}))
+`
+        await writeFile(regPath, updatedReg)
+        return [
+          { path: contractsPath, expected: updatedContracts },
+          { path: regPath, expected: updatedReg },
+        ]
+      },
+    },
+    {
+      label: 'merged-non-string-media-env',
+      mutate: async project => {
+        const contractsPath = join(project, 'src/media/contracts.ts')
+        const contractsSource = await readFile(contractsPath, 'utf8')
+        const updatedContracts = contractsSource + `
+export interface MediaEnv {
+  OPENROUTER_API_KEY?: Uint8Array
+  OPENROUTER_MODEL?: number
+}
+`
+        await writeFile(contractsPath, updatedContracts)
+        return [{ path: contractsPath, expected: updatedContracts }]
+      },
+    },
+  ]
+
+  for (const scenario of cases) {
+    const project = await fixture(t)
+    await materializeLegacyV103Project(project, `legacy-${scenario.label}`)
+    const preserved = scenario.mutate ? await scenario.mutate(project) : []
+    execFileSync('pnpm', ['install', '--frozen-lockfile'], { cwd: project, stdio: 'pipe' })
+    execFileSync('pnpm', ['run', 'typecheck'], { cwd: project, stdio: 'pipe' })
+
+    const first = JSON.parse(create(project, '--add', 'marketing'))
+    assert.ok(first.written > 0, `${scenario.label}: first --add marketing should write marketing and self-contained files`)
+    for (const added of selfContainedFiles) {
+      assert.equal(existsSync(join(project, added)), true, `${scenario.label}: ${added} should be added as a self-contained file`)
+    }
+    for (const item of preserved) {
+      assert.equal(await readFile(item.path, 'utf8'), item.expected)
+    }
+    execFileSync('pnpm', ['run', 'typecheck'], { cwd: project, stdio: 'pipe' })
+
+    const second = JSON.parse(create(project, '--add', 'marketing'))
+    assert.equal(second.written, 0, `${scenario.label}: second --add marketing must be idempotent`)
+    for (const item of preserved) {
+      assert.equal(await readFile(item.path, 'utf8'), item.expected)
+    }
+    execFileSync('pnpm', ['run', 'typecheck'], { cwd: project, stdio: 'pipe' })
+  }
+})
+
+test('P2: user-owned src/media/ai/openrouter-text.ts is preserved without overwrite, prints notice, and passes typecheck across repeated --add marketing runs', async t => {
+  const project = await fixture(t)
+  await materializeLegacyV103Project(project, 'legacy-owned-openrouter')
+  const customAdapterPath = join(project, 'src/media/ai/openrouter-text.ts')
+  const customAdapterContent = `import type { MediaEnv } from '../contracts'
+import type { TextProvider } from './contracts'
+
+export interface UserOpenRouterEnv extends MediaEnv {
+  OPENROUTER_API_KEY?: string
+  OPENROUTER_MODEL?: string
+}
+
+export function createUserOpenRouterProvider(env: UserOpenRouterEnv): TextProvider {
+  return {
+    name: 'openrouter',
+    isReady: (runtimeEnv: UserOpenRouterEnv = env) => Boolean(runtimeEnv.OPENROUTER_API_KEY && runtimeEnv.OPENROUTER_MODEL),
+    generateCopy: async () => ({ script: { copy: 'user owned copy', scene: 'scene', lines: ['line 1', 'line 2'] }, cost: undefined }),
+  }
+}
+`
+  await writeFile(customAdapterPath, customAdapterContent)
+  const regPath = join(project, 'src/media/ai/registry.ts')
+  const regSource = await readFile(regPath, 'utf8')
+  const updatedReg = `import { createUserOpenRouterProvider } from './openrouter-text'\n` + regSource + `
+defaultProviderRegistry.registerText('openrouter', ({ env }) => createUserOpenRouterProvider(env))
+`
+  await writeFile(regPath, updatedReg)
+
+  execFileSync('pnpm', ['install', '--frozen-lockfile'], { cwd: project, stdio: 'pipe' })
+  execFileSync('pnpm', ['run', 'typecheck'], { cwd: project, stdio: 'pipe' })
+
+  const plan = runCreateResult(project, '--add', 'marketing', '--plan')
+  assert.equal(plan.status, 0, plan.stderr)
+  const planReport = JSON.parse(plan.stdout)
+  assert.equal(planReport.conflicts, undefined)
+  assert.match(plan.stderr, /Keeping existing customized src\/media\/ai\/openrouter-text\.ts \(not overwritten\)\./)
+
+  const first = runCreateResult(project, '--add', 'marketing')
+  assert.equal(first.status, 0, first.stderr)
+  assert.ok(JSON.parse(first.stdout).written > 0)
+  assert.match(first.stderr, /Keeping existing customized src\/media\/ai\/openrouter-text\.ts \(not overwritten\)\./)
+  assert.equal(await readFile(customAdapterPath, 'utf8'), customAdapterContent)
+  assert.equal(await readFile(regPath, 'utf8'), updatedReg)
+  execFileSync('pnpm', ['run', 'typecheck'], { cwd: project, stdio: 'pipe' })
+
+  const second = runCreateResult(project, '--add', 'marketing')
+  assert.equal(second.status, 0, second.stderr)
+  assert.equal(JSON.parse(second.stdout).written, 0)
+  assert.match(second.stderr, /Keeping existing customized src\/media\/ai\/openrouter-text\.ts \(not overwritten\)\./)
+  assert.equal(await readFile(customAdapterPath, 'utf8'), customAdapterContent)
+  execFileSync('pnpm', ['run', 'typecheck'], { cwd: project, stdio: 'pipe' })
+})
+
+test('R4: user-owned src/media/ai/text-script.ts with different exports is preserved while self-contained openrouter-text.ts compiles across repeated --add marketing runs', async t => {
+  const project = await fixture(t)
+  await materializeLegacyV103Project(project, 'legacy-owned-text-script')
+  const customScriptPath = join(project, 'src/media/ai/text-script.ts')
+  const customScriptContent = `export function formatUserScript(input: string): string {\n  return input.trim()\n}\n`
+  await writeFile(customScriptPath, customScriptContent)
+
+  execFileSync('pnpm', ['install', '--frozen-lockfile'], { cwd: project, stdio: 'pipe' })
+  execFileSync('pnpm', ['run', 'typecheck'], { cwd: project, stdio: 'pipe' })
+
+  const plan = runCreateResult(project, '--add', 'marketing', '--plan')
+  assert.equal(plan.status, 0, plan.stderr)
+  assert.equal(JSON.parse(plan.stdout).conflicts, undefined)
+  assert.match(plan.stderr, /Keeping existing customized src\/media\/ai\/text-script\.ts \(not overwritten\)\./)
+
+  const first = runCreateResult(project, '--add', 'marketing')
+  assert.equal(first.status, 0, first.stderr)
+  assert.ok(JSON.parse(first.stdout).written > 0)
+  assert.match(first.stderr, /Keeping existing customized src\/media\/ai\/text-script\.ts \(not overwritten\)\./)
+  assert.equal(await readFile(customScriptPath, 'utf8'), customScriptContent)
+  assert.equal(existsSync(join(project, 'src/media/ai/openrouter-text.ts')), true)
+  execFileSync('pnpm', ['run', 'typecheck'], { cwd: project, stdio: 'pipe' })
+
+  const second = runCreateResult(project, '--add', 'marketing')
+  assert.equal(second.status, 0, second.stderr)
+  assert.equal(JSON.parse(second.stdout).written, 0)
+  assert.match(second.stderr, /Keeping existing customized src\/media\/ai\/text-script\.ts \(not overwritten\)\./)
+  assert.equal(await readFile(customScriptPath, 'utf8'), customScriptContent)
+  execFileSync('pnpm', ['run', 'typecheck'], { cwd: project, stdio: 'pipe' })
 })

@@ -60,9 +60,26 @@ export function mediaOrigin(env: MediaEnv) {
   return ownerMode(env) ? secureOrigin(env.MEDIA_OWNER_ORIGIN) : env.COMMERCE_ORIGIN
 }
 
+export const defaultBf16Model = 'deepseek/deepseek-v4.1-flash-uncensored'
+
+export function configuredTextProvider(env: MediaEnv): string {
+  return (env.MEDIA_TEXT_PROVIDER || 'bf16').trim().toLowerCase()
+}
+
+export function configuredTextModel(env: MediaEnv): string | undefined {
+  const provider = configuredTextProvider(env)
+  if (provider === 'bf16') return env.BF16_MODEL?.trim() || defaultBf16Model
+  if (provider === 'openrouter') return env.OPENROUTER_MODEL?.trim() || undefined
+  return undefined
+}
+
+export function isDefaultTextProvider(env: MediaEnv): boolean {
+  return configuredTextProvider(env) === 'bf16'
+}
+
 export function liveRequested(env: MediaEnv) {
   return env.MEDIA_LIVE === 'true' && env.DEMO_MODE === 'false' && env.TEST_PROTECTION !== 'true' && env.OFFICIAL_DEMO !== 'true' &&
-    (!ownerMode(env) || Boolean(env.BF16_API_KEY?.trim() && env.EVOLINK_API_KEY?.trim()))
+    (!ownerMode(env) || Boolean(isDefaultTextProvider(env) && env.BF16_API_KEY?.trim() && env.EVOLINK_API_KEY?.trim()))
 }
 
 // Define the same fallback as the deployment config without loading the
@@ -109,8 +126,9 @@ export function configuration(
   const requested = liveRequested(env)
   const ownerFirstRun = requested && ownerMode(env)
   const accountReady = requested && Boolean(commerce && mediaDatabase(env) && mediaOrigin(env) && env.MEDIA_BUCKET && env.MEDIA_QUEUE) &&
-    (!ownerFirstRun || (/^[a-f0-9]{64}$/.test(env.MEDIA_OWNER_LOGIN_HASH ?? '') && !env.BF16_BASE_URL && !env.EVOLINK_BASE_URL &&
-      !env.BF16_MODEL && env.MEDIA_ACCEPTANCE_ONLY !== 'true' && installed('launch-assistant')))
+    (!ownerFirstRun || (/^[a-f0-9]{64}$/.test(env.MEDIA_OWNER_LOGIN_HASH ?? '') && isDefaultTextProvider(env) &&
+      !env.BF16_BASE_URL && !env.EVOLINK_BASE_URL && !env.BF16_MODEL && !env.OPENROUTER_API_KEY && !env.OPENROUTER_MODEL &&
+      env.MEDIA_ACCEPTANCE_ONLY !== 'true' && installed('launch-assistant')))
   const enabledModalities = enabledModalitiesFor(installed)
   const copy = requested && resolveModalityReady('text', enabledModalities, env, providerOptions)
   const image = requested && resolveModalityReady('image', enabledModalities, env, providerOptions)

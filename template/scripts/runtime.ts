@@ -1,4 +1,5 @@
 import { outputHosts } from '../media/output-hosts.ts'
+import { resolveTextProviderConfig } from '../media/text-provider.ts'
 import { existsSync } from 'node:fs'
 import type { MediaSiteSettings } from '../media/config.ts'
 
@@ -14,8 +15,9 @@ export function checkRuntime(site: Site) {
   if (typeof site.testProtection !== 'boolean' ||
       (site.officialDemo !== undefined && typeof site.officialDemo !== 'boolean') ||
       (media?.ownerMode !== undefined && typeof media.ownerMode !== 'boolean') ||
+      (media?.acceptanceOnly !== undefined && typeof media.acceptanceOnly !== 'boolean') ||
       (media?.enabled !== undefined && typeof media.enabled !== 'boolean')) {
-    throw new Error('Use JSON booleans for officialDemo, testProtection and media.enabled.')
+    throw new Error('Use JSON booleans for officialDemo, testProtection, media.enabled, media.ownerMode and media.acceptanceOnly.')
   }
   if (official && !site.testProtection) throw new Error('officialDemo requires testProtection=true.')
   if (site.testProtection && (commerce || media?.enabled || media?.ownerMode || Object.entries(process.env).some(([key, value]) =>
@@ -50,6 +52,7 @@ export function checkRuntime(site: Site) {
   if (media.ttsModel && !['doubao-seed-audio-1-0', 'qwen-audio-3.1-tts-flash'].includes(media.ttsModel)) {
     throw new Error('Use a supported media.ttsModel. See media/setup.md.')
   }
+  resolveTextProviderConfig(media)
   if (media.bookends && !['poster', 'clip'].includes(media.bookends)) throw new Error('Use poster or clip for media.bookends.')
   if (media.rendererPoolSize !== undefined && (!Number.isSafeInteger(media.rendererPoolSize) || media.rendererPoolSize < 1 || media.rendererPoolSize > 32)) {
     throw new Error('Set media.rendererPoolSize to an integer between 1 and 32.')
