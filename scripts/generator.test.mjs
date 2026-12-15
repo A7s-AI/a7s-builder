@@ -380,6 +380,28 @@ test('incremental --add on an existing project is idempotent and preserves custo
   assert.equal(await readFile(sitePath, 'utf8'), customSite)
 })
 
+test('built marketing SSR ignores unpublished files and checks escaped custom canonicals', async t => {
+  const target = await fixture(t)
+  create(target, '--modules', 'marketing')
+  const sitePath = join(target, 'site.config.json')
+  const site = JSON.parse(await readFile(sitePath, 'utf8'))
+  site.seo.siteUrl = 'https://blog.example'
+  await writeFile(sitePath, JSON.stringify(site))
+  const blog = join(target, 'src/marketing/content/blog')
+  await rm(blog, { recursive: true })
+  await mkdir(join(blog, 'folder.md'), { recursive: true })
+  await writeFile(join(blog, 'UPPER.MD'), '---\nslug: ghost-upper\nlang: fr\n---\nIgnored')
+  await writeFile(join(blog, '.hidden.md'), '---\nslug: ghost-hidden\nlang: de\n---\nIgnored')
+  await writeFile(join(blog, 'post.md'), '---\nslug: news&notes\n---\nPublished')
+
+  const env = { ...process.env, STARTER_REQUIRE_MARKETING_SSR: 'true' }
+  delete env.NODE_TEST_CONTEXT
+  const options = { cwd: target, env, stdio: 'pipe' }
+  execFileSync('pnpm', ['install', '--frozen-lockfile'], options)
+  execFileSync('pnpm', ['run', 'build'], options)
+  execFileSync('pnpm', ['run', 'test:marketing'], options)
+})
+
 test('P1-1: generated project with real OpenRouter + ttsModel + bookends site.config.json passes both typecheck and deploy:check', async t => {
   const { writePrivate } = await import('../template/media/private-files.mjs')
   const target = await fixture(t)

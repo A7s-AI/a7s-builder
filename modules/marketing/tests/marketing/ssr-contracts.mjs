@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { previewPort, startPreview } from './preview.mjs'
-import { existsSync, globSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { basename, dirname, join } from 'node:path'
@@ -11,10 +13,13 @@ const builtWorker = join(projectRoot, '.cloudflare/output/v1/workers/default/bun
 
 // Mirror loadBlogPosts' slug and language defaults. Sample one post per language
 // so the preview request count stays bounded as the blog grows.
-function blogRoutes(files) {
+function blogRoutes(directory) {
   const byLanguage = new Map()
   const paths = new Set()
-  for (const [filename, raw] of files) {
+  const entries = existsSync(directory) ? readdirSync(directory, { withFileTypes: true }) : []
+  const files = entries.filter(entry => entry.isFile() && !entry.name.startsWith('.') && entry.name.endsWith('.md'))
+  for (const filename of files.map(entry => entry.name).sort()) {
+    const raw = readFileSync(join(directory, filename), 'utf8')
     const { frontmatter } = parseFrontmatter(raw)
     const path = '/blog/' + (frontmatter.slug || basename(filename, '.md'))
     const language = (frontmatter.lang || 'en').toLowerCase()
@@ -26,15 +31,35 @@ function blogRoutes(files) {
   return { published: [...byLanguage.values()], missing }
 }
 
-test('blog SSR probes follow custom slugs and filename fallbacks without colliding with published posts', () => {
-  const routes = blogRoutes([
-    ['first.md', '---\nslug: "custom-post"\n---\nHello'],
-    ['second.md', '---\nslug: not-a-real-post-slug\nlang: EN\n---\nHello'],
-    ['custom-zh.md', '---\nlang: zh\n---\n你好'],
-  ])
-  assert.deepEqual(routes.published, ['/blog/custom-post', '/blog/custom-zh'])
+test('blog SSR probes follow the published Markdown files, custom slugs and filename fallbacks', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'marketing-blog-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  assert.deepEqual(blogRoutes(directory).published, [])
+  assert.deepEqual(blogRoutes(join(directory, 'missing')).published, [])
+  await mkdir(join(directory, 'folder.md'))
+  for (const name of ['UPPER.MD', '.hidden.md', 'folder.md/nested.md']) {
+    await writeFile(join(directory, name), '---\nlang: fr\n---\nBonjour')
+  }
+  await writeFile(join(directory, 'first.md'), '---\nslug: "custom-post"\n---\nHello')
+  await writeFile(join(directory, 'second.md'), '---\nslug: not-a-real-post-slug\nlang: EN\n---\nHello')
+  await writeFile(join(directory, 'custom-zh.md'), '---\nlang: zh\n---\n你好')
+  const routes = blogRoutes(directory)
+  assert.deepEqual(routes.published, ['/blog/custom-zh', '/blog/custom-post'])
   assert.notEqual(routes.missing, '/blog/not-a-real-post-slug')
-  assert.deepEqual(blogRoutes([]).published, [])
+})
+
+// Decode React's attribute escapes exactly once, preserving literal entity text in slugs.
+function canonicalHref(link) {
+  const href = link.match(/\shref=(["'])(.*?)\1/i)?.[2]
+  assert.ok(href, `Missing canonical href: ${link}`)
+  const entities = { amp: '&', quot: '"', apos: "'", lt: '<', gt: '>' }
+  return href.replace(/&(amp|quot|apos|lt|gt|#\d+|#x[\da-fA-F]+);/g, (_, entity) =>
+    entities[entity] ?? String.fromCodePoint(Number(entity.slice(1).replace(/^x/, '0x'))))
+}
+
+test('canonical href decoding handles escaped URLs without decoding twice', () => {
+  const link = '<link rel="canonical" href="https://blog.example/blog/news&amp;notes&amp;amp;&#x27;s">'
+  assert.equal(canonicalHref(link), "https://blog.example/blog/news&notes&amp;'s")
 })
 
 test('source routes delegate canonical URLs and expose studio links', () => {
@@ -64,8 +89,7 @@ test('built SSR HTML emits at most one canonical per page, returns true 404 + no
   const request = url => fetch(url, { signal: AbortSignal.timeout(15_000), redirect: 'error' })
 
   const blogDir = join(projectRoot, 'src/marketing/content/blog')
-  const blog = blogRoutes(globSync('*.md', { cwd: blogDir }).sort().map(file =>
-    [file, readFileSync(join(blogDir, file), 'utf8')]))
+  const blog = blogRoutes(blogDir)
   const routes = [
     '/',
     '/studio',
@@ -87,10 +111,7 @@ test('built SSR HTML emits at most one canonical per page, returns true 404 + no
     const canonicals = [...html.matchAll(/<link[^>]+rel="canonical"[^>]*>/gi)].map(match => match[0])
     if (configuredOrigin) {
       assert.equal(canonicals.length, 1, `${path} expected 1 canonical, got ${canonicals.length}`)
-      assert.ok(
-        canonicals[0].includes(`href="${configuredOrigin}${path}"`),
-        `${path} canonical mismatch: ${canonicals[0]}`,
-      )
+      assert.equal(canonicalHref(canonicals[0]), configuredOrigin + path, `${path} canonical mismatch: ${canonicals[0]}`)
     } else {
       assert.ok(canonicals.length <= 1, `${path} must never emit duplicate canonicals`)
     }
