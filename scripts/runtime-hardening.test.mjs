@@ -37,6 +37,33 @@ test('template core runtime hardening unit suite passes directly', () => {
   )
 })
 
+test('generated CI enables test Commerce only for account-authenticated admin dry runs', {
+  skip: process.platform === 'win32' && 'The Ubuntu workflow requires a POSIX shell',
+}, async t => {
+  const target = await fixture(t)
+  create(target, '--name', 'admin-check', '--modules', 'marketing,commerce,a7s')
+  const workflow = await readFile(join(target, '.github/workflows/ci.yml'), 'utf8')
+  const script = workflow.match(/- name: Cloudflare deployment dry-run check\s+run: \|\s+([\s\S]*?pnpm run deploy:check)/)?.[1]
+  assert.ok(script, 'Missing deployment dry-run step')
+  const path = join(target, 'site.config.json')
+  const site = JSON.parse(await readFile(path, 'utf8'))
+  async function bindings(analyticsAdmin) {
+    await writeFile(path, JSON.stringify({ ...site, analyticsAdmin }))
+    // Exercise the workflow's shell with a stand-in for pnpm, without building or deploying.
+    return execFileSync('sh', ['-ec', `
+      pnpm() {
+        test "$*" = 'run deploy:check'
+        echo "$STARTER_COMMERCE_ACTIVE|$STARTER_COMMERCE_MODE|$STARTER_COMMERCE_ORIGIN"
+      }
+      ${script}
+    `], { cwd: target, env: { PATH: process.env.PATH, STARTER_COMMERCE_ACTIVE: 'false' }, encoding: 'utf8' }).trim()
+  }
+  assert.equal(await bindings(), 'false||')
+  assert.equal(await bindings({ enabled: false, auth: 'account' }), 'false||')
+  assert.equal(await bindings({ enabled: true, auth: 'access' }), 'false||')
+  assert.equal(await bindings({ enabled: true, auth: 'account', read: false }), 'true|test|https://admin-check.example.workers.dev')
+})
+
 test('marketing module generates cleanly, supports brief inference, and preserves custom homepage on incremental --add', async t => {
   const dir = await fixture(t)
   const target = join(dir, 'app')

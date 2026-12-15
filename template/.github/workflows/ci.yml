@@ -59,4 +59,13 @@ jobs:
         run: pnpm run test:marketing
 
       - name: Cloudflare deployment dry-run check
-        run: pnpm run deploy:check
+        run: |
+          # Only the dry run needs the test bindings. It allocates a temporary D1 ID locally.
+          account_admin=$(node -p "const admin = require('./site.config.json').analyticsAdmin; admin?.enabled === true && admin.auth === 'account'")
+          if [ "$account_admin" = true ]; then
+            name=$(node -p "require('./starter.json').name")
+            export STARTER_COMMERCE_ACTIVE=true
+            export STARTER_COMMERCE_MODE=test
+            export STARTER_COMMERCE_ORIGIN="https://${name}.example.workers.dev"
+          fi
+          pnpm run deploy:check
