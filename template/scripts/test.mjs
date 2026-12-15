@@ -14,6 +14,7 @@ const env = {
   CF_SEND_TELEMETRY: 'false',
   CLOUDFLARE_CF_FETCH_ENABLED: 'false',
   STARTER_COMMERCE_ACTIVE: 'false',
+  STARTER_REQUIRE_MARKETING_SSR: 'true',
 }
 delete env.STARTER_COMMERCE_FIXTURE
 if (commerce) env.STARTER_COMMERCE_FIXTURE = process.cwd()

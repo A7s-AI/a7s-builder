@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { readFile, readdir, realpath, stat } from 'node:fs/promises'
-import { join, relative, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
+import { deploymentSecret } from './secret-paths.mjs'
 import { checkRuntime } from './runtime.ts'
 import { outputHosts } from '../media/output-hosts.ts'
 
@@ -87,9 +88,7 @@ export function validateWorker(site, starter, worker) {
 export async function readSecrets(path) {
   if (!path) return {}
   const file = await realpath(path)
-  const rel = relative(process.cwd(), file)
-  if (!file.endsWith('.json') || (!rel.startsWith('..' + (process.platform === 'win32' ? '\\' : '/')) &&
-      !/^[\w-]+\.secrets\.json$/.test(rel)) || !(await stat(file)).isFile()) {
+  if (!deploymentSecret(await realpath(process.cwd()), file) || !(await stat(file)).isFile()) {
     throw new Error('Use a private JSON file outside the project or a root *.secrets.json file.')
   }
   try {

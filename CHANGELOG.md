@@ -4,6 +4,14 @@ All notable user-visible changes to **a7S Builder** are documented in this file.
 
 Format: [Semantic Versioning](https://semver.org/) · Release notes are generated from `.changesets/` cards via `pnpm release:prepare`.
 
+## v1.0.4
+
+Released 2026-12-15 · [Compare with v1.0.3](https://github.com/A7s-AI/a7s-builder/compare/v1.0.3...v1.0.4)
+
+### Bug Fixes
+
+- Windows users can generate projects, install the x64 linter, run marketing previews and keep owner credentials private. See [the Windows upgrade guide](https://github.com/A7s-AI/a7s-builder/blob/main/guides/windows-upgrade.md) for existing projects. Thanks @jidekaixin2dian and @stud-f (#1).
+
 ## v1.0.3
 
 Released 2026-12-15 · [Compare with v1.0.2](https://github.com/A7s-AI/a7s-builder/compare/v1.0.2...v1.0.3)

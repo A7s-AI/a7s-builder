@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { lstat, mkdir, readFile, readdir, realpath, writeFile } from 'node:fs/promises'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, posix, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { diagnose } from './growth/site.mjs'
@@ -161,7 +161,8 @@ async function filesUnder(directory, prefix = '') {
     if (entry.isDirectory() && ((entry.name.startsWith('.') && entry.name !== '.github') || ['node_modules', 'dist', 'test-results', 'playwright-report', '__pycache__'].includes(entry.name))) continue
     if (entry.name === '.DS_Store' || (entry.name.startsWith('.dev.vars') && entry.name !== '.dev.vars.example') ||
         entry.name.startsWith('.env') || entry.name.endsWith('.secrets.json')) continue
-    const relative = join(prefix, entry.name)
+    // Map keys and module contracts use '/', including on Windows.
+    const relative = posix.join(prefix, entry.name)
     if (entry.isDirectory()) files.push(...await filesUnder(join(directory, entry.name), relative))
     else if (entry.isFile()) files.push(relative)
   }
@@ -257,7 +258,7 @@ async function create() {
   await checkPath(target, home)
   const retainHome = fromStarter && (await exists(join(target, home)))?.isFile() &&
     !(await readFile(join(target, home))).equals(await readFile(join(template, home)))
-  const homepageChecks = new Set(['appearance', 'entry-links', 'handoff'].map(name => join('tests', name + '.spec.ts')))
+  const homepageChecks = new Set(['appearance', 'entry-links', 'handoff'].map(name => posix.join('tests', name + '.spec.ts')))
   for (const relative of await filesUnder(template)) {
     if (retainHome && homepageChecks.has(relative)) continue
     if (['starter.json', 'src/starter-meta.ts', 'media/route.tsx.template'].includes(relative) || relative.startsWith('src/features/installed/')) continue

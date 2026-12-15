@@ -2,12 +2,14 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, link, mkdtemp, mkdir, readFile, realpath, rename, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join, posix, win32 } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { ownerSetup } from '../../media/owner-setup.mjs'
+import { privateJson, writePrivate } from '../../media/private-files.mjs'
+import { deploymentSecret, inside } from '../../scripts/secret-paths.mjs'
 import { allowedOutputHosts, configuration } from '../../src/media/config.ts'
 import { defaultEvoLinkOutputHosts } from '../../media/output-hosts.ts'
 import { digest } from '../../src/media/contracts.ts'
@@ -424,6 +426,142 @@ test('owner launch traverses providers, queue, render binding and private downlo
   assert.equal((await readTask(f, created.taskId, { Cookie: relogin.headers.get('Set-Cookie').split(';')[0] })).status, 200)
 })
 
+
+test('private paths use the native separator and only deployment accepts root secrets', () => {
+  for (const paths of [posix, win32]) {
+    const parent = paths === win32 ? 'C:\\users\\owner\\site' : '/users/owner/site'
+    for (const [part, expected] of [['', true], ['assets/app.json', true], ['..notes/a.json', true],
+      ['..', false], ['../credentials.json', false], ['../site-copy/a.json', false]]) {
+      assert.equal(inside(parent, paths.resolve(parent, part), paths), expected, part)
+    }
+    for (const [part, expected] of [['.secrets.json', false], ['data.json', false], ['owner.secrets.json', true],
+      ['assets/owner.secrets.json', false], ['../other/data.json', true], ['../other/data.txt', false]]) {
+      assert.equal(deploymentSecret(parent, paths.resolve(parent, part), paths), expected, part)
+    }
+  }
+  for (const [parent, file, expected] of [
+    ['C:/site', 'c:/SITE', true], ['C:/site', 'D:/private/access.json', false],
+    ['//host/share/app', '//host/share/app/file.json', true],
+    ['//host/share/app', '//host/other/file.json', false],
+    ['//host/share/app', '//other/share/file.json', false],
+  ]) {
+    assert.equal(inside(parent, file, win32), expected)
+    if (!expected) assert.equal(deploymentSecret(parent, file, win32), true)
+  }
+})
+
+const fakeKeys = { BF16_API_KEY: 'fixture-bf16-only-outside-repo', EVOLINK_API_KEY: 'fixture-evo-only-outside-repo' }
+
+async function privateFixture(t) {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'owner 中文 test-')))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const app = join(root, 'app')
+  await mkdir(join(app, 'src/features/installed'), { recursive: true })
+  for (const name of ['media', 'launch-assistant']) await writeFile(join(app, 'src/features/installed', name + '.ts'), '')
+  await writeFile(join(app, 'starter.json'), '{"name":"fixture-launch"}')
+  await writeFile(join(app, 'site.config.json'), '{}')
+  const path = join(root, 'source.json')
+  await writePrivate(path, fakeKeys)
+  const opts = { 'secrets-file': path, 'credential-root': root, url: 'https://fixture-launch.example.workers.dev' }
+  const run = (settings = {}, deploy = () => assert.fail('unexpected deployment')) =>
+    ownerSetup(app, { ...opts, ...settings }, deploy, {})
+  return { root, app, path, run }
+}
+
+test('owner inputs reject in-project, oversized, linked, invalid and non-file sources before deployment', async t => {
+  const { root, app, path, run } = await privateFixture(t)
+  const input = file => run({ 'secrets-file': file })
+  const internal = join(app, 'test.secrets.json')
+  await writePrivate(internal, fakeKeys)
+  await assert.rejects(input(internal), /outside/)
+  await assert.rejects(input(root), /ordinary/)
+  await assert.rejects(run({ 'credential-root': app }), /outside/)
+  const alias = join(root, 'linked')
+  await symlink(app, alias, process.platform === 'win32' ? 'junction' : 'dir')
+  await assert.rejects(input(join(alias, 'test.secrets.json')), /outside/)
+  await assert.rejects(run({ 'credential-root': alias }), /junction/)
+  if (process.platform !== 'win32') {
+    const fileLink = join(root, 'link.json')
+    await symlink(path, fileLink)
+    await assert.rejects(input(fileLink), /ordinary/)
+  }
+  const bad = join(root, 'bad.json')
+  await writePrivate(bad, { ...fakeKeys, EXTRA: 'rejected' })
+  await assert.rejects(input(bad), /exactly/)
+  await writeFile(bad, 'x'.repeat(16_385))
+  await assert.rejects(input(bad), /16 KiB/)
+  await writeFile(bad, '{invalid')
+  await assert.rejects(input(bad), /Invalid private JSON/)
+  await link(path, join(root, 'other.json'))
+  await assert.rejects(input(path), /ordinary/)
+})
+
+test('failed rotation preserves active and pending private files, removes temporary data and resumes atomically', async t => {
+  const { root, app, run } = await privateFixture(t)
+  const first = await run({}, () => {})
+  const active = first.credential
+  const old = await privateJson(app, active)
+  const pending = join(dirname(active), 'owner-access.pending.json')
+  let temporary
+  await assert.rejects(run({ rotate: true }, async args => {
+    temporary = args[args.indexOf('--secrets-file') + 1]
+    assert.equal(dirname(temporary), dirname(active))
+    assert.equal((await privateJson(app, temporary)).BF16_API_KEY, fakeKeys.BF16_API_KEY)
+    throw new Error('simulated interruption')
+  }), /simulated interruption/)
+  await assert.rejects(stat(temporary), { code: 'ENOENT' })
+  assert.deepEqual(await privateJson(app, active), old)
+  const next = await privateJson(app, pending)
+  assert.notEqual(next.code, old.code)
+  await run({}, () => {})
+  assert.deepEqual(await privateJson(app, active), next)
+  await assert.rejects(stat(pending), { code: 'ENOENT' })
+  await rename(join(root, '.a7s-builder-owner'), join(root, '.a7s-starter-owner'))
+  const reused = await run({}, args => {
+    const json = JSON.parse(readFileSync(args[args.indexOf('--secrets-file') + 1], 'utf8'))
+    assert.equal(json.MEDIA_OWNER_LOGIN_HASH, createHash('sha256').update(next.code).digest('hex'))
+  })
+  assert.ok(reused.credential.startsWith(join(root, '.a7s-starter-owner') + (process.platform === 'win32' ? '\\' : '/')))
+})
+
+test('owner setup refuses unsafe modes without changing existing files or directories', { skip: process.platform === 'win32' }, async t => {
+  const { path, run } = await privateFixture(t)
+  await chmod(path, 0o644)
+  await assert.rejects(run(), /0600/)
+  assert.equal((await stat(path)).mode & 0o777, 0o644)
+  await chmod(path, 0o600)
+  const { credential } = await run({}, () => {})
+  await chmod(dirname(credential), 0o755)
+  await assert.rejects(run(), /0700/)
+  assert.equal((await stat(dirname(credential))).mode & 0o777, 0o755)
+})
+
+test('Windows validates protected ACLs and rejects shared input, pending, active, legacy and directory access', {
+  skip: process.platform !== 'win32',
+}, async t => {
+  const { path, run, root } = await privateFixture(t)
+  const icacls = join(process.env.SystemRoot, 'System32/icacls.exe')
+  const widen = file => execFileSync(icacls, [file, '/grant', '*S-1-1-0:R'])
+  const inherited = join(root, 'inherited.json')
+  await writePrivate(inherited, fakeKeys)
+  execFileSync(icacls, [inherited, '/inheritance:e'])
+  await assert.rejects(run({ 'secrets-file': inherited }), /private ACL/)
+  const { credential } = await run({}, () => {})
+  const pending = join(dirname(credential), 'owner-access.pending.json')
+  await writePrivate(pending, await privateJson(join(root, 'app'), credential))
+  widen(pending)
+  await assert.rejects(run(), /private ACL/)
+  await rm(pending)
+  widen(credential)
+  await assert.rejects(run(), /private ACL/)
+  await rename(join(root, '.a7s-builder-owner'), join(root, '.a7s-starter-owner'))
+  await assert.rejects(run(), /private ACL/)
+  widen(dirname(credential))
+  await assert.rejects(run(), /private ACL/)
+  widen(path)
+  await assert.rejects(privateJson(join(root, 'app'), path), /private ACL/)
+})
+
 test('the owner command hands only the two provider credentials and generated secrets to the deployment layer', async t => {
   const root = await mkdtemp(join(tmpdir(), 'starter-owner-contract-'))
   t.after(() => rm(root, { recursive: true, force: true }))
@@ -435,7 +573,7 @@ test('the owner command hands only the two provider credentials and generated se
   const site = join(project, 'site.config.json')
   await writeFile(site, '{"analytics":{"limits":"kept"}}')
   const path = join(root, 'source.json')
-  await writeFile(path, '{"BF16_API_KEY":"fixture-bf16-only-outside-repo","EVOLINK_API_KEY":"fixture-evo-only-outside-repo"}', { mode: 0o600 })
+  await writePrivate(path, fakeKeys)
   const opts = { 'secrets-file': path, 'credential-root': root }
   const checks = []
   const deploy = (args, child) => {
@@ -452,8 +590,13 @@ test('the owner command hands only the two provider credentials and generated se
   }
   await ownerSetup(project, { 'dry-run': true }, () => assert.fail('dry run dispatched'), {})
   const first = await ownerSetup(project, opts, deploy, {})
-  assert.equal((await stat(first.credential)).mode & 0o777, 0o600)
+  if (process.platform !== 'win32') {
+    assert.equal((await stat(first.credential)).mode & 0o777, 0o600)
+    assert.equal((await stat(dirname(first.credential))).mode & 0o777, 0o700)
+  }
+  const access = await privateJson(await realpath(project), first.credential)
   const firstCode = JSON.parse(await readFile(first.credential, 'utf8')).code
+  assert.equal(access.code, firstCode)
   assert.equal(await digest(firstCode), checks[0].payload.MEDIA_OWNER_LOGIN_HASH)
   assert.equal(checks[0].payload.BF16_API_KEY, 'fixture-bf16-only-outside-repo')
   assert.equal(checks[0].payload.EVOLINK_API_KEY, 'fixture-evo-only-outside-repo')

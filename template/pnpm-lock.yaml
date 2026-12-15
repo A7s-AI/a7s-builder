@@ -133,6 +133,12 @@ packages:
     engines: {node: '>=14.21.3'}
     hasBin: true
 
+  '@biomejs/cli-android-arm64@2.6.11':
+    resolution: {integrity: sha512-Mp37LwQa5Hsx3IllHPxMyLniQVJPeFHkQwdBcALlVdZwvuyCNEnHp/fo+Lr1rngQX61FAvnOPUilGdVvYiOWRg==}
+    engines: {node: '>=14.21.3'}
+    cpu: [arm64]
+    os: [android]
+
   '@biomejs/cli-android-x64@2.6.11':
     resolution: {integrity: sha512-pNHE2s9meCYIwWKnr0fHFk8ulX9VnViLSaU9xNORk/X9v1ix5EUm70OVok835gUpHQzsWpitRaq5+mul4J1Yew==}
     engines: {node: '>=14.21.3'}
@@ -183,6 +189,12 @@ packages:
     resolution: {integrity: sha512-Ihg71B52msrK8ioEQFGtnlRl5h0UFqaJCyJ/sbfzm2WgKVyg9oLQjHvDkKIhy+2okRWhwpWxwi485PbhO5wh0g==}
     engines: {node: '>=14.21.3'}
     cpu: [arm64]
+    os: [win32]
+
+  '@biomejs/cli-win32-x64@2.6.11':
+    resolution: {integrity: sha512-437Nx3EftvyX0c6HwOPmtehmgjLR5sROsNEilp7sb+6rUmYPTjItsC6AG+Cuhp/xbgi0deMQ9+lyo1CKvxwHJQ==}
+    engines: {node: '>=14.21.3'}
+    cpu: [x64]
     os: [win32]
 
   '@cloudflare/build-output-utils@1.0.0':
@@ -1677,6 +1689,7 @@ snapshots:
 
   '@biomejs/biome@2.6.11':
     optionalDependencies:
+      '@biomejs/cli-android-arm64': 2.6.11
       '@biomejs/cli-android-x64': 2.6.11
       '@biomejs/cli-darwin-arm64': 2.6.11
       '@biomejs/cli-darwin-x64': 2.6.11
@@ -1685,6 +1698,10 @@ snapshots:
       '@biomejs/cli-linux-x64': 2.6.11
       '@biomejs/cli-linux-x64-musl': 2.6.11
       '@biomejs/cli-win32-arm64': 2.6.11
+      '@biomejs/cli-win32-x64': 2.6.11
+
+  '@biomejs/cli-android-arm64@2.6.11':
+    optional: true
 
   '@biomejs/cli-android-x64@2.6.11':
     optional: true
@@ -1708,6 +1725,9 @@ snapshots:
     optional: true
 
   '@biomejs/cli-win32-arm64@2.6.11':
+    optional: true
+
+  '@biomejs/cli-win32-x64@2.6.11':
     optional: true
 
   '@cloudflare/build-output-utils@1.0.0':

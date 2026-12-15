@@ -47,11 +47,16 @@ jobs:
       - name: Optional module unit tests
         run: |
           if [ -f src/features/installed/media.ts ]; then pnpm run test:media; fi
-          if [ -f src/features/installed/marketing.ts ]; then pnpm run test:marketing; fi
           if [ -f src/commerce/entry.ts ]; then pnpm run test:commerce; fi
 
       - name: Build Cloudflare Worker bundle
         run: pnpm run build
+
+      - name: Test the built marketing site
+        if: hashFiles('src/features/installed/marketing.ts') != ''
+        env:
+          STARTER_REQUIRE_MARKETING_SSR: 'true'
+        run: pnpm run test:marketing
 
       - name: Cloudflare deployment dry-run check
         run: pnpm run deploy:check

@@ -1,5 +1,16 @@
+import childProcess from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
 import { join } from 'node:path'
+
+// A POSIX shell shim on PATH cannot intercept docker.exe on Windows.
+const spawn = childProcess.spawnSync
+childProcess.spawnSync = (command, args, options) => {
+  if (command !== 'docker') return spawn(command, args, options)
+  if (args[0] !== 'image' || args[1] !== 'inspect') throw new Error('Unexpected fixture Docker command')
+  return { status: 0, stdout: 'linux/amd64 sha256:' + '1'.padStart(64, '0') + '\n' }
+}
+syncBuiltinESMExports()
 
 globalThis.fetch = async input => {
   const url = new URL(input)

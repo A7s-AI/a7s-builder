@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
+import { writePrivate } from '../template/media/private-files.mjs'
 
 const repository = fileURLToPath(new URL('../', import.meta.url))
 
@@ -16,16 +17,14 @@ test('the 2-key owner command provisions and verifies a ' + initial + ' project 
   t.after(() => rm(dir, { force: true, recursive: true }))
   const project = join(dir, 'project')
   const home = join(dir, 'home')
-  const bin = join(dir, 'bin')
   const name = 'fixture-owner-site'
   const origin = 'https://' + name + '.example.workers.dev'
   const state = join(dir, 'state.json')
   const secrets = join(dir, 'keys.json')
   await mkdir(home)
-  await mkdir(bin)
-  await writeFile(secrets, JSON.stringify({
+  await writePrivate(secrets, {
     BF16_API_KEY: 'fixture-only-bf16-key', EVOLINK_API_KEY: 'fixture-only-evolink-key',
-  }), { mode: 0o600 })
+  })
   execFileSync(process.execPath, [join(repository, 'scripts/create.mjs'), '--target', project, '--name', name,
     '--preset', 'launch-assistant'])
   const cfPackage = join(project, 'node_modules/cf')
@@ -34,12 +33,11 @@ test('the 2-key owner command provisions and verifies a ' + initial + ' project 
   await writeFile(join(cfPackage, 'package.json'), JSON.stringify({
     name: 'cf', version: '0.0.0-fixture', exports: { './package.json': './package.json' }, bin: { cf: 'cf.mjs' },
   }))
-  await writeFile(join(bin, 'docker'), '#!/bin/sh\nprintf "linux/amd64 sha256:%064d\\n" 1\n', { mode: 0o700 })
   function run(...args) {
     const out = execFileSync(process.execPath, ['media/owner-setup.mjs',
       ...(args.includes('--resume-image-tag') ? [] : ['--secrets-file', secrets]), ...args], {
       cwd: project, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, HOME: home, PATH: bin + ':' + process.env.PATH, STARTER_FAKE_STATE: state,
+      env: { ...process.env, HOME: home, USERPROFILE: home, STARTER_FAKE_STATE: state,
         STARTER_COMMERCE_ACTIVE: 'false', STARTER_MEDIA_OWNER_DB_ID: '',
         NODE_OPTIONS: '--import=' + new URL('./fixtures/owner-fake-worker.mjs', import.meta.url).href },
     })
