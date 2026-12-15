@@ -821,7 +821,7 @@ function DashboardView({ space, access, billing, memberRows, language, local, ca
                 load={signal => request<Charge[]>('charges?id=' + encodeURIComponent(order.id), { signal })}
                 onScopeChanged={slot.onScopeChanged}
                 manage={() => void act(async () => {
-                  const result = await request<{ url: string }>('portal', { form: { orderId: order.id } })
+                  const result = await request<{ url: string }>('portal', { form: { orderId: order.id, language } })
                   location.assign(result.url)
                 })} />
             })}
@@ -887,7 +887,7 @@ function DashboardView({ space, access, billing, memberRows, language, local, ca
               {blockingSubs.map(order => <article key={order.id}>
                 <div><strong>{productName(order.sku)}</strong> · <code>{order.id.slice(0, 8)}</code></div>
                 {space.kind === 'personal' && order.canManage && <button type="button" disabled={busy} onClick={() => void act(async () => {
-                  const result = await request<{ url: string }>('portal', { form: { orderId: order.id } })
+                  const result = await request<{ url: string }>('portal', { form: { orderId: order.id, language } })
                   location.assign(result.url)
                 })}>{copy.manage} ↗</button>}
               </article>)}

@@ -1,5 +1,6 @@
 import { owner, scopeGuard, type AccountContext, type IdentityEnv } from './accounts.ts'
 import { bytes, CommerceError, hex, mac, now, same, sql, token, type Database, type Statement } from './db.ts'
+import { locales } from './messages.ts'
 import { normalizeA7sVisitorId } from './providers/http.ts'
 
 export const providers = ['waffo', 'dodo', 'stripe'] as const
@@ -341,7 +342,8 @@ export function checkedRef(ref: string) {
   return ref
 }
 
-export async function portal(db: Database, env: BillingEnv, adapters: Adapters, context: AccountContext, orderId: unknown) {
+export async function portal(db: Database, env: BillingEnv, adapters: Adapters, context: AccountContext,
+  orderId: unknown, language?: unknown) {
   owner(context)
   if (typeof orderId !== 'string') throw new CommerceError('order_missing', 404)
   const guard = scopeGuard(context)
@@ -355,7 +357,10 @@ export async function portal(db: Database, env: BillingEnv, adapters: Adapters, 
     throw new CommerceError('provider_portal_scope', 409)
   }
   if (!adapter) throw new CommerceError('provider_unavailable', 503)
-  const url = secureUrl(await adapter.portal(order, new URL('/account', env.COMMERCE_ORIGIN).href))
+  const returnUrl = new URL('/account', env.COMMERCE_ORIGIN)
+  const lang = locales.find(value => value === language)
+  if (lang) returnUrl.searchParams.set('lang', lang)
+  const url = secureUrl(await adapter.portal(order, returnUrl.href))
   if (!await sql(db, `SELECT 1 WHERE ${guard.condition}`, ...guard.values).first()) throw new CommerceError('scope_changed', 409)
   return { url }
 }

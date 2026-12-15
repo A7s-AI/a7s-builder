@@ -203,6 +203,27 @@ test('Dodo portal links require the verified payer on the original personal acco
   await assert.rejects(portal(db, { ...env, COMMERCE_TEAMS: 'true' }, { dodo: providerDouble }, context, order.id), /provider_portal_scope/)
 })
 
+test('the billing portal returns to the current account language using only supported locales', async () => {
+  const f = fixture()
+  const { db, env } = f
+  env.COMMERCE_TEAMS = 'false'
+  const { context, cookie, order, event } = await buyPack(f, 'portal-language', 'dodo')
+  await applyEvent(db, env, 'dodo', 'test', 'evt_portal_locale', { ...event, portalLoginHash: 'hash-portal-language' })
+  const dodo: Adapter = { ...providerDouble, async portal(_order, returnUrl) { return returnUrl } }
+  const scope = context.accountId + ':' + context.scopeVersion
+  async function returnAddress(language?: unknown) {
+    const response = await commerce(request('portal', { orderId: order.id, language }, cookie, scope), env, () => ({ dodo }))
+    assert.equal(response.status, 200)
+    return (await response.json() as { url: string }).url
+  }
+  for (const language of locales) {
+    assert.equal(await returnAddress(language), origin + '/account?lang=' + language)
+  }
+  for (const invalid of [undefined, 'xx', 'zh&next=elsewhere', 'https://example.invalid/', ['zh']]) {
+    assert.equal(await returnAddress(invalid), origin + '/account')
+  }
+})
+
 test('account readiness and localized catalog keep checkout and preview sign-in closed when unconfigured', async () => {
   const { env, sqlite } = fixture()
   const { context, cookie } = await seedIdentity(sqlite, 'ui')
