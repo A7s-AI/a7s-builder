@@ -1,10 +1,23 @@
-import { language, localeKey, locales, root } from './locales.mjs'
+import { homePath, language, localeKey, locales, root } from './locales.mjs'
 
 const knownPages = new Set([''])
+const LANG_COOKIE = 'a7s_builder_lang'
 
-// Each public HTML document has an explicit language path.
+export function parseLangCookie(cookieHeader = '') {
+  if (typeof cookieHeader !== 'string' || !cookieHeader) return undefined
+  for (const part of cookieHeader.split(';')) {
+    const eq = part.indexOf('=')
+    if (eq === -1) continue
+    if (part.slice(0, eq).trim() !== LANG_COOKIE) continue
+    const raw = part.slice(eq + 1).trim()
+    if (Object.hasOwn(locales, raw)) return raw
+  }
+  return undefined
+}
+
+// English lives at / and non-English locales live at /:lang/.
 // /start.md is a canonical language-neutral Markdown resource and NEVER redirects on Accept-Language.
-export function route(url, accept) {
+export function route(url, accept, cookie = '') {
   const { pathname: path, searchParams } = url
   if (path === '/start.md') return { file: '/start.md', markdown: true }
   if (path === '/START.md') return { redirect: '/start.md', temporary: false }
@@ -14,33 +27,59 @@ export function route(url, accept) {
   }
   if (path === '/favicon.ico') return { redirect: '/favicon.svg', temporary: false }
 
-  const preferred = localeKey(searchParams.get('lang')) ?? language(accept)
+  const queryLang = localeKey(searchParams.get('lang'))
+  const savedLang = parseLangCookie(cookie)
+  const negotiated = savedLang ?? language(accept)
+  const preferred = queryLang ?? negotiated
   const match = path.match(/^\/(?:([a-z]{2}(?:[-_][a-z]{2,4})?)(?:\/|$))?(guide)?\/?$/i)
-  const lang = match?.[1] && localeKey(match[1])
+  const rawLang = match?.[1]
+  const lang = rawLang && localeKey(rawLang)
   const slug = match?.[2]?.toLowerCase() ?? ''
-  if (!match || (match[1] && !lang)) {
+  if (!match || (rawLang && !lang)) {
     return { missing: localeKey(path.split('/')[1]) ?? preferred }
   }
   if (slug === 'guide') {
     const query = new URLSearchParams(searchParams)
-    query.delete('lang')
     const targetLang = lang ?? preferred
+    if (!lang && queryLang === 'en') {
+      query.set('lang', 'en')
+    } else {
+      query.delete('lang')
+    }
     return {
-      redirect: '/' + targetLang + '/' + (query.size ? '?' + query : '') + '#start',
-      temporary: false,
+      redirect: homePath(targetLang) + (query.size ? '?' + query : '') + '#start',
+      temporary: !lang,
       varyLang: !lang,
     }
   }
   if (!knownPages.has(slug)) {
     return { missing: localeKey(path.split('/')[1]) ?? preferred }
   }
-  const canonical = '/' + (lang ?? preferred) + '/'
-  if (!lang || canonical !== path) {
+  if (lang) {
+    const canonical = homePath(lang)
+    if (canonical !== path) {
+      const query = new URLSearchParams(searchParams)
+      query.delete('lang')
+      return { redirect: canonical + (query.size ? '?' + query : ''), temporary: false, varyLang: false }
+    }
+    return { file: canonical + 'index.html', lang }
+  }
+  if (queryLang === 'en') {
+    return { file: '/index.html', lang: 'en', varyLang: true }
+  }
+  if (queryLang) {
     const query = new URLSearchParams(searchParams)
     query.delete('lang')
-    return { redirect: canonical + (query.size ? '?' + query : ''), temporary: !lang, varyLang: !lang }
+    return { redirect: homePath(queryLang) + (query.size ? '?' + query : ''), temporary: true, varyLang: true }
   }
-  return { file: canonical + 'index.html', lang }
+  if (negotiated !== 'en') {
+    return {
+      redirect: homePath(negotiated) + (searchParams.size ? '?' + searchParams : ''),
+      temporary: true,
+      varyLang: true,
+    }
+  }
+  return { file: '/index.html', lang: 'en', varyLang: true }
 }
 
 const hashedAssetPattern = /^\/assets\/.+\.[a-f0-9]{16}\.[a-z0-9]+$/
@@ -96,7 +135,7 @@ export default {
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return new Response(null, { status: 405, headers: { ...securityHeaders, Allow: 'GET, HEAD' } })
     }
-    const target = route(url, request.headers.get('Accept-Language'))
+    const target = route(url, request.headers.get('Accept-Language'), request.headers.get('Cookie'))
     if (target.redirect) {
       const vary = Boolean(target.temporary || target.varyLang)
       return new Response(null, {
@@ -104,8 +143,8 @@ export default {
         headers: {
           ...securityHeaders,
           Location: target.redirect,
-          'Cache-Control': vary ? 'no-store' : 'public, max-age=3600',
-          ...(vary ? { Vary: 'Accept-Language' } : {}),
+          'Cache-Control': vary ? 'private, no-store' : 'public, max-age=3600',
+          ...(vary ? { Vary: 'Accept-Language, Cookie' } : {}),
         },
       })
     }
@@ -124,7 +163,7 @@ export default {
     let response = target.file && await get(target.file)
     const missing = !response || response.status === 404
     const lang = target.lang ?? target.missing ?? 'en'
-    if (missing) response = await get('/' + lang + '/404.html', request.method, false)
+    if (missing) response = await get(homePath(lang) + '404.html', request.method, false)
 
     const output = new Headers(response.headers)
     for (const [key, value] of Object.entries(securityHeaders)) output.set(key, value)
@@ -136,6 +175,10 @@ export default {
       output.set('Content-Type', 'text/markdown; charset=utf-8')
       output.set('Cache-Control', 'public, max-age=300, must-revalidate')
       output.delete('Vary')
+    } else if (target.varyLang) {
+      if (target.lang) output.set('Content-Language', locales[lang][1])
+      output.set('Cache-Control', 'private, no-store')
+      output.set('Vary', 'Accept-Language, Cookie')
     } else {
       if (target.lang) output.set('Content-Language', locales[lang][1])
       const cacheControl = !target.file.startsWith('/assets/')

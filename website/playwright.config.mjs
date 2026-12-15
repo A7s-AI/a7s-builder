@@ -10,7 +10,7 @@ export default defineConfig({
   use: { baseURL, browserName: 'chromium' },
   webServer: {
     command: `pnpm preview --host 127.0.0.1 --port ${port} --strictPort`,
-    url: baseURL + '/en/', reuseExistingServer: false, timeout: 60_000,
+    url: baseURL + '/', reuseExistingServer: false, timeout: 60_000,
     env: { CF_SEND_TELEMETRY: 'false', CLOUDFLARE_CF_FETCH_ENABLED: 'false' },
   },
 })

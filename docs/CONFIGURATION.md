@@ -48,9 +48,9 @@ Set these in the shell **before** `cf build` / `cf deploy` (they are compiled in
 | `STARTER_COMMERCE_SMTP_RELAY` | Commerce Mail | unset | Set `'true'` to enable HTTPS SMTP Relay (`COMMERCE_SMTP_RELAY_URL`; add `STARTER_COMMERCE_SMTP_RELAY_AUTH=true` for bearer token) |
 | `STARTER_COMMERCE_REVIEW` | Commerce | unset | Set `'true'` to bind `COMMERCE_REVIEW_OWNER` for `/owner/directory` review queue |
 | `STARTER_COMMERCE_CATALOG` | Commerce | auto | Automatically bound when any payment provider flag is enabled; set `'true'` to force catalog binding |
-| `STARTER_STRIPE_ENABLED` / `..._KEEP_EXISTING` | Payments · Stripe | unset | Enable Stripe for new checkouts / retain webhook & portal access when retiring |
-| `STARTER_DODO_ENABLED` / `..._KEEP_EXISTING` | Payments · Dodo | unset | Enable Dodo Payments for new checkouts / retain webhook & portal access |
 | `STARTER_WAFFO_ENABLED` / `..._KEEP_EXISTING` / `STARTER_WAFFO_CUSTOM_WEBHOOK_KEY` | Payments · Waffo | unset | Enable Waffo Pancake for new checkouts / retain existing / bind custom `WAFFO_WEBHOOK_PUBLIC_KEY` |
+| `STARTER_DODO_ENABLED` / `..._KEEP_EXISTING` | Payments · Dodo | unset | Enable Dodo Payments for new checkouts / retain webhook & portal access |
+| `STARTER_STRIPE_ENABLED` / `..._KEEP_EXISTING` | Payments · Stripe | unset | Enable Stripe for new checkouts / retain webhook & portal access when retiring |
 
 ---
 
@@ -75,9 +75,9 @@ Set these in the shell **before** `cf build` / `cf deploy` (they are compiled in
 | `COMMERCE_REVIEW_OWNER` | When `STARTER_COMMERCE_REVIEW=true` | Authorized owner email for `/owner/directory` review & audit actions |
 | `COMMERCE_CATALOG` | When any payment provider or `STARTER_COMMERCE_CATALOG=true` is enabled | JSON catalog defining `defaultProvider`, per-SKU `provider`, `kind` (`subscription` \| `pack` \| `feature`), `amount`, `units`, and `refs` |
 | `COMMERCE_EMAIL_FROM` / `COMMERCE_RESEND_API_KEY` / `COMMERCE_SMTP_RELAY_URL` / `COMMERCE_SMTP_RELAY_TOKEN` | According to enabled mail flags (`STARTER_COMMERCE_EMAIL` / `RESEND` / `SMTP_RELAY`) | `COMMERCE_EMAIL_FROM` required for any mail channel; Resend/SMTP secrets only when those flags are enabled |
+| `WAFFO_MERCHANT_ID` / `WAFFO_PRIVATE_KEY` / `WAFFO_STORE_ID` / `WAFFO_WEBHOOK_PUBLIC_KEY` | When `STARTER_WAFFO_ENABLED=true` (custom key requires `_CUSTOM_WEBHOOK_KEY=true`) | [Waffo Pancake official sponsor — first $1,000 fee-free](https://waffo.ai?ref=RAPH01); webhook: `/api/commerce/webhooks/waffo` |
+| `DODO_API_KEY` / `DODO_WEBHOOK_SECRET` / `DODO_BUSINESS_ID` | When `STARTER_DODO_ENABLED=true` (or `_KEEP_EXISTING`) | [Dodo Payments official sponsor — 3.8% + $0.40, first $200 fee-free](https://app.dodopayments.com/partners/W5PU4ZrGTK/signup); webhook: `/api/commerce/webhooks/dodo` |
 | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | When `STARTER_STRIPE_ENABLED=true` (or `_KEEP_EXISTING`) | Webhook endpoint: `/api/commerce/webhooks/stripe` |
-| `DODO_API_KEY` / `DODO_WEBHOOK_SECRET` / `DODO_BUSINESS_ID` | When `STARTER_DODO_ENABLED=true` (or `_KEEP_EXISTING`) | Webhook endpoint: `/api/commerce/webhooks/dodo` |
-| `WAFFO_MERCHANT_ID` / `WAFFO_PRIVATE_KEY` / `WAFFO_STORE_ID` / `WAFFO_WEBHOOK_PUBLIC_KEY` | When `STARTER_WAFFO_ENABLED=true` (custom key requires `_CUSTOM_WEBHOOK_KEY=true`) | Webhook endpoint: `/api/commerce/webhooks/waffo` |
 | `A7S_OWNER_EMAIL` | Whenever `analyticsAdmin.enabled: true` (even if `read: false`) | Single authorized owner email for `/admin` (`template/src/admin/bindings.ts`) |
 | `A7S_STATS_API_KEY` | Only when `analyticsAdmin.enabled: true` **and** `analyticsAdmin.read: true` | Workspace-wide read-only Stats API secret (alongside text bindings `A7S_SITE_ID`, `A7S_LIVE_VERIFIED_FROM`) |
 

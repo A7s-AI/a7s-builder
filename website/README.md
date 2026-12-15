@@ -1,6 +1,6 @@
 # a7S Builder website
 
-This package builds the eight-language homepage with three login-free interactive product examples (Animated MV Studio, Creator Offer Builder, and Store Reconciliation) and canonical `/start.md` on [builder.a7s.ai](https://builder.a7s.ai/en/). Legacy `/guide/` and `/:lang/guide/` URLs permanently redirect (`308`) to `/:lang/#start`. Generated products use the separate `template/` tree.
+This package builds the eight-language homepage with three login-free interactive product examples (Animated MV Studio, Creator Offer Builder, and Store Reconciliation) and canonical `/start.md` on [builder.a7s.ai](https://builder.a7s.ai/). English is served directly at `/` (with automatic `Accept-Language` negotiation for first-time visitors and a lightweight `a7s_builder_lang` preference cookie when switching languages); legacy `/en/` and `/en/guide/` URLs permanently redirect (`308`) to `/` and `/#start`, while `/:lang/guide/` redirects (`308`) to `/:lang/#start` and bare `/guide/` negotiates (`302`) to the matching locale `#start`. Generated products use the separate `template/` tree.
 
 ## Preview and verify
 

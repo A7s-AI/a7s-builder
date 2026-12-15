@@ -6,12 +6,12 @@
 
 [![Release](https://img.shields.io/github/v/release/A7s-AI/a7s-builder?style=flat-square&color=8F2429)](https://github.com/A7s-AI/a7s-builder/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-1D1C1A?style=flat-square)](LICENSE)
-[![Website](https://img.shields.io/badge/website-builder.a7s.ai-FAF8F3?style=flat-square&labelColor=1D1C1A)](https://builder.a7s.ai/en/)
+[![Website](https://img.shields.io/badge/website-builder.a7s.ai-FAF8F3?style=flat-square&labelColor=1D1C1A)](https://builder.a7s.ai/)
 [![Agent Guide](https://img.shields.io/badge/agent%20guide-%2Fstart.md-8F2429?style=flat-square)](https://builder.a7s.ai/start.md)
 [![Cloudflare Native](https://img.shields.io/badge/Cloudflare%20Native-cf%20CLI-F38020?style=flat-square&logo=cloudflare&logoColor=white)](docs/INSTALLATION.md)
 [![Feedback](https://img.shields.io/badge/feedback-Issues-24292F?style=flat-square&logo=github)](https://github.com/A7s-AI/a7s-builder/issues/new/choose)
 
-[简体中文](README.zh-CN.md) · [Agent Guide (`START.md`)](START.md) · **[Project Overview](https://builder.a7s.ai/en/)** · [Sponsors](#sponsors) · [Architecture](#core-architecture) · [Starter Comparison](#starter-comparison) · [Quick Start](#quick-start) · [About](#about-the-author--community)
+[简体中文](README.zh-CN.md) · [Agent Guide (`START.md`)](START.md) · **[Project Overview](https://builder.a7s.ai/)** · [Sponsors](#sponsors) · [Architecture](#core-architecture) · [Starter Comparison](#starter-comparison) · [Quick Start](#quick-start) · [About](#about-the-author--community)
 
 </div>
 
@@ -28,7 +28,7 @@ Please read https://builder.a7s.ai/start.md first, then turn “Create a poster 
 > - **Best Harness**: **Codex** or **[Orca](https://orca.dev)** (Git worktree-isolated multi-agent execution & clean diff review; also fully compatible with **Claude Code** and **Antigravity**).
 > - *Frontier models evolve quickly — we continuously benchmark and update this recommendation.*
 
-> Build in your own coding agent using [`start.md`](https://builder.a7s.ai/start.md) to preview locally in minutes with zero Docker setup, or try all three login-free interactive product demos right on [builder.a7s.ai](https://builder.a7s.ai/en/).
+> Build in your own coding agent using [`start.md`](https://builder.a7s.ai/start.md) to preview locally in minutes with zero Docker setup, or try all three login-free interactive product demos right on [builder.a7s.ai](https://builder.a7s.ai/).
 
 <p align="center">
   <picture>
@@ -42,21 +42,42 @@ Please read https://builder.a7s.ai/start.md first, then turn “Create a poster 
 
 ## Sponsors
 
-a7S Builder recommends and pre-wires our official sponsors (**BF16.ai** for text and **EvoLink** for multimodal) through a pluggable `ProviderRegistry` — and you are never locked in: **OpenRouter** (text) is built in for standard Commerce live media, and **fal.ai** (multimodal) or any custom vendor can be plugged in anytime. Huge thanks to our official sponsors powering the default model stack:
+a7S Builder recommends and pre-wires our official sponsors across **AI Models** (**BF16.ai** + **EvoLink**) and **Payments** (**Waffo Pancake** + **Dodo Payments**) — with **zero vendor lock-in**: **OpenRouter** (text) and **Stripe** (payments) are built in, and **fal.ai** or any custom vendor can be plugged in via SOLID registries anytime. Huge thanks to our four official sponsors:
+
+### AI Models
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h3>BF16.ai — Dedicated Uncensored LLM API</h3>
-      <p>Default LLM backend (<code>deepseek/deepseek-v4.1-flash-uncensored</code>) — <strong>dedicated uncensored LLM API with low refusal rates, Zero Data Retention (ZDR), and high prompt-cache hit rates</strong>, with drop-in OpenAI &amp; Anthropic SDK compatibility for production AI apps and multi-turn agent workflows.</p>
-      <p><strong>🎁 Official Sponsor Perk: Register via the link below to get an extra 20% bonus credit on your first top-up!</strong> <small>(Official sponsor offer; subject to BF16.ai billing terms at checkout.)</small></p>
-      <p><a href="https://bf16.ai/?ref=s7racemv"><strong>Claim 20% First Top-Up Bonus on BF16.ai →</strong></a></p>
+      <h3>BF16.ai — Uncensored LLM API</h3>
+      <p>Default text &amp; reasoning backend (<code>deepseek/deepseek-v4.1-flash-uncensored</code>) — <strong>dedicated uncensored LLM API with low refusal rates, Zero Data Retention (zero prompt/completion storage), and high prompt-cache hit rates</strong>, with one-key OpenAI &amp; Anthropic SDK compatibility.</p>
+      <p><strong>🎁 Official Sponsor Perk: Register via the link below to get an extra +20% bonus credit on your first top-up!</strong> <small>(Official sponsor offer; subject to BF16.ai billing terms at checkout.)</small></p>
+      <p><a href="https://bf16.ai/?ref=s7racemv"><strong>Claim +20% First Top-Up Bonus on BF16.ai →</strong></a></p>
     </td>
     <td width="50%" valign="top">
-      <h3>EvoLink — Default Image, Video &amp; TTS Gateway</h3>
-      <p>Default multimodal generation backend powering image (<code>doubao-seedream-5.0-flash</code>), video (<code>wan2.6-text-to-video</code>), and narration TTS (<code>qwen-audio-3.1-tts-flash</code> / <code>doubao-seed-audio-1-0</code>).</p>
-      <p>Unified async task polling, callback verification, and predictable per-generation pricing.</p>
+      <h3>EvoLink — Lower-Cost Multimodal API</h3>
+      <p>Default multimodal generation backend — <strong>one API key covering 150+ image, video, speech/TTS, and music models</strong>, with public list pricing lower than fal.ai overall (about <strong>47% lower on Seedream 5.5</strong>, <strong>36–38% lower on Seedance 2.5</strong>, and <strong>30% lower on Wan 2.6</strong>; verify live rates before launch).</p>
+      <p>Unified async task polling, callback verification, and official remote MCP (<code>https://mcp.evolink.ai/mcp</code>).</p>
       <p><a href="https://evolink.ai/signup?aff=GGx8"><strong>Sign up for EvoLink via Official Sponsor Link →</strong></a></p>
+    </td>
+  </tr>
+</table>
+
+### Payments
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Waffo Pancake — No Company · AIGC-Friendly (Recommended First)</h3>
+      <p><strong>Recommended first payment gateway for solo builders and AIGC products</strong> — open an account as an individual with <strong>no domestic or overseas company entity required</strong>, built to be friendly to <strong>AIGC</strong> (image, video, and generative content) products, with full subscription, credit-pack, and one-time checkout support.</p>
+      <p><strong>🎁 Official Sponsor Perk: Register via our partner link to enjoy $0 processing fees on your first $1,000 in volume!</strong></p>
+      <p><a href="https://waffo.ai?ref=RAPH01"><strong>Start Fee-Free ($1,000) on Waffo Pancake →</strong></a></p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>Dodo Payments — Low-Fee Company Payments</h3>
+      <p><strong>Lowest fees via our exclusive partner invite link when you have an overseas company and build non-AIGC general SaaS / tools</strong> — supports <strong>40+ local payment methods including WeChat Pay</strong> plus an official remote MCP server (<code>https://mcp.dodopayments.com/mcp</code>). <em>Objective note: Dodo applies stricter review to certain AIGC generative categories — pick Waffo Pancake first for AIGC apps.</em></p>
+      <p><strong>🎁 Official Sponsor Perk: Register via the partner link below to lock in <code>3.8% + $0.40</code> (<code>0%</code> international card fee, <code>0%</code> subscription fee) plus your first $200 fee-free</strong> — do not sign up directly on their homepage or you will land on higher standard rates.</p>
+      <p><a href="https://app.dodopayments.com/partners/W5PU4ZrGTK/signup"><strong>Lock In 3.8% + $0.40 on Dodo Payments →</strong></a></p>
     </td>
   </tr>
 </table>
@@ -74,7 +95,7 @@ Born from the same production architecture behind **Raphael AI (3M+ monthly acti
   - Standardized on **Cloudflare Workers (with Static Assets) + D1 + private R2** as the core foundation, paired with **Cloudflare Email Service** (default transactional email), opt-in **Cloudflare Turnstile** bot defense (canonical `siteverify` on template account sign-up and sign-in: email magic-link login/sign-up, password registration, and password login), **Queues + Cron + Access**, and **Serverless Cloudflare Containers & `@cloudflare/sandbox`** (`MEDIA_RENDERER` pool 4–32 slots + `--add sandbox` isolated agent execution).
   - Managed exclusively with the pinned official Cloudflare **`cf` CLI** and `cloudflare.config.ts`.
 - **Full-Loop Payments: 3 Gateways × 3 Billing Models**:
-  - **Stripe**, **Dodo Payments**, and **Waffo Pancake** are all end-to-end wired for **Subscriptions**, **Credit Packs**, and **One-Time Feature Unlocks** — with site-wide default + per-SKU provider routing, unified buyer checkout, webhook signature verification, idempotent grants, Stripe proration review routing, Dodo discount verification, and cross-batch full-refund reclaim.
+  - **Waffo Pancake**, **Dodo Payments**, and **Stripe** are all end-to-end wired for **Subscriptions**, **Credit Packs**, and **One-Time Feature Unlocks** — with site-wide default + per-SKU provider routing, unified buyer checkout, webhook signature verification, idempotent grants, Dodo discount verification, Stripe proration review routing, and cross-batch full-refund reclaim.
 - **Strict Ledger Isolation & Owner Governance**:
   - Personal and Team workspaces keep credits, orders, files, and API keys strictly isolated.
   - `/owner/directory` gives site owners audited user management, bans, manual credit adjustments, and review queue resolution with an immutable audit trail.
@@ -83,7 +104,7 @@ Born from the same production architecture behind **Raphael AI (3M+ monthly acti
 - **8 Languages Built In**:
   - English, 简体中文, 日本語, 한국어, Deutsch, Français, Español, and Português across the UI, marketing shell (`/landing`, `/pricing`, `/blog`, `/changelog`, `/waitlist`), legal pages (`/privacy`, `/terms`, `/refund`), and responsive HTML transactional emails.
 - **Analyze User Behavior with [A7s.ai](https://a7s.ai/) & Ship Data-Backed Fixes**:
-  - See where users come from, what they try, where they get stuck, and which channel actually pays — with zero-code, non-blocking, PII-free `a7s_visitor_id` pass-through (strict 32-hex validation, zero DB schema changes) across **Stripe, Dodo Payments, and Waffo Pancake** (`cookieless: true` by default; retention & backfill rules in [`a7s.ai/docs/revenue.md`](https://a7s.ai/docs/revenue.md)).
+  - See where users come from, what they try, where they get stuck, and which channel actually pays — with zero-code, non-blocking, PII-free `a7s_visitor_id` pass-through (strict 32-hex validation, zero DB schema changes) across **Waffo Pancake, Dodo Payments, and Stripe** (`cookieless: true` by default; retention & backfill rules in [`a7s.ai/docs/revenue.md`](https://a7s.ai/docs/revenue.md)).
   - Includes privacy-first `/analytics-preview`, single-owner `/admin` dashboard, full support for [`https://a7s.ai/agent.md`](https://a7s.ai/agent.md), the official remote MCP (`https://a7s.ai/mcp`, exposing 20–46 tools depending on connector and auth scope — see [`a7s.ai/docs/mcp.md`](https://a7s.ai/docs/mcp.md)), MIT offline skills (`npx skills add A7s-AI/a7s`), and local `pnpm growth site | read-event | cmo | preview | draft` so your agent reads real usage, previews a targeted fix on an isolated branch, and opens a GitHub Draft PR only when you approve.
 
 ---
@@ -97,7 +118,7 @@ An objective look at how **a7S Builder** compares with popular commercial (close
 | **License & Pricing Tier** | **MIT Free & Open Source** | Paid Proprietary | Paid Proprietary | Paid Proprietary | Paid Proprietary | MIT Free & Open Source | MIT Free & Open Source | MIT Free & Open Source |
 | **Primary Runtime** | **Cloudflare Workers (`cf` CLI)** | Vercel / Node | Next.js / Remix | Next.js / Nuxt | Next.js / CF | Wasp (Node) | Next.js (Vercel) | Cloudflare Pages / Next |
 | **Agent-Native Workflow** | **Wish-driven `START.md` + `AGENTS.md` + incremental `--add` + `/mcp` + deploy & behavior-driven iteration** | Partial | Manual setup | Static rules / agent skills | Partial | Manual setup | Manual setup | Manual setup |
-| **Payment Gateways** | **Stripe + Dodo + Waffo** (Sub / Credits / One-time) | Stripe / Lemon Squeezy | Stripe / Lemon Squeezy | Stripe / Lemon Squeezy / Polar / Creem | Stripe / Creem | Stripe / Lemon Squeezy | Stripe | Stripe |
+| **Payment Gateways** | **Waffo + Dodo + Stripe** (Sub / Credits / One-time) | Stripe / Lemon Squeezy | Stripe / Lemon Squeezy | Stripe / Lemon Squeezy / Polar / Creem | Stripe / Creem | Stripe / Lemon Squeezy | Stripe | Stripe |
 | **Atomic Credit Ledger & Refund Reclaim** | **Built-in D1 ledger + `/owner/directory`** | DIY | DIY | DIY | Credits table | DIY | DIY | DIY |
 | **Live AI Media + Serverless Containers** | **BF16 + EvoLink + CF Containers** | DIY | DIY | DIY | AI wrappers | OpenAI demo | DIY | DIY |
 | **Built-in i18n (UI + Legal + Email)** | **8 languages built in** | English base | i18n ready | Multi-lang | Multi-lang | English base | English base | English base |

@@ -1196,3 +1196,218 @@ body:has(.a7s-cases dialog[open], .a7s-cases #a7s-theater.a7s-max) { overflow: h
   :where(.a7s-cases) .a7s-controls button { width: 25px; }
   :where(.a7s-cases) #a7s-case-product { font-size: 19px; }
 }
+
+/* Official sponsors band (monochrome rest -> brand color on hover/focus) */
+.a7s-sponsors {
+  --a7s-sp-mono: #625e56;
+  --a7s-sp-cut: #fbfaf7;
+  --a7s-sp-key: #f2efe8;
+  --a7s-sp-hover-bg: rgba(36, 35, 31, 0.026);
+  --a7s-sp-line: rgba(36, 35, 31, 0.14);
+  border-top: var(--a7s-rule);
+  padding: clamp(36px, 4.4vw, 56px) 0 clamp(40px, 4.8vw, 60px);
+  text-align: center;
+}
+body[data-theme='dark'] .a7s-sponsors {
+  --a7s-sp-mono: #ada79e;
+  --a7s-sp-cut: #161513;
+  --a7s-sp-key: #24221e;
+  --a7s-sp-hover-bg: rgba(242, 239, 232, 0.045);
+  --a7s-sp-line: rgba(242, 239, 232, 0.16);
+}
+.a7s-sp-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--a7s-grey);
+  margin-bottom: clamp(20px, 2.4vw, 28px);
+}
+.a7s-sp-head::before,
+.a7s-sp-head::after {
+  content: '';
+  width: 18px;
+  height: 1px;
+  background: var(--a7s-sp-line);
+}
+.a7s-sp-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(8px, 1.4vw, 18px);
+  align-items: stretch;
+}
+.a7s-sp-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 82px;
+  min-width: 0;
+  padding: 16px 10px 14px;
+  border-radius: 14px;
+  color: var(--a7s-sp-mono);
+  transition: background-color 0.22s ease, transform 0.22s ease, color 0.22s ease;
+}
+.a7s-sp-item:hover,
+.a7s-sp-item:focus-visible {
+  background: var(--a7s-sp-hover-bg);
+  transform: translateY(-1px);
+  color: var(--a7s-ink);
+}
+.a7s-sp-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 30px;
+  max-width: 100%;
+}
+.a7s-sp-word {
+  color: var(--a7s-sp-mono);
+  line-height: 1;
+  white-space: nowrap;
+  transition: color 0.22s ease;
+}
+.a7s-sp-word-bf16 { font-size: 16.5px; font-weight: 650; letter-spacing: -0.025em; }
+.a7s-sp-word-evolink { font-size: 16px; font-weight: 680; letter-spacing: -0.02em; }
+.a7s-sp-tag {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--a7s-grey);
+  white-space: nowrap;
+  letter-spacing: -0.005em;
+  transition: color 0.22s ease;
+}
+.a7s-sp-item:hover .a7s-sp-tag,
+.a7s-sp-item:focus-visible .a7s-sp-tag { color: var(--a7s-ink-body); }
+
+/* 1. BF16.ai */
+.a7s-sp-bf-svg { width: 28px; height: 28px; }
+.a7s-sp-bf-svg rect,
+.a7s-sp-bf-svg path { transition: fill 0.22s ease, stroke 0.22s ease; }
+.a7s-sp-bf-shadow,
+.a7s-sp-bf-ink { fill: var(--a7s-sp-mono); }
+.a7s-sp-bf-face,
+.a7s-sp-bf-r1,
+.a7s-sp-bf-r2,
+.a7s-sp-bf-r3 { fill: var(--a7s-sp-key); stroke: var(--a7s-sp-mono); }
+.a7s-sp-bf-num { fill: var(--a7s-sp-cut); }
+.a7s-sp-bf16:hover .a7s-sp-bf-shadow,
+.a7s-sp-bf16:focus-visible .a7s-sp-bf-shadow,
+.a7s-sp-bf16:hover .a7s-sp-bf-ink,
+.a7s-sp-bf16:focus-visible .a7s-sp-bf-ink { fill: #141111; }
+.a7s-sp-bf16:hover .a7s-sp-bf-face,
+.a7s-sp-bf16:focus-visible .a7s-sp-bf-face { fill: #FFD440; stroke: #141111; }
+.a7s-sp-bf16:hover .a7s-sp-bf-r1,
+.a7s-sp-bf16:focus-visible .a7s-sp-bf-r1 { fill: #FE7DA8; stroke: #141111; }
+.a7s-sp-bf16:hover .a7s-sp-bf-r2,
+.a7s-sp-bf16:focus-visible .a7s-sp-bf-r2 { fill: #FAF7F0; stroke: #141111; }
+.a7s-sp-bf16:hover .a7s-sp-bf-r3,
+.a7s-sp-bf16:focus-visible .a7s-sp-bf-r3 { fill: #5EEAD4; stroke: #141111; }
+.a7s-sp-bf16:hover .a7s-sp-bf-num,
+.a7s-sp-bf16:focus-visible .a7s-sp-bf-num { fill: #FFD440; }
+.a7s-sp-bf16:hover .a7s-sp-word-bf16,
+.a7s-sp-bf16:focus-visible .a7s-sp-word-bf16 { color: #141111; }
+body[data-theme='dark'] .a7s-sp-bf16:hover .a7s-sp-bf-shadow,
+body[data-theme='dark'] .a7s-sp-bf16:focus-visible .a7s-sp-bf-shadow { fill: #FE7DA8; }
+body[data-theme='dark'] .a7s-sp-bf16:hover .a7s-sp-word-bf16,
+body[data-theme='dark'] .a7s-sp-bf16:focus-visible .a7s-sp-word-bf16 { color: #F5F2EB; }
+
+/* 2. EvoLink.AI */
+.a7s-sp-evolink-mark {
+  display: inline-block;
+  width: 27px;
+  height: 24px;
+  flex-shrink: 0;
+  background-color: var(--a7s-sp-mono);
+  -webkit-mask-image: var(--a7s-evolink-logo);
+  mask-image: var(--a7s-evolink-logo);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  transition: background-color 0.22s ease;
+}
+.a7s-sp-evolink:hover .a7s-sp-evolink-mark,
+.a7s-sp-evolink:focus-visible .a7s-sp-evolink-mark { background-color: #111111; }
+.a7s-sp-evolink:hover .a7s-sp-word-evolink,
+.a7s-sp-evolink:focus-visible .a7s-sp-word-evolink { color: #111111; }
+body[data-theme='dark'] .a7s-sp-evolink:hover .a7s-sp-evolink-mark,
+body[data-theme='dark'] .a7s-sp-evolink:focus-visible .a7s-sp-evolink-mark { background-color: #FFFFFF; }
+body[data-theme='dark'] .a7s-sp-evolink:hover .a7s-sp-word-evolink,
+body[data-theme='dark'] .a7s-sp-evolink:focus-visible .a7s-sp-word-evolink { color: #FFFFFF; }
+
+/* 3. Waffo Pancake */
+.a7s-sp-wf-svg { height: 29px; width: auto; max-width: 100%; }
+.a7s-sp-wf-svg rect,
+.a7s-sp-wf-svg path { transition: fill 0.22s ease; }
+.a7s-sp-wf-sq,
+.a7s-sp-wf-w,
+.a7s-sp-wf-txt { fill: var(--a7s-sp-mono); }
+.a7s-sp-wf-in { fill: var(--a7s-sp-cut); }
+.a7s-sp-waffo:hover .a7s-sp-wf-sq,
+.a7s-sp-waffo:focus-visible .a7s-sp-wf-sq,
+.a7s-sp-waffo:hover .a7s-sp-wf-txt,
+.a7s-sp-waffo:focus-visible .a7s-sp-wf-txt { fill: #0A0A0A; }
+.a7s-sp-waffo:hover .a7s-sp-wf-in,
+.a7s-sp-waffo:focus-visible .a7s-sp-wf-in { fill: #72E857; }
+.a7s-sp-waffo:hover .a7s-sp-wf-w,
+.a7s-sp-waffo:focus-visible .a7s-sp-wf-w { fill: #0A934D; }
+body[data-theme='dark'] .a7s-sp-waffo:hover .a7s-sp-wf-sq,
+body[data-theme='dark'] .a7s-sp-waffo:focus-visible .a7s-sp-wf-sq,
+body[data-theme='dark'] .a7s-sp-waffo:hover .a7s-sp-wf-txt,
+body[data-theme='dark'] .a7s-sp-waffo:focus-visible .a7s-sp-wf-txt { fill: #FFFFFF; }
+body[data-theme='dark'] .a7s-sp-waffo:hover .a7s-sp-wf-in,
+body[data-theme='dark'] .a7s-sp-waffo:focus-visible .a7s-sp-wf-in { fill: #0A0A0A; }
+body[data-theme='dark'] .a7s-sp-waffo:hover .a7s-sp-wf-w,
+body[data-theme='dark'] .a7s-sp-waffo:focus-visible .a7s-sp-wf-w { fill: #72E857; }
+
+/* 4. Dodo Payments */
+.a7s-sp-dd-svg { height: 27px; width: auto; max-width: 100%; }
+.a7s-sp-dd-svg rect,
+.a7s-sp-dd-svg path { transition: fill 0.22s ease, stroke 0.22s ease; }
+.a7s-sp-dd-disc,
+.a7s-sp-dd-txt { fill: var(--a7s-sp-mono); }
+.a7s-sp-dd-ring { stroke: transparent; }
+.a7s-sp-dd-bird { fill: var(--a7s-sp-cut); }
+.a7s-sp-dodo:hover .a7s-sp-dd-disc,
+.a7s-sp-dodo:focus-visible .a7s-sp-dd-disc { fill: #C6FE1E; }
+.a7s-sp-dodo:hover .a7s-sp-dd-ring,
+.a7s-sp-dodo:focus-visible .a7s-sp-dd-ring { stroke: #B3E910; }
+.a7s-sp-dodo:hover .a7s-sp-dd-bird,
+.a7s-sp-dodo:focus-visible .a7s-sp-dd-bird,
+.a7s-sp-dodo:hover .a7s-sp-dd-txt,
+.a7s-sp-dodo:focus-visible .a7s-sp-dd-txt { fill: #00160D; }
+body[data-theme='dark'] .a7s-sp-dodo:hover .a7s-sp-dd-txt,
+body[data-theme='dark'] .a7s-sp-dodo:focus-visible .a7s-sp-dd-txt { fill: #FFFFFF; }
+
+@media (max-width: 960px) {
+  .a7s-sp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+}
+@media (max-width: 680px) {
+  .a7s-sponsors { padding: 30px 0 34px; }
+  .a7s-sp-head { margin-bottom: 18px; }
+  .a7s-sp-grid { gap: 8px; }
+  .a7s-sp-item { min-height: 76px; padding: 12px 6px 11px; gap: 8px; }
+  .a7s-sp-logo { height: 26px; gap: 6px; }
+  .a7s-sp-bf-svg { width: 25px; height: 25px; }
+  .a7s-sp-evolink-mark { width: 24px; height: 21px; }
+  .a7s-sp-wf-svg { height: 26px; }
+  .a7s-sp-dd-svg { height: 23px; }
+  .a7s-sp-word-bf16 { font-size: 15px; }
+  .a7s-sp-word-evolink { font-size: 14.5px; }
+  .a7s-sp-tag { font-size: 11px; letter-spacing: -0.015em; white-space: normal; text-wrap: balance; }
+}
+@media (max-width: 380px) {
+  .a7s-sp-dd-svg { height: 20px; }
+  .a7s-sp-wf-svg { height: 23px; }
+  .a7s-sp-word-bf16 { font-size: 14px; }
+  .a7s-sp-word-evolink { font-size: 13.5px; }
+  .a7s-sp-tag { font-size: 10.5px; }
+}

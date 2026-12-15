@@ -1,4 +1,4 @@
-import { locales } from '../locales.mjs'
+import { homePath, locales } from '../locales.mjs'
 import { test, expect } from '@playwright/test'
 import { AxeBuilder } from '@axe-core/playwright'
 
@@ -27,7 +27,7 @@ for (const [lang, width, theme] of [
     await page.route('**/*', (route) =>
       new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort(),
     )
-    await page.goto(`/${lang}/`)
+    await page.goto(homePath(lang))
     await page.evaluate(() => document.fonts.ready)
     if (width < 500) {
       await page.locator('#testBtn').click()

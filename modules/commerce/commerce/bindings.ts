@@ -12,12 +12,12 @@ export function commerceBindings() {
   const url = new URL(origin)
   if (url.origin !== origin || (url.protocol !== 'https:' && !(mode === 'test' && url.protocol === 'http:' &&
       ['localhost', '127.0.0.1'].includes(url.hostname)))) throw new Error('Set an exact commerce origin.')
-  const stripe = vars.STARTER_STRIPE_ENABLED === 'true'
-  const stripeArchive = vars.STARTER_STRIPE_KEEP_EXISTING === 'true'
-  const dodo = vars.STARTER_DODO_ENABLED === 'true'
-  const dodoArchive = vars.STARTER_DODO_KEEP_EXISTING === 'true'
   const waffo = vars.STARTER_WAFFO_ENABLED === 'true'
   const waffoArchive = vars.STARTER_WAFFO_KEEP_EXISTING === 'true'
+  const dodo = vars.STARTER_DODO_ENABLED === 'true'
+  const dodoArchive = vars.STARTER_DODO_KEEP_EXISTING === 'true'
+  const stripe = vars.STARTER_STRIPE_ENABLED === 'true'
+  const stripeArchive = vars.STARTER_STRIPE_KEEP_EXISTING === 'true'
   const mailProvider = vars.STARTER_COMMERCE_MAIL_PROVIDER?.trim().toLowerCase()
   const useCloudflareMail = (vars.STARTER_COMMERCE_EMAIL === 'true' && (!mailProvider || mailProvider === 'cloudflare')) || mailProvider === 'cloudflare'
   const useResend = vars.STARTER_COMMERCE_RESEND === 'true' || mailProvider === 'resend'
@@ -48,18 +48,18 @@ export function commerceBindings() {
       } : {}),
     } : {}),
     ...(vars.STARTER_COMMERCE_REVIEW === 'true' ? { COMMERCE_REVIEW_OWNER: bindings.secret() } : {}),
-    ...(stripe || dodo || waffo || stripeArchive || dodoArchive || waffoArchive || vars.STARTER_COMMERCE_CATALOG === 'true' ? { COMMERCE_CATALOG: bindings.secret() } : {}),
-    ...(stripe || stripeArchive ? {
-      STRIPE_ENABLED: bindings.text(String(stripe)), STRIPE_KEEP_EXISTING: bindings.text(String(stripeArchive)), STRIPE_SECRET_KEY: bindings.secret(), STRIPE_WEBHOOK_SECRET: bindings.secret(),
+    ...(waffo || dodo || stripe || waffoArchive || dodoArchive || stripeArchive || vars.STARTER_COMMERCE_CATALOG === 'true' ? { COMMERCE_CATALOG: bindings.secret() } : {}),
+    ...(waffo || waffoArchive ? {
+      WAFFO_ENABLED: bindings.text(String(waffo)), WAFFO_KEEP_EXISTING: bindings.text(String(waffoArchive)), WAFFO_MERCHANT_ID: bindings.secret(),
+      WAFFO_PRIVATE_KEY: bindings.secret(), WAFFO_STORE_ID: bindings.secret(),
+      ...(vars.STARTER_WAFFO_CUSTOM_WEBHOOK_KEY === 'true' ? { WAFFO_WEBHOOK_PUBLIC_KEY: bindings.secret() } : {}),
     } : {}),
     ...(dodo || dodoArchive ? {
       DODO_ENABLED: bindings.text(String(dodo)), DODO_KEEP_EXISTING: bindings.text(String(dodoArchive)), DODO_API_KEY: bindings.secret(),
       DODO_WEBHOOK_SECRET: bindings.secret(), DODO_BUSINESS_ID: bindings.secret(),
     } : {}),
-    ...(waffo || waffoArchive ? {
-      WAFFO_ENABLED: bindings.text(String(waffo)), WAFFO_KEEP_EXISTING: bindings.text(String(waffoArchive)), WAFFO_MERCHANT_ID: bindings.secret(),
-      WAFFO_PRIVATE_KEY: bindings.secret(), WAFFO_STORE_ID: bindings.secret(),
-      ...(vars.STARTER_WAFFO_CUSTOM_WEBHOOK_KEY === 'true' ? { WAFFO_WEBHOOK_PUBLIC_KEY: bindings.secret() } : {}),
+    ...(stripe || stripeArchive ? {
+      STRIPE_ENABLED: bindings.text(String(stripe)), STRIPE_KEEP_EXISTING: bindings.text(String(stripeArchive)), STRIPE_SECRET_KEY: bindings.secret(), STRIPE_WEBHOOK_SECRET: bindings.secret(),
     } : {}),
   }
 }

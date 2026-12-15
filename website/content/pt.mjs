@@ -55,7 +55,7 @@ export default {
       'Dados fictícios rodando localmente no seu navegador — clique à vontade, nada é enviado nem cobrado.',
     boundary: [
       ['Pronto de fábrica', 'Cadastro e login, filas assíncronas, armazenamento R2, banco D1 e configuração Cloudflare.'],
-      ['Ative quando precisar', 'Pagamentos Stripe / Dodo / Waffo, extrato de créditos, proteção Turnstile em cadastro/login, equipes, 8 idiomas e análise de comportamento com o A7s.ai.'],
+      ['Ative quando precisar', 'Pagamentos Waffo / Dodo / Stripe, extrato de créditos, proteção Turnstile em cadastro/login, equipes, 8 idiomas e análise de comportamento com o A7s.ai.'],
       ['Sua lógica de negócio', 'Os fluxos específicos dos três exemplos são escritos pelo seu agente do jeito do seu produto.'],
     ],
     products: [
@@ -339,7 +339,7 @@ export default {
       ],
       [
         'Pagamentos',
-        'Stripe, Dodo Payments e Waffo Pancake integrados. Escolha por produto enquanto o cliente vê um único checkout.',
+        'Waffo Pancake, Dodo Payments e Stripe integrados. Escolha por produto enquanto o cliente vê um único checkout.',
       ],
       [
         'Preços',
@@ -461,6 +461,16 @@ export default {
     copiedBtn: 'Copiado',
     copiedMsg: 'Copiado. Cole diretamente no seu agente de programação.',
     fallbackMsg: 'Prompt selecionado. Pressione ⌘C / Ctrl+C ou segure no celular para copiar.',
+  },
+  sponsors: {
+    label: 'Patrocinadores',
+    aria: 'Patrocinadores oficiais',
+    items: {
+      bf16: 'API LLM sem censura',
+      evolink: 'API multimodal acessível',
+      waffo: 'Sem empresa · Pró-AIGC',
+      dodo: 'Pagamentos empresa · menor taxa',
+    },
   },
   footer: {
     meta: 'Modelo para produtos de IA · Open source MIT',

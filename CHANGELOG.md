@@ -4,6 +4,18 @@ All notable user-visible changes to **a7S Builder** are documented in this file.
 
 Format: [Semantic Versioning](https://semver.org/) · Release notes are generated from `.changesets/` cards via `pnpm release:prepare`.
 
+## v1.0.6
+
+Released 2026-12-15 · [Compare with v1.0.5](https://github.com/A7s-AI/a7s-builder/compare/v1.0.5...v1.0.6)
+
+### Features
+
+- Add the four official sponsors showcase with key differentiators across all eight website languages, prioritize Waffo Pancake ahead of Dodo Payments and Stripe in payment defaults and docs, and serve the English homepage directly at the root path with browser language auto-detection and anti-loop preference cookies.
+
+  - Website (`builder.a7s.ai`): displays monochrome-to-color logos and localized value tags for BF16, EvoLink, Waffo Pancake, and Dodo Payments between `#start` and the footer across light and dark themes.
+  - Root locale routing: serves English at `/` (with `308` permanent redirects from `/en/` and `/en/guide/`), negotiates first-time visitors via `Accept-Language`, preserves explicit English selection via `a7s_builder_lang`, and sets `Vary: Accept-Language, Cookie` with `Cache-Control: private, no-store` on `/`.
+  - Payments & docs: reorders payment registrations, bindings, catalog templates, and guides to Waffo Pancake -> Dodo Payments -> Stripe while preserving 100% compatibility for existing Stripe and Dodo configurations, and documents AIGC-aware payment selection guidance in `START.md`, `README.md`, `README.zh-CN.md`, and `AGENTS.md`.
+
 ## v1.0.5
 
 Released 2026-12-15 · [Compare with v1.0.4](https://github.com/A7s-AI/a7s-builder/compare/v1.0.4...v1.0.5)

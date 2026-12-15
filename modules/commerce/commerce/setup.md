@@ -57,9 +57,9 @@ Before enabling live billing, verify your selected payment providers and product
 
 | Provider | Subscription | Credit pack | Fixed feature |
 |---|---|---|---|
-| Stripe | Supported (standard cycles auto-fulfilled; mid-cycle proration routed to manual review) | Supported | Supported |
-| Dodo Payments | Supported | Supported (forward-verified percentage & flat discounts, tax excluded) | Supported |
 | Waffo Pancake | Supported | Supported | Supported |
+| Dodo Payments | Supported | Supported (forward-verified percentage & flat discounts, tax excluded) | Supported |
+| Stripe | Supported (standard cycles auto-fulfilled; mid-cycle proration routed to manual review) | Supported | Supported |
 
 | Purpose | Build shell inputs | Worker secret names |
 |---|---|---|
@@ -71,23 +71,23 @@ Before enabling live billing, verify your selected payment providers and product
 | Team and Agent | `STARTER_COMMERCE_TEAMS=true`, `STARTER_COMMERCE_AGENT=true` when needed | |
 | Owner review | `STARTER_COMMERCE_REVIEW=true` | `COMMERCE_REVIEW_OWNER` |
 | Product catalog | Set a provider flag or `STARTER_COMMERCE_CATALOG=true` | `COMMERCE_CATALOG` |
+| Waffo Pancake | `STARTER_WAFFO_ENABLED=true` | `WAFFO_MERCHANT_ID`, `WAFFO_PRIVATE_KEY`, `WAFFO_STORE_ID` |
+| Dodo Payments | `STARTER_DODO_ENABLED=true` | `DODO_API_KEY`, `DODO_WEBHOOK_SECRET`, `DODO_BUSINESS_ID` |
 | Stripe | `STARTER_STRIPE_ENABLED=true` | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` |
-| Dodo | `STARTER_DODO_ENABLED=true` | `DODO_API_KEY`, `DODO_WEBHOOK_SECRET`, `DODO_BUSINESS_ID` |
-| Waffo | `STARTER_WAFFO_ENABLED=true` | `WAFFO_MERCHANT_ID`, `WAFFO_PRIVATE_KEY`, `WAFFO_STORE_ID` |
 
-Set `STARTER_STRIPE_KEEP_EXISTING`, `STARTER_DODO_KEEP_EXISTING` or `STARTER_WAFFO_KEEP_EXISTING` to `true` with the corresponding credentials when retiring a channel for new orders. Leave its `_ENABLED` flag unset to take it out of new checkout. Existing signed notifications and billing actions still reach the original channel. Additional payment adapters can be registered through `registerPaymentProvider` and `registerProviderPolicy` without editing core billing orchestration.
+Set `STARTER_WAFFO_KEEP_EXISTING`, `STARTER_DODO_KEEP_EXISTING` or `STARTER_STRIPE_KEEP_EXISTING` to `true` with the corresponding credentials when retiring a channel for new orders. Leave its `_ENABLED` flag unset to take it out of new checkout. Existing signed notifications and billing actions still reach the original channel. Additional payment adapters can be registered through `registerPaymentProvider` and `registerProviderPolicy` without editing core billing orchestration.
 
-Configure your preferred mail channel (Cloudflare Email Service, Resend API, or an HTTPS SMTP relay bridge) with a verified sender in `COMMERCE_EMAIL_FROM`. Supply secrets using an ignored file or secret binding, out of terminal output, screenshots and source. Declare products with their test-mode identifiers and exact pre-tax prices. For Waffo set the provider product's metadata `starter_sku` to the catalog SKU. Register HTTP webhooks on `/api/commerce/webhooks/stripe`, `/api/commerce/webhooks/dodo` and `/api/commerce/webhooks/waffo`. Use the corresponding test signing keys. Set `STARTER_WAFFO_CUSTOM_WEBHOOK_KEY=true` and the secret binding `WAFFO_WEBHOOK_PUBLIC_KEY` when the endpoint uses a distinct public key. Stripe server reads use API version `2025-02-24.acacia`.
+Configure your preferred mail channel (Cloudflare Email Service, Resend API, or an HTTPS SMTP relay bridge) with a verified sender in `COMMERCE_EMAIL_FROM`. Supply secrets using an ignored file or secret binding, out of terminal output, screenshots and source. Declare products with their test-mode identifiers and exact pre-tax prices. For Waffo set the provider product's metadata `starter_sku` to the catalog SKU. Register HTTP webhooks on `/api/commerce/webhooks/waffo`, `/api/commerce/webhooks/dodo` and `/api/commerce/webhooks/stripe`. Use the corresponding test signing keys. Set `STARTER_WAFFO_CUSTOM_WEBHOOK_KEY=true` and the secret binding `WAFFO_WEBHOOK_PUBLIC_KEY` when the endpoint uses a distinct public key. Stripe server reads use API version `2025-02-24.acacia`.
 
 Example catalog shape. Replace placeholder references in ignored configuration. Keep `sku` stable. The three example IDs have names in all eight languages. For your own products use `display` with language-keyed `name` and optional `description`, and set an accurate `interval` for subscriptions. Supported intervals are `weekly`, `monthly`, `quarterly` and `yearly`.
 
 ```json
 {
-  "defaultProvider": "stripe",
+  "defaultProvider": "waffo",
   "products": [
-    { "sku": "pro-monthly", "kind": "subscription", "interval": "monthly", "amount": 900, "currency": "USD", "units": 100, "feature": "pro", "refs": { "stripe": "price_replace" } },
+    { "sku": "pro-monthly", "kind": "subscription", "interval": "monthly", "amount": 900, "currency": "USD", "units": 100, "feature": "pro", "refs": { "waffo": "PROD_replace" } },
     { "sku": "credits-100", "kind": "pack", "amount": 500, "currency": "USD", "units": 100, "provider": "dodo", "refs": { "dodo": "pdt_replace" } },
-    { "sku": "watermark-removal", "kind": "feature", "amount": 750, "currency": "USD", "units": 0, "feature": "no-watermark", "provider": "waffo", "refs": { "waffo": "PROD_replace" } }
+    { "sku": "watermark-removal", "kind": "feature", "amount": 750, "currency": "USD", "units": 0, "feature": "no-watermark", "provider": "stripe", "refs": { "stripe": "price_replace" } }
   ]
 }
 ```
@@ -98,7 +98,7 @@ Example catalog shape. Replace placeholder references in ignored configuration. 
 4. On a 100-credit pack spend 60 through a task and hold 10 through another. Confirm an ambiguous or partial refund leaves access unchanged. A confirmed full refund revokes the remaining 40, releases pending reservations on untouched batches without double-recording, and exposes the spent 60 through the owner directory.
 5. Verify settings, team invitations (automatic invitation email plus fallback code), and billing portal links. Reconcile using opaque identifiers without storing raw payment bodies or credentials.
 
-Sources for the provider workflows: [Stripe Checkout](https://docs.stripe.com/payments/checkout), [Dodo Checkout Sessions](https://docs.dodopayments.com/api-reference/checkout-sessions/create), [Waffo Checkout Sessions](https://docs.waffo.ai/api-reference/endpoints/orders/create-checkout-session), [Cloudflare D1 migrations](https://developers.cloudflare.com/d1/reference/migrations/).
+Sources for the provider workflows: [Waffo Checkout Sessions](https://docs.waffo.ai/api-reference/endpoints/orders/create-checkout-session), [Dodo Checkout Sessions](https://docs.dodopayments.com/api-reference/checkout-sessions/create), [Stripe Checkout](https://docs.stripe.com/payments/checkout), [Cloudflare D1 migrations](https://developers.cloudflare.com/d1/reference/migrations/).
 
 ## Server integration
 

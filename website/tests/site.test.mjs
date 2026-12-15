@@ -2,30 +2,33 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
-import { locales, root, repo, raphaelUrl, startDocUrl, contactEmail, language } from '../locales.mjs'
-import worker, { route } from '../worker.mjs'
+import { locales, homePath, root, repo, raphaelUrl, startDocUrl, contactEmail, language } from '../locales.mjs'
+import worker, { parseLangCookie, route } from '../worker.mjs'
+import { SPONSORS } from '../sponsors.mjs'
 
 const read = (file) => readFileSync(new URL(file, import.meta.url), 'utf8')
 const get = (path) => read('../public' + path)
 const parse = (url) => new URL(url, root)
 const readHTML = (path) => get(path + 'index.html')
 const all = Object.keys(locales)
+const nonEnglish = all.filter((lang) => lang !== 'en')
 const suffixes = ['']
 const pages = new Map(
   all.flatMap((lang) =>
     suffixes.map((part) => {
-      const path = '/' + lang + '/' + part
+      const path = homePath(lang) + part
       return [path, readHTML(path)]
     }),
   ),
 )
 const shaMatches = (prefix, bytes) => createHash('sha256').update(bytes).digest('hex').startsWith(prefix)
 
-test('eight locales render overview and synced start.md without legacy /guide/ pages', () => {
+test('eight locales render overview with root English and synced start.md without legacy /en/ or /guide/ pages', () => {
   assert.equal(all.length, 8)
   assert.equal(pages.size, 8)
   assert.equal(get('/start.md'), read('../../START.md'))
-  for (const lang of all) {
+  assert.ok(!readdirSync(new URL('../public/', import.meta.url)).includes('en'), 'public/en/ must not be generated')
+  for (const lang of nonEnglish) {
     assert.ok(!readdirSync(new URL('../public/' + lang, import.meta.url)).includes('guide'), lang)
   }
 })
@@ -69,8 +72,8 @@ test('every page has valid SEO metadata, links, anchors, JSON-LD, and footer lic
   const titles = new Set()
   const descriptions = new Set()
   for (const [path, html] of pages) {
-    const lang = path.split('/')[1]
-    const suffix = path.slice(4)
+    const lang = path === '/' ? 'en' : path.split('/')[1]
+    const suffix = path.slice(homePath(lang).length)
     const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1])
     assert.equal(new Set(ids).size, ids.length, path)
     assert.equal((html.match(/<h1\b/g) || []).length, 1, path)
@@ -86,14 +89,15 @@ test('every page has valid SEO metadata, links, anchors, JSON-LD, and footer lic
 
     assert.ok(html.includes(`<html lang="${locales[lang][1]}">`), path)
     assert.ok(html.includes(`rel="canonical" href="${root + path}"`), path)
-    assert.ok(html.includes(`hreflang="x-default" href="${root}/en/${suffix}"`), path)
+    assert.ok(html.includes(`hreflang="x-default" href="${root}/${suffix}"`), path)
     assert.ok(html.includes('© 2026 A7s AI'), path)
     assert.ok(html.includes(`mailto:${contactEmail}`), path)
     assert.ok(html.includes('>MIT<'), path)
 
     for (const alt of all) {
-      assert.ok(html.includes(`hreflang="${locales[alt][1]}" href="${root}/${alt}/${suffix}"`), path)
-      assert.ok(html.includes(`hreflang="${locales[alt][1]}" href="/${alt}/${suffix}"`), path)
+      const altPath = homePath(alt) + suffix
+      assert.ok(html.includes(`hreflang="${locales[alt][1]}" href="${root}${altPath}"`), path)
+      assert.ok(html.includes(`data-lang="${alt}" lang="${locales[alt][1]}" hreflang="${locales[alt][1]}" href="${altPath}"`), path)
     }
 
     const schema = JSON.parse(html.match(/<script type="application\/ld\+json">(.+?)<\/script>/)[1])
@@ -127,7 +131,19 @@ test('every page has valid SEO metadata, links, anchors, JSON-LD, and footer lic
       /undefined|null<\/|noindex|<form\b|<textarea\b|<iframe\b|\/compare\/|workers\.dev|Private beta|私有内测|尚未启用|\bCursor\b|\bwrangler\b|AI Gateway|launch\.a7s\.ai|Daybreak|Inter · Newsreader · Lucide|licenses\.[a-f0-9]+\.txt|计划.{0,6}开源|开源日期还没定|release planned|no release date|無償公開予定|日程は未定|공개 예정|날짜는 미정|Freigabe unter MIT geplant|Termin gibt es noch nicht|licence MIT prévue|date reste à fixer|bajo MIT prevista|no hay fecha|Plano de abrir o código|não há data|START\.zh-CN\.md/i,
     )
     for (const [, attrs] of html.matchAll(/<a ([^>]*href="https:[^"]+"[^>]*)>/g)) {
-      assert.ok(attrs.includes('rel="noopener noreferrer"'), attrs)
+      assert.match(attrs, /\brel="noopener noreferrer(?:\s+sponsored)?"/, attrs)
+    }
+    const sponsorsHtml = html.match(/<section[^>]*id="sponsors"[\s\S]*?<\/section>/)?.[0] ?? ''
+    assert.ok(sponsorsHtml, `${path} missing #sponsors section`)
+    assert.ok(html.indexOf(sponsorsHtml) > html.indexOf('id="start"'), `${path} #sponsors must follow #start`)
+    assert.ok(html.indexOf(sponsorsHtml) < html.indexOf('<footer'), `${path} #sponsors must precede <footer>`)
+    for (const sp of SPONSORS) {
+      const escapedHref = sp.href.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      assert.match(
+        sponsorsHtml,
+        new RegExp(`href="${escapedHref}"[^>]*target="_blank" rel="noopener noreferrer sponsored" aria-label="[^"]+"`),
+        `${path} missing compliant sponsor link for ${sp.id}`,
+      )
     }
 
     // Header top-right CTA must be GitHub link; footer must have exactly 4 primary links and 3 meta items
@@ -200,7 +216,7 @@ test('complete localizations, consistent examples and no default copy leaking in
         }
       }
     }
-    const html = readHTML('/' + lang + '/')
+    const html = readHTML(homePath(lang))
     assert.equal(t.menu.items.length, 16)
     assert.equal(t.menu.stack.length, 6)
     assert.equal(t.faq.items.length, 10)
@@ -236,6 +252,7 @@ test('complete localizations, consistent examples and no default copy leaking in
       'access',
       'license',
       'start',
+      'sponsors',
     ]) {
       assert.ok(html.includes('id="' + id + '"'), lang + ' ' + id)
     }
@@ -254,7 +271,7 @@ test('the founder note identifies Raphael AI and its monthly users only once, ou
     de: '3 Millionen', fr: '3 millions', es: '3 millones', pt: '3 milhões',
   }
   for (const lang of all) {
-    const html = readHTML('/' + lang + '/')
+    const html = readHTML(homePath(lang))
     const main = html.match(/<main[\s\S]*?<\/main>/)?.[0] ?? ''
     const note = html.match(/<aside id="raphael"[\s\S]*?<\/aside>/)?.[0]
     assert.ok(note && html.indexOf(note) > html.indexOf('id="numbers"'))
@@ -290,7 +307,7 @@ test('package.json contains MIT license, author, repository, homepage, and bugs 
 test('worker serves /start.md as 200 text/markdown without Accept-Language redirect and 308 for /START.md', async () => {
   assert.deepEqual(
     readdirSync(new URL('../public/', import.meta.url)).sort(),
-    [...all, 'assets', 'favicon.svg', 'robots.txt', 'sitemap.xml', 'start.md'].sort(),
+    [...nonEnglish, '404.html', 'assets', 'favicon.svg', 'index.html', 'robots.txt', 'sitemap.xml', 'start.md'].sort(),
   )
   assert.doesNotMatch(
     read('../cloudflare.config.ts'),
@@ -355,6 +372,20 @@ test('worker serves /start.md as 200 text/markdown without Accept-Language redir
   assert.match(zhHead.headers.get('content-security-policy') || '', /media-src 'self'/)
 
   const assetFiles = readdirSync(new URL('../public/assets/', import.meta.url))
+  const evolinkPng = assetFiles.find((f) => /^evolink-logo\.[a-f0-9]{16}\.png$/.test(f))
+  assert.ok(evolinkPng, 'hashed evolink-logo PNG asset must exist')
+  const evolinkRes = await req('/assets/' + evolinkPng)
+  assert.equal(evolinkRes.status, 200)
+  assert.equal(evolinkRes.headers.get('cache-control'), 'public, max-age=31536000, immutable')
+  const evolinkBytes = Buffer.from(await evolinkRes.arrayBuffer())
+  assert.equal(evolinkBytes.subarray(0, 4).toString('hex'), '89504e47')
+  // Verify zero non-essential metadata chunks (eXIf/iTXt/tEXt/zTXt/pHYs)
+  for (let pos = 8; pos < evolinkBytes.length;) {
+    const len = evolinkBytes.readUInt32BE(pos)
+    const type = evolinkBytes.subarray(pos + 4, pos + 8).toString('ascii')
+    assert.ok(['IHDR', 'PLTE', 'tRNS', 'sRGB', 'IDAT', 'IEND'].includes(type), `unexpected PNG chunk ${type}`)
+    pos += 12 + len
+  }
   const mp4File = assetFiles.find((f) => /^next-stop\.[a-f0-9]{16}\.mp4$/.test(f))
   const mp4TallFile = assetFiles.find((f) => /^next-stop-vertical\.[a-f0-9]{16}\.mp4$/.test(f))
   const xlsxFile = assetFiles.find((f) => /^reconciliation\.[a-f0-9]{16}\.xlsx$/.test(f))
@@ -453,19 +484,201 @@ test('worker serves /start.md as 200 text/markdown without Accept-Language redir
   }
 
   assert.equal(language('zz,zh-TW;q=0.5,FR-fr;q=0.9'), 'fr')
+  assert.equal(parseLangCookie('foo=1; a7s_builder_lang=en; bar=2'), 'en')
+  assert.equal(parseLangCookie('a7s_builder_lang=zh-CN'), undefined)
+  assert.equal(parseLangCookie('a7s_builder_lang=../zh'), undefined)
   assert.equal(route(parse('/?lang=ja'), 'en').redirect, '/ja/')
+  assert.deepEqual(route(parse('/?lang=en'), 'zh-CN'), { file: '/index.html', lang: 'en', varyLang: true })
+  assert.deepEqual(route(parse('/?lang=en-US&utm_source=x'), 'zh-CN', 'a7s_builder_lang=zh'), {
+    file: '/index.html',
+    lang: 'en',
+    varyLang: true,
+  })
+  assert.deepEqual(route(parse('/guide?lang=en&utm_source=x'), 'zh-CN', 'a7s_builder_lang=zh'), {
+    redirect: '/?lang=en&utm_source=x#start',
+    temporary: true,
+    varyLang: true,
+  })
+  assert.deepEqual(route(parse('/guide/?lang=en-US&utm_source=x'), 'zh-CN'), {
+    redirect: '/?lang=en&utm_source=x#start',
+    temporary: true,
+    varyLang: true,
+  })
   assert.equal(route(parse('/start.md'), 'zh-CN').file, '/start.md')
   assert.equal(route(parse('/START.md'), 'zh-CN').redirect, '/start.md')
 
-  // Legacy /guide and /:lang/guide routes permanently redirect (308) to /:lang/#start
+  const follow = async (startPath, init = {}) => {
+    const hops = []
+    let current = parse(startPath)
+    for (let i = 0; i < 5; i++) {
+      const res = await worker.fetch(new Request(current, init), env)
+      const location = res.headers.get('location')
+      if (res.status >= 300 && res.status < 400 && location) {
+        hops.push({
+          status: res.status,
+          location,
+          vary: res.headers.get('vary'),
+          cacheControl: res.headers.get('cache-control'),
+        })
+        current = new URL(location, current)
+        continue
+      }
+      return { hops, res, finalUrl: current }
+    }
+    throw new Error(`Too many redirects for ${startPath}`)
+  }
+
+  // Explicit ?lang=en on / and bare /guide must end on 200 English (never re-negotiate back to zh)
+  const zhScenarios = [
+    ['zh-CN without cookie', { 'Accept-Language': 'zh-CN,zh;q=0.9' }],
+    ['zh-CN with zh cookie', { 'Accept-Language': 'zh-CN,zh;q=0.9', Cookie: 'a7s_builder_lang=zh' }],
+    ['en-US with zh cookie', { 'Accept-Language': 'en-US,en;q=0.9', Cookie: 'a7s_builder_lang=zh' }],
+  ]
+  for (const [label, headers] of zhScenarios) {
+    for (const method of ['GET', 'HEAD']) {
+      for (const path of ['/?lang=en&utm_source=x', '/?lang=en-US&utm_source=x']) {
+        const { hops, res, finalUrl } = await follow(path, { method, headers })
+        assert.equal(hops.length, 0, `${label} ${method} ${path} must not redirect`)
+        assert.equal(res.status, 200, `${label} ${method} ${path}`)
+        assert.equal(res.headers.get('content-language'), 'en', `${label} ${method} ${path}`)
+        assert.equal(res.headers.get('vary'), 'Accept-Language, Cookie', `${label} ${method} ${path}`)
+        assert.equal(res.headers.get('cache-control'), 'private, no-store', `${label} ${method} ${path}`)
+        assert.equal(finalUrl.searchParams.get('utm_source'), 'x', `${label} ${method} ${path}`)
+        const body = await res.text()
+        if (method === 'GET') {
+          assert.ok(body.includes('<html lang="en">'), `${label} ${path}`)
+          assert.ok(body.includes('<link rel="canonical" href="https://builder.a7s.ai/">'), `${label} ${path}`)
+        } else {
+          assert.equal(body, '', `${label} HEAD ${path}`)
+        }
+      }
+
+      for (const guidePath of [
+        '/guide?lang=en&utm_source=x',
+        '/guide/?lang=en&utm_source=x',
+        '/guide?lang=en-US&utm_source=x',
+      ]) {
+        const { hops, res, finalUrl } = await follow(guidePath, { method, headers })
+        assert.equal(hops.length, 1, `${label} ${method} ${guidePath}`)
+        assert.equal(hops[0].status, 302, `${label} ${method} ${guidePath}`)
+        assert.equal(hops[0].location, '/?lang=en&utm_source=x#start', `${label} ${method} ${guidePath}`)
+        assert.equal(hops[0].vary, 'Accept-Language, Cookie', `${label} ${method} ${guidePath}`)
+        assert.equal(hops[0].cacheControl, 'private, no-store', `${label} ${method} ${guidePath}`)
+        assert.equal(res.status, 200, `${label} ${method} ${guidePath} final`)
+        assert.equal(res.headers.get('content-language'), 'en', `${label} ${method} ${guidePath} final`)
+        assert.equal(res.headers.get('vary'), 'Accept-Language, Cookie', `${label} ${method} ${guidePath} final`)
+        assert.equal(res.headers.get('cache-control'), 'private, no-store', `${label} ${method} ${guidePath} final`)
+        assert.equal(finalUrl.pathname, '/', `${label} ${method} ${guidePath} final pathname`)
+        assert.equal(finalUrl.searchParams.get('lang'), 'en', `${label} ${method} ${guidePath} final lang`)
+        assert.equal(finalUrl.searchParams.get('utm_source'), 'x', `${label} ${method} ${guidePath} final utm`)
+        assert.equal(finalUrl.hash, '#start', `${label} ${method} ${guidePath} final hash`)
+        const body = await res.text()
+        if (method === 'GET') {
+          assert.ok(body.includes('<html lang="en">'), `${label} ${guidePath} final html`)
+          assert.ok(body.includes('<link rel="canonical" href="https://builder.a7s.ai/">'), `${label} ${guidePath} canonical`)
+        } else {
+          assert.equal(body, '', `${label} HEAD ${guidePath} final`)
+        }
+      }
+    }
+
+    // Explicit non-English ?lang=ja also lands on final 200 ja while preserving utm_source
+    const jaRoot = await follow('/?lang=ja&utm_source=x', { headers })
+    assert.equal(jaRoot.hops.length, 1, `${label} /?lang=ja`)
+    assert.equal(jaRoot.hops[0].location, '/ja/?utm_source=x')
+    assert.equal(jaRoot.res.status, 200)
+    assert.equal(jaRoot.res.headers.get('content-language'), 'ja')
+    assert.equal(jaRoot.finalUrl.searchParams.get('utm_source'), 'x')
+    assert.ok((await jaRoot.res.text()).includes('<html lang="ja">'))
+
+    const jaGuide = await follow('/guide?lang=ja&utm_source=x', { headers })
+    assert.equal(jaGuide.hops.length, 1, `${label} /guide?lang=ja`)
+    assert.equal(jaGuide.hops[0].location, '/ja/?utm_source=x#start')
+    assert.equal(jaGuide.res.status, 200)
+    assert.equal(jaGuide.res.headers.get('content-language'), 'ja')
+    assert.equal(jaGuide.finalUrl.searchParams.get('utm_source'), 'x')
+    assert.equal(jaGuide.finalUrl.hash, '#start')
+  }
+
+  // Root / negotiation, cookie override (anti-loop), and legacy /en/ 308 redirects
+  const rootNoHeader = await req('/')
+  assert.equal(rootNoHeader.status, 200)
+  assert.equal(rootNoHeader.headers.get('content-language'), 'en')
+  assert.equal(rootNoHeader.headers.get('vary'), 'Accept-Language, Cookie')
+  assert.equal(rootNoHeader.headers.get('cache-control'), 'private, no-store')
+  assert.ok((await rootNoHeader.text()).includes('<html lang="en">'))
+
+  const rootEnHeader = await req('/', { headers: { 'Accept-Language': 'en-US,en;q=0.9' } })
+  assert.equal(rootEnHeader.status, 200)
+  assert.equal(rootEnHeader.headers.get('content-language'), 'en')
+  assert.equal(rootEnHeader.headers.get('vary'), 'Accept-Language, Cookie')
+  assert.equal(rootEnHeader.headers.get('cache-control'), 'private, no-store')
+
+  const rootZhNoCookie = await req('/', { headers: { 'Accept-Language': 'zh-CN,zh;q=0.9' } })
+  assert.equal(rootZhNoCookie.status, 302)
+  assert.equal(rootZhNoCookie.headers.get('location'), '/zh/')
+  assert.equal(rootZhNoCookie.headers.get('vary'), 'Accept-Language, Cookie')
+  assert.equal(rootZhNoCookie.headers.get('cache-control'), 'private, no-store')
+
+  const rootZhWithEnCookie = await req('/', {
+    headers: { 'Accept-Language': 'zh-CN,zh;q=0.9', Cookie: 'a7s_builder_lang=en' },
+  })
+  assert.equal(rootZhWithEnCookie.status, 200)
+  assert.equal(rootZhWithEnCookie.headers.get('content-language'), 'en')
+  assert.equal(rootZhWithEnCookie.headers.get('vary'), 'Accept-Language, Cookie')
+  assert.equal(rootZhWithEnCookie.headers.get('cache-control'), 'private, no-store')
+
+  const rootEnWithJaCookie = await req('/', {
+    headers: { 'Accept-Language': 'en-US,en;q=0.9', Cookie: 'a7s_builder_lang=ja' },
+  })
+  assert.equal(rootEnWithJaCookie.status, 302)
+  assert.equal(rootEnWithJaCookie.headers.get('location'), '/ja/')
+  assert.equal(rootEnWithJaCookie.headers.get('vary'), 'Accept-Language, Cookie')
+  assert.equal(rootEnWithJaCookie.headers.get('cache-control'), 'private, no-store')
+
+  const rootInvalidCookie = await req('/', {
+    headers: { 'Accept-Language': 'zh-CN,zh;q=0.9', Cookie: 'a7s_builder_lang=invalid_xx' },
+  })
+  assert.equal(rootInvalidCookie.status, 302)
+  assert.equal(rootInvalidCookie.headers.get('location'), '/zh/')
+
+  // Explicit locale subpaths are NEVER hijacked by cookie
+  const zhWithEnCookie = await req('/zh/', {
+    headers: { 'Accept-Language': 'en-US', Cookie: 'a7s_builder_lang=en' },
+  })
+  assert.equal(zhWithEnCookie.status, 200)
+  assert.equal(zhWithEnCookie.headers.get('content-language'), 'zh-CN')
+
+  // Legacy /en and /en/ permanently redirect (308) to /
+  for (const legacyEn of ['/en', '/en/', '/en-US/']) {
+    const res = await req(legacyEn, { headers: { 'Accept-Language': 'zh-CN' } })
+    assert.equal(res.status, 308, legacyEn)
+    assert.equal(res.headers.get('location'), '/', legacyEn)
+    assert.equal(res.headers.get('vary'), null, legacyEn)
+  }
+
+  // Dynamic bare /guide negotiates via 302 + Vary + private, no-store
+  for (const [legacyPath, headers, expectedLocation] of [
+    ['/guide', { 'Accept-Language': 'en-US,en;q=0.9' }, '/#start'],
+    ['/guide/', { 'Accept-Language': 'zh-CN,zh;q=0.9' }, '/zh/#start'],
+    ['/guide/', { 'Accept-Language': 'zh-CN,zh;q=0.9', Cookie: 'a7s_builder_lang=en' }, '/#start'],
+    ['/guide/', { 'Accept-Language': 'nl' }, '/#start'],
+  ]) {
+    const res = await req(legacyPath, { headers })
+    assert.equal(res.status, 302, legacyPath)
+    assert.equal(res.headers.get('location'), expectedLocation, legacyPath)
+    assert.equal(res.headers.get('vary'), 'Accept-Language, Cookie', legacyPath)
+    assert.equal(res.headers.get('cache-control'), 'private, no-store', legacyPath)
+  }
+
+  // Explicit /:lang/guide routes permanently redirect (308) to homePath(lang) + #start
   for (const [legacyPath, accept, expectedLocation] of [
-    ['/guide', 'en-US,en;q=0.9', '/en/#start'],
-    ['/guide/', 'zh-CN,zh;q=0.9', '/zh/#start'],
-    ['/guide/', 'nl', '/en/#start'],
+    ['/en/guide', 'zh-CN', '/#start'],
+    ['/en/guide/', 'zh-CN', '/#start'],
     ['/zh/guide', 'en', '/zh/#start'],
     ['/zh/guide/', 'en', '/zh/#start'],
     ['/pt-BR/guide', 'fr', '/pt/#start'],
-    ...all.map((lang) => [`/${lang}/guide/`, 'en', `/${lang}/#start`]),
+    ...all.map((lang) => [`/${lang}/guide/`, 'en', `${homePath(lang)}#start`]),
   ]) {
     const res = await req(legacyPath, { headers: { 'Accept-Language': accept } })
     assert.equal(res.status, 308, legacyPath)

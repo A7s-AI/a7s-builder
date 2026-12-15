@@ -2,7 +2,7 @@ import { owner, scopeGuard, type AccountContext, type IdentityEnv } from './acco
 import { bytes, CommerceError, hex, mac, now, same, sql, token, type Database, type Statement } from './db.ts'
 import { normalizeA7sVisitorId } from './providers/http.ts'
 
-export const providers = ['stripe', 'dodo', 'waffo'] as const
+export const providers = ['waffo', 'dodo', 'stripe'] as const
 export type BuiltinProvider = typeof providers[number]
 export type Provider = BuiltinProvider | (string & {})
 export type Mode = 'test' | 'live'

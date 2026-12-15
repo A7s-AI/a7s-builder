@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { test, expect } from '@playwright/test'
-import { locales, repo, startDocUrl } from '../locales.mjs'
+import { homePath, locales, repo, startDocUrl } from '../locales.mjs'
 
 const langs = Object.keys(locales)
 const licenseLabels = {
@@ -45,7 +45,7 @@ async function assertNoOverflow(page) {
     const overflow = document.documentElement.scrollWidth - window.innerWidth
     const clipped = [
       ...document.querySelectorAll(
-        'h1, h2, h3, main p, header a, footer a, summary, button, .slip, .technical, .data, .line, .settings, .a7s-output, .a7s-boundary > div',
+        'h1, h2, h3, main p, header a, footer a, summary, button, .slip, .technical, .data, .line, .settings, .a7s-output, .a7s-boundary > div, .a7s-sp-item, .a7s-sp-tag',
       ),
     ]
       .filter((el) => {
@@ -85,16 +85,27 @@ test('GET /start.md returns 200 text/markdown without Accept-Language redirect a
 
 const buttons = (page, key) => page.locator(`[data-opt="${key}"] button`)
 
-test('language selection, regional codes, legacy /guide 308 redirects, and unsupported language fallback', async ({
+test('language selection, regional codes, legacy /en/ and /guide redirects, and unsupported language fallback', async ({
   request,
 }) => {
+  const rootEn = await request.get('/', { headers: { 'Accept-Language': 'nl' }, maxRedirects: 0 })
+  expect(rootEn.status()).toBe(200)
+  expect(rootEn.headers()['content-language']).toBe('en')
+  expect(rootEn.headers()['vary']).toBe('Accept-Language, Cookie')
+  expect(rootEn.headers()['cache-control']).toBe('private, no-store')
+
   for (const [url, accept, status, path] of [
     ['/', 'nl,fr;q=0.6,de;q=0.9', 302, '/de/'],
-    ['/', 'nl', 302, '/en/'],
     ['/?lang=ja', 'ko', 302, '/ja/'],
+    ['/en', 'zh-CN', 308, '/'],
+    ['/en/', 'zh-CN', 308, '/'],
     ['/zh-Hans/', 'en', 308, '/zh/'],
-    ['/guide', 'en', 308, '/en/#start'],
-    ['/guide/', 'zh-CN,zh;q=0.9', 308, '/zh/#start'],
+    ['/guide', 'en', 302, '/#start'],
+    ['/guide/', 'zh-CN,zh;q=0.9', 302, '/zh/#start'],
+    ['/guide?lang=en&utm_source=x', 'zh-CN,zh;q=0.9', 302, '/?lang=en&utm_source=x#start'],
+    ['/guide/?lang=en&utm_source=x', 'zh-CN,zh;q=0.9', 302, '/?lang=en&utm_source=x#start'],
+    ['/en/guide', 'zh-CN', 308, '/#start'],
+    ['/en/guide/', 'zh-CN', 308, '/#start'],
     ['/zh/guide', 'en', 308, '/zh/#start'],
     ['/zh/guide/', 'en', 308, '/zh/#start'],
     ['/pt-BR/guide', 'fr', 308, '/pt/#start'],
@@ -103,15 +114,132 @@ test('language selection, regional codes, legacy /guide 308 redirects, and unsup
     expect(response.status()).toBe(status)
     expect(response.headers().location).toBe(path)
   }
+
+  // Full redirect-chain verification for explicit ?lang=en on / and /guide (zh-CN without cookie & with zh cookie)
+  for (const headers of [
+    { 'Accept-Language': 'zh-CN,zh;q=0.9' },
+    { 'Accept-Language': 'zh-CN,zh;q=0.9', Cookie: 'a7s_builder_lang=zh' },
+  ]) {
+    for (const method of ['get', 'head']) {
+      const rootDirect = await request[method]('/?lang=en&utm_source=x', { headers, maxRedirects: 0 })
+      expect(rootDirect.status()).toBe(200)
+      expect(rootDirect.headers()['content-language']).toBe('en')
+      expect(rootDirect.headers()['vary']).toBe('Accept-Language, Cookie')
+      expect(rootDirect.headers()['cache-control']).toBe('private, no-store')
+      if (method === 'get') {
+        const html = await rootDirect.text()
+        expect(html).toContain('<html lang="en">')
+        expect(html).toContain('<link rel="canonical" href="https://builder.a7s.ai/">')
+      }
+
+      for (const guideUrl of ['/guide?lang=en&utm_source=x', '/guide/?lang=en&utm_source=x']) {
+        const firstHop = await request[method](guideUrl, { headers, maxRedirects: 0 })
+        expect(firstHop.status()).toBe(302)
+        expect(firstHop.headers().location).toBe('/?lang=en&utm_source=x#start')
+        expect(firstHop.headers()['vary']).toBe('Accept-Language, Cookie')
+        expect(firstHop.headers()['cache-control']).toBe('private, no-store')
+
+        const finalRes = await request[method](guideUrl, { headers })
+        expect(finalRes.status()).toBe(200)
+        expect(finalRes.headers()['content-language']).toBe('en')
+        expect(finalRes.headers()['vary']).toBe('Accept-Language, Cookie')
+        expect(finalRes.headers()['cache-control']).toBe('private, no-store')
+        const finalParsed = new URL(finalRes.url())
+        expect(finalParsed.pathname).toBe('/')
+        expect(finalParsed.searchParams.get('lang')).toBe('en')
+        expect(finalParsed.searchParams.get('utm_source')).toBe('x')
+        if (method === 'get') {
+          const html = await finalRes.text()
+          expect(html).toContain('<html lang="en">')
+          expect(html).toContain('<link rel="canonical" href="https://builder.a7s.ai/">')
+        }
+      }
+    }
+  }
+})
+
+test('explicit ?lang=en on / and /guide lands on English in browser for zh-CN visitor with or without zh cookie', async ({
+  browser,
+  baseURL,
+}) => {
+  const context = await browser.newContext({
+    baseURL,
+    locale: 'zh-CN',
+    extraHTTPHeaders: { 'Accept-Language': 'zh-CN,zh;q=0.9' },
+  })
+  const page = await context.newPage()
+  try {
+    // 1. zh-CN without cookie
+    const rootRes = await page.goto('/?lang=en&utm_source=x')
+    expect(rootRes?.status()).toBe(200)
+    await expect(page).toHaveURL('/?lang=en&utm_source=x')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://builder.a7s.ai/')
+
+    const guideRes = await page.goto('/guide?lang=en&utm_source=x')
+    expect(guideRes?.status()).toBe(200)
+    await expect(page).toHaveURL('/?lang=en&utm_source=x#start')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://builder.a7s.ai/')
+
+    // 2. zh-CN with explicit non-English preference cookie (a7s_builder_lang=zh)
+    await context.addCookies([{ name: 'a7s_builder_lang', value: 'zh', url: baseURL }])
+
+    const rootWithZhCookie = await page.goto('/?lang=en&utm_source=x')
+    expect(rootWithZhCookie?.status()).toBe(200)
+    await expect(page).toHaveURL('/?lang=en&utm_source=x')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+
+    const guideWithZhCookie = await page.goto('/guide/?lang=en&utm_source=x')
+    expect(guideWithZhCookie?.status()).toBe(200)
+    await expect(page).toHaveURL('/?lang=en&utm_source=x#start')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  } finally {
+    await context.close()
+  }
+})
+
+test('zh-CN visitor auto-redirects at / and can switch back to English at / without redirect loop', async ({
+  browser,
+  baseURL,
+}) => {
+  const context = await browser.newContext({ baseURL, locale: 'zh-CN', extraHTTPHeaders: { 'Accept-Language': 'zh-CN,zh;q=0.9' } })
+  const page = await context.newPage()
+  try {
+    await page.goto('/')
+    await expect(page).toHaveURL('/zh/')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+
+    await page.locator('#languages summary').click()
+    await page.locator('#languages a[data-lang="en"]').click()
+    await expect(page).toHaveURL('/')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+
+    // Reloading / must stay on English 200 rather than looping back to /zh/
+    const reloadResponse = await page.reload()
+    expect(reloadResponse?.status()).toBe(200)
+    await expect(page).toHaveURL('/')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+
+    // Explicit /zh/ still loads Chinese even with a7s_builder_lang=en cookie
+    const zhResponse = await page.goto('/zh/')
+    expect(zhResponse?.status()).toBe(200)
+    await expect(page).toHaveURL('/zh/')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+  } finally {
+    await context.close()
+  }
 })
 
 for (const [number, lang] of langs.entries()) {
   const { default: t } = await import(`../content/${lang}.mjs`)
   const next = langs[(number + 1) % langs.length]
+  const langBase = homePath(lang)
+  const nextBase = homePath(next)
 
   test(`${lang} · layout, anchor and language switching, keyboard and both themes`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'light' })
-    await page.goto(`/${lang}/#insights`)
+    await page.goto(`${langBase}#insights`)
     const summary = page.locator('#languages summary')
     for (const width of widths) {
       await page.setViewportSize({ width, height: 860 })
@@ -134,7 +262,7 @@ for (const [number, lang] of langs.entries()) {
       await assertNoOverflow(page)
       await theme.click()
       await expect(page.locator('body')).toHaveAttribute('data-theme', 'light')
-      await page.goto('/' + lang + '/')
+      await page.goto(langBase)
       await expect(summary).toBeInViewport({ ratio: 1 })
       const license = page.locator('.a7s-hero-over .a7s-license-link')
       await expect(license).toHaveText(licenseLabels[lang])
@@ -144,6 +272,13 @@ for (const [number, lang] of langs.entries()) {
       if ([320, 390, 1440].includes(width)) {
         await expect(page.locator('#sample')).toBeVisible()
         await expect(page.locator('#a7s-theater')).toBeVisible()
+        const sponsorCards = page.locator('#sponsors .a7s-sp-item')
+        await expect(sponsorCards).toHaveCount(4)
+        for (const card of await sponsorCards.all()) {
+          const box = await card.boundingBox()
+          expect(box && box.height >= 44 && box.width >= 44).toBe(true)
+          await expect(card).toHaveAttribute('rel', 'noopener noreferrer sponsored')
+        }
       }
       const note = page.locator('#raphael')
       await note.scrollIntoViewIfNeeded()
@@ -165,14 +300,22 @@ for (const [number, lang] of langs.entries()) {
       }
       const footerLinks = page.locator('footer .footer-links a')
       await expect(footerLinks).toHaveCount(4)
-      await page.goto('/' + lang + '/#insights')
+      await page.goto(`${langBase}#insights`)
       if ([320, 390, 1440].includes(width)) {
         await summary.click()
         await page.locator(`#languages a[hreflang="${locales[next][1]}"]`).click()
-        await expect(page).toHaveURL(`/${next}/#insights`)
+        await expect(page).toHaveURL(`${nextBase}#insights`)
         await expect(page.locator('html')).toHaveAttribute('lang', locales[next][1])
-        await page.goBack()
-        await expect(page).toHaveURL(`/${lang}/#insights`)
+        if (lang === 'en') {
+          await summary.click()
+          await page.locator('#languages a[data-lang="en"]').click()
+          await expect(page).toHaveURL(`${langBase}#insights`)
+          await expect(page.locator('html')).toHaveAttribute('lang', locales[lang][1])
+        } else {
+          await page.goBack()
+          await expect(page).toHaveURL(`${langBase}#insights`)
+        }
+        await page.context().clearCookies()
         if (await page.locator('#languages[open]').count()) await summary.click()
       }
     }
@@ -186,7 +329,7 @@ for (const [number, lang] of langs.entries()) {
       page.on('request', (req) => {
         if (req.url().endsWith('.mp4')) mp4Requests.push(req.url())
       })
-      await page.goto(`/${lang}/`)
+      await page.goto(langBase)
       await page.waitForLoadState('networkidle')
       // Strict mobile & first-paint performance rule: zero MP4 preloading on landing
       expect(mp4Requests).toEqual([])
@@ -318,7 +461,7 @@ for (const [number, lang] of langs.entries()) {
       Object.defineProperty(navigator, 'clipboard', { value: undefined })
       document.execCommand = () => false
     })
-    await page.goto(`/${lang}/`)
+    await page.goto(langBase)
     await page.setViewportSize({ width: 320, height: 800 })
     await buttons(page, 'prompt').last().click()
     for (const copy of await page.locator('[data-copy]').all()) {

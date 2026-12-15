@@ -55,7 +55,7 @@ export default {
       'Reine Beispieldaten lokal im Browser – klicke frei herum; es wird nichts hochgeladen oder abgebucht.',
     boundary: [
       ['Direkt eingebaut', 'Anmeldung und Sitzungen, Warteschlangen, R2-Speicher, D1-Datenbank und Cloudflare-Deployment.'],
-      ['Nach Bedarf zuschaltbar', 'Stripe / Dodo / Waffo Zahlungen, Punktekonto, Turnstile-Schutz für Registrierung & Login, Teams, 8 Sprachen und A7s.ai-Verhaltensanalyse.'],
+      ['Nach Bedarf zuschaltbar', 'Waffo / Dodo / Stripe Zahlungen, Punktekonto, Turnstile-Schutz für Registrierung & Login, Teams, 8 Sprachen und A7s.ai-Verhaltensanalyse.'],
       ['Deine eigene Geschäftslogik', 'Die konkreten Abläufe der drei Beispiele lässt du deinen Agenten genau für deine Idee bauen.'],
     ],
     products: [
@@ -342,7 +342,7 @@ export default {
       ],
       [
         'Zahlungen',
-        'Stripe, Dodo Payments und Waffo Pancake sind eingebaut. Pro Produkt frei wählbar, für Käufer eine klare Kasse.',
+        'Waffo Pancake, Dodo Payments und Stripe sind eingebaut. Pro Produkt frei wählbar, für Käufer eine klare Kasse.',
       ],
       ['Preise', 'Pakete für gelegentliche Nutzung, Abos für Creator oder Abrechnung pro Zeitraum für Teams.'],
       [
@@ -461,6 +461,16 @@ export default {
     copiedBtn: 'Kopiert',
     copiedMsg: 'Kopiert. Direkt in deinen Coding-Agenten einfügen.',
     fallbackMsg: 'Prompt markiert. Mit ⌘C / Strg+C oder langem Tippen kopieren.',
+  },
+  sponsors: {
+    label: 'Sponsoren',
+    aria: 'Offizielle Sponsoren',
+    items: {
+      bf16: 'Unzensierte LLM-API',
+      evolink: 'Günstigere Multimodal-API',
+      waffo: 'Ohne Firma · AIGC-freundlich',
+      dodo: 'Günstige Firmenzahlungen',
+    },
   },
   footer: {
     meta: 'Vorlage für KI-Produkte · MIT Open Source',

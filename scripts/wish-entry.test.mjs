@@ -14,7 +14,7 @@ const readmeSpecs = [
     file: 'README.md',
     zh: false,
     prompt: 'Please read https://builder.a7s.ai/start.md first, then turn “Create a poster and a narrated, captioned 15-second video from one product description” into a production-ready product. Show me a preview first.',
-    site: 'https://builder.a7s.ai/en/',
+    site: 'https://builder.a7s.ai/',
     siteLabel: 'Project Overview',
     heroLight: './docs/assets/hero-en-light.png',
     heroDark: './docs/assets/hero-en-dark.png',
@@ -71,6 +71,8 @@ for (const spec of readmeSpecs) {
     assert.ok(entry.includes(startGuide))
     assert.ok(entry.includes('https://bf16.ai/?ref=s7racemv'))
     assert.ok(entry.includes('https://evolink.ai/signup?aff=GGx8'))
+    assert.ok(entry.includes('https://waffo.ai?ref=RAPH01'))
+    assert.ok(entry.includes('https://app.dodopayments.com/partners/W5PU4ZrGTK/signup'))
     assert.ok(entry.includes(spec.heroLight))
     assert.ok(entry.includes(spec.heroDark))
     assert.ok(entry.includes('./docs/assets/ai-liuxiaopai-qr.png'))
@@ -146,6 +148,13 @@ test('canonical START.md enforces agent rules, preview-first flow, owner deploym
     'https://evolink.ai/llms.txt',
     'https://evolink.ai/docs/llms.txt',
     'https://direct.evolink.ai/v1/models',
+    'https://waffo.ai?ref=RAPH01',
+    'https://docs.waffo.ai/llms.txt',
+    '@waffo/pancake-cli',
+    'https://app.dodopayments.com/partners/W5PU4ZrGTK/signup',
+    'https://mcp.dodopayments.com/mcp',
+    'https://docs.dodopayments.com/llms.txt',
+    'Payment Provider Selection Flow',
     '@cloudflare/sandbox',
     'STARTER_COMMERCE_EMAIL=true',
     'node commerce/local.mjs',

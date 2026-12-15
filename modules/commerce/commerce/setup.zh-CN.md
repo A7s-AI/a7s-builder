@@ -33,7 +33,7 @@ node commerce/local.mjs --simulate-refund latest
 
 站主通过服务端目录配置积分包、固定功能一次性买断和订阅。保留稳定 `sku`。示例的专业版月付、100 积分包、去水印提供八语显示。自有商品建议提供按语言键设置的 `display.name` 和可选 `description`，订阅设定真实 `interval`。
 
-支付层基于可插拔的 `PaymentAdapter` 与策略注册表实现，支持 Stripe（标准新购与续费周期自动履约；期中升降级折算差价单 `proration` 当前统一保留支付记录并转入人工复核队列 `proration_requires_review`，防止重叠周期双倍发分，待三家官方沙箱实测后按明确口径扩展）、Dodo Payments（基于已绑定商品标价正向验算百分比与固定金额 `flat` 折扣券，彻底剥离税费独立核验折扣资格）与 Waffo Pancake，新增支付商无需改动核心编排逻辑。完整配置表、独立测试站及验收步骤见 [支付沙箱联调手册](./setup.md#payment-provider-sandbox-verification)。本地可运行 `node commerce/local-smoke.mjs` 与 `node --test commerce/tests/*.test.ts` 验证本地 Worker、多通道邮件、原子条件限流、模拟支付签名、跨批次退款账本守恒与站主写操作审计。
+支付层基于可插拔的 `PaymentAdapter` 与策略注册表实现，按推荐顺序内置 **Waffo Pancake**（个人可开户 · AIGC 友好）、**Dodo Payments**（有海外公司且做非 AIGC 通用 SaaS 时费率最低；基于已绑定商品标价正向验算百分比与固定金额 `flat` 折扣券，彻底剥离税费独立核验折扣资格）与 **Stripe**（标准新购与续费周期自动履约；期中升降级折算差价单 `proration` 当前统一保留支付记录并转入人工复核队列 `proration_requires_review`，防止重叠周期双倍发分，待三家官方沙箱实测后按明确口径扩展），新增支付商无需改动核心编排逻辑。完整配置表、默认 `"defaultProvider": "waffo"` 的 `COMMERCE_CATALOG` 示例、独立测试站及验收步骤见 [支付沙箱联调手册](./setup.md#payment-provider-sandbox-verification)。本地可运行 `node commerce/local-smoke.mjs` 与 `node --test commerce/tests/*.test.ts` 验证本地 Worker、多通道邮件、原子条件限流、模拟支付签名、跨批次退款账本守恒与站主写操作审计。
 
 ## 顾客登录和账户设置
 

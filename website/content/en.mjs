@@ -55,7 +55,7 @@ export default {
       'Mock data running locally in your browser — click anything freely; nothing is uploaded or charged.',
     boundary: [
       ['Built in out of the box', 'Sign-in and sessions, async job queues, R2 file storage, D1 database, and Cloudflare deployment config.'],
-      ['Switch on as needed', 'Stripe / Dodo / Waffo checkout, credit ledger, Turnstile sign-up/sign-in protection, team workspaces, 8 languages, and A7s.ai user behavior analytics.'],
+      ['Switch on as needed', 'Waffo / Dodo / Stripe checkout, credit ledger, Turnstile sign-up/sign-in protection, team workspaces, 8 languages, and A7s.ai user behavior analytics.'],
       ['Your own product logic', 'Each example’s custom workflow — video pipeline, quote calculator, or multi-sheet reconciliation — built by your agent to fit your idea.'],
     ],
     products: [
@@ -339,7 +339,7 @@ export default {
         'Publishing',
         'Deploy straight to your own Cloudflare account. Preview the resource plan first, and resume cleanly if interrupted.',
       ],
-      ['Payments', 'Built-in Stripe, Dodo Payments, and Waffo Pancake. Pick the provider per product while buyers see one clean checkout.'],
+      ['Payments', 'Built-in Waffo Pancake, Dodo Payments, and Stripe. Pick the provider per product while buyers see one clean checkout.'],
       [
         'Pricing',
         'Sell credit packs for occasional users, monthly subscriptions for regulars, or per-cycle and one-time plans.',
@@ -457,6 +457,16 @@ export default {
     copiedBtn: 'Copied',
     copiedMsg: 'Copied. Paste directly into your coding agent.',
     fallbackMsg: 'Prompt selected. Press ⌘C / Ctrl+C, or long-press on mobile.',
+  },
+  sponsors: {
+    label: 'Sponsors',
+    aria: 'Official sponsors',
+    items: {
+      bf16: 'Uncensored LLM API',
+      evolink: 'Lower-Cost Multimodal API',
+      waffo: 'No Company · AIGC-Friendly',
+      dodo: 'Low-Fee Company Payments',
+    },
   },
   footer: {
     meta: 'AI product starter · MIT open source',

@@ -4,7 +4,7 @@ import { type locale, messages, statusLabel } from './messages.ts'
 import { settingsCopy } from './settings-copy.ts'
 
 type Language = ReturnType<typeof locale>
-const providers: Record<string, string> = { stripe: 'Stripe', dodo: 'Dodo Payments', waffo: 'Waffo Pancake' }
+const providers: Record<string, string> = { waffo: 'Waffo Pancake', dodo: 'Dodo Payments', stripe: 'Stripe' }
 
 export function formatMoney(language: Language, currency: string, amount: number) {
   const money = new Intl.NumberFormat(language, { style: 'currency', currency })

@@ -1,4 +1,5 @@
 import { raphaelUrl, startDocUrl } from './locales.mjs'
+import { renderSponsors } from './sponsors.mjs'
 
 const counts = [
   [800, 200],
@@ -411,5 +412,6 @@ export function renderHome(t, icon, prompt, raphaelPortrait, caseMedia, a7sHref)
       <h2>${start.title}</h2>
       ${options('prompt', start.label, start.tabs)}
       <div class="a7s-wish-wrap">${command('command')}</div>
-    </section>`
+    </section>
+    ${renderSponsors(t.sponsors)}`
 }

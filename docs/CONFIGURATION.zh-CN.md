@@ -48,9 +48,9 @@ a7S Builder 严格区分 **构建期配置**（由 `site.config.json` 与 Shell 
 | `STARTER_COMMERCE_SMTP_RELAY` | 邮件 · SMTP | 未设 | 设为 `'true'` 启用 HTTPS SMTP Relay（`COMMERCE_SMTP_RELAY_URL`；带鉴权加 `STARTER_COMMERCE_SMTP_RELAY_AUTH=true`） |
 | `STARTER_COMMERCE_REVIEW` | Commerce | 未设 | 设为 `'true'` 绑定 `COMMERCE_REVIEW_OWNER`，开启 `/owner/directory` 人工复核 |
 | `STARTER_COMMERCE_CATALOG` | Commerce | 自动 | 启用任意支付渠道时自动绑定；亦可显式设 `'true'` |
-| `STARTER_STRIPE_ENABLED` / `..._KEEP_EXISTING` | 支付 · Stripe | 未设 | 启用 Stripe 新下单 / 仅保留老订单 Webhook 与账单入口 |
-| `STARTER_DODO_ENABLED` / `..._KEEP_EXISTING` | 支付 · Dodo | 未设 | 启用 Dodo Payments 新下单 / 保留老订单通道 |
 | `STARTER_WAFFO_ENABLED` / `..._KEEP_EXISTING` / `STARTER_WAFFO_CUSTOM_WEBHOOK_KEY` | 支付 · Waffo | 未设 | 启用 Waffo Pancake 新下单 / 保留老订单 / 绑定自定义 `WAFFO_WEBHOOK_PUBLIC_KEY` |
+| `STARTER_DODO_ENABLED` / `..._KEEP_EXISTING` | 支付 · Dodo | 未设 | 启用 Dodo Payments 新下单 / 保留老订单通道 |
+| `STARTER_STRIPE_ENABLED` / `..._KEEP_EXISTING` | 支付 · Stripe | 未设 | 启用 Stripe 新下单 / 仅保留老订单 Webhook 与账单入口 |
 
 ---
 
@@ -75,9 +75,9 @@ a7S Builder 严格区分 **构建期配置**（由 `site.config.json` 与 Shell 
 | `COMMERCE_REVIEW_OWNER` | `STARTER_COMMERCE_REVIEW=true` 时 | `/owner/directory` 站主运营与复核授权邮箱 |
 | `COMMERCE_CATALOG` | 启用任意支付渠道或 `STARTER_COMMERCE_CATALOG=true` 时 | 商品目录 JSON（声明 `defaultProvider`、商品级 `provider`、`kind`：`subscription` \| `pack` \| `feature`、`amount`、`units`、`refs`） |
 | `COMMERCE_EMAIL_FROM` / `COMMERCE_RESEND_API_KEY` / `COMMERCE_SMTP_RELAY_URL` / `COMMERCE_SMTP_RELAY_TOKEN` | 按开启的邮件开关（`STARTER_COMMERCE_EMAIL` / `RESEND` / `SMTP_RELAY`） | 启用任一邮件通道均需 `COMMERCE_EMAIL_FROM`；Resend/SMTP 密钥仅在对应开关开启时声明 |
+| `WAFFO_MERCHANT_ID` / `WAFFO_PRIVATE_KEY` / `WAFFO_STORE_ID` / `WAFFO_WEBHOOK_PUBLIC_KEY` | `STARTER_WAFFO_ENABLED=true`（自定义公钥需加 `_CUSTOM_WEBHOOK_KEY=true`） | [Waffo Pancake 官方赞助链接，前 $1,000 免手续费](https://waffo.ai?ref=RAPH01)；Webhook：`/api/commerce/webhooks/waffo` |
+| `DODO_API_KEY` / `DODO_WEBHOOK_SECRET` / `DODO_BUSINESS_ID` | `STARTER_DODO_ENABLED=true`（或 `_KEEP_EXISTING`）时 | [Dodo Payments 官方赞助链接，锁定 3.8% + $0.40 且前 $200 免手续费](https://app.dodopayments.com/partners/W5PU4ZrGTK/signup)；Webhook：`/api/commerce/webhooks/dodo` |
 | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | `STARTER_STRIPE_ENABLED=true`（或 `_KEEP_EXISTING`）时 | Stripe Webhook 路径：`/api/commerce/webhooks/stripe` |
-| `DODO_API_KEY` / `DODO_WEBHOOK_SECRET` / `DODO_BUSINESS_ID` | `STARTER_DODO_ENABLED=true`（或 `_KEEP_EXISTING`）时 | Dodo Payments Webhook 路径：`/api/commerce/webhooks/dodo` |
-| `WAFFO_MERCHANT_ID` / `WAFFO_PRIVATE_KEY` / `WAFFO_STORE_ID` / `WAFFO_WEBHOOK_PUBLIC_KEY` | `STARTER_WAFFO_ENABLED=true`（自定义公钥需加 `_CUSTOM_WEBHOOK_KEY=true`） | Waffo Pancake Webhook 路径：`/api/commerce/webhooks/waffo` |
 | `A7S_OWNER_EMAIL` | 只要 `analyticsAdmin.enabled: true`（即使 `read: false`）即声明 | `/admin` 唯一站主授权邮箱（`template/src/admin/bindings.ts`） |
 | `A7S_STATS_API_KEY` | 仅当 `analyticsAdmin.enabled: true` **且** `analyticsAdmin.read: true` 时声明 | 工作区只读 Stats API 密钥（同时声明文本绑定 `A7S_SITE_ID`、`A7S_LIVE_VERIFIED_FROM`） |
 

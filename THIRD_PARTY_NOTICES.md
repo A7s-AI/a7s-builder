@@ -31,6 +31,11 @@ This repository and its generated projects include or reference the following th
   - `website/assets/reconciliation.xlsx` (6-sheet November store reconciliation sample workbook);
   - Interactive creator quote dataset and synthetic ledger/funnel examples in `website/content/{de,en,es,fr,ja,ko,pt,zh}.mjs`.
 - **Founder Endorsement Visual** — `website/assets/raphael.webp` (Raphael AI portrait displayed with explicit founder authorization for the Raphael AI shared-architecture attribution note on the official website; remains the property of its respective owner and is not licensed for unrelated third-party reuse).
+- **Official Sponsor Trademarks & Logos** — Displayed solely to identify official sponsors of a7S Builder on `builder.a7s.ai` (`website/sponsors.mjs`, `website/assets/sponsors/{bf16,waffo,dodo}.svg`, and metadata-stripped `website/assets/evolink-logo.png`); all trademarks, brand names, and logos remain the exclusive property of their respective owners and are **not** licensed under the repository MIT License for unrelated third-party use or endorsement:
+  - **BF16.ai** (`website/assets/sponsors/bf16.svg`) — Official trademark/logo of BF16.ai (`https://bf16.ai`).
+  - **EvoLink.AI** (`website/assets/evolink-logo.png`) — Official trademark/logo of EvoLink (`https://evolink.ai`).
+  - **Waffo Pancake** (`website/assets/sponsors/waffo.svg`) — Official trademark/logo of Waffo (`https://waffo.ai`).
+  - **Dodo Payments** (`website/assets/sponsors/dodo.svg`) — Official trademark/logo of Dodo Payments (`https://dodopayments.com`).
 - **Focal Arc Sample Campaign** (`template/public/sample/`) — Original visuals, copy, subtitle text, and edits created for a7S Builder (`Copyright (c) 2026 A7s AI`), dedicated under **CC0 1.0 Universal** as detailed in [template/public/sample/MEDIA-LICENSE.txt](template/public/sample/MEDIA-LICENSE.txt).
 
 ## Synthetic Voice Attribution

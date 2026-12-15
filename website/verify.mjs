@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
-import { root, locales } from './locales.mjs'
+import { root, locales, homePath } from './locales.mjs'
 
 process.chdir(fileURLToPath(new URL('.', import.meta.url)))
 const published = process.argv[2] === '--published'
@@ -26,7 +26,7 @@ async function fetchPath(path, headers = {}) {
 
 for (const lang of languages) {
   for (const suffix of suffixes) {
-    const path = '/' + lang + '/' + suffix
+    const path = homePath(lang) + suffix
     jobs.push([path, async () => {
       const { status, headers, bytes } = await fetchPath(path)
       assert.equal(status, 200)
@@ -35,9 +35,13 @@ for (const lang of languages) {
       assert.equal(headers.get('referrer-policy'), 'no-referrer')
       assert.doesNotMatch(headers.get('x-robots-tag') || '', /noindex/i)
       assert.ok(!headers.has('set-cookie'), 'unexpected cookie')
+      if (lang === 'en') {
+        assert.equal(headers.get('vary'), 'Accept-Language, Cookie')
+        assert.equal(headers.get('cache-control'), 'private, no-store')
+      }
       const html = bytes.toString()
       assert.ok(html.includes('rel="canonical" href="' + root + path + '"'), 'wrong canonical')
-      assert.ok(html.includes('hreflang="x-default" href="' + root + '/en/' + suffix + '"'))
+      assert.ok(html.includes('hreflang="x-default" href="' + root + '/' + suffix + '"'))
       assert.doesNotMatch(html, /noindex|<textarea\b|<form\b|<iframe\b|\/api\/|\/sample\/|analytics-preview|workers\.dev/)
       assert.ok(compare(bytes, path + 'index.html'), 'content differs from this build')
       report.pages++
@@ -46,21 +50,32 @@ for (const lang of languages) {
   jobs.push(['/?lang=' + lang, async () => {
     const { status, headers } = await fetchPath('/?lang=' + lang)
     assert.equal(status, 302)
-    assert.equal(new URL(headers.get('location'), origin).href, origin + '/' + lang + '/')
+    assert.equal(new URL(headers.get('location'), origin).href, origin + homePath(lang))
+    assert.equal(headers.get('vary'), 'Accept-Language, Cookie')
+    assert.equal(headers.get('cache-control'), 'private, no-store')
     report.redirects++
   }])
   jobs.push(['/' + lang + '/guide/', async () => {
     const { status, headers } = await fetchPath('/' + lang + '/guide/')
     assert.equal(status, 308)
-    assert.equal(headers.get('location'), '/' + lang + '/#start')
+    assert.equal(headers.get('location'), homePath(lang) + '#start')
     report.redirects++
   }])
 }
 
+jobs.push(['/en/', async () => {
+  const { status, headers } = await fetchPath('/en/')
+  assert.equal(status, 308)
+  assert.equal(headers.get('location'), '/')
+  report.redirects++
+}])
+
 jobs.push(['/guide/', async () => {
   const { status, headers } = await fetchPath('/guide/', { 'Accept-Language': 'zh-CN,zh;q=0.9' })
-  assert.equal(status, 308)
+  assert.equal(status, 302)
   assert.equal(headers.get('location'), '/zh/#start')
+  assert.equal(headers.get('vary'), 'Accept-Language, Cookie')
+  assert.equal(headers.get('cache-control'), 'private, no-store')
   report.redirects++
 }])
 

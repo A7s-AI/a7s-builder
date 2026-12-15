@@ -54,12 +54,21 @@ function initMenus() {
     }
   }
 
+  const setLangCookie = (lang) => {
+    if (!lang || !/^[a-z]{2}$/.test(lang)) return
+    const secure = location.protocol === 'https:' ? '; Secure' : ''
+    document.cookie = `a7s_builder_lang=${lang}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`
+  }
+
   if (langDetails) {
     langDetails.addEventListener('toggle', () => {
       if (langDetails.open) syncLangHashes()
     })
     for (const link of langLinks) {
-      link.addEventListener('click', syncLangHashes)
+      link.addEventListener('click', () => {
+        setLangCookie(link.dataset.lang)
+        syncLangHashes()
+      })
     }
     langDetails.addEventListener('keydown', (event) => {
       if (!langDetails.open) return

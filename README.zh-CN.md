@@ -42,21 +42,42 @@
 
 ## 官方赞助商
 
-a7S Builder 通过可插拔 `ProviderRegistry` 默认接入并主推以下两位官方赞助商（**BF16.ai** 负责文本，**EvoLink** 负责多媒体），同时**绝不绑定单一供应商**：普通 Commerce 在线生成已内置 **OpenRouter**（文本）适配器，多媒体也可按 `ProviderRegistry` 扩展 **fal.ai** 或任意自定义模型商。感谢两位官方赞助商为默认模型栈提供稳定支持：
+a7S Builder 在 **AI 模型**（**BF16.ai** + **EvoLink**）与 **收款渠道**（**Waffo Pancake** + **Dodo Payments**）两侧都默认接好并主推官方赞助商，同时**绝不绑定单一供应商**：普通 Commerce 文本生成已内置 **OpenRouter**，收款也同步内置 **Stripe**，多媒体与支付均可按 SOLID 注册表随时扩展 **fal.ai** 或任意自定义渠道。感谢四位官方赞助商为开源社区提供大力支持：
+
+### AI 模型
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h3>BF16.ai · 专业 Uncensored（免审查）大模型 API</h3>
-      <p>默认文本与推理模型后端（<code>deepseek/deepseek-v4.1-flash-uncensored</code>）—— <strong>专业 Uncensored（免审查）大模型 API：低拒答率、零数据留存（Zero Data Retention）、高缓存命中率</strong>，无缝兼容 OpenAI 与 Anthropic SDK，非常适合生产级 AI 产品与多轮 Agent 工作流。</p>
-      <p><strong>🎁 官方赞助专属福利：通过下方官方赞助链接注册，首充额外获得 20% 赠金！</strong><small>（官方赞助活动权益，具体适用细则以 BF16.ai 账户充值页为准。）</small></p>
-      <p><a href="https://bf16.ai/?ref=s7racemv"><strong>立即通过官方赞助链接注册 BF16.ai（首充送 20%）→</strong></a></p>
+      <h3>BF16.ai · 免审查文本模型（Uncensored LLM API）</h3>
+      <p>默认文本与推理模型后端（<code>deepseek/deepseek-v4.1-flash-uncensored</code>）—— <strong>专业 Uncensored（免审查）大模型 API：低拒答率、零数据留存（零提示词与生成内容留存）、高缓存命中率</strong>，单 Key 无缝兼容 OpenAI 与 Anthropic SDK。</p>
+      <p><strong>🎁 官方赞助专属福利：通过下方官方赞助链接注册，首充额外获得 +20% 赠金！</strong><small>（官方赞助活动权益，具体适用细则以 BF16.ai 账户充值页为准。）</small></p>
+      <p><a href="https://bf16.ai/?ref=s7racemv"><strong>立即通过官方赞助链接注册 BF16.ai（首充送 +20%）→</strong></a></p>
     </td>
     <td width="50%" valign="top">
-      <h3>EvoLink · 默认图片 / 视频 / TTS 多媒体生成网关</h3>
-      <p>默认多模态生成后端，覆盖生图（<code>doubao-seedream-5.0-flash</code>）、生视频（<code>wan2.6-text-to-video</code>）与语音配音（<code>qwen-audio-3.1-tts-flash</code> / <code>doubao-seed-audio-1-0</code>）。</p>
-      <p>原生适配异步轮询、回调鉴权与清晰的按次计费体系。</p>
+      <h3>EvoLink · 更便宜的多媒体模型（Lower-Cost Multimodal API）</h3>
+      <p>默认多模态生成后端 —— <strong>一个 Key 覆盖 150+ 图片 / 视频 / 语音 / 音乐模型</strong>，公开标价整体低于 fal.ai（例如 <strong>Seedream 5.5 约低 47%</strong>、<strong>Seedance 2.5 约低 36–38%</strong>、<strong>Wan 2.6 约低 30%</strong>；上线前请核对实时定价）。</p>
+      <p>原生适配异步轮询、回调鉴权与官方远程 MCP（<code>https://mcp.evolink.ai/mcp</code>）。</p>
       <p><a href="https://evolink.ai/signup?aff=GGx8"><strong>立即通过官方赞助链接注册 EvoLink →</strong></a></p>
+    </td>
+  </tr>
+</table>
+
+### 收款渠道
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Waffo Pancake · 个人可收 · AIGC 友好（首推收款）</h3>
+      <p><strong>首推收款渠道：个人即可开户，对 AIGC 产品友好</strong> —— <strong>无需国内或海外公司主体</strong>，特别适合 <strong>AIGC（生图 / 生视频 / 内容生成类）产品</strong>，原生打通订阅、积分包与一次性买断全链路。</p>
+      <p><strong>🎁 官方赞助专属福利：通过专属邀请链接注册，享前 <code>$1,000</code> 交易免手续费！</strong></p>
+      <p><a href="https://waffo.ai?ref=RAPH01"><strong>通过专属链接开通 Waffo Pancake（前 $1,000 免手续费）→</strong></a></p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>Dodo Payments · 海外公司 · 费率最低</h3>
+      <p><strong>有海外公司且做非 AIGC 通用 SaaS / 工具时，通过专属邀请码享最低费率</strong> —— 内置<strong>微信支付等 40+ 本地支付方式</strong>，提供官方远程 MCP（<code>https://mcp.dodopayments.com/mcp</code>）。<em>客观提示：对部分 AIGC 生成类目审核相对严格，做 AIGC 产品优先选 Waffo Pancake。</em></p>
+      <p><strong>🎁 官方赞助专属福利：走专属邀请链接锁定 <code>3.8% + $0.40</code>（<code>0%</code> 国际卡费、<code>0%</code> 订阅费，前 <code>$200</code> 收款免手续费）</strong>—— 别直接去官网首页注册，以免落入更高的默认费率。</p>
+      <p><a href="https://app.dodopayments.com/partners/W5PU4ZrGTK/signup"><strong>通过专属链接锁定 Dodo Payments 3.8% + $0.40 →</strong></a></p>
     </td>
   </tr>
 </table>
@@ -74,7 +95,7 @@ a7S Builder 通过可插拔 `ProviderRegistry` 默认接入并主推以下两位
   - 以 **Cloudflare Workers（含 Static Assets）+ D1 + 私有 R2** 为必选核心底座，搭配 **Cloudflare Email（默认邮件通道）**、可选 **Cloudflare Turnstile 无感防刷**（标准 `siteverify` 保护模板的注册与登录环节：邮箱登录/注册、密码注册与密码登录）、Queues + Cron + Access，以及 **Serverless Cloudflare Containers & `@cloudflare/sandbox`**（`MEDIA_RENDERER` 4–32 槽渲染池 + `--add sandbox` AI Agent 隔离执行层）。
   - 全链路强制锁定官方 `cf` CLI 与 `cloudflare.config.ts`，彻底告别过时配置。
 - **三家支付 × 三种计费模式全链路闭环**：
-  - **Stripe、Dodo Payments、Waffo Pancake** 全部打通 **订阅、积分包、一次性买断** 全链路闭环：支持全站默认渠道 + 商品级指定渠道、买家统一结账入口、Webhook 严格签名验签与幂等入账、Stripe 周期内升降级（proration）复核、Dodo 百分比与满减折扣正向校验、部分使用后全额退款收回余分并转人工复核。
+  - **Waffo Pancake、Dodo Payments、Stripe** 全部打通 **订阅、积分包、一次性买断** 全链路闭环：支持全站默认渠道 + 商品级指定渠道、买家统一结账入口、Webhook 严格签名验签与幂等入账、Dodo 百分比与满减折扣正向校验、Stripe 周期内升降级（proration）复核、部分使用后全额退款收回余分并转人工复核。
 - **个人与团队独立账本 + `/owner/directory` 不可变审计**：
   - 个人账户与团队空间在余额、订单、文件、API Key 上严格隔离。
   - 站主可在 `/owner/directory` 一站式完成用户检索、封禁、人工调分、异常订单复核结案，每一步写入不可变审计日志。
@@ -83,7 +104,7 @@ a7S Builder 通过可插拔 `ProviderRegistry` 默认接入并主推以下两位
 - **默认 8 语开箱即用**：
   - 内置英、简中、日、韩、德、法、西、葡 8 种语言，覆盖工作台、营销外壳（`/landing`、`/pricing`、`/blog`、`/changelog`、`/waitlist`）、8 语法律页（`/privacy`、`/terms`、`/refund`）及 8 语响应式 HTML 事务邮件。
 - **用 [A7s.ai](https://a7s.ai/zh/) 分析用户行为，让 Agent 帮你找问题、出改版**：
-  - 接上后能看清用户从哪来、在页面上点了什么、卡在哪一步，也能把匿名访问和 **Stripe、Dodo Payments、Waffo Pancake** 的真实收款对上账（自动无阻塞透传 32 位小写 hex 匿名 `a7s_visitor_id`，不碰隐私信息、不改数据库表；默认 `cookieless: true`，留存与历史订单回填细则见 [`a7s.ai/docs/revenue.md`](https://a7s.ai/docs/revenue.md)）。
+  - 接上后能看清用户从哪来、在页面上点了什么、卡在哪一步，也能把匿名访问和 **Waffo Pancake、Dodo Payments、Stripe** 的真实收款对上账（自动无阻塞透传 32 位小写 hex 匿名 `a7s_visitor_id`，不碰隐私信息、不改数据库表；默认 `cookieless: true`，留存与历史订单回填细则见 [`a7s.ai/docs/revenue.md`](https://a7s.ai/docs/revenue.md)）。
   - 自带隐私优先的 `/analytics-preview` 示例看板与只限站主可见的 `/admin`，同时接好 [`https://a7s.ai/agent.md`](https://a7s.ai/agent.md)、官方远程 MCP（`https://a7s.ai/mcp`，按连接器与认证权限提供 20–46 个工具，见 [`a7s.ai/docs/mcp.md`](https://a7s.ai/docs/mcp.md)）和 MIT 开源离线 Skills（`npx skills add A7s-AI/a7s`）。平时可在本机运行 `pnpm growth site | read-event | cmo | preview | draft`，让 Agent 读完真实数据，先在隔离分支改一版给你预览，点头后再提 GitHub Draft PR。
 
 ---
@@ -97,7 +118,7 @@ a7S Builder 通过可插拔 `ProviderRegistry` 默认接入并主推以下两位
 | **开源协议与授权类别** | **MIT 免费开源** | 商业闭源付费 | 商业闭源付费 | 商业闭源付费 | 商业闭源付费 | MIT 免费开源 | MIT 免费开源 | MIT 免费开源 |
 | **核心云底座** | **Cloudflare Workers (`cf` CLI)** | Vercel / Node | Next.js / Remix | Next.js / Nuxt | Next.js / CF | Wasp (Node) | Next.js (Vercel) | Cloudflare Pages / Next |
 | **Agent 原生工作流** | **许愿式 `START.md` + `AGENTS.md` + 增量 `--add` + `/mcp` + 一键部署与看数据改版** | 部分支持 | 需自行配置 | 含静态规则文件 / Agent Skills | 部分支持 | 需自行配置 | 需自行配置 | 需自行配置 |
-| **支付通道与模式** | **Stripe + Dodo + Waffo**（订阅 / 积分包 / 买断） | Stripe / Lemon Squeezy | Stripe / Lemon Squeezy | Stripe / Lemon Squeezy / Polar / Creem | Stripe / Creem | Stripe / Lemon Squeezy | Stripe | Stripe |
+| **支付通道与模式** | **Waffo + Dodo + Stripe**（订阅 / 积分包 / 买断） | Stripe / Lemon Squeezy | Stripe / Lemon Squeezy | Stripe / Lemon Squeezy / Polar / Creem | Stripe / Creem | Stripe / Lemon Squeezy | Stripe | Stripe |
 | **原子积分账本与退款收回** | **内置 D1 账本 + `/owner/directory`** | 需自建 | 需自建 | 需自建 | 基础积分表 | 需自建 | 需自建 | 需自建 |
 | **真实 AI 媒体 + 无服务器容器** | **BF16 + EvoLink + CF Containers** | 需自建 | 需自建 | 需自建 | AI 封装 | OpenAI 示例 | 需自建 | 需自建 |
 | **内置多语言（界面 + 法律页 + 邮件）** | **原生 8 语全覆盖** | 英文为主 | 支持扩展 | 多语言 | 多语言 | 英文为主 | 英文为主 | 英文为主 |

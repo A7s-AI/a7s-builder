@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { locales, root, startDocUrl, repo, raphaelUrl, contactEmail } from './locales.mjs'
+import { locales, root, homePath as localeHomePath, startDocUrl, repo, raphaelUrl, contactEmail } from './locales.mjs'
 import { renderHome } from './home.mjs'
 
 process.chdir(fileURLToPath(new URL('.', import.meta.url)))
@@ -45,7 +45,8 @@ const fontCSS = [
 }).join('\n')
 
 const stylesUrl = asset('site.css', `${fontCSS}\n${read('style.css')}`)
-const homeStylesUrl = asset('home.css', read('home.css'))
+const evolinkLogoUrl = asset('evolink-logo.png')
+const homeStylesUrl = asset('home.css', `:root{--a7s-evolink-logo:url('${evolinkLogoUrl}')}\n${read('home.css')}`)
 const scriptUrl = asset('site.js', read('client.js'))
 const raphaelPortrait = asset('raphael.webp')
 const caseMedia = {
@@ -97,7 +98,7 @@ const lastmod = '2026-12-15'
 for (const lang of allLangs) {
   const { default: t } = await import(`./content/${lang}.mjs`)
   const [nativeName, htmlLang, ogLocale, shortCode] = locales[lang]
-  const homePath = `/${lang}/`
+  const homePath = localeHomePath(lang)
   const a7sHref = lang === 'zh' ? 'https://a7s.ai/zh/' : 'https://a7s.ai/'
 
   function renderHeader(subpath) {
@@ -109,9 +110,9 @@ for (const lang of allLangs) {
     }).join('')
     const langItems = allLangs.map(key => {
       const [name, code] = locales[key]
-      const target = `/${key}/${subpath === '404.html' ? '' : subpath}`
+      const target = `${localeHomePath(key)}${subpath === '404.html' ? '' : subpath}`
       const isCurrent = key === lang
-      return `<a lang="${code}" hreflang="${code}" href="${target}"${isCurrent ? ' aria-current="page"' : ''}><span>${esc(name)}</span>${isCurrent ? icon('check') : ''}</a>`
+      return `<a data-lang="${key}" lang="${code}" hreflang="${code}" href="${target}"${isCurrent ? ' aria-current="page"' : ''}><span>${esc(name)}</span>${isCurrent ? icon('check') : ''}</a>`
     }).join('')
     if (isHome) return `<a class="skip" href="#content">${esc(t.ui.skip)}</a>
     <header class="a7s-wrap" id="top">
@@ -186,8 +187,8 @@ for (const lang of allLangs) {
     const headMeta = isMissing
       ? '<meta name="robots" content="noindex">'
       : `<link rel="canonical" href="${canonical}">
-  ${allLangs.map(k => `<link rel="alternate" hreflang="${locales[k][1]}" href="${root}/${k}/${subpath}">`).join('\n  ')}
-  <link rel="alternate" hreflang="x-default" href="${root}/en/${subpath}">
+  ${allLangs.map(k => `<link rel="alternate" hreflang="${locales[k][1]}" href="${root}${localeHomePath(k)}${subpath}">`).join('\n  ')}
+  <link rel="alternate" hreflang="x-default" href="${root}/${subpath}">
   <meta property="og:site_name" content="a7S Builder">
   <meta property="og:type" content="website">
   <meta property="og:url" content="${canonical}">

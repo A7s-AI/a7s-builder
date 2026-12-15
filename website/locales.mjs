@@ -10,6 +10,7 @@ export const locales = {
 }
 
 export const root = 'https://builder.a7s.ai'
+export const homePath = lang => (lang === 'en' ? '/' : `/${lang}/`)
 export const startDocUrl = `${root}/start.md`
 export const repo = 'https://github.com/A7s-AI/a7s-builder'
 export const raphaelUrl = 'https://raphael.app/'
