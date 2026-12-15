@@ -630,3 +630,73 @@ test('NI1 offline: upgrades unmodified legacy base files, preserves custom home,
     assert.equal(existsSync(join(appR4Missing0008, 'commerce', 'migrations', '0008_consistency_and_hardening.sql')), false)
   }
 })
+
+test('redirect flag upgrades only stock Worker configurations and composes with module installs', t => {
+  const work = mkdtempSync(join(tmpdir(), 'builder-flags-'))
+  t.after(() => rmSync(work, { recursive: true, force: true }))
+  const config = 'cloudflare.config.ts'
+  const flag = ", 'fetch_redirect_error'"
+  const run = (app, ...args) => {
+    const result = spawnSync(process.execPath, [join(root, 'scripts/create.mjs'), '--target', app, ...args], { encoding: 'utf8' })
+    assert.equal(result.status, 0, result.stderr)
+    return { ...JSON.parse(result.stdout), stderr: result.stderr }
+  }
+  for (const modules of ['', 'commerce', 'media', 'media,commerce']) {
+    const app = join(work, modules || 'base')
+    run(app, '--modules', modules)
+    const path = join(app, config)
+    const current = readFileSync(path, 'utf8')
+    const old = current.replace(flag, '')
+    writeFileSync(path, old)
+    const plan = run(app, '--plan')
+    assert.deepEqual(plan.upgrades, [config])
+    assert.equal(plan.wouldWrite, 1)
+    assert.equal(readFileSync(path, 'utf8'), old)
+    assert.equal(run(app).written, 1)
+    assert.equal(readFileSync(path, 'utf8'), current)
+    const repeat = run(app)
+    assert.equal(repeat.written, 0)
+    assert.equal(repeat.upgrades, undefined)
+    assert.doesNotMatch(repeat.stderr, /fetch_redirect_error/)
+  }
+
+  const app = join(work, 'base')
+  const path = join(app, config)
+  const old = readFileSync(path, 'utf8').replace(flag, '')
+  const field = "compatibilityFlags: ['nodejs_compat'],"
+  for (const custom of [
+    ...['\r', '\u2028', '\u2029', '\n'].map(eol => old.replace(field, field + ' // note' + eol + ' compatibilityFlags: [],')),
+    old.replace(field, "compatibilityFlags: ['nodejs_compat'),"),
+    old.replace(field, "compatibilityFlags: ['no_fetch_redirect_error'],"),
+    old.replace(field, 'compatibilityFlags: getFlags(),'),
+    old.replace(field, "compatibilityFlags: ['nodejs_compat', ...extra],"),
+    old.replaceAll('\n', '\r\n'),
+    old + '// customized\n',
+  ]) {
+    writeFileSync(path, custom)
+    for (const args of [['--plan'], [], ['--add', 'a7s']]) {
+      const result = run(app, ...args)
+      assert.match(result.stderr, /Check cloudflare\.config\.ts manually.*fetch_redirect_error/)
+      assert.equal(result.upgrades, undefined)
+      assert.equal(readFileSync(path, 'utf8'), custom)
+    }
+  }
+
+  // A customized file can still take the existing entrypoint edit.
+  const custom = old + '// customized\n'
+  writeFileSync(path, custom)
+  const media = custom.replace('./src/server.ts', './src/media/entry.ts')
+  const plan = run(app, '--add', 'media', '--plan')
+  assert.equal(readFileSync(path, 'utf8'), custom)
+  assert.equal(run(app, '--add', 'media').written, plan.wouldWrite)
+  assert.equal(readFileSync(path, 'utf8'), media)
+
+  // A stock Media project adding Commerce needs both changes in a single write.
+  writeFileSync(path, media.replace('// customized\n', ''))
+  const both = readFileSync(join(work, 'media,commerce', config), 'utf8')
+  const add = run(app, '--add', 'commerce', '--plan')
+  assert.equal(add.upgrades.filter(path => path === config).length, 1)
+  assert.equal(run(app, '--add', 'commerce').written, add.wouldWrite)
+  assert.equal(readFileSync(path, 'utf8'), both)
+  assert.equal(run(app, '--add', 'commerce').written, 0)
+})

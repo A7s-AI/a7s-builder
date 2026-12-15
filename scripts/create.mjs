@@ -294,6 +294,7 @@ async function create() {
     const { mountCommerceNavigation } = commerceInstaller ?? await import('./commerce-install.mjs')
     outputs.set('src/routes/__root.tsx', Buffer.from(mountCommerceNavigation(outputs.get('src/routes/__root.tsx').toString('utf8'))))
   }
+  const keptCustomNotes = []
   let baseUpgrades = []
   let baseConflicts = []
   if (fromStarter) {
@@ -304,6 +305,7 @@ async function create() {
       features: { withMarketing, withCommerce, withMedia },
       checkPath,
     })
+    keptCustomNotes.push(...plan.notes)
     baseUpgrades = plan.upgrades
     baseConflicts = plan.conflicts
     // Never inject newer Commerce migrations into an existing Commerce project when only adding
@@ -356,7 +358,6 @@ async function create() {
     if (!outputs.has('public/sample/' + file)) throw new Error(`Sample file missing: ${file}`)
   }
   const skip = []
-  const keptCustomNotes = []
   for (const path of outputs.keys()) {
     await checkPath(target, path)
     const existing = await exists(join(target, path))

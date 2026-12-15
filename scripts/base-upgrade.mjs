@@ -283,6 +283,15 @@ export function upgradeCloudflareTurnstileBindings(source) {
   return { status: 'upgraded', content: next }
 }
 
+// v1.0.0–v1.0.7, in order: base, Commerce, Media, both. Never replace these
+// with the whole template, which would drop installed bindings and entrypoints.
+const REDIRECT_CONFIG_HASHES = new Set([
+  '0cc5d23892f88d9e6e7e5b148ef28e53b1e5847b4bfbb8e2726b91a5862dbb80',
+  '9e5a1320b1c6db6742d28ed8c5ce4bb92114f7a58f2dbd2c6ab3ade7c55428bb',
+  '8f039549d742ab6119b9065e15500e5b6e614fb85756a2c0e8769af92e925964',
+  '7af1e33aa5cc7a5940dba379109b9f4f947fabc3b8281c09298d818a9e8c2e26',
+])
+
 const SHARED_BASE_CONTRACTS = [
   {
     path: 'cloudflare.config.ts',
@@ -377,9 +386,12 @@ export async function planSharedBaseUpgrades({
 }) {
   const upgrades = []
   const conflicts = []
+  const notes = []
 
   for (const contract of SHARED_BASE_CONTRACTS) {
-    if (!contract.applies(features)) continue
+    const worker = contract.path === 'cloudflare.config.ts'
+    const required = contract.applies(features)
+    if (!worker && !required) continue
     const nextRaw = outputs.get(contract.path)
     if (!nextRaw) continue
     const nextBytes = Buffer.isBuffer(nextRaw) ? nextRaw : Buffer.from(nextRaw)
@@ -396,6 +408,23 @@ export async function planSharedBaseUpgrades({
     if (currentBytes.equals(nextBytes)) continue
 
     const currentText = currentBytes.toString('utf8')
+    if (worker) {
+      const before = "compatibilityFlags: ['nodejs_compat']"
+      const after = "compatibilityFlags: ['nodejs_compat', 'fetch_redirect_error']"
+      if (REDIRECT_CONFIG_HASHES.has(sha256(currentBytes))) {
+        outputs.set(contract.path, Buffer.from(currentText.replace(before, after)))
+        replacements.set(contract.path, currentBytes)
+        upgrades.push(contract.path)
+        continue
+      }
+      // Recognize the four already upgraded forms only to suppress the manual check.
+      const upgraded = REDIRECT_CONFIG_HASHES.has(sha256(currentText.replace(after, before)))
+      if (!upgraded && !(required && isKnownLegacyBase(contract.path, currentBytes))) {
+        notes.push('Check cloudflare.config.ts manually. Review no_fetch_redirect_error and add fetch_redirect_error ' +
+          'to worker.compatibilityFlags if needed, preserving other flags. See guides/worker-redirect.md.')
+      }
+      if (!required) continue
+    }
     const codeText = stripJsCommentsAndStrings(currentText)
     const runtimeExports = extractTopLevelRuntimeExports(currentText)
     const missing = contract.checks
@@ -431,7 +460,7 @@ export async function planSharedBaseUpgrades({
     }
   }
 
-  return { upgrades, conflicts }
+  return { upgrades, conflicts, notes }
 }
 
 function normalizeLineEndings(source) {
