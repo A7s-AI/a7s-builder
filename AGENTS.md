@@ -58,7 +58,7 @@ This repository is **a7S Builder** (MIT, by A7s AI). These instructions apply to
   - `type: breaking` requires `bump: major`, and any `bump: major` card is grouped under `### Breaking Changes`.
 - **Cutting a release**:
   1. Preview with `pnpm release:prepare --dry-run`, then run `pnpm release:prepare` to consume `.changesets/*.md`, bump synchronized version files, and prepend `CHANGELOG.md`.
-  2. Verify with `pnpm release:check && pnpm test`, commit, and push an annotated `vX.Y.Z` tag.
+  2. Run `pnpm release:check && pnpm test` and the required Launch rendering check below before committing and pushing an annotated `vX.Y.Z` tag.
   3. Pushing `v*` triggers `.github/workflows/release.yml`, which extracts English notes from `CHANGELOG.md` to publish the GitHub Release and deploys `builder.a7s.ai` via the official `cf` CLI (`CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`).
 
 ## 5. Required Quality Gates
@@ -73,6 +73,8 @@ pnpm release:check && pnpm test
 (cd website && pnpm install --frozen-lockfile && pnpm test && pnpm build && pnpm test:e2e)
 
 # 3. End-to-end generated full-module smoke test (in a disposable directory outside the repo)
+# Both Launch renders require Python 3, ffprobe and FFmpeg with libass, libx264, libmp3lame and AAC.
+node --test scripts/media-launch.integration.mjs
 pnpm create:starter --target /tmp/a7s-check --preset launch-assistant --add marketing,media,credit-packs,sandbox
 (cd /tmp/a7s-check && pnpm install --frozen-lockfile && pnpm run lint && pnpm typecheck && pnpm build && pnpm run test:core && pnpm run test:commerce && pnpm run test:marketing && pnpm run test:sandbox && STARTER_COMMERCE_FIXTURE="$PWD" pnpm run test:media && pnpm run deploy:check)
 ```

@@ -41,6 +41,8 @@ pnpm release:check && pnpm test
 (cd website && pnpm install --frozen-lockfile && pnpm test && pnpm build && pnpm test:e2e)
 
 # 3. Generated full-module smoke test (outside the repo; set -e / && stops immediately on any failure)
+# Both Launch renders require Python 3, ffprobe and FFmpeg with libass, libx264, libmp3lame and AAC.
+node --test scripts/media-launch.integration.mjs
 pnpm create:starter --target /tmp/a7s-pr-check --preset launch-assistant --add marketing,media,credit-packs,sandbox
 (
   set -e
@@ -82,5 +84,6 @@ pnpm create:starter --target /tmp/a7s-pr-check --preset launch-assistant --add m
 ### 提交 PR 前必跑质检
 
 请在提交前完整运行上方英文段列出的 `pnpm release:check`、`pnpm test`、`website/` 测试与生成项目全量 `lint` / `typecheck` / `build` / `test:*` / `deploy:check`。
+完整媒体验收还须在仓库根目录运行 `node --test scripts/media-launch.integration.mjs`，两项渲染测试需要 Python 3、ffprobe 和支持 libass、libx264、libmp3lame 及 AAC 的 FFmpeg。
 
 Need help or reporting a security issue? See [SECURITY.md](SECURITY.md) or email `builder@a7s.ai`.

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
+import starter from '../../starter.json' with { type: 'json' }
 import { mediaHttp, liveTools, scopeTag, liveGuide, mediaHook } from '../../src/media/http.ts'
 import { configuration } from '../../src/media/config.ts'
 import { MediaService } from '../../src/media/service.ts'
@@ -366,9 +367,23 @@ test('the actual commerce adapter can refund a committed reservation after an in
 })
 
 const sample = file => fileURLToPath(new URL('../../public/sample/' + file, import.meta.url))
+const hasFile = path => statSync(new URL('../../' + path, import.meta.url), { throwIfNoEntry: false })?.isFile()
+// The source template has no installed markers. Standalone video also ships the sample film.
+const launchEnabled = starter.source === 'template' ||
+  (hasFile('src/features/installed/media.ts') && hasFile('src/features/installed/launch-assistant.ts'))
+
 test('launch runs all configured stages and stores the actual private 15-second film and asset bundle', {
-  skip: !existsSync(sample('launch-film.mp4')),
+  skip: !launchEnabled,
 }, async t => {
+  for (const path of [
+    'public/sample/launch-film.mp4',
+    'public/sample/poster.jpg',
+    'public/sample/voiceover.mp3',
+    'media/render.py',
+    'media/migrations/0001_media_jobs.sql',
+  ]) {
+    assert.ok(hasFile(path), 'Missing Launch fixture: ' + path)
+  }
   const { digest } = await import('../../src/media/contracts.ts')
   const rendererDir = fileURLToPath(new URL('../../media', import.meta.url))
   const code = [
