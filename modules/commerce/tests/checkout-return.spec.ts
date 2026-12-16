@@ -11,7 +11,7 @@ const retry = (page: Page) => page.locator('.commerce-note button').filter({ has
 const balance = (page: Page) => page.locator('#access strong').first()
 const delays = [2000, 4000, 7000, 11000, 15000]
 
-async function checkout(page: Page, { subscription = false, paidOnReturn = false } = {}) {
+async function checkout(page: Page, { subscription = false, paidOnReturn = false, canGoogle = false } = {}) {
   const now = Date.now()
   await page.clock.install({ time: now })
   await page.clock.pauseAt(now + 60_000)
@@ -26,7 +26,7 @@ async function checkout(page: Page, { subscription = false, paidOnReturn = false
     const order = { ...product, id: 'purchased', provider: 'waffo', created: 1, status: state.paid ? 'paid' : 'open',
       subscriptionStatus: state.activated ? 'active' : null }
     switch (url.pathname.split('/').pop()) {
-      case 'status': return reply({ status: 'ready' })
+      case 'status': return reply({ status: 'ready', canGoogle })
       case 'account': {
         const settings = { profile: { name: '', lowBalance: false, revision: 0 }, method: 'email', emailVerified: true,
           sessions: [], blockingSubscriptions: state.activated ? [order] : [] }
@@ -67,6 +67,14 @@ async function tick(page: Page, delay: number, path = 'billing') {
   await page.clock.runFor(0)
 }
 
+function visibility(page: Page, hidden: boolean) {
+  return page.evaluate(value => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: value ? 'hidden' : 'visible' })
+    Object.defineProperty(document, 'hidden', { configurable: true, value })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, hidden)
+}
+
 test('a delayed Waffo payment updates in place without newer AbortSignal helpers', async ({ page }) => {
   const errors: Error[] = []
   page.on('pageerror', error => errors.push(error))
@@ -102,6 +110,35 @@ test('five pending reads at 2, 6, 13, 24 and 39 seconds stop, but manual retry s
   expect(state.checkouts).toBe(1)
 })
 
+test('a failed Google link leaves payment retry available after the background deadline', async ({ page }) => {
+  const state = await checkout(page, { canGoogle: true })
+  await page.route('**/api/commerce/auth/google/link', route => route.fulfill({
+    json: { url: '/account?lang=en&returnTo=%2Faccount%23sessions&auth=failed' },
+  }))
+  await page.getByLabel(settingsCopy.en.linkGoogle).fill('customer@example.com')
+  await page.getByRole('button', { name: settingsCopy.en.linkGoogle }).click()
+  await expect(page.getByText(messages.en.invalid)).toBeVisible()
+  await expect(page.getByText(messages.en.pending)).toBeVisible()
+  const name = page.locator('#profile input:not([type=checkbox])')
+  await name.fill('Draft')
+  const reads = state.reads
+  await visibility(page, true)
+  await page.clock.fastForward(60_000)
+  expect(await marker(page)).toBeNull()
+  state.paid = true
+  await visibility(page, false)
+  await expect(page.locator('#orders summary')).toContainText(statusLabel('en', 'open'))
+  await expect(balance(page)).toHaveText('0')
+  await retry(page).click()
+  await expect(page.locator('#orders summary')).toContainText(statusLabel('en', 'paid'))
+  await expect(balance(page)).toHaveText('100')
+  await expect(page.getByText(messages.en.pending)).toHaveCount(0)
+  await expect(page.getByText(messages.en.invalid)).toBeVisible()
+  await expect(name).toHaveValue('Draft')
+  expect(state.reads).toBe(reads + 1)
+  expect(state.checkouts).toBe(1)
+})
+
 test('subscription payment and activation arrive on separate polls', async ({ page }) => {
   const state = await checkout(page, { subscription: true })
   state.paid = true
@@ -115,6 +152,25 @@ test('subscription payment and activation arrive on separate polls', async ({ pa
   await expect(page.locator('#delete-account article code')).toHaveText('purchase')
   await expect(retry(page)).toHaveCount(0)
   expect(await marker(page)).toBeNull()
+})
+
+test('activation refreshes the period and credits in an expanded paid order', async ({ page }) => {
+  const state = await checkout(page, { subscription: true })
+  state.paid = true
+  await tick(page, 2000, 'account?settings=1')
+  await expect(page.locator('#orders summary')).toContainText(statusLabel('en', 'paid'))
+  await page.route('**/api/commerce/charges?id=purchased', route => route.fulfill({
+    json: [{ amount: 1000, currency: 'USD', refunded: 0, held: 0, spent: 0,
+      units: state.activated ? 100 : 0, starts: state.activated ? 1736942400 : null, expires: state.activated ? 1739620800 : null }],
+  }))
+  await page.locator('#orders summary').click()
+  const charge = page.locator('#orders details[open] .commerce-charge')
+  await expect(charge).toBeVisible()
+  await expect(charge.locator('p')).toHaveCount(0)
+  state.activated = true
+  await tick(page, 4000)
+  await expect(charge.locator('p').first()).toContainText(/2025 – .*2025/)
+  await expect(charge).toContainText(settingsCopy.en.credits + ' 100')
 })
 
 test('a first paid billing response repairs an earlier stale entitlements snapshot', async ({ page }) => {
@@ -184,11 +240,6 @@ for (const changed of ['scope', 'session']) {
 
 test('hiding the tab cancels an in-flight read and resumes the remaining budget', async ({ page }) => {
   const state = await checkout(page)
-  const visibility = (hidden: boolean) => page.evaluate(value => {
-    Object.defineProperty(document, 'visibilityState', { configurable: true, value: value ? 'hidden' : 'visible' })
-    Object.defineProperty(document, 'hidden', { configurable: true, value })
-    document.dispatchEvent(new Event('visibilitychange'))
-  }, hidden)
 
   const path = '**/api/commerce/billing'
   const started = page.waitForRequest(path)
@@ -199,11 +250,11 @@ test('hiding the tab cancels an in-flight read and resumes the remaining budget'
   }, { times: 1 })
   await page.clock.fastForward(2000)
   await started
-  await visibility(true)
+  await visibility(page, true)
   await failed
   await page.clock.fastForward(5000)
   expect(state.reads).toBe(1)
-  await visibility(false)
+  await visibility(page, false)
   for (const delay of delays.slice(1)) await tick(page, delay)
   expect(state.reads).toBe(5)
   await expect.poll(() => marker(page)).toBeNull()

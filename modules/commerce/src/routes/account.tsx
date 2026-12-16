@@ -104,7 +104,7 @@ function Account() {
   const copy = messages[language]
   const words = settingsCopy[language]
 
-  const retryPayment = useRef<(() => void) | undefined>(undefined)
+  const [retryPayment, setRetryPayment] = useState<() => void>()
 
   function watchPayment(snapshot: Dashboard, options: { signal: AbortSignal; scope: string; session?: string }) {
     const { space } = snapshot
@@ -114,7 +114,7 @@ function Account() {
         ? { ...previous, ...patch } : previous)
     }
 
-    retryPayment.current = watchCheckout(space, snapshot.billing.orders, options.signal, async (id, signal, initialPaid) => {
+    const retry = watchCheckout(space, snapshot.billing.orders, options.signal, async (id, signal, initialPaid) => {
       const request = { ...options, signal }
       const billing = initialPaid ? snapshot.billing : await api<Billing>('billing', request)
       const order = billing.orders.find(item => item.id === id)
@@ -134,16 +134,13 @@ function Account() {
         if (order.status === 'paid' && !access.subscriptions.includes(id)) return false
       }
       return true
-    }, () => {
-      retryPayment.current = undefined
-      setNotice(previous => previous === 'pending' ? undefined : previous)
-    }, () => void refresh('changed'))
-    if (retryPayment.current) setNotice(previous => previous ?? 'pending')
+    }, () => setRetryPayment(undefined), () => void refresh('changed'))
+    setRetryPayment(() => retry)
   }
 
   async function refresh(message?: Notice) {
     focused.current?.abort()
-    retryPayment.current = undefined
+    setRetryPayment(undefined)
     const controller = new AbortController()
     focused.current = controller
     const signal = controller.signal
@@ -273,18 +270,22 @@ function Account() {
       void refreshRef.current()
     }
     window.addEventListener('hashchange', receiveLink)
-    const resumed = () => { if (document.visibilityState === 'visible' && !retryPayment.current) void refreshRef.current() }
     const restored = (event: PageTransitionEvent) => { if (event.persisted) resetRef.current() }
-    document.addEventListener('visibilitychange', resumed)
     window.addEventListener('pageshow', restored)
     return () => {
       unsubscribe()
-      document.removeEventListener('visibilitychange', resumed)
       window.removeEventListener('hashchange', receiveLink)
       window.removeEventListener('pageshow', restored)
       focused.current?.abort()
     }
   }, [])
+
+  useEffect(() => {
+    if (retryPayment) return
+    const resumed = () => { if (document.visibilityState === 'visible') void refreshRef.current() }
+    document.addEventListener('visibilitychange', resumed)
+    return () => document.removeEventListener('visibilitychange', resumed)
+  }, [retryPayment])
 
   function changeLanguage(value: string) {
     const language = locale(value)
@@ -413,7 +414,10 @@ function Account() {
       {banner && <p className="commerce-note" role="status">{words[banner]}</p>}
       {notice && <p className="commerce-note" role="status">{copy[notice]}
         {['error', 'unavailable', 'changed', 'pending'].includes(notice) && <button type="button" disabled={busy}
-          onClick={() => notice === 'pending' ? retryPayment.current?.() : void refresh()}>{words.retry}</button>}
+          onClick={() => void refresh()}>{words.retry}</button>}
+      </p>}
+      {retryPayment && <p className="commerce-note" role="status">{copy.pending}
+        <button type="button" disabled={busy} onClick={retryPayment}>{words.retry}</button>
       </p>}
       {!service ? null : service.status === 'protected_demo' ? <p>{copy.unavailable}</p>
         : service.status === 'setup' ? help(copy.setupLocal)
