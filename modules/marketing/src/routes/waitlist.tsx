@@ -1,13 +1,15 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
+import { publicHref } from '../locale-paths'
 import { recordWaitlistSignup } from '../analytics'
 import { MarketingLayout, useMarketingLocale } from '../marketing/MarketingLayout'
 import { normalizeEmail, normalizeWaitlistSource } from '../marketing/waitlist-api'
-import { buildHeadMeta } from '../seo'
+import { publicHead } from '../public-head'
+import { marketingCopy } from '../marketing/i18n'
 import { officialDemo, siteSeo, testProtection } from '../studio/site'
 
 export const Route = createFileRoute('/waitlist')({
-  head: () => buildHeadMeta({
+  head: () => publicHead({
     title: `Waitlist · ${siteSeo.siteName || 'Launch Studio'}`,
     description: 'Join the waitlist and receive product launch updates.',
     siteName: siteSeo.siteName,
@@ -16,6 +18,9 @@ export const Route = createFileRoute('/waitlist')({
     ogImage: siteSeo.ogImage,
     twitterCard: siteSeo.twitterCard,
     robots: { officialDemo, testProtection },
+  }, locale => {
+    const copy = marketingCopy(locale)
+    return { title: copy.nav.waitlist + ' · ' + (siteSeo.siteName || 'Launch Studio'), description: copy.waitlist.subtitle }
   }),
   component: WaitlistPage,
 })
@@ -29,7 +34,6 @@ function WaitlistPage() {
   const [previewNotice, setPreviewNotice] = useState<string | null>(null)
   const [isError, setIsError] = useState(false)
   const w = copy.waitlist
-  const suffix = `?lang=${locale}`
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
@@ -159,7 +163,7 @@ function WaitlistPage() {
             )}
             <p className="mkt-status" style={{ opacity: 0.7 }}>
               {w.privacyLead}
-              <a href={`/privacy${suffix}`}>{w.privacyLink}</a>.
+              <a href={publicHref('/privacy', locale)}>{w.privacyLink}</a>.
             </p>
           </div>
         </div>

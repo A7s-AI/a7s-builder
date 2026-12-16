@@ -3,6 +3,7 @@ export interface SiteSeoConfig {
   title?: string
   description?: string
   siteUrl?: string
+  localePaths?: Record<string, string[]>
   ogImage?: string
   twitterCard?: 'summary' | 'summary_large_image'
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { languageNames, type Locale } from '../i18n'
+import { publicHref, publicLocale, switchPublicLocale } from '../locale-paths'
 import { initialLocale, supportedLanguage } from '../studio/locale'
 import { getLegalDocument, legalUi, type LegalDocumentKind } from './content'
 import './legal.css'
@@ -9,7 +10,7 @@ export function LegalPage({ kind }: { kind: LegalDocumentKind }) {
 
   useEffect(() => {
     try {
-      const requested = supportedLanguage(new URLSearchParams(location.search).get('lang'))
+      const requested = publicLocale(new URL(location.href)) ?? supportedLanguage(new URLSearchParams(location.search).get('lang'))
       const preferred = requested ?? supportedLanguage(window.localStorage.getItem('starter.language'))
       if (preferred) setLocale(preferred)
     } catch { /* Optional browser preference. */ }
@@ -20,6 +21,7 @@ export function LegalPage({ kind }: { kind: LegalDocumentKind }) {
   }, [locale])
 
   function chooseLocale(next: Locale) {
+    if (switchPublicLocale(next)) return
     setLocale(next)
     const url = new URL(location.href)
     url.searchParams.set('lang', next)
@@ -31,16 +33,15 @@ export function LegalPage({ kind }: { kind: LegalDocumentKind }) {
 
   const ui = legalUi[locale]
   const doc = getLegalDocument(locale, kind)
-  const suffix = `?lang=${locale}`
 
   return (
     <div className="legal-shell">
       <header className="legal-header">
         <nav className="legal-nav" aria-label="Legal navigation">
-          <a href={'/' + suffix}>{ui.home}</a>
-          <a href={'/privacy' + suffix} aria-current={kind === 'privacy' ? 'page' : undefined}>{ui.privacy}</a>
-          <a href={'/terms' + suffix} aria-current={kind === 'terms' ? 'page' : undefined}>{ui.terms}</a>
-          <a href={'/refund' + suffix} aria-current={kind === 'refund' ? 'page' : undefined}>{ui.refund}</a>
+          <a href={publicHref('/', locale)}>{ui.home}</a>
+          <a href={publicHref('/privacy', locale)} aria-current={kind === 'privacy' ? 'page' : undefined}>{ui.privacy}</a>
+          <a href={publicHref('/terms', locale)} aria-current={kind === 'terms' ? 'page' : undefined}>{ui.terms}</a>
+          <a href={publicHref('/refund', locale)} aria-current={kind === 'refund' ? 'page' : undefined}>{ui.refund}</a>
         </nav>
         <label>
           <span className="sr-only">Language</span>
@@ -70,9 +71,9 @@ export function LegalPage({ kind }: { kind: LegalDocumentKind }) {
       <footer className="legal-footer">
         <span>{ui.footerHint}</span>
         <nav className="legal-nav" aria-label="Footer legal links">
-          <a href={'/privacy' + suffix}>{ui.privacy}</a>
-          <a href={'/terms' + suffix}>{ui.terms}</a>
-          <a href={'/refund' + suffix}>{ui.refund}</a>
+          <a href={publicHref('/privacy', locale)}>{ui.privacy}</a>
+          <a href={publicHref('/terms', locale)}>{ui.terms}</a>
+          <a href={publicHref('/refund', locale)}>{ui.refund}</a>
         </nav>
       </footer>
     </div>
