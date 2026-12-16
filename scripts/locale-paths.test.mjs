@@ -26,7 +26,9 @@ test('a generated marketing site only advertises configured translations and pre
   const request = (path, lang = 'fr', method = 'GET') => fetch(server.url + path, {
     method, headers: { 'Accept-Language': lang }, redirect: 'manual', signal: AbortSignal.timeout(15000),
   })
+  const repeated = 'source=email&k=1&source=&flag&k=2&note=hello%20world'
   for (const [from, to] of [
+    ['/pricing?lang=zh&' + repeated, '/zh/pricing?' + repeated],
     ['/?lang=zh-CN', '/zh'], ['/zh/', '/zh'], ['/pricing?lang=en', '/pricing'],
     ['/pricing?plan=trial&lang=zh&source=email', '/zh/pricing?plan=trial&source=email'],
     ['/zh/pricing?lang=de', '/zh/pricing'], ['/en/pricing', '/pricing'],
@@ -36,6 +38,11 @@ test('a generated marketing site only advertises configured translations and pre
     assert.equal(response.headers.get('location'), to, from)
     assert.equal((await request(to)).status, 200, to)
   }
+  // Also guard routes outside the language mapping against a second 307.
+  for (const path of ['/pricing', '/blog', '/studio']) {
+    assert.equal((await request(path + '?' + repeated)).status, 200, path)
+  }
+  assert.equal((await request('/zh/pricing?k=%5B1%2C2%5D')).status, 200)
   assert.equal((await request('/privacy?lang=zh', 'en', 'HEAD')).status, 301)
   for (const [path, lang] of [['/', 'en'], ['/zh', 'zh'], ['/pricing', 'en'], ['/zh/pricing', 'zh'], ['/de/pricing', 'de'], ['/zh/privacy', 'zh']]) {
     const res = await request(path, lang === 'en' ? 'zh' : 'en')
