@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { modes } from '../src/catalog'
 import { expect, type Page } from '@playwright/test'
 import { translations } from '../src/i18n'
+import { words } from '../src/studio/words'
 import { test } from './fixtures'
 import site from '../site.config.json' with { type: 'json' }
 import starter from '../starter.json' with { type: 'json' }
@@ -60,6 +61,28 @@ test('starts the generated project with the selected modules', async ({ page }) 
     const response = await page.request.post('/api/generate', { data: { kind: mode, intro: 'Selected module fixture.' } })
     expect(await response.json()).toMatchObject({ mode: 'demo', assets: expect.any(Array) })
   }
+})
+
+test('does not prompt a signed-in visitor to sign in while restoring Studio', async ({ page }) => {
+  test.skip(!activeModes.length, 'Requires a Studio tool.')
+  await captureEvents(page)
+  await login(page)
+  let release!: () => void
+  const held = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/api/config', async route => {
+    await held
+    await route.continue()
+  })
+  try {
+    await Promise.all([page.waitForRequest('**/api/config'), page.reload({ waitUntil: 'domcontentloaded' })])
+    await expect(page.locator('.login-panel').getByRole('status')).toHaveText(words.en.loading)
+    expect(await page.getByText(english.login, { exact: true }).count()).toBe(0)
+    if (official) {
+      await expect(page.locator('.homebar .primary')).toHaveText(english.workspace)
+      await expect(page.getByRole('dialog')).toHaveAccessibleName(english.workspace)
+    }
+  } finally { release() }
+  await expect(page.getByLabel(english.brief)).toBeVisible()
 })
 
 test.describe('full launch preset', () => {
