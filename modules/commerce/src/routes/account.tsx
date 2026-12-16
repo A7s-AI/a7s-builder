@@ -92,6 +92,7 @@ function Account() {
   const [pendingInvite, setPendingInvite] = useState('')
   const [requestedSku, setRequestedSku] = useState('')
   const [passwordMode, setPasswordMode] = useState<'login' | 'register' | 'forgot'>('login')
+  const [emailLink, setEmailLink] = useState<{ address: string; sent: boolean }>()
   const [emailTurnstileToken, setEmailTurnstileToken] = useState('')
   const [emailTurnstileReset, setEmailTurnstileReset] = useState(0)
   const [passwordTurnstileToken, setPasswordTurnstileToken] = useState('')
@@ -162,6 +163,7 @@ function Account() {
       ])
       if (signal.aborted) return
       const snapshot = { space, access, billing, memberRows }
+      setEmailLink(undefined)
       setDashboard(snapshot)
       if (readiness.status === 'ready') watchPayment(snapshot, options)
     } catch (error) {
@@ -177,6 +179,7 @@ function Account() {
 
   function reset() {
     setLogin('')
+    setEmailLink(undefined)
     setEmailTurnstileToken('')
     setPasswordTurnstileToken('')
     setEmailTurnstileReset(value => value + 1)
@@ -262,6 +265,7 @@ function Account() {
       const nextReset = params.get('reset')
       const nextInvite = params.get('invite')
       if ((!code && !nextVerify && !nextReset && !nextInvite) || official) return
+      setEmailLink(undefined)
       if (code) setLogin(code)
       if (nextVerify) setVerifyToken(nextVerify)
       if (nextReset) setResetToken(nextReset)
@@ -346,7 +350,11 @@ function Account() {
           ...(action === 'login' && emailTurnstileToken ? { turnstileToken: emailTurnstileToken } : {}),
         }
       const result = await api<{ url?: string }>(action, { form, signal })
-      if (action === 'login') return setNotice('sent')
+      if (action === 'login') {
+        // Keep the receipt through session checks when the user returns from their inbox.
+        if (service?.turnstileSiteKey && email) return setEmailLink({ address: email, sent: true })
+        return setNotice('sent')
+      }
       if (action === 'google' && result.url) return location.assign(result.url)
       announceChange()
       setLogin('')
@@ -360,14 +368,12 @@ function Account() {
     } catch (error) {
       if (signal.aborted) return
       if (noticeFor(error) === 'invalid') setLogin('')
+      if (action === 'login' && service?.turnstileSiteKey) setEmailTurnstileReset(value => value + 1)
       setNotice(noticeFor(error))
     } finally {
       if (!signal.aborted) {
         setBusy(false)
-        if (action === 'login' && service?.turnstileSiteKey) {
-          setEmailTurnstileToken('')
-          setEmailTurnstileReset(value => value + 1)
-        }
+        if (action === 'login') setEmailTurnstileToken('')
       }
     }
   }
@@ -453,6 +459,10 @@ function Account() {
           <span className="commerce-eyebrow">{eyebrow}</span>
           <h1>{copy.loginHeading}</h1>
           {login ? <button type="button" className="commerce-primary" disabled={busy} onClick={() => void signIn('redeem')}>{copy.open}</button>
+            : emailLink?.sent && service.canEmail ? <>
+              <p className="commerce-note" role="status">{copy.sent}</p>
+              <button type="button" onClick={() => setEmailLink({ ...emailLink, sent: false })}>{copy.editEmail}</button>
+            </>
             : <>
               {(service.canGoogle || service.canEmail || service.canPassword) && <p>{words.signUp}</p>}
               {service.canGoogle && <button type="button" className="commerce-oauth" disabled={busy} onClick={() => void signIn('google')}>{words.google}</button>}
@@ -460,14 +470,14 @@ function Account() {
                 event.preventDefault()
                 void signIn('login', String(new FormData(event.currentTarget).get('email')))
               }}>
-                <label>{copy.email}<input type="email" name="email" required maxLength={254} autoComplete="email" /></label>
+                <label>{copy.email}<input type="email" name="email" defaultValue={emailLink?.address} required maxLength={254} autoComplete="email" /></label>
                 <TurnstileWidget
                   siteKey={service.turnstileSiteKey}
                   action="login"
                   resetKey={emailTurnstileReset}
                   onToken={setEmailTurnstileToken}
                 />
-                <button type="submit" className="commerce-primary" disabled={busy}>{copy.send}</button>
+                <button type="submit" className="commerce-primary" disabled={busy || (!!service.turnstileSiteKey && !emailTurnstileToken)}>{copy.send}</button>
               </form>}
               {service.canPassword && <form onSubmit={async event => {
                 event.preventDefault()
