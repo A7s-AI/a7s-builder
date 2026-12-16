@@ -19,6 +19,7 @@
 #
 #   Build-time shell flags (set before `cf build` / `cf deploy`, NOT in `.dev.vars`):
 #     - `STARTER_COMMERCE_ACTIVE=true`, `STARTER_COMMERCE_PASSWORD=true`,
+#       `STARTER_COMMERCE_GOOGLE_ONE_TAP=true` (optional, HTTPS, independent of redirect OAuth),
 #       `STARTER_COMMERCE_GOOGLE=true`, `STARTER_COMMERCE_EMAIL=true`,
 #       `STARTER_STRIPE_ENABLED=true`, `STARTER_DODO_ENABLED=true`,
 #       `STARTER_WAFFO_ENABLED=true`                  -> read by `commerce/bindings.ts`
@@ -101,7 +102,9 @@
 # Remember to enable the matching `STARTER_COMMERCE_*` build flags before `cf build`.
 # ------------------------------------------------------------------------------
 # COMMERCE_AUTH_SECRET=
+# Web client ID for either Google flow. Only One Tap exposes this public ID to the browser.
 # COMMERCE_GOOGLE_ID=
+# Only for redirect OAuth and explicit linking. Never expose this secret to the browser.
 # COMMERCE_GOOGLE_SECRET=
 # COMMERCE_REVIEW_OWNER=owner@your-domain.example
 # COMMERCE_CATALOG=

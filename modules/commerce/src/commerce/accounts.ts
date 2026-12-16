@@ -8,6 +8,7 @@ export interface IdentityEnv extends MailEnv {
   COMMERCE_AUTH_SECRET?: string
   COMMERCE_ORIGIN?: string
   COMMERCE_GOOGLE_ID?: string
+  COMMERCE_GOOGLE_ONE_TAP?: string
   COMMERCE_GOOGLE_SECRET?: string
   COMMERCE_TEAMS?: string
   COMMERCE_AGENT?: string

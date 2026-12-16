@@ -68,6 +68,53 @@ export function googleEnabled(env: IdentityEnv) {
   return Boolean(env.COMMERCE_ORIGIN?.startsWith('https://') && env.COMMERCE_GOOGLE_ID?.trim() && env.COMMERCE_GOOGLE_SECRET?.trim())
 }
 
+export function googleOneTapClientId(env: IdentityEnv) {
+  if (env.COMMERCE_GOOGLE_ONE_TAP === 'true' && env.COMMERCE_ORIGIN?.startsWith('https://')) {
+    return env.COMMERCE_GOOGLE_ID?.trim() || undefined
+  }
+}
+
+// Keep One Tap independent of a pending OAuth redirect or explicit account link.
+const oneTapBinding = '__Host-starter_one_tap'
+const oneTapCookie = (secret: string) =>
+  `${oneTapBinding}=${secret}; Path=/; Max-Age=${secret ? 600 : 0}; Secure; HttpOnly; SameSite=Strict`
+
+function readBinding(request: Request, name: string) {
+  return request.headers.get('Cookie')?.split(';').map(part => part.trim())
+    .find(part => part.startsWith(name + '='))?.slice(name.length + 1)
+}
+
+export async function beginGoogleOneTap(db: Database, request: Request) {
+  // Tabs share a short-lived browser binding but each gets its own single-use nonce.
+  const existing = readBinding(request, oneTapBinding)
+  const verifier = validToken(existing) ? existing : token()
+  const nonce = token()
+  await db.batch([
+    sql(db, 'DELETE FROM starter_oauth_requests WHERE expires <= unixepoch()'),
+    sql(db, `INSERT INTO starter_oauth_requests (state_hash, binding_hash, expires, language, destination)
+      VALUES (?, ?, unixepoch()+600, 'en', 'one-tap')`, await digest('one-tap:' + nonce), await digest(verifier)),
+  ])
+  return { nonce, cookie: oneTapCookie(verifier) }
+}
+
+export async function finishGoogleOneTap(db: Database, env: IdentityEnv, request: Request, data: Record<string, unknown>, headers: HeadersInit) {
+  const client = googleOneTapClientId(env)
+  const verifier = readBinding(request, oneTapBinding)
+  const { nonce, credential } = data
+  if (!client || !validToken(verifier) || !validToken(nonce)) throw failed()
+  // Consume before fetching keys. A given challenge can authorize only one verification attempt.
+  const flow = await sql(db, `DELETE FROM starter_oauth_requests WHERE state_hash = ? AND binding_hash = ?
+    AND destination = 'one-tap' AND expires > unixepoch() RETURNING 1`,
+    await digest('one-tap:' + nonce), await digest(verifier)).first()
+  if (!flow) throw failed()
+  const identity = await googleIdentity(credential, client, nonce).catch(() => { throw failed() })
+  const subjectHash = await loginHash(env, 'google:' + identity.sub)
+  const result = new Headers(headers)
+  result.append('Set-Cookie', oneTapCookie(''))
+  result.append('Set-Cookie', await googleSession(db, subjectHash, new URL(request.url), request))
+  return Response.json({ signedIn: true }, { headers: result })
+}
+
 const cookie = (secret: string) =>
   `${binding}=${secret}; Path=/; Max-Age=${secret ? 600 : 0}; Secure; HttpOnly; SameSite=Lax`
 
@@ -150,7 +197,7 @@ function decode(value: string) {
   return Uint8Array.from(atob(value.replaceAll('-', '+').replaceAll('_', '/')), char => char.charCodeAt(0))
 }
 
-async function googleIdentity(idToken: unknown, client: string, verifier: string): Promise<{ sub: string; email?: string }> {
+async function googleIdentity(idToken: unknown, client: string, expectedNonce: string): Promise<{ sub: string; email?: string }> {
   if (typeof idToken !== 'string' || idToken.length > 16384) throw failed()
   const segments = idToken.split('.')
   if (segments.length !== 3) throw failed()
@@ -166,7 +213,7 @@ async function googleIdentity(idToken: unknown, client: string, verifier: string
   const { iss, sub, aud, azp, exp, iat, nonce, email_verified, email } = parse(body)
   if (![issuer, 'accounts.google.com'].includes(iss) || aud !== client || (azp !== undefined && azp !== client) ||
     !Number.isSafeInteger(exp) || exp <= now() || !Number.isSafeInteger(iat) || iat > now() + 60 || iat < now() - 660 ||
-    typeof sub !== 'string' || !sub || sub.length > 255 || email_verified !== true || nonce !== await digest('nonce:' + verifier)) {
+    typeof sub !== 'string' || !sub || sub.length > 255 || email_verified !== true || nonce !== expectedNonce) {
     throw failed()
   }
   return { sub, email: typeof email === 'string' ? email : undefined }
@@ -183,8 +230,7 @@ export async function finishGoogle(db: Database, env: IdentityEnv, request: Requ
   result.append('Set-Cookie', cookie(''))
   try {
     const state = url.searchParams.get('state')
-    const verifier = request.headers.get('Cookie')?.split(';').map(part => part.trim())
-      .find(part => part.startsWith(binding + '='))?.slice(binding.length + 1)
+    const verifier = readBinding(request, binding)
     if (!validToken(state) || !validToken(verifier)) throw failed()
     const flow = await sql(db, `DELETE FROM starter_oauth_requests WHERE state_hash = ? AND binding_hash = ?
       AND expires > unixepoch() RETURNING language, destination`, await digest(state), await digest(verifier))
@@ -207,7 +253,7 @@ export async function finishGoogle(db: Database, env: IdentityEnv, request: Requ
       }),
     })
     if (!response.ok) throw failed()
-    const identity = await googleIdentity((await response.json()).id_token, env.COMMERCE_GOOGLE_ID!, verifier)
+    const identity = await googleIdentity((await response.json()).id_token, env.COMMERCE_GOOGLE_ID!, await digest('nonce:' + verifier))
     const subjectHash = await loginHash(env, 'google:' + identity.sub)
 
     if (isLinkFlow) {
@@ -267,29 +313,28 @@ export async function finishGoogle(db: Database, env: IdentityEnv, request: Requ
       return new Response(null, { status: 303, headers: result })
     }
 
-    // Standard Google sign-in: ONLY follow an explicitly verified link in starter_identities.
-    // Never auto-merge based on an OAuth email claim alone.
-    let linkedUser: { user_id: string } | null = null
-    try {
-      linkedUser = await sql(db, `SELECT user_id FROM starter_identities
-        WHERE provider = 'google' AND subject_hash = ?`, subjectHash).first<{ user_id: string }>()
-    } catch (error) {
-      if (!isMissingTable(error, 'starter_identities')) throw error
-    }
-
-    if (linkedUser) {
-      result.append('Set-Cookie', await issueSessionForUser(db, linkedUser.user_id, url, request))
-      target.searchParams.set('auth', 'complete')
-    } else {
-      const key = 'google:' + subjectHash
-      const login = token()
-      await sql(db, 'INSERT INTO starter_login_links VALUES (?, ?, ?, NULL)', await digest(login), key, now() + 60).run()
-      result.append('Set-Cookie', await redeemLogin(db, login, url, request))
-      target.searchParams.set('auth', 'complete')
-    }
+    result.append('Set-Cookie', await googleSession(db, subjectHash, url, request))
+    target.searchParams.set('auth', 'complete')
   } catch {
     target.searchParams.set('auth', 'failed')
   }
   result.set('Location', target.href)
   return new Response(null, { status: 303, headers: result })
+}
+
+async function googleSession(db: Database, subjectHash: string, url: URL, request: Request) {
+  // Standard Google sign-in: ONLY follow an explicitly verified link in starter_identities.
+  // Never auto-merge based on an OAuth email claim alone.
+  let linkedUser: { user_id: string } | null = null
+  try {
+    linkedUser = await sql(db, `SELECT user_id FROM starter_identities
+      WHERE provider = 'google' AND subject_hash = ?`, subjectHash).first<{ user_id: string }>()
+  } catch (error) {
+    if (!isMissingTable(error, 'starter_identities')) throw error
+  }
+
+  if (linkedUser) return issueSessionForUser(db, linkedUser.user_id, url, request)
+  const login = token()
+  await sql(db, 'INSERT INTO starter_login_links VALUES (?, ?, ?, NULL)', await digest(login), 'google:' + subjectHash, now() + 60).run()
+  return redeemLogin(db, login, url, request)
 }

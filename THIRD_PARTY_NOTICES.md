@@ -4,6 +4,10 @@
 
 This repository and its generated projects include or reference the following third-party open-source assets, fonts, voices, container system packages, and upstream software packages.
 
+## Optional sign-in service
+
+- **Google Identity Services** — Sites opting into Google One Tap load the [Google-hosted JavaScript client](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid) on the sign-in form. The client and Google branding are served by Google and are not redistributed in this repository.
+
 ## Fonts (SIL OFL-1.1)
 
 - **Inter** — Designed by Rasmus Andersson. Licensed under the [SIL Open Font License 1.1](https://scripts.sil.org/OFL).
