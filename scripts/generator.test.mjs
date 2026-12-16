@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { configure } from './growth/site.mjs'
+import { previewPort, startPreview } from '../modules/marketing/tests/marketing/preview.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const scratch = fileURLToPath(new URL('../.scratch/', import.meta.url))
@@ -392,9 +393,10 @@ test('built marketing SSR follows linked posts, ignores unpublished files and ch
   await mkdir(join(blog, 'folder.md'), { recursive: true })
   await writeFile(join(blog, 'UPPER.MD'), '---\nslug: ghost-upper\nlang: fr\n---\nIgnored')
   await writeFile(join(blog, '.hidden.md'), '---\nslug: ghost-hidden\nlang: de\n---\nIgnored')
-  await writeFile(join(blog, 'post.md'), '---\nslug: news&notes\n---\nPublished')
+  await writeFile(join(blog, 'post.md'), '---\nslug: news&notes\ntitle: PostTitleMarker\n---\nPostBodyMarker')
+  await writeFile(join(blog, '../changelog.md'), '## ReleaseBodyMarker')
   await mkdir(join(blog, 'sub'))
-  await writeFile(join(blog, 'sub/source.md'), '---\nslug: not-a-real-post-slug\nlang: zh\n---\nLinked')
+  await writeFile(join(blog, 'sub/source.md'), '---\nslug: not-a-real-post-slug\nlang: zh\n---\nLinkedBodyMarker')
   await symlink('sub/source.md', join(blog, 'linked.md'))
 
   const env = { ...process.env, STARTER_REQUIRE_MARKETING_SSR: 'true' }
@@ -402,6 +404,32 @@ test('built marketing SSR follows linked posts, ignores unpublished files and ch
   const options = { cwd: target, env, stdio: 'pipe' }
   execFileSync('pnpm', ['install', '--frozen-lockfile'], options)
   execFileSync('pnpm', ['run', 'build'], options)
+  // A large Markdown library must not increase the browser entry or route chunks.
+  const assets = join(target, '.cloudflare/output/v1/workers/default/assets/assets')
+  const scripts = (await readdir(assets)).filter(file => file.endsWith('.js'))
+  assert.ok(scripts.length > 0)
+  for (const file of scripts) {
+    assert.doesNotMatch(await readFile(join(assets, file), 'utf8'), /(?:Post|Linked|Release)BodyMarker/, file)
+  }
+
+  const server = await startPreview(target, await previewPort())
+  try {
+    const html = async path => {
+      const response = await fetch(server.url + path, { signal: AbortSignal.timeout(15_000) })
+      assert.equal(response.status, 200, path)
+      return response.text()
+    }
+    const index = await html('/blog')
+    assert.match(index, /PostTitleMarker/)
+    assert.doesNotMatch(index, /BodyMarker/)
+    const post = await html('/blog/news&notes')
+    assert.match(post, /<p>PostBodyMarker<\/p>/)
+    assert.doesNotMatch(post, /(?:Linked|Release)BodyMarker/)
+    assert.match(await html('/changelog'), /<h2>ReleaseBodyMarker<\/h2>/)
+  } finally {
+    await server.close()
+  }
+
   // Run both marketing suites without the legacy transform flag removed in Node 26.
   execFileSync(process.execPath, [
     '--import', './tests/media/ts-resolution.mjs', '--test',
