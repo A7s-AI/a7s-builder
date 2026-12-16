@@ -35,6 +35,23 @@ node commerce/local.mjs --simulate-refund latest
 
 支付层基于可插拔的 `PaymentAdapter` 与策略注册表实现，按推荐顺序内置 **Waffo Pancake**（个人可开户 · AIGC 友好）、**Dodo Payments**（有海外公司且做非 AIGC 通用 SaaS 时费率最低；基于已绑定商品标价正向验算百分比与固定金额 `flat` 折扣券，彻底剥离税费独立核验折扣资格）与 **Stripe**（标准新购与续费周期自动履约；期中升降级折算差价单 `proration` 当前统一保留支付记录并转入人工复核队列 `proration_requires_review`，防止重叠周期双倍发分，待三家官方沙箱实测后按明确口径扩展），新增支付商无需改动核心编排逻辑。完整配置表、默认 `"defaultProvider": "waffo"` 的 `COMMERCE_CATALOG` 示例、独立测试站及验收步骤见 [支付沙箱联调手册](./setup.md#payment-provider-sandbox-verification)。本地可运行 `node commerce/local-smoke.mjs` 与 `node --test commerce/tests/*.test.ts` 验证本地 Worker、多通道邮件、原子条件限流、模拟支付签名、跨批次退款账本守恒与站主写操作审计。
 
+## 先选登录方式
+
+首次配置 Commerce 账户时，如果站主还没选过，AI 先问一次「只用 Cloudflare 邮箱链接，还是保留邮箱链接并加上 Google One Tap？」已有配置的项目升级时沿用原选择。
+
+1. **Cloudflare 邮箱链接（默认）**。配置发信域名和发件人，开启 `STARTER_COMMERCE_EMAIL=true` 并绑定 `COMMERCE_EMAIL_FROM`。访客收到邮件后点链接登录，无需配置 Google。
+2. **邮箱链接加 Google One Tap**。访客可以直接选择 Google 账号授权，免输密码、免查邮件。需要额外配置 Google Cloud。访客关闭提示或浏览器不展示时，仍可用邮箱。
+
+### 开启 Google One Tap
+
+选择后，AI 按[从 Google Cloud 到首次登录的配置教程](google-one-tap.zh-CN.md)逐屏带站主操作，先给出[客户端入口](https://console.cloud.google.com/auth/clients)和本站可直接粘贴的 HTTPS 来源。只开 One Tap 时，填「已获授权的 JavaScript 来源」，无需重定向 URI 或客户端密钥。
+
+构建时设置 `STARTER_COMMERCE_GOOGLE_ONE_TAP=true`，运行时绑定 `COMMERCE_GOOGLE_ID`。发布后在 `/account` 验证 Google 登录和取消后的邮箱登录。
+
+单开 One Tap 时，Google Identity Services（GIS）按钮使用弹窗。[Google 平台支持表](https://developers.google.com/identity/gsi/web/guides/supported-browsers)要求 iOS 上的 Google 登录按钮使用重定向模式。有付费老用户、面向 iOS 用户或需要主动绑定账户的站点，建议同时启用下文的 Google OAuth 跳转登录，并登记 `<origin>/api/commerce/google/callback`。这样会保留 One Tap 提示，按钮改走跳转流程。
+
+两个 Google 入口使用同一个 Google 身份。邮箱相同不会自动合并账户，用邮箱登录也可能进入另一个账户。查看原有订单时，请沿用上次的登录方式。
+
 ## 顾客登录和账户设置
 
 顾客登录只用于自建产品，按需启用。升级时沿用原身份密钥、数据库、环境标记和站点来源，并**成套发布** Commerce 运行时代码与顺序迁移至 `0008_consistency_and_hardening.sql`（切勿在旧版 Commerce 运行时上混入新版迁移）。升级前预检会自动核验重复 Owner、存量未退款重叠订阅付款及中间 5 列事件表形态；若存在多 Owner 团队请由人工确认后显式降级多余成员（`UPDATE starter_members SET role = 'member' WHERE account_id = '<account_id>' AND user_id = '<user_id>';`），若存在存量重叠付款请人工对账后再继续迁移，迁移预检绝不静默降级或冲销历史消费。

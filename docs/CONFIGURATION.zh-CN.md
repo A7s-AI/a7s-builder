@@ -41,6 +41,7 @@ a7S Builder 严格区分 **构建期配置**（由 `site.config.json` 与 Shell 
 | `STARTER_COMMERCE_TEAMS` | Commerce | `'false'` | 开启可选团队空间与成员邀请 |
 | `STARTER_COMMERCE_AGENT` | Commerce | `'false'` | 开启 `/account#keys` 用户级 Agent API 密钥 |
 | `STARTER_COMMERCE_PASSWORD` | Commerce | 未设 | 设为 `'true'` 开启 PBKDF2-SHA256 邮箱密码登录/找回/改密 |
+| `STARTER_COMMERCE_GOOGLE_ONE_TAP` | Commerce | 未设 | 设为 `'true'` 在 HTTPS 登录页启用 Google One Tap，独立于跳转登录。[Google Cloud 配置与登录验收](../modules/commerce/commerce/google-one-tap.zh-CN.md) |
 | `STARTER_COMMERCE_GOOGLE` | Commerce | 未设 | 设为 `'true'`（仅 HTTPS）开启 Google OpenID Connect |
 | `STARTER_COMMERCE_EMAIL` | 邮件 · 默认 | 未设 | 设为 `'true'` 自动绑定 **Cloudflare Email Service（`COMMERCE_EMAIL`，默认首选）** |
 | `STARTER_COMMERCE_MAIL_PROVIDER` | 邮件路由 | 自动 | 可选显式指定：`cloudflare` \| `resend` \| `smtp_relay`。显式设为 `cloudflare` 同样自动对称绑定 `COMMERCE_EMAIL` |
@@ -71,6 +72,7 @@ a7S Builder 严格区分 **构建期配置**（由 `site.config.json` 与 Shell 
 | `MEDIA_ACCEPTANCE_SUBJECT_HASH` / `MEDIA_ACCEPTANCE_TASK_KEY` / `MEDIA_ACCEPTANCE_QUOTE` | 仅当 `site.config.json` 设置 `media.acceptanceOnly: true` 时 | 单次验收闸门专用密钥（`template/media/config.ts`） |
 | `MEDIA_OWNER_LOGIN_HASH` | 站主工作室模式（`pnpm media:owner`） | 64 位 SHA-256 站主解锁码哈希（由脚本自动管理） |
 | `COMMERCE_AUTH_SECRET` | `STARTER_COMMERCE_ACTIVE=true` 时 | 必填 32+ 字符签名密钥 |
+| `COMMERCE_GOOGLE_ID` | `STARTER_COMMERCE_GOOGLE_ONE_TAP=true` 时 | 公开的 Web 客户端 ID，需在 Google Cloud 登记授权 JavaScript 来源。单独启用 One Tap 无需密钥 |
 | `COMMERCE_GOOGLE_ID` / `COMMERCE_GOOGLE_SECRET` | `STARTER_COMMERCE_GOOGLE=true` 时 | Google OAuth 凭证（回调 `<origin>/api/commerce/google/callback`） |
 | `COMMERCE_REVIEW_OWNER` | `STARTER_COMMERCE_REVIEW=true` 时 | `/owner/directory` 站主运营与复核授权邮箱 |
 | `COMMERCE_CATALOG` | 启用任意支付渠道或 `STARTER_COMMERCE_CATALOG=true` 时 | 商品目录 JSON（声明 `defaultProvider`、商品级 `provider`、`kind`：`subscription` \| `pack` \| `feature`、`amount`、`units`、`refs`） |

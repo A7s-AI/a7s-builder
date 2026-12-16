@@ -1,6 +1,6 @@
 # AGENTS.md — Engineering Rules for This a7S Builder Project
 
-This project was generated with **a7S Builder v1.0.11** (MIT, by A7s AI, `https://github.com/A7s-AI/a7s-builder`). Follow these rules whenever you extend, test, or deploy it with **Codex**, **Orca**, **Claude Code**, **Antigravity**, or any other coding agent.
+This project was generated with **a7S Builder v1.0.12** (MIT, by A7s AI, `https://github.com/A7s-AI/a7s-builder`). Follow these rules whenever you extend, test, or deploy it with **Codex**, **Orca**, **Claude Code**, **Antigravity**, or any other coding agent.
 
 ## 1. Non-Negotiable Ground Rules
 
@@ -32,6 +32,11 @@ Keep domain orchestration decoupled from external vendors by using the built-in 
 - **Payment Providers & Billing Policies (`src/commerce/providers/`)**:
   - Built-in full-loop support for **Waffo Pancake**, **Dodo Payments**, and **Stripe** across subscriptions, credit packs, and one-time unlocks.
   - Add new gateways via `registerPaymentProvider()` and `registerProviderPolicy()` without altering the D1 ledger state machine or numbered SQL migrations (`commerce/migrations/0001..0008`).
+- **Customer sign-in choice** (only when setting up Commerce accounts):
+  - Ask the site owner once in their language unless they already chose a method or have sign-in configured. Explain both options before asking. Cloudflare email links need only a configured sending domain and sender on Cloudflare. Visitors open a link in their inbox. Adding Google One Tap lets visitors authorize a Google account without a password or inbox visit, but requires Google Cloud consent settings, a Web client ID and authorized HTTPS JavaScript origins.
+  - Keep email available. Leave One Tap off unless expressly chosen. Preserve existing choices on upgrades.
+  - On opt-in, walk the owner through `commerce/google-one-tap.md` or `commerce/google-one-tap.zh-CN.md` in their language. Give them the [Clients page](https://console.cloud.google.com/auth/clients) and the exact HTTPS origin from the site configuration to paste into **Authorized JavaScript origins**. Resolve any missing origin first. Explain one screen and its success check at a time, skipping completed steps.
+  - Set `STARTER_COMMERCE_GOOGLE_ONE_TAP=true` at build time and bind the Web client ID as `COMMERCE_GOOGLE_ID` through the existing deployment file. One Tap alone needs no client secret or redirect URI. Never ask for that file in chat. Verify Google and email sign-in after an approved deployment.
 - **Transactional Mail (`src/commerce/mail/`)**:
   - Default channel: **Cloudflare Email Service** (`STARTER_COMMERCE_EMAIL=true` or `STARTER_COMMERCE_MAIL_PROVIDER=cloudflare` + `COMMERCE_EMAIL_FROM`).
   - Swappable to Resend (`STARTER_COMMERCE_RESEND=true`) or HTTPS SMTP Relay (`STARTER_COMMERCE_SMTP_RELAY=true`) via the `MailProvider` strategy.

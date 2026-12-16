@@ -18,6 +18,8 @@ export function commerceBindings() {
   const dodoArchive = vars.STARTER_DODO_KEEP_EXISTING === 'true'
   const stripe = vars.STARTER_STRIPE_ENABLED === 'true'
   const stripeArchive = vars.STARTER_STRIPE_KEEP_EXISTING === 'true'
+  const google = url.protocol === 'https:' && vars.STARTER_COMMERCE_GOOGLE === 'true'
+  const oneTap = url.protocol === 'https:' && vars.STARTER_COMMERCE_GOOGLE_ONE_TAP === 'true'
   const mailProvider = vars.STARTER_COMMERCE_MAIL_PROVIDER?.trim().toLowerCase()
   const useCloudflareMail = (vars.STARTER_COMMERCE_EMAIL === 'true' && (!mailProvider || mailProvider === 'cloudflare')) || mailProvider === 'cloudflare'
   const useResend = vars.STARTER_COMMERCE_RESEND === 'true' || mailProvider === 'resend'
@@ -34,9 +36,9 @@ export function commerceBindings() {
     COMMERCE_TEAMS: bindings.text(String(vars.STARTER_COMMERCE_TEAMS === 'true')),
     COMMERCE_AGENT: bindings.text(String(vars.STARTER_COMMERCE_AGENT === 'true')),
     ...(vars.STARTER_COMMERCE_PASSWORD === 'true' ? { COMMERCE_PASSWORD_AUTH: bindings.text('true') } : {}),
-    ...(vars.STARTER_COMMERCE_GOOGLE === 'true' && url.protocol === 'https:' ? {
-      COMMERCE_GOOGLE_ID: bindings.secret(), COMMERCE_GOOGLE_SECRET: bindings.secret(),
-    } : {}),
+    ...(google || oneTap ? { COMMERCE_GOOGLE_ID: bindings.secret() } : {}),
+    ...(google ? { COMMERCE_GOOGLE_SECRET: bindings.secret() } : {}),
+    ...(oneTap ? { COMMERCE_GOOGLE_ONE_TAP: bindings.text('true') } : {}),
     ...(hasAnyMail ? {
       COMMERCE_EMAIL_FROM: bindings.secret(),
       ...(mailProvider ? { COMMERCE_MAIL_PROVIDER: bindings.text(mailProvider) } : {}),

@@ -276,11 +276,14 @@ export function StudioApp() {
       </a> : null
   const signOut = config?.signedIn && config.access === 'code' &&
     <button type="button" className="text-button" disabled={locked} onClick={logout}>{text.signOut}</button>
+  const needsLogin = config?.access === 'code' && !config.signedIn &&
+    (!officialDemo || config.protected && !config.media?.requested)
+  const entryLabel = needsLogin ? text.login : text.workspace
   const loginPanel = <div className="login-panel">
-    <h2>{text.login}</h2>
+    {needsLogin && <h2>{text.login}</h2>}
     {!config ? error ? <button type="button" className="chip" onClick={() => { setError(null); void refresh() }}>{ui.retry}</button>
       : <p role="status">{ui.loading}</p>
-      : config.access === 'code' && (!officialDemo || config.protected && !config.media?.requested) ?
+      : needsLogin ?
         <form onSubmit={login}>
           <p>{officialDemo ? ui.loginHint : text.unlock}</p>
           <label htmlFor="access-code">{text.code}</label>
@@ -296,11 +299,11 @@ export function StudioApp() {
       <Brand official />
       <StartLinks locale={locale} />
       {language}
-      <button type="button" className="primary" disabled={!interactive} onClick={enter}>{allowTools ? text.workspace : text.login}</button>
+      <button type="button" className="primary" disabled={!interactive} onClick={enter}>{entryLabel}</button>
     </header>
     <Wish locale={locale} enter={enter} interactive={interactive}
       openGrowth={growthAvailable ? () => setGrowthRequested(true) : undefined} />
-    {(studio || growthRequested && !allowTools) && <Dialog locale={locale} title={text.login} close={leave}>{loginPanel}</Dialog>}
+    {(studio || growthRequested && !allowTools) && <Dialog locale={locale} title={entryLabel} close={leave}>{loginPanel}</Dialog>}
   </>
 
   function reset() {

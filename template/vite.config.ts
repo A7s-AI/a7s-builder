@@ -2,6 +2,7 @@ import { cloudflare } from '@cloudflare/vite-plugin'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import { assetHeaders } from './scripts/asset-headers.ts'
 import site from './site.config.json' with { type: 'json' }
 
 const officialDemo = 'officialDemo' in site && site.officialDemo === true
@@ -37,5 +38,6 @@ export default defineConfig(({ command, isPreview }) => ({
     }),
     tanstackStart(),
     react(),
+    assetHeaders,
   ],
 }))

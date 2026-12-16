@@ -185,6 +185,8 @@ test('canonical START.md enforces agent rules, preview-first flow, owner deploym
     'guides/analytics-admin.md',
     'guides/growth.md',
     'modules/commerce/commerce/setup.md',
+    'modules/commerce/commerce/google-one-tap.md',
+    'modules/commerce/commerce/google-one-tap.zh-CN.md',
     'modules/commerce/commerce/resources.md',
     'modules/marketing/marketing/setup.md',
     'modules/sandbox/sandbox/setup.md',
@@ -193,6 +195,13 @@ test('canonical START.md enforces agent rules, preview-first flow, owner deploym
     'template/media/setup.md',
   ]) {
     assert.ok(doc.includes('](' + repoBlob + guide), `START.md missing repo link: ${guide}`)
+  }
+  const agents = await read('template/AGENTS.md')
+  for (const suffix of ['.md', '.zh-CN.md']) {
+    const guide = 'google-one-tap' + suffix
+    assert.ok(agents.includes('commerce/' + guide))
+    const setup = await read('modules/commerce/commerce/setup' + suffix)
+    assert.ok(setup.includes('](' + guide + ')'))
   }
   const account = await read('modules/commerce/commerce/setup.md')
   assert.ok(account.includes('](resources.md)'))

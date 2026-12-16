@@ -4,6 +4,16 @@ All notable user-visible changes to **a7S Builder** are documented in this file.
 
 Format: [Semantic Versioning](https://semver.org/) · Release notes are generated from `.changesets/` cards via `pnpm release:prepare`.
 
+## v1.0.12
+
+Released 2026-12-16 · [Compare with v1.0.11](https://github.com/A7s-AI/a7s-builder/compare/v1.0.11...v1.0.12)
+
+### Bug Fixes
+
+- Marketing SSR tests now choose blog URLs from the Markdown posts in your project. This change affects tests only. If you use these tests, merge the changes to `tests/marketing/ssr-contracts.mjs` as needed, keeping your customizations. Thanks @netlogs (#12).
+- Studio no longer flashes a sign-in prompt while restoring an active session. For existing projects, merge the changes to `src/studio/StudioApp.tsx` and keep your customizations. Thanks @netlogs (#23).
+- The account page stops asking for Turnstile verification once a sign-in link has been sent. For existing Commerce projects, merge the changes to `src/routes/account.tsx` and `src/commerce/messages.ts` together, keeping your customizations and the `editEmail` label in all eight languages. Thanks @netlogs (#22).
+
 ## v1.0.11
 
 Released 2026-12-16 · [Compare with v1.0.10](https://github.com/A7s-AI/a7s-builder/compare/v1.0.10...v1.0.11)

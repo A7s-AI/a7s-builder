@@ -1,6 +1,6 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { languageNames, type Locale } from '../i18n'
-import { findBlogPost } from '../marketing/content'
+import { getBlogPost } from '../marketing/content.functions'
 import { MarketingLayout, useMarketingLocale } from '../marketing/MarketingLayout'
 import { buildHeadMeta } from '../seo'
 import { officialDemo, siteSeo, testProtection } from '../studio/site'
@@ -11,13 +11,13 @@ function languageBadge(lang: string): string {
 }
 
 export const Route = createFileRoute('/blog/$slug')({
-  loader: ({ params }) => {
-    const post = findBlogPost(params.slug)
+  loader: async ({ params }) => {
+    const post = await getBlogPost({ data: params.slug })
     if (!post) throw notFound()
     return { post }
   },
-  head: ({ params }) => {
-    const post = findBlogPost(params.slug)
+  head: ({ loaderData }) => {
+    const post = loaderData?.post
     if (!post) {
       return buildHeadMeta({
         title: `404 · ${siteSeo.siteName || 'Launch Studio'}`,
@@ -35,7 +35,7 @@ export const Route = createFileRoute('/blog/$slug')({
       description: post.summary || siteSeo.description,
       siteName: siteSeo.siteName,
       siteUrl: siteSeo.siteUrl,
-      canonicalPath: `/blog/${params.slug}`,
+      canonicalPath: `/blog/${post.slug}`,
       ogImage: siteSeo.ogImage,
       ogType: 'article',
       twitterCard: siteSeo.twitterCard,

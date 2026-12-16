@@ -221,7 +221,7 @@ test('the account page can be skipped without a mailbox, identity provider or pa
   expect(f.passwordless.length).toBe(0)
 })
 
-test('Turnstile resets single-use tokens on failed submit and mode switches across login and sign-up forms', async ({ page, baseURL }) => {
+test('Turnstile refreshes on retries and mode switches but stops after sending a sign-in link', async ({ page, baseURL }) => {
   test.setTimeout(60000)
   const f = fixture()
   const host = 'starter.example.test'
@@ -350,12 +350,39 @@ test('Turnstile resets single-use tokens on failed submit and mode switches acro
     await registerForm.locator('button[type="submit"]').click()
     await expect(nameField(page)).toBeVisible()
 
-    // 3) Sign out and verify magic-link email login form submits its own independent login token
+    // 3) A failed mail delivery consumes a token. Retrying must use a fresh one.
     await page.locator('.commerce-account-controls button').click()
-    const magicForm = page.locator('.commerce-login form').nth(0)
-    await magicForm.locator('input[name="email"]').fill('magic-ts@example.test')
-    await magicForm.locator('button[type="submit"]').click()
+    const magicForm = page.locator('.commerce-login form').first()
+    const address = magicForm.locator('input[name="email"]')
+    const send = magicForm.locator('button[type="submit"]')
+    const events = () => page.evaluate(() => (window as unknown as { __tsEvents: string[] }).__tsEvents)
+    await address.fill('magic-ts@example.test')
+    env.COMMERCE_EMAIL = { async send() { throw new Error('offline') } }
+    await send.click()
+    await expect(page.getByRole('status')).toContainText(messages.en.unavailable)
+    env.COMMERCE_EMAIL = f.env.COMMERCE_EMAIL
+    const beforeSuccess = await events()
+    await send.click()
     await expect(page.getByRole('status')).toHaveText(messages.en.sent)
+    expect(f.passwordless.at(-1)?.to).toBe('magic-ts@example.test')
+    expect(await events()).toEqual(beforeSuccess)
+    await expect(page.locator('.cf-turnstile')).toHaveCount(0)
+
+    // 4) Returning from the inbox still checks for a new session, without starting another challenge.
+    const refreshed = page.waitForResponse('**/api/commerce/account?settings=1')
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await refreshed
+    await expect(page.getByRole('status')).toHaveText(messages.en.sent)
+    expect(await events()).toEqual(beforeSuccess)
+
+    // 5) Deliberately returning to the form allows editing and sends with a new token.
+    await page.getByRole('button', { name: messages.en.editEmail }).click()
+    await expect(address).toHaveValue('magic-ts@example.test')
+    await address.fill('another@example.test')
+    await send.click()
+    await expect(page.getByRole('status')).toHaveText(messages.en.sent)
+    expect(f.passwordless.at(-1)?.to).toBe('another@example.test')
+    await expect(page.locator('.cf-turnstile')).toHaveCount(0)
   } finally {
     globalThis.fetch = origFetch
   }
