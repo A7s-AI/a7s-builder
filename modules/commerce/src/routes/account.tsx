@@ -349,9 +349,9 @@ function Account() {
     return () => { active = false }
   }, [verifyToken, checking, dashboard])
 
-  async function signIn(method: 'redeem' | 'local-sign-in' | 'login' | 'google' | { credential: string; nonce: string }, email?: string) {
+  async function signIn(method: 'redeem' | 'local-sign-in' | 'login' | 'google' | { credential: string; nonce: string }, email?: string): Promise<boolean> {
     const signal = focused.current?.signal
-    if (busy || !signal) return
+    if (busy || !signal) return false
     setBusy(true)
     setNotice(undefined)
     const url = new URL(location.href)
@@ -369,25 +369,32 @@ function Account() {
       const result = await api<{ url?: string }>(action, { form, signal })
       if (action === 'login') {
         // Keep the receipt through session checks when the user returns from their inbox.
-        if (service?.turnstileSiteKey && email) return setEmailLink({ address: email, sent: true })
-        return setNotice('sent')
+        if (service?.turnstileSiteKey && email) setEmailLink({ address: email, sent: true })
+        else setNotice('sent')
+        return true
       }
-      if (action === 'google' && result.url) return location.assign(result.url)
+      if (action === 'google' && result.url) {
+        location.assign(result.url)
+        return true
+      }
       announceChange()
       setLogin('')
       if (returnTo === '/') {
         try { localStorage.setItem('starter.language', language) } catch { /* Optional. */ }
-        return location.replace('/')
+        location.replace('/')
+        return true
       }
       url.hash = returnTo.split('#')[1] ?? ''
       history.replaceState(history.state, '', url.pathname + url.search + url.hash)
       await refresh()
+      return true
     } catch (error) {
-      if (signal.aborted) return
-      if (action === 'google/one-tap') return setNotice('error')
-      if (noticeFor(error) === 'invalid') setLogin('')
+      if (signal.aborted) return false
+      const notice = action === 'google/one-tap' ? 'error' : noticeFor(error)
+      if (notice === 'invalid') setLogin('')
       if (action === 'login' && service?.turnstileSiteKey) setEmailTurnstileReset(value => value + 1)
-      setNotice(noticeFor(error))
+      setNotice(notice)
+      return false
     } finally {
       if (!signal.aborted) {
         setBusy(false)
@@ -567,7 +574,9 @@ function Account() {
                   {passwordMode !== 'forgot' && service.canEmail && <button type="button" onClick={() => switchPasswordMode('forgot')}>{words.forgotPassword}</button>}
                 </div>
               </form>}
-              {googleLogin && service.canEmail && <p className="commerce-footnote">{words.separate}</p>}
+              {googleLogin && service.canEmail && <p className="commerce-footnote">
+                {words.separate}{service.canGoogle && ' ' + words.linkHint}
+              </p>}
               {service.status === 'local' && <div className="commerce-local-auth"><p>{copy.local} · {copy.localPayments}</p>
                 <button type="button" className="commerce-primary" disabled={busy} onClick={() => void signIn('local-sign-in')}>{copy.localSignIn}</button></div>}
               {!googleLogin && !service.canEmail && !service.canPassword && service.status !== 'local' && help(copy.setupMail)}

@@ -54,7 +54,7 @@ interface Props {
   busy: boolean
   retry: string
   start: (signal: AbortSignal) => Promise<{ nonce: string }>
-  signIn: (form: { credential: string; nonce: string }) => Promise<void>
+  signIn: (form: { credential: string; nonce: string }) => Promise<boolean>
 }
 
 export function GoogleOneTap(props: Props) {
@@ -84,7 +84,9 @@ export function GoogleOneTap(props: Props) {
           if (signal.aborted || submitted || current.current.busy || !credential) return
           submitted = true
           // A failed exchange consumes the challenge too. Retry with a new nonce.
-          void current.current.signIn({ credential, nonce }).then(() => { if (!signal.aborted) setFailed(true) })
+          void current.current.signIn({ credential, nonce }).then(success => {
+            if (!success && !signal.aborted) setFailed(true)
+          })
         },
       })
       if (showButton && container) id.renderButton(container, { type: 'standard', text: 'continue_with', shape: 'pill' })

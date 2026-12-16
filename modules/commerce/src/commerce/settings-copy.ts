@@ -4,7 +4,7 @@ type Language = ReturnType<typeof locale>
 type Words = {
   profile: string; name: string; method: string; save: string; saved: string; notifications: string; notify: string; low: string
   sessions: string; current: string; revoke: string; expires: string; browser: string; switchUser: string; signUp: string
-  google: string; separate: string; retry: string; again: string; files: string; keys: string; charges: string; order: string
+  google: string; separate: string; linkHint: string; retry: string; again: string; files: string; keys: string; charges: string; order: string
   receipts: string; noCharge: string; recent: string; held: string; spent: string; credits: string; owner: string; member: string
   balance: string; active: string; paused: string; ended: string; past_due: string; canceling: string; inactive: string; trialing: string
   password: string; passwordSignIn: string; passwordSignUp: string; forgotPassword: string; resetPassword: string
@@ -24,7 +24,8 @@ export const settingsCopy: Record<Language, Words> = {
     notifications: 'Notifications', notify: 'Show an alert here below 10 credits. No email.', low: 'Your balance is below 10 credits.',
     sessions: 'Active sessions', current: 'This browser', revoke: 'Sign out session', expires: 'Expires', browser: 'Browser',
     switchUser: 'Switch user', signUp: 'Your first sign-in creates an account. Use the same method to return.',
-    google: 'Continue with Google', separate: 'Email and Google create separate accounts unless explicitly linked.', retry: 'Refresh', again: 'Try again',
+    google: 'Continue with Google', separate: 'Even with the same address, Google and email sign-in may open different accounts. Use the same method as last time.', retry: 'Refresh', again: 'Try again',
+    linkHint: 'After verifying your email, you can link Google in account settings.',
     files: 'Files', keys: 'API keys', charges: 'Payments', order: 'Order total',
     receipts: 'For official receipts and invoices, use the billing portal if available or contact the merchant with the order number.',
     noCharge: 'No confirmed payments.', recent: 'Latest 50', held: 'Reserved', spent: 'Used', credits: 'Credits granted',
@@ -60,6 +61,7 @@ export const settingsCopy: Record<Language, Words> = {
     sessions: '活跃会话', current: '当前浏览器', revoke: '退出该会话', expires: '到期', browser: '浏览器',
     switchUser: '切换用户', signUp: '首次登录会自动注册。下次使用相同方式即可找回账户。',
     google: '使用 Google 登录', separate: '邮箱与 Google 默认对应独立账户。请使用上次的登录方式。', retry: '刷新', again: '重试',
+    linkHint: '验证邮箱后，可在账户设置中绑定同邮箱的 Google 账号。',
     files: '文件', keys: 'API 密钥', charges: '付款记录', order: '订单金额',
     receipts: '如需正式收据或发票，请通过可用的账单管理入口查看，或凭订单号联系商户。',
     noCharge: '暂无已确认的付款。', recent: '最近 50 条', held: '预留', spent: '已使用', credits: '发放积分',
@@ -94,7 +96,8 @@ export const settingsCopy: Record<Language, Words> = {
     notifications: '通知設定', notify: '残高が10クレジット未満のとき、このページだけで通知します。', low: '残高は10クレジット未満です。',
     sessions: '有効なセッション', current: 'このブラウザ', revoke: 'ログアウト', expires: '有効期限', browser: 'ブラウザ',
     switchUser: 'ユーザーを切り替える', signUp: '初回ログインでアカウントを作成します。次回も同じ方法をご利用ください。',
-    google: 'Google で続ける', separate: 'メールと Google は連携するまで別アカウントです。', retry: '更新', again: '再試行',
+    google: 'Google で続ける', separate: '同じメールアドレスでも、Google とメールでは別のアカウントにログインすることがあります。前回と同じ方法でログインしてください。', retry: '更新', again: '再試行',
+    linkHint: 'メールアドレスの確認後、アカウント設定で Google と連携できます。',
     files: 'ファイル', keys: 'API キー', charges: '支払い履歴', order: '注文金額',
     receipts: '領収書や請求書は請求管理画面で確認するか、注文番号を添えて販売者にお問い合わせください。',
     noCharge: '確定した支払いはありません。', recent: '最新50件', held: '保留中', spent: '使用済み', credits: '付与クレジット',
@@ -129,7 +132,8 @@ export const settingsCopy: Record<Language, Words> = {
     notifications: '알림 설정', notify: '10크레딧 미만이면 이메일 없이 이 페이지에서만 알립니다.', low: '잔액이 10크레딧 미만입니다.',
     sessions: '활성 세션', current: '현재 브라우저', revoke: '세션 로그아웃', expires: '만료', browser: '브라우저',
     switchUser: '사용자 전환', signUp: '처음 로그인하면 계정이 생성됩니다. 다음에도 같은 방법으로 로그인하세요.',
-    google: 'Google로 계속', separate: '이메일과 Google은 연결 전까지 별도 계정입니다.', retry: '새로고침', again: '다시 시도',
+    google: 'Google로 계속', separate: '이메일 주소가 같아도 Google 로그인과 이메일 로그인으로 접속하는 계정이 다를 수 있습니다. 지난번과 같은 방법으로 로그인하세요.', retry: '새로고침', again: '다시 시도',
+    linkHint: '이메일 인증 후 계정 설정에서 Google 계정을 연결할 수 있습니다.',
     files: '파일', keys: 'API 키', charges: '결제 내역', order: '주문 금액',
     receipts: '공식 영수증과 청구서는 결제 관리에서 확인하거나 주문 번호로 판매자에게 문의하세요.',
     noCharge: '확인된 결제가 없습니다.', recent: '최근 50개', held: '예약됨', spent: '사용됨', credits: '지급된 크레딧',
@@ -164,7 +168,8 @@ export const settingsCopy: Record<Language, Words> = {
     notifications: 'Benachrichtigungen', notify: 'Unter 10 Credits nur hier warnen, ohne E-Mail.', low: 'Weniger als 10 Credits verfügbar.',
     sessions: 'Aktive Sitzungen', current: 'Dieser Browser', revoke: 'Sitzung beenden', expires: 'Gültig bis', browser: 'Browser',
     switchUser: 'Benutzer wechseln', signUp: 'Bei der ersten Anmeldung entsteht ein Konto. Nutze danach dieselbe Methode.',
-    google: 'Mit Google fortfahren', separate: 'E-Mail und Google sind bis zur Verknüpfung getrennte Konten.', retry: 'Aktualisieren', again: 'Erneut versuchen',
+    google: 'Mit Google fortfahren', separate: 'Auch bei gleicher Adresse können Google und E-Mail zu verschiedenen Konten führen. Melde dich wie beim letzten Mal an.', retry: 'Aktualisieren', again: 'Erneut versuchen',
+    linkHint: 'Nach Bestätigung deiner E-Mail-Adresse kannst du Google in den Kontoeinstellungen verknüpfen.',
     files: 'Dateien', keys: 'API-Schlüssel', charges: 'Zahlungen', order: 'Bestellwert',
     receipts: 'Belege und Rechnungen erhältst du im Abrechnungsportal, falls verfügbar, oder mit der Bestellnummer beim Händler.',
     noCharge: 'Keine bestätigte Zahlung.', recent: 'Letzte 50', held: 'Reserviert', spent: 'Verbraucht', credits: 'Gutgeschriebene Credits',
@@ -199,7 +204,8 @@ export const settingsCopy: Record<Language, Words> = {
     notifications: 'Notifications', notify: 'Sous 10 crédits, afficher une alerte ici sans envoyer de courriel.', low: 'Il reste moins de 10 crédits.',
     sessions: 'Sessions actives', current: 'Ce navigateur', revoke: 'Fermer la session', expires: 'Expire le', browser: 'Navigateur',
     switchUser: 'Changer de compte', signUp: 'La première connexion crée un compte. Réutilisez la même méthode pour y accéder.',
-    google: 'Continuer avec Google', separate: 'Le courriel et Google restent séparés jusqu’à association explicite.', retry: 'Actualiser', again: 'Réessayer',
+    google: 'Continuer avec Google', separate: 'Pour une même adresse, les connexions par Google et par e-mail peuvent ouvrir des comptes différents. Utilisez la même méthode que la dernière fois.', retry: 'Actualiser', again: 'Réessayer',
+    linkHint: 'Après vérification de votre adresse, vous pouvez associer Google dans les paramètres du compte.',
     files: 'Fichiers', keys: 'Clés API', charges: 'Paiements', order: 'Total de la commande',
     receipts: 'Pour vos reçus et factures, consultez le portail de facturation si disponible ou contactez le marchand avec le numéro de commande.',
     noCharge: 'Aucun paiement confirmé.', recent: 'Les 50 derniers', held: 'Réservés', spent: 'Utilisés', credits: 'Crédits attribués',
@@ -234,7 +240,8 @@ export const settingsCopy: Record<Language, Words> = {
     notifications: 'Notificaciones', notify: 'Avisar aquí si quedan menos de 10 créditos, sin enviar correo.', low: 'Quedan menos de 10 créditos.',
     sessions: 'Sesiones activas', current: 'Este navegador', revoke: 'Cerrar sesión', expires: 'Caduca', browser: 'Navegador',
     switchUser: 'Cambiar de usuario', signUp: 'Tu primer acceso crea una cuenta. Usa el mismo método para volver.',
-    google: 'Continuar con Google', separate: 'El correo y Google son cuentas separadas salvo vinculación verificada.', retry: 'Actualizar', again: 'Reintentar',
+    google: 'Continuar con Google', separate: 'Aunque la dirección sea la misma, puedes acceder a cuentas distintas con Google y con tu correo. Usa el mismo método que la última vez.', retry: 'Actualizar', again: 'Reintentar',
+    linkHint: 'Tras verificar tu correo, puedes vincular Google en los ajustes de la cuenta.',
     files: 'Archivos', keys: 'Claves de API', charges: 'Pagos', order: 'Total del pedido',
     receipts: 'Para obtener recibos y facturas oficiales, visita el portal de facturación si está disponible o contacta al vendedor con el número de pedido.',
     noCharge: 'Sin pagos confirmados.', recent: 'Últimos 50', held: 'Reservados', spent: 'Usados', credits: 'Créditos otorgados',
@@ -269,7 +276,8 @@ export const settingsCopy: Record<Language, Words> = {
     notifications: 'Notificações', notify: 'Avisar aqui se houver menos de 10 créditos, sem enviar e-mail.', low: 'Há menos de 10 créditos disponíveis.',
     sessions: 'Sessões ativas', current: 'Este navegador', revoke: 'Encerrar sessão', expires: 'Expira em', browser: 'Navegador',
     switchUser: 'Trocar de usuário', signUp: 'O primeiro acesso cria uma conta. Use o mesmo método para voltar.',
-    google: 'Continuar com o Google', separate: 'E-mail e Google são contas separadas até vinculação verificada.', retry: 'Atualizar', again: 'Tentar novamente',
+    google: 'Continuar com o Google', separate: 'Com o mesmo endereço, você pode acessar contas diferentes pelo Google e por e-mail. Use o mesmo método da última vez.', retry: 'Atualizar', again: 'Tentar novamente',
+    linkHint: 'Após verificar seu e-mail, você pode vincular o Google nas configurações da conta.',
     files: 'Arquivos', keys: 'Chaves de API', charges: 'Pagamentos', order: 'Total do pedido',
     receipts: 'Para obter recibos e faturas oficiais, acesse o portal de cobrança se disponível ou informe o número do pedido ao vendedor.',
     noCharge: 'Nenhum pagamento confirmado.', recent: 'Últimos 50', held: 'Reservados', spent: 'Usados', credits: 'Créditos concedidos',

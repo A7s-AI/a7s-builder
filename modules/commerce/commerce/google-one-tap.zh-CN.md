@@ -4,6 +4,10 @@
 
 **只用 Cloudflare 邮箱链接的站点可以跳过全文。** 选了 One Tap，访客可以在 `/account` 选择 Google 账号登录，关闭提示后也能继续用邮箱。需要从 Google Cloud 复制的只有 **Web 客户端 ID**。
 
+**如何选 Google 登录按钮。** 单开 One Tap 时，Google Identity Services（GIS）按钮通过弹窗登录，结果由页面内的 JavaScript 接收。[Google 平台支持表](https://developers.google.com/identity/gsi/web/guides/supported-browsers)要求 iOS 上的 Google 登录按钮使用重定向模式。One Tap 提示本身的支持情况另列在表中。
+
+有付费老用户、面向 iOS 用户或需要主动绑定账户的站点，建议同时开启原有的 Google OAuth 跳转登录。这样会保留 One Tap 提示，按钮改走跳转流程。两个 Google 入口使用同一个 Google 身份。即使邮箱地址相同，用邮箱登录也可能进入另一个账户。查看原有订单时，请沿用上次的登录方式。
+
 ## 1. 先确定要填的网址
 
 让建站 AI 给出本站可直接复制的 **JavaScript 来源**。新站还没发布时，先确定计划使用的 HTTPS 地址。打开网站登录页，核对地址栏里的协议和完整主机名。去掉路径、参数和末尾的斜杠，保留非默认端口。
@@ -31,7 +35,7 @@
 1. 在[客户端](https://console.cloud.google.com/auth/clients)点「创建客户端」→「应用类型」→ **Web 应用**。已有本站的 Web 客户端时，点其名称编辑，保留原有配置。
 2. 在「名称」里填方便自己辨认的名字，例如「官网正式站 Web」。访客看到的产品名在第 2 步设置。
 3. 页面有两个「添加 URI」。点上方 **已获授权的 JavaScript 来源** 下的「添加 URI」，粘贴第 1 步的完整来源。`www.example.com` 和 `example.com` 是不同来源。
-4. 仅添加 One Tap 时，下方 **已获授权的重定向 URI** 留空。点「创建」或「保存」。控制台提示设置可能需要 5 分钟到几小时才生效。
+4. 仅为 One Tap 新建客户端时，下方 **已获授权的重定向 URI** 留空。复用客户端时保留已有条目。点「创建」或「保存」。控制台提示设置可能需要 5 分钟到几小时才生效。
 5. 从弹窗或客户端详情复制完整的 **客户端 ID**（Client ID），包括 `.apps.googleusercontent.com` 后缀。不要复制项目编号、客户端密钥或下载的整份 JSON。
 
 [Google 的 Web 配置说明](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)区分了 JavaScript 回调和重定向。a7S 的 One Tap 在页面内接收登录结果。仅当另开跳转登录或主动绑定已有邮箱账户时，才需要 `STARTER_COMMERCE_GOOGLE=true`、`COMMERCE_GOOGLE_SECRET` 和重定向 URI `<origin>/api/commerce/google/callback`。相同邮箱不会自动合并账户。

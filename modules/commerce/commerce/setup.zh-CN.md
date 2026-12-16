@@ -48,7 +48,9 @@ node commerce/local.mjs --simulate-refund latest
 
 构建时设置 `STARTER_COMMERCE_GOOGLE_ONE_TAP=true`，运行时绑定 `COMMERCE_GOOGLE_ID`。发布后在 `/account` 验证 Google 登录和取消后的邮箱登录。
 
-两种 Google 入口使用同一个 Google 身份。邮箱相同不会自动合并账户。如需主动绑定邮箱账户，请另行启用下文的跳转登录，并登记 `<origin>/api/commerce/google/callback`。
+单开 One Tap 时，Google Identity Services（GIS）按钮使用弹窗。[Google 平台支持表](https://developers.google.com/identity/gsi/web/guides/supported-browsers)要求 iOS 上的 Google 登录按钮使用重定向模式。有付费老用户、面向 iOS 用户或需要主动绑定账户的站点，建议同时启用下文的 Google OAuth 跳转登录，并登记 `<origin>/api/commerce/google/callback`。这样会保留 One Tap 提示，按钮改走跳转流程。
+
+两个 Google 入口使用同一个 Google 身份。邮箱相同不会自动合并账户，用邮箱登录也可能进入另一个账户。查看原有订单时，请沿用上次的登录方式。
 
 ## 顾客登录和账户设置
 

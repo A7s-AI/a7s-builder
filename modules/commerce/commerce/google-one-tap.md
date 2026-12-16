@@ -4,6 +4,10 @@
 
 One Tap is off by default. Enable it if you want visitors to sign in with a Google account on `/account` without a password or a trip to their inbox. Keep email links available for visitors who dismiss the prompt or cannot reach Google.
 
+**Choosing a Google button.** With One Tap alone, the Google Identity Services (GIS) button opens a popup and returns the result to JavaScript. [Google’s platform table](https://developers.google.com/identity/gsi/web/guides/supported-browsers) requires redirect mode for the Sign in with Google button on iOS. The One Tap prompt has separate browser support.
+
+If you have returning paid customers, serve iOS users or need explicit account linking, we recommend also enabling the site's existing redirect OAuth flow. It replaces the popup button and keeps the One Tap prompt. Both Google options use the same Google identity. Email sign-in can open a different account even with the same address. Use the original sign-in method to access previous purchases.
+
 ## 1. Find your site's origin
 
 Use the intended HTTPS origin for a new site. On an existing Commerce site, check that you can sign in by email. Keep `STARTER_COMMERCE_ACTIVE=true`, the current database, mode, `STARTER_COMMERCE_ORIGIN` and mail settings.
@@ -66,4 +70,4 @@ Confirm that `Bindings require` includes `COMMERCE_GOOGLE_ID` and the command pr
 
 If the [prompt stays hidden](https://developers.google.com/identity/gsi/web/guides/features), check browser permissions and the Google session. A recent dismissal can suppress it. For an origin error, compare the browser address to the registered origin and check that the ID belongs to that client. The status field `canGoogle` only indicates redirect OAuth.
 
-**[Redirect OAuth](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid) is separate.** Enabling `STARTER_COMMERCE_GOOGLE=true` also requires `COMMERCE_GOOGLE_SECRET` and the registered callback `<origin>/api/commerce/google/callback`. With this option the Google button uses the redirect flow and verified email users can explicitly link Google in account settings. Both Google flows use the same Google identity. A matching email alone never merges two accounts.
+**Optional redirect OAuth.** Set `STARTER_COMMERCE_GOOGLE=true`, supply `COMMERCE_GOOGLE_SECRET` alongside the client ID and register `<origin>/api/commerce/google/callback` under [Authorized redirect URIs](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid). Only this option lets users with a verified email account explicitly link a matching Google identity in account settings. Matching addresses never merge accounts automatically.
