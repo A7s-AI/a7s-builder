@@ -4,6 +4,15 @@ All notable user-visible changes to **a7S Builder** are documented in this file.
 
 Format: [Semantic Versioning](https://semver.org/) · Release notes are generated from `.changesets/` cards via `pnpm release:prepare`.
 
+## v1.0.11
+
+Released 2026-12-16 · [Compare with v1.0.10](https://github.com/A7s-AI/a7s-builder/compare/v1.0.10...v1.0.11)
+
+### Bug Fixes
+
+- The account page now checks for delayed payment confirmations after checkout and updates orders and credits without a manual reload. For existing Commerce projects, copy modules/commerce/src/commerce/checkout-return.ts into src/commerce/checkout-return.ts and merge the changes to src/routes/account.tsx and src/commerce/order-card.tsx, keeping any local customizations. Thanks @netlogs (#14).
+- Generated projects can now run `pnpm test` with the standalone pnpm build, not only with npm or corepack installs. If you customized scripts/test.mjs, merge only the change that selects how to run pnpm. Otherwise, copy template/scripts/test.mjs into your project as scripts/test.mjs. Thanks @dao1oad (#18).
+
 ## v1.0.10
 
 Released 2026-12-15 · [Compare with v1.0.9](https://github.com/A7s-AI/a7s-builder/compare/v1.0.9...v1.0.10)
