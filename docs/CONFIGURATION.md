@@ -41,7 +41,7 @@ Set these in the shell **before** `cf build` / `cf deploy` (they are compiled in
 | `STARTER_COMMERCE_TEAMS` | Commerce | `'false'` | Enable optional team workspaces & invitations |
 | `STARTER_COMMERCE_AGENT` | Commerce | `'false'` | Enable user-scoped `/account#keys` Agent API tokens |
 | `STARTER_COMMERCE_PASSWORD` | Commerce | unset | Set `'true'` to enable PBKDF2-SHA256 email + password auth |
-| `STARTER_COMMERCE_GOOGLE_ONE_TAP` | Commerce | unset | Set `'true'` for Google One Tap on the HTTPS sign-in page, independently of redirect OAuth |
+| `STARTER_COMMERCE_GOOGLE_ONE_TAP` | Commerce | unset | Set `'true'` for Google One Tap on the HTTPS sign-in page, independently of redirect OAuth. [Google Cloud setup and sign-in checks](../modules/commerce/commerce/google-one-tap.md) |
 | `STARTER_COMMERCE_GOOGLE` | Commerce | unset | Set `'true'` (HTTPS origin only) to enable Google OpenID Connect |
 | `STARTER_COMMERCE_EMAIL` | Commerce Mail | unset | Set `'true'` to bind **Cloudflare Email Service** (`COMMERCE_EMAIL`, **recommended default**) |
 | `STARTER_COMMERCE_MAIL_PROVIDER` | Commerce Mail | auto | Optional explicit selector: `cloudflare` \| `resend` \| `smtp_relay`. Setting `cloudflare` also binds `COMMERCE_EMAIL` symmetrically |

@@ -41,7 +41,7 @@ a7S Builder 严格区分 **构建期配置**（由 `site.config.json` 与 Shell 
 | `STARTER_COMMERCE_TEAMS` | Commerce | `'false'` | 开启可选团队空间与成员邀请 |
 | `STARTER_COMMERCE_AGENT` | Commerce | `'false'` | 开启 `/account#keys` 用户级 Agent API 密钥 |
 | `STARTER_COMMERCE_PASSWORD` | Commerce | 未设 | 设为 `'true'` 开启 PBKDF2-SHA256 邮箱密码登录/找回/改密 |
-| `STARTER_COMMERCE_GOOGLE_ONE_TAP` | Commerce | 未设 | 设为 `'true'` 在 HTTPS 登录页启用 Google One Tap，独立于跳转登录 |
+| `STARTER_COMMERCE_GOOGLE_ONE_TAP` | Commerce | 未设 | 设为 `'true'` 在 HTTPS 登录页启用 Google One Tap，独立于跳转登录。[Google Cloud 配置与登录验收](../modules/commerce/commerce/google-one-tap.zh-CN.md) |
 | `STARTER_COMMERCE_GOOGLE` | Commerce | 未设 | 设为 `'true'`（仅 HTTPS）开启 Google OpenID Connect |
 | `STARTER_COMMERCE_EMAIL` | 邮件 · 默认 | 未设 | 设为 `'true'` 自动绑定 **Cloudflare Email Service（`COMMERCE_EMAIL`，默认首选）** |
 | `STARTER_COMMERCE_MAIL_PROVIDER` | 邮件路由 | 自动 | 可选显式指定：`cloudflare` \| `resend` \| `smtp_relay`。显式设为 `cloudflare` 同样自动对称绑定 `COMMERCE_EMAIL` |

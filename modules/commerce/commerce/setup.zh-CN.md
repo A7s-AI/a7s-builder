@@ -44,10 +44,9 @@ node commerce/local.mjs --simulate-refund latest
 
 ### 开启 Google One Tap
 
-1. 按[Google 官方指南](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)配置品牌和授权页面，在 Google Cloud 创建或选择「Web 应用」客户端。
-2. 在「已获授权的 JavaScript 来源」添加实际网站来源，例如 `https://app.example.com`，不带路径。正式网站和测试网站分别登记。
-3. 构建前设置 `STARTER_COMMERCE_GOOGLE_ONE_TAP=true`，通过现有运行时配置绑定 `COMMERCE_GOOGLE_ID`。只有这个公开的客户端 ID 会传到浏览器。单独启用 One Tap 无需客户端密钥和重定向地址。
-4. 在未登录的 HTTPS 网站打开 `/account`，确认可用 Google 登录。再关闭提示，确认仍可发送邮箱链接。未启用 Google 跳转登录时，页面也会提供 Google 官方登录按钮。刷新后仍未出现提示时，检查浏览器权限和 Google 授权来源。
+选择后，AI 按[从 Google Cloud 到首次登录的配置教程](google-one-tap.zh-CN.md)逐屏带站主操作，先给出[客户端入口](https://console.cloud.google.com/auth/clients)和本站可直接粘贴的 HTTPS 来源。只开 One Tap 时，填「已获授权的 JavaScript 来源」，无需重定向 URI 或客户端密钥。
+
+构建时设置 `STARTER_COMMERCE_GOOGLE_ONE_TAP=true`，运行时绑定 `COMMERCE_GOOGLE_ID`。发布后在 `/account` 验证 Google 登录和取消后的邮箱登录。
 
 两种 Google 入口使用同一个 Google 身份。邮箱相同不会自动合并账户。如需主动绑定邮箱账户，请另行启用下文的跳转登录，并登记 `<origin>/api/commerce/google/callback`。
 

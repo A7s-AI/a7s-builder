@@ -3,4 +3,4 @@ type: feat
 bump: patch
 ---
 
-Builders can now choose between Cloudflare email sign-in alone and email plus Google One Tap during account setup.
+Builders can keep Cloudflare email sign-in alone or add Google One Tap with step-by-step Google Cloud instructions in English and Chinese.

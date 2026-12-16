@@ -638,7 +638,11 @@ pnpm media:owner --secrets-file /absolute/private/keys.json
 > 1. **Cloudflare email links** (default). Configure a sending domain and sender on Cloudflare. Visitors open a link in their inbox. No Google setup is needed.
 > 2. **Email links plus Google One Tap**. Visitors can approve a Google account on the sign-in page without a password or inbox visit. You also need a Google Cloud project, consent settings, a Web client ID and the site's authorized HTTPS JavaScript origin.
 
-For option 2, follow [Google's setup guide](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid). Enable `STARTER_COMMERCE_GOOGLE_ONE_TAP=true` at build time and bind the Web client ID as `COMMERCE_GOOGLE_ID`. Keep email available when the browser suppresses the prompt or the visitor dismisses it. Verify both paths in a signed-out session on `/account`. The separate redirect flow and account linking require `STARTER_COMMERCE_GOOGLE=true`, a client secret and a registered callback. One Tap alone needs none of those three.
+**If the owner chooses One Tap**, walk them through the [Google Cloud setup](https://github.com/A7s-AI/a7s-builder/blob/main/modules/commerce/commerce/google-one-tap.md) ([中文步骤](https://github.com/A7s-AI/a7s-builder/blob/main/modules/commerce/commerce/google-one-tap.zh-CN.md)) in their language.
+
+1. Give the owner the [Clients page](https://console.cloud.google.com/auth/clients) and the site's exact HTTPS JavaScript origin from the deployment configuration, ready to paste. If the origin is unknown, resolve it first. Never guess a domain.
+2. Guide them one screen at a time. Explain what to click and how to check the result. Skip completed consent setup, reuse the site's Web client when available and add the origin under **Authorized JavaScript origins**. One Tap alone needs no redirect URI or client secret.
+3. Keep email available. Set `STARTER_COMMERCE_GOOGLE_ONE_TAP=true` at build time and bind the public client ID as `COMMERCE_GOOGLE_ID`. Never request a credentials file in chat. Run the local checks and, after an approved deployment, verify both Google sign-in and email fallback on a signed-out `/account` page.
 
 - **Progressive Auth Methods**:
   - **Magic Links (default)**: Passwordless email sign-in/sign-up with single-use hashed tokens, sliding-window login rate limits (`starter_login_rate`), and optional Turnstile verification (`action: "login"`).
