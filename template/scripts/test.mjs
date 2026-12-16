@@ -3,6 +3,9 @@ import { existsSync } from 'node:fs'
 
 const pnpm = process.env.npm_execpath
 if (!pnpm) throw new Error('Run the generated project checks with pnpm test.')
+// npm and corepack installs point npm_execpath at pnpm's JavaScript entry, which runs under Node.
+// The standalone build (@pnpm/exe) points it at a native executable, which must run directly.
+const pnpmScript = /\.[cm]?js$/i.test(pnpm)
 
 const commerce = existsSync('src/commerce/entry.ts')
 const media = existsSync('src/features/installed/media.ts')
@@ -25,13 +28,18 @@ function run(command, args) {
   if (result.status !== 0) process.exit(result.status ?? 1)
 }
 
-run(process.execPath, [pnpm, 'run', 'build'])
-run(process.execPath, [pnpm, 'run', 'typecheck'])
-if (existsSync('tests/media/runtime-hardening.mjs')) run(process.execPath, [pnpm, 'run', 'test:core'])
+function runScript(name) {
+  if (pnpmScript) run(process.execPath, [pnpm, 'run', name])
+  else run(pnpm, ['run', name])
+}
 
-if (commerce) run(process.execPath, [pnpm, 'run', 'test:commerce'])
-if (media) run(process.execPath, [pnpm, 'run', 'test:media'])
-if (marketing) run(process.execPath, [pnpm, 'run', 'test:marketing'])
-if (sandbox) run(process.execPath, [pnpm, 'run', 'test:sandbox'])
+runScript('build')
+runScript('typecheck')
+if (existsSync('tests/media/runtime-hardening.mjs')) runScript('test:core')
+
+if (commerce) runScript('test:commerce')
+if (media) runScript('test:media')
+if (marketing) runScript('test:marketing')
+if (sandbox) runScript('test:sandbox')
 if (render) run('python3', ['tests/media/render_test.py'])
-run(process.execPath, [pnpm, 'run', 'test:e2e'])
+runScript('test:e2e')
