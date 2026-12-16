@@ -4,6 +4,20 @@ All notable user-visible changes to **a7S Builder** are documented in this file.
 
 Format: [Semantic Versioning](https://semver.org/) · Release notes are generated from `.changesets/` cards via `pnpm release:prepare`.
 
+## v1.1.0
+
+Released 2026-12-16 · [Compare with v1.0.12](https://github.com/A7s-AI/a7s-builder/compare/v1.0.12...v1.1.0)
+
+### Features
+
+- Builders can keep Cloudflare email sign-in alone or add Google One Tap with step-by-step Google Cloud instructions in English and Chinese. One Tap is off by default. Existing Commerce projects keep email sign-in unchanged unless they opt in by merging the One Tap client, server and guide updates while keeping their own customizations, setting `STARTER_COMMERCE_GOOGLE_ONE_TAP=true` at build time and configuring `COMMERCE_GOOGLE_ID` (see `commerce/google-one-tap.md`). Thanks @netlogs (#24).
+- Site owners can opt translated public pages into stable language paths with matching canonical links, language alternates and sitemap entries. Existing sites keep their current URLs by default. To opt in, generate a fresh reference site with the same modules and merge the routing, server, language selection and page metadata changes into your customized site. Adding marketing alone preserves older routing files. Set `seo.siteUrl` to the public origin and list only published translations in `seo.localePaths`. Enabling a page permanently redirects its existing language links to the corresponding paths. Before rollout, check the translated pages, redirects, canonical and alternate links, and sitemap. Test any links that rely on repeated query parameters. Thanks @netlogs (#32).
+
+### Bug Fixes
+
+- New starters let browsers reuse fingerprinted JavaScript, stylesheets and web fonts for a year without revalidation. For existing projects, copy `template/scripts/asset-headers.ts` to `scripts/asset-headers.ts`. Import `assetHeaders` from `./scripts/asset-headers.ts` in `vite.config.ts`, add it after `react()` in the plugins array, and rebuild. An existing `_headers` file takes precedence. Thanks @netlogs (#31).
+- Generated marketing sites now keep blog and changelog Markdown out of browser scripts and send only the content needed for each page. Existing marketing sites should add `src/marketing/content.functions.ts` and merge the changes to `blog.index.tsx`, `blog.$slug.tsx` and `changelog.tsx` under `src/routes/`. Running `--add marketing` again preserves existing route files. Keep your own articles and customizations. Thanks @netlogs (#29).
+
 ## v1.0.12
 
 Released 2026-12-16 · [Compare with v1.0.11](https://github.com/A7s-AI/a7s-builder/compare/v1.0.11...v1.0.12)
