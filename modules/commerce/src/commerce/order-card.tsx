@@ -37,6 +37,8 @@ export function OrderCard({ order, active, name, language, busy, load, manage, o
     if (!open) return
     void attempt
     void order.id
+    void order.status
+    void active
     const controller = new AbortController()
     const { signal } = controller
     setCharges(undefined)
@@ -48,7 +50,7 @@ export function OrderCard({ order, active, name, language, busy, load, manage, o
       else setCharges(null)
     })
     return () => controller.abort()
-  }, [open, attempt, order.id])
+  }, [open, attempt, order.id, order.status, active])
   return <details onToggle={event => setOpen(event.currentTarget.open)}>
     <summary><strong>{name}</strong> · {statusLabel(language, order.status)} · <time>{date(order.created)}</time></summary>
     <p>{providers[order.provider] ?? order.provider} · {words.order} {formatMoney(language, order.currency, order.amount)}</p>
