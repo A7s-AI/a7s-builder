@@ -41,6 +41,7 @@ Set these in the shell **before** `cf build` / `cf deploy` (they are compiled in
 | `STARTER_COMMERCE_TEAMS` | Commerce | `'false'` | Enable optional team workspaces & invitations |
 | `STARTER_COMMERCE_AGENT` | Commerce | `'false'` | Enable user-scoped `/account#keys` Agent API tokens |
 | `STARTER_COMMERCE_PASSWORD` | Commerce | unset | Set `'true'` to enable PBKDF2-SHA256 email + password auth |
+| `STARTER_COMMERCE_GOOGLE_ONE_TAP` | Commerce | unset | Set `'true'` for Google One Tap on the HTTPS sign-in page, independently of redirect OAuth |
 | `STARTER_COMMERCE_GOOGLE` | Commerce | unset | Set `'true'` (HTTPS origin only) to enable Google OpenID Connect |
 | `STARTER_COMMERCE_EMAIL` | Commerce Mail | unset | Set `'true'` to bind **Cloudflare Email Service** (`COMMERCE_EMAIL`, **recommended default**) |
 | `STARTER_COMMERCE_MAIL_PROVIDER` | Commerce Mail | auto | Optional explicit selector: `cloudflare` \| `resend` \| `smtp_relay`. Setting `cloudflare` also binds `COMMERCE_EMAIL` symmetrically |
@@ -71,6 +72,7 @@ Set these in the shell **before** `cf build` / `cf deploy` (they are compiled in
 | `MEDIA_ACCEPTANCE_SUBJECT_HASH` / `MEDIA_ACCEPTANCE_TASK_KEY` / `MEDIA_ACCEPTANCE_QUOTE` | Only when `media.acceptanceOnly: true` in `site.config.json` | Single-shot acceptance gate secrets (`template/media/config.ts`) |
 | `MEDIA_OWNER_LOGIN_HASH` | Owner studio mode (`pnpm media:owner`) | 64-hex SHA-256 hash managed automatically by `pnpm media:owner` |
 | `COMMERCE_AUTH_SECRET` | When `STARTER_COMMERCE_ACTIVE=true` | Required 32+ char HMAC signing secret |
+| `COMMERCE_GOOGLE_ID` | When `STARTER_COMMERCE_GOOGLE_ONE_TAP=true` | Public Web client ID with an authorized JavaScript origin in Google Cloud. One Tap alone needs no client secret |
 | `COMMERCE_GOOGLE_ID` / `COMMERCE_GOOGLE_SECRET` | When `STARTER_COMMERCE_GOOGLE=true` | Google OAuth credentials (callback `<origin>/api/commerce/google/callback`) |
 | `COMMERCE_REVIEW_OWNER` | When `STARTER_COMMERCE_REVIEW=true` | Authorized owner email for `/owner/directory` review & audit actions |
 | `COMMERCE_CATALOG` | When any payment provider or `STARTER_COMMERCE_CATALOG=true` is enabled | JSON catalog defining `defaultProvider`, per-SKU `provider`, `kind` (`subscription` \| `pack` \| `feature`), `amount`, `units`, and `refs` |

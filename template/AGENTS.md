@@ -32,6 +32,9 @@ Keep domain orchestration decoupled from external vendors by using the built-in 
 - **Payment Providers & Billing Policies (`src/commerce/providers/`)**:
   - Built-in full-loop support for **Waffo Pancake**, **Dodo Payments**, and **Stripe** across subscriptions, credit packs, and one-time unlocks.
   - Add new gateways via `registerPaymentProvider()` and `registerProviderPolicy()` without altering the D1 ledger state machine or numbered SQL migrations (`commerce/migrations/0001..0008`).
+- **Customer sign-in choice** (only when setting up Commerce accounts):
+  - Ask the site owner once in their language unless they already chose a method or have sign-in configured. Explain both options before asking. Cloudflare email links need only a configured sending domain and sender on Cloudflare. Visitors open a link in their inbox. Adding Google One Tap lets visitors authorize a Google account without a password or inbox visit, but requires Google Cloud consent settings, a Web client ID and authorized HTTPS JavaScript origins.
+  - Keep email available. Leave One Tap off unless expressly chosen. For opt-in, follow `commerce/setup.md` or `commerce/setup.zh-CN.md`, set `STARTER_COMMERCE_GOOGLE_ONE_TAP=true` at build time and bind `COMMERCE_GOOGLE_ID`. The redirect OAuth flag and client secret are separate. Preserve existing choices on upgrades.
 - **Transactional Mail (`src/commerce/mail/`)**:
   - Default channel: **Cloudflare Email Service** (`STARTER_COMMERCE_EMAIL=true` or `STARTER_COMMERCE_MAIL_PROVIDER=cloudflare` + `COMMERCE_EMAIL_FROM`).
   - Swappable to Resend (`STARTER_COMMERCE_RESEND=true`) or HTTPS SMTP Relay (`STARTER_COMMERCE_SMTP_RELAY=true`) via the `MailProvider` strategy.

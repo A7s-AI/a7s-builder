@@ -59,7 +59,7 @@ export const settingsCopy: Record<Language, Words> = {
     notifications: '通知偏好', notify: '积分少于 10 时在本页提醒，不发送邮件。', low: '可用积分已少于 10。',
     sessions: '活跃会话', current: '当前浏览器', revoke: '退出该会话', expires: '到期', browser: '浏览器',
     switchUser: '切换用户', signUp: '首次登录会自动注册。下次使用相同方式即可找回账户。',
-    google: '使用 Google 登录', separate: '邮箱与 Google 默认对应独立账户，验证同邮箱后可主动绑定合并。', retry: '刷新', again: '重试',
+    google: '使用 Google 登录', separate: '邮箱与 Google 默认对应独立账户。请使用上次的登录方式。', retry: '刷新', again: '重试',
     files: '文件', keys: 'API 密钥', charges: '付款记录', order: '订单金额',
     receipts: '如需正式收据或发票，请通过可用的账单管理入口查看，或凭订单号联系商户。',
     noCharge: '暂无已确认的付款。', recent: '最近 50 条', held: '预留', spent: '已使用', credits: '发放积分',

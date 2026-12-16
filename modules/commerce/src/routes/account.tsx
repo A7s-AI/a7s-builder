@@ -4,6 +4,7 @@ import { intervalLabel, locale, locales, messages } from '../commerce/messages.t
 import { AccountSlot, hasFiles, hasKeys } from '../commerce/account-slot.tsx'
 import { announceChange, monitorSpace, onOtherTabChange, viewKey } from '../commerce/account-events.ts'
 import { forgetCheckout, rememberCheckout, watchCheckout } from '../commerce/checkout-return.ts'
+import { disableGoogleAutoSelect, GoogleOneTap } from '../commerce/google-one-tap.tsx'
 import { destination } from '../commerce/return.ts'
 import { resolveRequestedSku } from '../commerce/offer-selection.ts'
 import { settingsCopy } from '../commerce/settings-copy.ts'
@@ -20,7 +21,7 @@ const official = typeof __OFFICIAL_DEMO__ !== 'undefined' && __OFFICIAL_DEMO__
 const siteBrand = typeof __SITE_SEO__ !== 'undefined' ? (__SITE_SEO__?.siteName || __SITE_SEO__?.title || '').trim() : ''
 
 type Language = ReturnType<typeof locale>
-type Service = { status: 'local' | 'ready' | 'setup' | 'protected_demo'; canEmail?: boolean; canGoogle?: boolean; canPassword?: boolean; turnstileSiteKey?: string }
+type Service = { status: 'local' | 'ready' | 'setup' | 'protected_demo'; canEmail?: boolean; canGoogle?: boolean; googleOneTapClientId?: string; canPassword?: boolean; turnstileSiteKey?: string }
 type Space = { id: string; kind: 'personal' | 'team'; role: 'owner' | 'member' }
 type AccountState = Omit<Space, 'id'> & {
   accountId: string; scopeVersion: number; session?: string; teams: boolean; agent: boolean; files?: boolean; accounts: Space[]; settings?: Settings
@@ -101,6 +102,7 @@ function Account() {
   const [checking, setChecking] = useState(true)
   const [busy, setBusy] = useState(false)
   const focused = useRef<AbortController | null>(null)
+  const googlePrompted = useRef(false)
   const copy = messages[language]
   const words = settingsCopy[language]
 
@@ -163,6 +165,7 @@ function Account() {
       if (signal.aborted) return
       const snapshot = { space, access, billing, memberRows }
       setDashboard(snapshot)
+      googlePrompted.current = true // Do not prompt immediately after sign-out.
       if (readiness.status === 'ready') watchPayment(snapshot, options)
     } catch (error) {
       if (!signal.aborted && noticeFor(error) === 'changed') forgetCheckout()
@@ -280,12 +283,25 @@ function Account() {
     }
   }, [])
 
+  const oneTapActive = Boolean(service?.googleOneTapClientId && !dashboard && !checking && !login && !resetToken && !verifyToken)
   useEffect(() => {
     if (retryPayment) return
-    const resumed = () => { if (document.visibilityState === 'visible') void refreshRef.current() }
+    const resumed = async () => {
+      if (document.visibilityState !== 'visible') return
+      if (oneTapActive) {
+        // Keep the current Google callback and nonce when returning from the account chooser.
+        const signal = focused.current?.signal
+        if (busy || !signal) return
+        try { await api('account', { signal }) } catch (error) {
+          if (error instanceof Error && error.message === 'sign_in_required') return
+        }
+        if (signal.aborted) return
+      }
+      void refreshRef.current()
+    }
     document.addEventListener('visibilitychange', resumed)
     return () => document.removeEventListener('visibilitychange', resumed)
-  }, [retryPayment])
+  }, [retryPayment, oneTapActive, busy])
 
   function changeLanguage(value: string) {
     const language = locale(value)
@@ -329,16 +345,17 @@ function Account() {
     return () => { active = false }
   }, [verifyToken, checking, dashboard])
 
-  async function signIn(action: 'redeem' | 'local-sign-in' | 'login' | 'google', email?: string) {
+  async function signIn(method: 'redeem' | 'local-sign-in' | 'login' | 'google' | { credential: string; nonce: string }, email?: string) {
     const signal = focused.current?.signal
     if (busy || !signal) return
     setBusy(true)
     setNotice(undefined)
     const url = new URL(location.href)
+    const action = typeof method === 'object' ? 'google/one-tap' : method
     const returnTo = destination(url.searchParams.get('returnTo') || '/account' + url.hash)
     try {
-      const form = action === 'redeem'
-        ? { token: login }
+      const form = typeof method === 'object' ? method
+        : action === 'redeem' ? { token: login }
         : {
           email,
           language,
@@ -359,6 +376,7 @@ function Account() {
       await refresh()
     } catch (error) {
       if (signal.aborted) return
+      if (action === 'google/one-tap') return setNotice('error')
       if (noticeFor(error) === 'invalid') setLogin('')
       setNotice(noticeFor(error))
     } finally {
@@ -372,6 +390,7 @@ function Account() {
     }
   }
 
+  const googleLogin = service?.canGoogle || service?.googleOneTapClientId
   const eyebrow = siteBrand ? `${siteBrand} · ${copy.title}` : copy.title
   const folio = <aside className="commerce-folio" aria-label={copy.navigation}>
     <div className="commerce-folio-art" aria-hidden="true">
@@ -454,8 +473,13 @@ function Account() {
           <h1>{copy.loginHeading}</h1>
           {login ? <button type="button" className="commerce-primary" disabled={busy} onClick={() => void signIn('redeem')}>{copy.open}</button>
             : <>
-              {(service.canGoogle || service.canEmail || service.canPassword) && <p>{words.signUp}</p>}
+              {(googleLogin || service.canEmail || service.canPassword) && <p>{words.signUp}</p>}
               {service.canGoogle && <button type="button" className="commerce-oauth" disabled={busy} onClick={() => void signIn('google')}>{words.google}</button>}
+              {oneTapActive && service.googleOneTapClientId && notice !== 'sent' &&
+                <GoogleOneTap clientId={service.googleOneTapClientId} prompted={googlePrompted}
+                  showButton={!service.canGoogle} busy={busy} retry={words.google + ' · ' + words.again}
+                  start={signal => api('google/one-tap/start', { form: {}, signal })}
+                  signIn={signIn} />}
               {service.canEmail && <form onSubmit={event => {
                 event.preventDefault()
                 void signIn('login', String(new FormData(event.currentTarget).get('email')))
@@ -533,10 +557,10 @@ function Account() {
                   {passwordMode !== 'forgot' && service.canEmail && <button type="button" onClick={() => switchPasswordMode('forgot')}>{words.forgotPassword}</button>}
                 </div>
               </form>}
-              {service.canGoogle && service.canEmail && <p className="commerce-footnote">{words.separate}</p>}
+              {googleLogin && service.canEmail && <p className="commerce-footnote">{words.separate}</p>}
               {service.status === 'local' && <div className="commerce-local-auth"><p>{copy.local} · {copy.localPayments}</p>
                 <button type="button" className="commerce-primary" disabled={busy} onClick={() => void signIn('local-sign-in')}>{copy.localSignIn}</button></div>}
-              {!service.canGoogle && !service.canEmail && !service.canPassword && service.status !== 'local' && help(copy.setupMail)}
+              {!googleLogin && !service.canEmail && !service.canPassword && service.status !== 'local' && help(copy.setupMail)}
             </>}
         </section>{folio}</div>
         : <DashboardView key={identity} {...dashboard} language={language} local={service.status === 'local'}
@@ -720,6 +744,7 @@ function DashboardView({ space, access, billing, memberRows, language, local, ca
         <button type="button" onClick={() => void act(async () => {
           clearCheckoutSnapshots()
           await request('logout', { form: {} })
+          disableGoogleAutoSelect()
           await changed()
         })}>{copy.signOut}</button>
       </>)}</div>
@@ -788,6 +813,7 @@ function DashboardView({ space, access, billing, memberRows, language, local, ca
               <button type="button" disabled={busy} onClick={() => void act(async () => {
                 clearCheckoutSnapshots()
                 await request('logout', { form: {} })
+                disableGoogleAutoSelect()
                 await changed()
               })}>{words.switchUser}</button>
             </article>

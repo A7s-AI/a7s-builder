@@ -5,7 +5,9 @@ import {
 } from './accounts.ts'
 import { applyEvent, catalog, checkout, entitlements, mode, portal, providers, type Adapters, type BillingEnv } from './billing.ts'
 import { CommerceError, digest, now, sql, token, type Database } from './db.ts'
-import { beginGoogle, beginGoogleLink, finishGoogle, googleEnabled } from './google.ts'
+import {
+  beginGoogle, beginGoogleLink, beginGoogleOneTap, finishGoogle, finishGoogleOneTap, googleEnabled, googleOneTapClientId,
+} from './google.ts'
 import { mailEnabled } from './mail/index.ts'
 import { locale } from './messages.ts'
 import { chargeHistory, history } from './order-history.ts'
@@ -124,6 +126,7 @@ export async function commerce(request: Request, env: BillingEnv & ResourcesEnv 
         return json({
           status: localPreview(request, env) ? 'local' : 'ready',
           ...(googleEnabled(env) ? { canGoogle: true } : {}),
+          googleOneTapClientId: googleOneTapClientId(env),
           ...(passwordAuthEnabled(env) ? { canPassword: true } : {}),
           ...(turnstileSiteKey ? { turnstileSiteKey } : {}),
           canEmail: mailEnabled(env),
@@ -143,6 +146,14 @@ export async function commerce(request: Request, env: BillingEnv & ResourcesEnv 
       return json({ received: true })
     }
     if (method === 'POST' && request.headers.get('origin') !== url.origin) throw new CommerceError('forbidden', 403)
+    if (method === 'POST' && (action === 'google/one-tap/start' || action === 'google/one-tap')) {
+      if (!googleOneTapClientId(env)) throw new CommerceError('not_found', 404)
+      const data = await body(request)
+      if (action === 'google/one-tap') return await finishGoogleOneTap(db, env, request, data, headers)
+      await enforceRateLimit(db, env, request, RATE_LIMITS.googleStart)
+      const start = await beginGoogleOneTap(db, request)
+      return json({ nonce: start.nonce }, 200, { 'Set-Cookie': start.cookie })
+    }
     if (action === 'google' && method === 'POST' && googleEnabled(env)) {
       const start = await beginGoogle(db, env, request, await body(request))
       return json({ url: start.url }, 200, { 'Set-Cookie': start.cookie })
