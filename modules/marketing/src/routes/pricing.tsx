@@ -2,11 +2,12 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import { hasCommerceModule, MarketingLayout, useMarketingLocale } from '../marketing/MarketingLayout'
 import { derivePricingMetaDescription, derivePricingView, publicPricingConfig } from '../marketing/pricing-config'
-import { buildHeadMeta } from '../seo'
+import { publicHead } from '../public-head'
+import { marketingCopy } from '../marketing/i18n'
 import { officialDemo, siteSeo, testProtection } from '../studio/site'
 
 export const Route = createFileRoute('/pricing')({
-  head: () => buildHeadMeta({
+  head: () => publicHead({
     title: `Pricing · ${siteSeo.siteName || 'Launch Studio'}`,
     description: derivePricingMetaDescription(publicPricingConfig),
     siteName: siteSeo.siteName,
@@ -15,6 +16,9 @@ export const Route = createFileRoute('/pricing')({
     ogImage: siteSeo.ogImage,
     twitterCard: siteSeo.twitterCard,
     robots: { officialDemo, testProtection },
+  }, locale => {
+    const copy = marketingCopy(locale)
+    return { title: copy.nav.pricing + ' · ' + (siteSeo.siteName || 'Launch Studio'), description: derivePricingView(publicPricingConfig, copy.pricing, locale).subtitle }
   }),
   component: PricingPage,
 })

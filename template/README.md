@@ -91,3 +91,18 @@ The sign-in UI and its required frontend assets stay accessible.
 send `Accept: text/markdown`. The Agent API example also offers an in-page
 guide and a clipboard action. The Agent API module exposes Demo REST and
 Streamable HTTP MCP at `/mcp`, using the same signed session and sample provider.
+
+## Optional public language paths
+
+Keep the existing `?lang=` and browser preference behavior by default. To opt in, set the production HTTPS origin and add `localePaths` inside the existing `seo` object in `site.config.json`. Only list languages with translated content.
+
+```json
+{
+  "siteUrl": "https://product.example",
+  "localePaths": { "/": ["zh"], "/pricing": ["zh", "ja"], "/privacy": ["zh"] }
+}
+```
+
+Rebuild and preview before publishing permanent redirects. Unprefixed pages in this map are English. Check that `/zh` and `/zh/pricing` render Chinese, the head and sitemap use the same URLs, and `/pricing?lang=zh&plan=pro` redirects to `/zh/pricing?plan=pro` with HTTP 301. Changing languages on a configured page loads the matching document.
+
+Supported pages are the home page, `/privacy`, `/terms`, `/refund` and, with marketing installed, `/landing`, `/pricing` and `/waitlist`. Some legal copy falls back to English. Other languages retain query links without alternate annotations. Single-language articles, Studio, accounts, payment callbacks and APIs keep their existing paths. Keep `publicHead` and use `publicHref` for custom home pages. Additive installs preserve existing routers, server entries and language selectors.

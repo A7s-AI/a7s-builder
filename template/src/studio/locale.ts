@@ -1,5 +1,6 @@
 import { createIsomorphicFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
+import { publicLocale } from '../locale-paths'
 import { languageNames, type Locale } from '../i18n'
 
 export function supportedLanguage(value: string | null) {
@@ -28,6 +29,6 @@ export const initialLocale = createIsomorphicFn()
   .server((): Locale => {
     const request = getRequest()
     const url = new URL(request.url)
-    return supportedLanguage(url.searchParams.get('lang')) ?? preferredLanguage(request.headers.get('accept-language'))
+    return publicLocale(url) ?? supportedLanguage(url.searchParams.get('lang')) ?? preferredLanguage(request.headers.get('accept-language'))
   })
   .client((): Locale => supportedLanguage(document.documentElement.lang) ?? 'en')

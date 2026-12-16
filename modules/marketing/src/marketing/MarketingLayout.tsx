@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { initAnalytics } from '../analytics'
 import { languageNames, type Locale } from '../i18n'
+import { publicHref, publicLocale, switchPublicLocale } from '../locale-paths'
 import { initialLocale, supportedLanguage } from '../studio/locale'
 import { siteSeo } from '../studio/site'
 import { marketingCopy, type MarketingCopy } from './i18n'
@@ -22,7 +23,7 @@ export function useMarketingLocale() {
 
   useEffect(() => {
     try {
-      const requested = supportedLanguage(new URLSearchParams(location.search).get('lang'))
+      const requested = publicLocale(new URL(location.href)) ?? supportedLanguage(new URLSearchParams(location.search).get('lang'))
       const preferred = requested ?? supportedLanguage(window.localStorage.getItem('starter.language'))
       if (preferred) setLocale(preferred)
     } catch { /* Optional browser preference. */ }
@@ -33,6 +34,7 @@ export function useMarketingLocale() {
   }, [locale])
 
   function chooseLocale(next: Locale) {
+    if (switchPublicLocale(next)) return
     setLocale(next)
     const url = new URL(location.href)
     url.searchParams.set('lang', next)
@@ -108,9 +110,9 @@ export function MarketingLayout({
         <div className="mkt-container mkt-footer-inner">
           <span>{copy.footer.tagline}</span>
           <nav className="mkt-nav" aria-label="Legal links">
-            <a href={`/privacy${suffix}`}>{copy.footer.privacy}</a>
-            <a href={`/terms${suffix}`}>{copy.footer.terms}</a>
-            <a href={`/refund${suffix}`}>{copy.footer.refund}</a>
+            <a href={publicHref('/privacy', locale)}>{copy.footer.privacy}</a>
+            <a href={publicHref('/terms', locale)}>{copy.footer.terms}</a>
+            <a href={publicHref('/refund', locale)}>{copy.footer.refund}</a>
           </nav>
         </div>
       </footer>
