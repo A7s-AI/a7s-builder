@@ -98,7 +98,7 @@ test('existing a7S, consent, migration history, proxy config and symlinks are le
   assert.equal((await configure(project, authorization)).status, 'a7s_configuration_unverified')
   assert.equal(await readFile(join(project, 'app.js'), 'utf8'), code)
   assert.deepEqual(await readdir(project), ['app.js'])
-  await symlink(tmpdir(), join(project, 'public'))
+  await symlink(tmpdir(), join(project, 'public'), process.platform === 'win32' ? 'junction' : 'dir')
   await assert.rejects(configure(project, authorization), /symbolic link/)
 })
 
