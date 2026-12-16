@@ -1,12 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { buildHeadMeta } from '../seo'
+import { publicHead } from '../public-head'
 import { officialDemo, siteSeo, testProtection } from '../studio/site'
 import { StudioApp } from '../studio/StudioApp'
 
 const defaultTitle = officialDemo ? 'a7S Builder' : (siteSeo.title || 'Launch Studio')
 
 export const Route = createFileRoute('/')({
-  head: () => buildHeadMeta({
+  head: () => publicHead({
     title: defaultTitle,
     siteName: officialDemo ? 'a7S Builder' : (siteSeo.siteName || defaultTitle),
     description: siteSeo.description,

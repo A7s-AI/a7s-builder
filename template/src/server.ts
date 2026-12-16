@@ -1,4 +1,5 @@
 import handler from '@tanstack/react-start/server-entry'
+import { localeRedirect, pageLocales, publicHref } from './locale-paths'
 import { starter } from './starter-meta'
 import { assets, modes, resultAssets, type Asset, type StudioMode } from './catalog'
 import { installed } from './features'
@@ -209,6 +210,10 @@ async function mcp(request: Request, env: Env, url: URL) {
 export default {
   async fetch(request: Request, env: Env) {
     const url = new URL(request.url)
+    if (request.method === 'GET' || request.method === 'HEAD') {
+      const location = localeRedirect(url)
+      if (location) return new Response(null, { status: 301, headers: { Location: location } })
+    }
     if (url.pathname === '/analytics-preview') {
       if (!installed('a7s')) return new Response(null, { status: 404, headers: jsonHeaders })
       if (request.method !== 'GET') return new Response(null, { status: 405, headers: jsonHeaders })
@@ -263,7 +268,9 @@ export default {
         { path: '/refund', changefreq: 'yearly', priority: '0.3' },
         ...(marketingSitemap?.marketingSitemapEntries?.() ?? []),
       ]
-      const xml = renderSitemapXml(origin, entries)
+      const xml = renderSitemapXml(origin, entries.flatMap(entry =>
+        pageLocales(entry.path)?.map(locale => ({ ...entry, path: publicHref(entry.path, locale) })) ?? [entry],
+      ))
       return new Response(request.method === 'HEAD' ? null : xml, {
         headers: {
           'Content-Type': 'application/xml; charset=utf-8',

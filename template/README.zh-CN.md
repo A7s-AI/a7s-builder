@@ -75,3 +75,18 @@ Bearer token。核对受保护版本时，在本地环境设置
 登录页面及其必要前端资源仍可访问。`publicAgentGuide` 决定是否公开 `/agent.md`。
 Agent 可发送 `Accept: text/markdown`，网页内也可展开和复制同一份说明。
 Agent API 模块提供 REST 和 `/mcp` Streamable HTTP，复用同一签名会话和预制样例。
+
+## 公开页面的语言路径（可选）
+
+默认仍然读取 `?lang=` 和浏览器偏好。要让已经翻译的页面拥有独立网址，请在现有 `site.config.json` 的 `seo` 字段中填写正式站点的 HTTPS 域名 `siteUrl` 并添加 `localePaths`。例如下面的片段只为首页、定价页和隐私页开启指定语言。
+
+```json
+{
+  "siteUrl": "https://product.example",
+  "localePaths": { "/": ["zh"], "/pricing": ["zh", "ja"], "/privacy": ["zh"] }
+}
+```
+
+重新构建并预览。无前缀路径固定为英文，`/zh` 和 `/zh/pricing` 固定为中文。原来的 `/pricing?lang=zh&plan=pro` 会 301 跳到 `/zh/pricing?plan=pro`。发布前检查规范链接、hreflang、站点地图和永久跳转。切换已配置页面的语言会打开对应文档。
+
+可配置首页、`/privacy`、`/terms`、`/refund`，安装营销模块后还可选 `/landing`、`/pricing` 和 `/waitlist`。只列出已实际翻译的语种，模板中部分法律文本仍使用英文回退。未列出的语种继续支持查询参数，不加入语言标注。独立文章、工作台、登录、支付及 API 路径保持原样。自定义首页需要保留 `publicHead`，并在生成链接时使用 `publicHref`。增量安装不会自动重写已有的路由、服务端入口和语言选择器。

@@ -6,6 +6,7 @@ import { translations, type Locale, type Messages } from '../i18n'
 import { MediaStudio } from '../media/MediaStudio'
 import { ownerCopy } from '../media/owner-copy'
 import { labels as liveCopy } from './liveWords'
+import { publicLocale, switchPublicLocale } from '../locale-paths'
 import { initialLocale, supportedLanguage } from './locale'
 import { Preview } from './Preview'
 import { officialDemo, officialLaunchLink } from './site'
@@ -108,7 +109,7 @@ export function StudioApp() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: mount-only browser initialization
   useEffect(() => {
     try {
-      const requested = supportedLanguage(new URLSearchParams(location.search).get('lang'))
+      const requested = publicLocale(new URL(location.href)) ?? supportedLanguage(new URLSearchParams(location.search).get('lang'))
       const preferred = requested ?? supportedLanguage(window.localStorage.getItem('starter.language'))
       if (preferred) setLocale(preferred)
       setSkipAnalytics(window.sessionStorage.getItem('starter.analyticsSkipped') === 'true')
@@ -260,6 +261,7 @@ export function StudioApp() {
   }
 
   function chooseLocale(next: Locale) {
+    if (switchPublicLocale(next)) return
     setLocale(next)
     const url = new URL(location.href)
     if (url.searchParams.has('lang')) {
@@ -293,7 +295,7 @@ export function StudioApp() {
 
   if (home) return <>
     <header className="homebar">
-      <Brand official />
+      <Brand locale={locale} official />
       <StartLinks locale={locale} />
       {language}
       <button type="button" className="primary" disabled={!interactive} onClick={enter}>{allowTools ? text.workspace : text.login}</button>
@@ -310,7 +312,7 @@ export function StudioApp() {
     requestAnimationFrame(() => introInput.current?.focus())
   }
   const sidebar = <>
-    <Brand official={officialDemo} />
+    <Brand locale={locale} official={officialDemo} />
     {officialDemo && <button type="button" className="side-link" onClick={leave} disabled={locked}><Icon name="open" />{ui.return}</button>}
     {live && <button type="button" className="side-link" onClick={() => { setDrawer(false); location.hash = 'tasks' }}>
       <Icon name="history" />{liveCopy[locale].current}
@@ -347,7 +349,7 @@ export function StudioApp() {
           <button type="button" className="icon-btn mobile-menu" onClick={() => setDrawer(true)}
             aria-label={ui.menu} aria-expanded={drawer}><Icon name="menu" /></button>
           <span className="mode-label">{live ? ui.live : text.tag}</span>
-        </> : <Brand official={officialDemo} />}
+        </> : <Brand locale={locale} official={officialDemo} />}
         <div id="account-tools" />
         {installed('a7s') && config?.ownerSetup && !officialDemo &&
           <a className="text-button owner-link" href={`/starter-owner?lang=${locale}`}>{text.analytics}</a>}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { languageNames, translations, type Locale } from '../i18n'
+import { pageLocales, publicHref } from '../locale-paths'
 import { words } from './words'
 
 const paths = {
@@ -29,8 +30,8 @@ export function Icon({ name }: { name: keyof typeof paths }) {
     strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.65"><path d={paths[name]} /></svg>
 }
 
-export function Brand({ official }: { official: boolean }) {
-  return <a className="brand" href="/">
+export function Brand({ official, locale }: { official: boolean; locale?: Locale }) {
+  return <a className="brand" href={locale && pageLocales('/') ? publicHref('/', locale) : '/'}>
     <svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="currentColor">
       <path d="m1 12 12-10 12 10-4 3-8-7-8 7zm0 7 12-10 12 10-4 3-8-7-8 7zm9 2 3-3 3 3-3 3z" />
     </svg>{official ? 'a7S Builder' : 'Launch Studio'}
