@@ -1,17 +1,16 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { languageNames, type Locale } from '../i18n'
-import { loadBlogPosts } from '../marketing/content'
+import { getBlogIndex } from '../marketing/content.functions'
 import { MarketingLayout, useMarketingLocale } from '../marketing/MarketingLayout'
 import { buildHeadMeta } from '../seo'
 import { officialDemo, siteSeo, testProtection } from '../studio/site'
-
-const posts = loadBlogPosts()
 
 function languageBadge(lang: string): string {
   return Object.hasOwn(languageNames, lang) ? languageNames[lang as Locale] : lang.toUpperCase()
 }
 
 export const Route = createFileRoute('/blog/')({
+  loader: () => getBlogIndex(),
   head: () => buildHeadMeta({
     title: `Blog · ${siteSeo.siteName || 'Launch Studio'}`,
     description: 'Markdown-powered product updates, guides, and engineering notes.',
@@ -26,6 +25,7 @@ export const Route = createFileRoute('/blog/')({
 })
 
 function BlogIndexPage() {
+  const posts = Route.useLoaderData()
   const { locale, chooseLocale, copy } = useMarketingLocale()
   const suffix = `?lang=${locale}`
   const orderedPosts = [...posts].sort((a, b) => {

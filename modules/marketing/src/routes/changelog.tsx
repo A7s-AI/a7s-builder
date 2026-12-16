@@ -1,15 +1,14 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { loadChangelog } from '../marketing/content'
+import { getChangelog } from '../marketing/content.functions'
 import { MarketingLayout, useMarketingLocale } from '../marketing/MarketingLayout'
 import { buildHeadMeta } from '../seo'
 import { officialDemo, siteSeo, testProtection } from '../studio/site'
 
-const changelog = loadChangelog()
-
 export const Route = createFileRoute('/changelog')({
-  head: () => buildHeadMeta({
+  loader: () => getChangelog(),
+  head: ({ loaderData }) => buildHeadMeta({
     title: `Changelog · ${siteSeo.siteName || 'Launch Studio'}`,
-    description: changelog.subtitle || 'Product release notes and milestones.',
+    description: loaderData?.subtitle || 'Product release notes and milestones.',
     siteName: siteSeo.siteName,
     siteUrl: siteSeo.siteUrl,
     canonicalPath: '/changelog',
@@ -21,6 +20,7 @@ export const Route = createFileRoute('/changelog')({
 })
 
 function ChangelogPage() {
+  const changelog = Route.useLoaderData()
   const { locale, chooseLocale, copy } = useMarketingLocale()
 
   return (
