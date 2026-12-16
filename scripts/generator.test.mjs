@@ -380,7 +380,7 @@ test('incremental --add on an existing project is idempotent and preserves custo
   assert.equal(await readFile(sitePath, 'utf8'), customSite)
 })
 
-test('built marketing SSR ignores unpublished files and checks escaped custom canonicals', async t => {
+test('built marketing SSR follows linked posts, ignores unpublished files and checks escaped custom canonicals', async t => {
   const target = await fixture(t)
   create(target, '--modules', 'marketing')
   const sitePath = join(target, 'site.config.json')
@@ -393,13 +393,20 @@ test('built marketing SSR ignores unpublished files and checks escaped custom ca
   await writeFile(join(blog, 'UPPER.MD'), '---\nslug: ghost-upper\nlang: fr\n---\nIgnored')
   await writeFile(join(blog, '.hidden.md'), '---\nslug: ghost-hidden\nlang: de\n---\nIgnored')
   await writeFile(join(blog, 'post.md'), '---\nslug: news&notes\n---\nPublished')
+  await mkdir(join(blog, 'sub'))
+  await writeFile(join(blog, 'sub/source.md'), '---\nslug: not-a-real-post-slug\nlang: zh\n---\nLinked')
+  await symlink('sub/source.md', join(blog, 'linked.md'))
 
   const env = { ...process.env, STARTER_REQUIRE_MARKETING_SSR: 'true' }
   delete env.NODE_TEST_CONTEXT
   const options = { cwd: target, env, stdio: 'pipe' }
   execFileSync('pnpm', ['install', '--frozen-lockfile'], options)
   execFileSync('pnpm', ['run', 'build'], options)
-  execFileSync('pnpm', ['run', 'test:marketing'], options)
+  // Run both marketing suites without the legacy transform flag removed in Node 26.
+  execFileSync(process.execPath, [
+    '--import', './tests/media/ts-resolution.mjs', '--test',
+    './tests/marketing/contracts.mjs', './tests/marketing/ssr-contracts.mjs',
+  ], options)
 })
 
 test('P1-1: generated project with real OpenRouter + ttsModel + bookends site.config.json passes both typecheck and deploy:check', async t => {

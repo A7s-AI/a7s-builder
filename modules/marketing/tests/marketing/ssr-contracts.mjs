@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { previewPort, startPreview } from './preview.mjs'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -17,7 +17,10 @@ function blogRoutes(directory) {
   const byLanguage = new Map()
   const paths = new Set()
   const entries = existsSync(directory) ? readdirSync(directory, { withFileTypes: true }) : []
-  const files = entries.filter(entry => entry.isFile() && !entry.name.startsWith('.') && entry.name.endsWith('.md'))
+  const files = entries.filter(entry => {
+    if (entry.name.startsWith('.') || !entry.name.endsWith('.md')) return false
+    return entry.isFile() || (entry.isSymbolicLink() && statSync(join(directory, entry.name), { throwIfNoEntry: false })?.isFile())
+  })
   for (const filename of files.map(entry => entry.name).sort()) {
     const raw = readFileSync(join(directory, filename), 'utf8')
     const { frontmatter } = parseFrontmatter(raw)
@@ -42,7 +45,11 @@ test('blog SSR probes follow the published Markdown files, custom slugs and file
   }
   await writeFile(join(directory, 'first.md'), '---\nslug: "custom-post"\n---\nHello')
   await writeFile(join(directory, 'second.md'), '---\nslug: not-a-real-post-slug\nlang: EN\n---\nHello')
-  await writeFile(join(directory, 'custom-zh.md'), '---\nlang: zh\n---\n你好')
+  await mkdir(join(directory, 'sub'))
+  await writeFile(join(directory, 'sub/source.md'), '---\nlang: zh\n---\n你好')
+  await symlink('sub/source.md', join(directory, 'custom-zh.md'))
+  await symlink('sub', join(directory, 'directory.md'), 'dir')
+  await symlink('sub/missing.md', join(directory, 'broken.md'))
   const routes = blogRoutes(directory)
   assert.deepEqual(routes.published, ['/blog/custom-zh', '/blog/custom-post'])
   assert.notEqual(routes.missing, '/blog/not-a-real-post-slug')
