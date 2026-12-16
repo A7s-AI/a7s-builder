@@ -6,7 +6,7 @@ import { StudioApp } from '../studio/StudioApp'
 const defaultTitle = officialDemo ? 'a7S Builder' : (siteSeo.title || 'Launch Studio')
 
 export const Route = createFileRoute('/')({
-  head: () => publicHead({
+  head: ({ match }) => publicHead(match, {
     title: defaultTitle,
     siteName: officialDemo ? 'a7S Builder' : (siteSeo.siteName || defaultTitle),
     description: siteSeo.description,

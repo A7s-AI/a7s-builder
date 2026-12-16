@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
+import { publicHref } from '../locale-paths'
 import { hasCommerceModule, MarketingLayout, useMarketingLocale } from '../marketing/MarketingLayout'
 import { derivePricingMetaDescription, derivePricingView, publicPricingConfig } from '../marketing/pricing-config'
 import { publicHead } from '../public-head'
@@ -7,7 +8,7 @@ import { marketingCopy } from '../marketing/i18n'
 import { officialDemo, siteSeo, testProtection } from '../studio/site'
 
 export const Route = createFileRoute('/pricing')({
-  head: () => publicHead({
+  head: ({ match }) => publicHead(match, {
     title: `Pricing · ${siteSeo.siteName || 'Launch Studio'}`,
     description: derivePricingMetaDescription(publicPricingConfig),
     siteName: siteSeo.siteName,
@@ -49,7 +50,7 @@ function PricingPage() {
   const offerHref = (sku: string) =>
     liveCheckoutEnabled
       ? `/account?sku=${encodeURIComponent(sku)}&lang=${locale}`
-      : `/waitlist?plan=${encodeURIComponent(sku)}&lang=${locale}`
+      : publicHref('/waitlist', locale, { plan: sku })
 
   return (
     <MarketingLayout active="pricing" locale={locale} chooseLocale={chooseLocale} copy={copy}>

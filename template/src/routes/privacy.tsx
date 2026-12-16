@@ -5,7 +5,7 @@ import { getLegalDocument } from '../legal/content'
 import { officialDemo, siteSeo, testProtection } from '../studio/site'
 
 export const Route = createFileRoute('/privacy')({
-  head: () => publicHead({
+  head: ({ match }) => publicHead(match, {
     title: `Privacy Policy · ${siteSeo.siteName || 'Launch Studio'}`,
     description: 'Privacy Policy and data handling practices.',
     siteName: siteSeo.siteName,

@@ -5,7 +5,7 @@ import { marketingCopy } from '../marketing/i18n'
 import { officialDemo, siteSeo, testProtection } from '../studio/site'
 
 export const Route = createFileRoute('/landing')({
-  head: () => publicHead({
+  head: ({ match }) => publicHead(match, {
     title: `${siteSeo.siteName || 'Launch Studio'} · Overview`,
     description: siteSeo.description || 'Edge-native AI product storefront and interactive studio.',
     siteName: siteSeo.siteName,

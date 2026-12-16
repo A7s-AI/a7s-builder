@@ -1,16 +1,20 @@
 import type { Locale } from './i18n'
 import { pageLocales, publicHref } from './locale-paths'
 import { buildHeadMeta, normalizeOrigin, type PageMetaInput, shouldNoIndex } from './seo'
-import { initialLocale } from './studio/locale'
+import { supportedLanguage } from './studio/locale'
 
 export function publicHead(
+  match: { search: Record<string, unknown> },
   input: PageMetaInput & { canonicalPath: string },
   copy?: (locale: Locale) => { title: string; description: string },
 ) {
   const path = input.canonicalPath
   const locales = pageLocales(path)
   if (!locales) return buildHeadMeta(input)
-  const locale = initialLocale()
+  // Head runs before the destination renders. The previous document language
+  // can be stale on back/forward, whereas the router already decoded the prefix.
+  const lang = Array.isArray(match.search.lang) ? match.search.lang[0] : match.search.lang
+  const locale = supportedLanguage(typeof lang === 'string' ? lang : null) ?? 'en'
   const head = buildHeadMeta({
     ...input,
     ...(locale === 'en' ? {} : copy?.(locale)),

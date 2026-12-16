@@ -5,7 +5,7 @@ import { getLegalDocument } from '../legal/content'
 import { officialDemo, siteSeo, testProtection } from '../studio/site'
 
 export const Route = createFileRoute('/terms')({
-  head: () => publicHead({
+  head: ({ match }) => publicHead(match, {
     title: `Terms of Service · ${siteSeo.siteName || 'Launch Studio'}`,
     description: 'Terms of Service and acceptable use.',
     siteName: siteSeo.siteName,

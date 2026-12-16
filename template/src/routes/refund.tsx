@@ -5,7 +5,7 @@ import { getLegalDocument } from '../legal/content'
 import { officialDemo, siteSeo, testProtection } from '../studio/site'
 
 export const Route = createFileRoute('/refund')({
-  head: () => publicHead({
+  head: ({ match }) => publicHead(match, {
     title: `Refund Policy · ${siteSeo.siteName || 'Launch Studio'}`,
     description: 'Refund policy for subscriptions, credit packs, and one-time purchases.',
     siteName: siteSeo.siteName,

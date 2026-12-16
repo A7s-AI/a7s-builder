@@ -9,7 +9,7 @@ import { marketingCopy } from '../marketing/i18n'
 import { officialDemo, siteSeo, testProtection } from '../studio/site'
 
 export const Route = createFileRoute('/waitlist')({
-  head: () => publicHead({
+  head: ({ match }) => publicHead(match, {
     title: `Waitlist · ${siteSeo.siteName || 'Launch Studio'}`,
     description: 'Join the waitlist and receive product launch updates.',
     siteName: siteSeo.siteName,
