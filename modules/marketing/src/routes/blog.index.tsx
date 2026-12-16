@@ -4,6 +4,7 @@ import { loadBlogPosts } from '../marketing/content'
 import { MarketingLayout, useMarketingLocale } from '../marketing/MarketingLayout'
 import { buildHeadMeta } from '../seo'
 import { officialDemo, siteSeo, testProtection } from '../studio/site'
+import { Link, marketingLinkProps } from '../marketing/links'
 
 const posts = loadBlogPosts()
 
@@ -27,7 +28,6 @@ export const Route = createFileRoute('/blog/')({
 
 function BlogIndexPage() {
   const { locale, chooseLocale, copy } = useMarketingLocale()
-  const suffix = `?lang=${locale}`
   const orderedPosts = [...posts].sort((a, b) => {
     const aMatch = a.lang === locale ? 0 : 1
     const bMatch = b.lang === locale ? 0 : 1
@@ -60,9 +60,15 @@ function BlogIndexPage() {
                 </div>
                 <h3>{post.title}</h3>
                 <p>{post.summary}</p>
-                <a className="mkt-btn" style={{ alignSelf: 'flex-start', marginTop: 'auto' }} href={`/blog/${post.slug}${suffix}`}>
+                <Link
+                  className="mkt-btn"
+                  style={{ alignSelf: 'flex-start', marginTop: 'auto' }}
+                  to="/blog/$slug"
+                  params={{ slug: post.slug }}
+                  {...marketingLinkProps(locale)}
+                >
                   {copy.blog.readMore}
-                </a>
+                </Link>
               </article>
             ))}
           </div>

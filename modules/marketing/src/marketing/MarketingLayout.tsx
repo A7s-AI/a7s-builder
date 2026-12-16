@@ -4,6 +4,7 @@ import { languageNames, type Locale } from '../i18n'
 import { initialLocale, supportedLanguage } from '../studio/locale'
 import { siteSeo } from '../studio/site'
 import { marketingCopy, type MarketingCopy } from './i18n'
+import { Link, marketingLinkProps } from './links'
 import './marketing.css'
 
 const commerceModules = import.meta.glob('../commerce/navigation.tsx', { eager: true })
@@ -61,6 +62,7 @@ export function MarketingLayout({
   children: ReactNode
 }) {
   const suffix = `?lang=${locale}`
+  const link = marketingLinkProps(locale)
   const brandName = siteSeo.siteName || 'Launch Studio'
   const studioHref = normalizeStudioPath(studioPath) + suffix
 
@@ -74,13 +76,13 @@ export function MarketingLayout({
     <div className="mkt-page">
       <header className="mkt-header">
         <div className="mkt-container mkt-header-inner">
-          <a className="mkt-brand" href={`/landing${suffix}`}>{brandName}</a>
+          <Link className="mkt-brand" to="/landing" {...link}>{brandName}</Link>
           <nav className="mkt-nav" aria-label="Marketing navigation">
-            <a href={`/landing${suffix}`} aria-current={active === 'landing' ? 'page' : undefined}>{copy.nav.landing}</a>
-            <a href={`/pricing${suffix}`} aria-current={active === 'pricing' ? 'page' : undefined}>{copy.nav.pricing}</a>
-            <a href={`/blog${suffix}`} aria-current={active === 'blog' ? 'page' : undefined}>{copy.nav.blog}</a>
-            <a href={`/changelog${suffix}`} aria-current={active === 'changelog' ? 'page' : undefined}>{copy.nav.changelog}</a>
-            <a href={`/waitlist${suffix}`} aria-current={active === 'waitlist' ? 'page' : undefined}>{copy.nav.waitlist}</a>
+            <Link to="/landing" {...link} aria-current={active === 'landing' ? 'page' : undefined}>{copy.nav.landing}</Link>
+            <Link to="/pricing" {...link} aria-current={active === 'pricing' ? 'page' : undefined}>{copy.nav.pricing}</Link>
+            <Link to="/blog" {...link} aria-current={active === 'blog' ? 'page' : undefined}>{copy.nav.blog}</Link>
+            <Link to="/changelog" {...link} aria-current={active === 'changelog' ? 'page' : undefined}>{copy.nav.changelog}</Link>
+            <Link to="/waitlist" {...link} aria-current={active === 'waitlist' ? 'page' : undefined}>{copy.nav.waitlist}</Link>
           </nav>
           <div className="mkt-header-actions">
             <select
