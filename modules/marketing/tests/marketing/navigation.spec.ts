@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test'
+import { marketingCopy } from '../../src/marketing/i18n'
 import { test } from '../fixtures'
 
 test('marketing links keep the document, locale and blog history while Studio opens a fresh page', async ({ page }) => {
@@ -18,8 +19,12 @@ test('marketing links keep the document, locale and blog history while Studio op
   expect(documents).toEqual(['/landing'])
 
   // Projects may replace all sample posts or leave the blog empty.
-  const post = page.locator('article a[href^="/blog/"]').first()
-  if (await post.count()) {
+  const cards = page.locator('.mkt-grid article')
+  const articles = await cards.count()
+  const links = cards.locator('a[href^="/blog/"]')
+  await expect(links).toHaveCount(articles)
+  if (articles > 0) {
+    const post = links.first()
     const href = await post.evaluate(anchor => (anchor as HTMLAnchorElement).href)
     await post.click()
     await expect(page).toHaveURL(href)
@@ -41,4 +46,51 @@ test('marketing links keep the document, locale and blog history while Studio op
   await page.locator('.mkt-header a[href="/studio?lang=de"]').click()
   await expect(page).toHaveURL(/\/studio\?lang=de$/)
   expect(documents).toEqual(['/landing', '/studio'])
+})
+
+test('waitlist search history restores the displayed and submitted locale', async ({ page }) => {
+  await page.route('https://a7s.ai/js/a7s.js', route => route.fulfill({ contentType: 'application/javascript', body: '' }))
+  await page.route('**/api/marketing/waitlist', route => route.fulfill({ json: { ok: true, status: 'already_subscribed' } }))
+  const original = '/waitlist?source=landing&lang=zh'
+  await Promise.all([page.waitForResponse('**/api/config'), page.goto(original)])
+  const nav = page.getByRole('navigation', { name: 'Marketing navigation' })
+  const language = page.getByLabel('Language')
+  async function expectLocale(locale: 'zh' | 'de') {
+    await expect(page.locator('html')).toHaveAttribute('lang', locale)
+    await expect(language).toHaveValue(locale)
+    await expect(page.locator('h1')).toHaveText(marketingCopy(locale).waitlist.title)
+    await expect(nav.locator('a[href^="/blog"]')).toHaveAttribute('href', '/blog?lang=' + locale)
+  }
+
+  await nav.locator('a[href="/waitlist?lang=zh"]').click()
+  await expect(page).toHaveURL('/waitlist?lang=zh')
+  await language.selectOption('de')
+  await expect(page).toHaveURL('/waitlist?lang=de')
+  await expectLocale('de')
+
+  await page.goBack()
+  await expect(page).toHaveURL(original)
+  await expectLocale('zh')
+  await page.locator('#waitlist-email').fill('history@example.test')
+  const [submit] = await Promise.all([
+    page.waitForRequest('**/api/marketing/waitlist'),
+    page.locator('form button[type=submit]').click(),
+  ])
+  expect(submit.postDataJSON()).toMatchObject({ source: 'landing', locale: 'zh' })
+
+  await page.goForward()
+  await expect(page).toHaveURL('/waitlist?lang=de')
+  await expectLocale('de')
+})
+
+test('switching locale preserves the plan and fragment and replaces the current entry', async ({ page }) => {
+  await page.route('https://a7s.ai/js/a7s.js', route => route.fulfill({ contentType: 'application/javascript', body: '' }))
+  await page.addInitScript(() => localStorage.setItem('starter.language', 'fr'))
+  await Promise.all([page.waitForResponse('**/api/config'), page.goto('/waitlist?plan=pro-monthly#form')])
+  const language = page.getByLabel('Language')
+  await expect(language).toHaveValue('fr')
+  const length = await page.evaluate(() => history.length)
+  await language.selectOption('de')
+  await expect(page).toHaveURL('/waitlist?plan=pro-monthly&lang=de#form')
+  expect(await page.evaluate(() => history.length)).toBe(length)
 })

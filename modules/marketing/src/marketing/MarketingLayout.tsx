@@ -1,3 +1,4 @@
+import { useLocation } from '@tanstack/react-router'
 import { useEffect, useState, type ReactNode } from 'react'
 import { initAnalytics } from '../analytics'
 import { languageNames, type Locale } from '../i18n'
@@ -20,15 +21,21 @@ export function normalizeStudioPath(path?: string): string {
 }
 
 export function useMarketingLocale() {
-  const [locale, setLocale] = useState<Locale>(initialLocale)
+  const href = useLocation({ select: route => route.href })
+  // Keep the original document language even after the selector updates <html lang>.
+  const [fallback] = useState(initialLocale)
+  const [locale, setLocale] = useState(fallback)
 
   useEffect(() => {
+    const url = new URL(href, window.location.origin)
+    const requested = publicLocale(url) ?? supportedLanguage(url.searchParams.get('lang'))
     try {
-      const requested = publicLocale(new URL(location.href)) ?? supportedLanguage(new URLSearchParams(location.search).get('lang'))
       const preferred = requested ?? supportedLanguage(window.localStorage.getItem('starter.language'))
-      if (preferred) setLocale(preferred)
-    } catch { /* Optional browser preference. */ }
-  }, [])
+      setLocale(preferred ?? fallback)
+    } catch {
+      setLocale(fallback)
+    }
+  }, [href, fallback])
 
   useEffect(() => {
     document.documentElement.lang = locale
