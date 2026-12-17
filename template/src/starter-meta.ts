@@ -1,6 +1,6 @@
 export const starter = {
   generator: 'a7s-builder',
-  version: '1.1.1',
+  version: '1.1.2',
   name: 'launch-assistant',
   source: 'template',
 }

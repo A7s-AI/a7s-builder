@@ -115,19 +115,17 @@ A7s Builder 推荐四家官方赞助商。AI 模型默认用 **BF16.ai** 和 **E
 
 ## 选型对比
 
-2026-12-17 · 官网美元报价快照。套餐、折扣会变，能力按版本区分。ShipAny 的 Vinext 是另一款模板。点击表内链接查看官方出处。
-
-| 比较项 | [A7s Builder](https://github.com/A7s-AI/a7s-builder) | [Supastarter](https://supastarter.dev/) | [MakerKit](https://makerkit.dev/pricing) | [TurboStarter](https://www.turbostarter.dev/pricing) | [ShipAny](https://shipany.ai/pricing) | [ShipFast](https://shipfa.st/) |
+| 比较项 | A7s Builder | Supastarter | MakerKit | TurboStarter | ShipAny | ShipFast |
 | --- | --- | --- | --- | --- | --- | --- |
-| 授权与价格 | [MIT 免费开源](https://github.com/A7s-AI/a7s-builder/blob/main/LICENSE) | $249–$1,499 | 原价 $349 / $649，促销 $226.85 / $421.85 | Core、AI、Edge 各 $227，合集 $487 | TanStack 单买 $199，会员另计 | $199 / $249，含课程套装 $299 |
-| 运行环境 | [Workers · D1 · R2 · Queues · Containers (cf CLI)](https://github.com/A7s-AI/a7s-builder/blob/main/template/cloudflare.md) | Next.js / TanStack Start | [Void · Workers + PostgreSQL](https://makerkit.dev/docs/void-cloudflare/installation/overview) | Edge · Workers / D1 / R2 / Queues | [TanStack · Workers + D1](https://shipany.ai/docs/shipany-tanstack) | Next.js |
-| 本地预览 | [本地示例 $0，免 Docker 和密钥](https://github.com/A7s-AI/a7s-builder/blob/main/START.md) | [离线方案可用 Compose + PostgreSQL](https://supastarter.dev/docs/tanstack-start/codebase/local-development) | [Void 用 PGlite，免 Docker](https://makerkit.dev/docs/void-cloudflare/installation/overview) | [Edge 免 Docker](https://www.turbostarter.dev/edge/docs/installation/development) | [SQLite (TanStack)](https://shipany.ai/docs/shipany-tanstack/quick-start) | [.env.local](https://shipfa.st/docs) |
-| 积分与退款 | [先到期先扣，全额退款回收与复核](https://github.com/A7s-AI/a7s-builder/blob/main/modules/commerce/commerce/migrations/0008_consistency_and_hardening.sql) | 按量计费 | [用量计费](https://makerkit.dev/docs/next-supabase-turbo/billing/overview) | [Web 提供原子扣减指南](https://www.turbostarter.dev/docs/web/billing/credits) | [FIFO 与过期处理，更新记录另列退款和原子写入](https://shipany.ai/updates) | 未披露 |
-| 支付渠道 | [Waffo Pancake / Dodo Payments / Stripe](https://github.com/A7s-AI/a7s-builder/blob/main/modules/commerce/commerce/setup.md) | Stripe / Polar / Creem / Dodo | [Next.js + Supabase · Stripe / Lemon Squeezy](https://makerkit.dev/docs/next-supabase-turbo/billing/overview) | Core · Stripe / Polar / Dodo | [TanStack · Stripe / Creem / Alipay / WeChat Pay](https://shipany.ai/docs/shipany-tanstack) | Stripe / Lemon Squeezy |
-| 多媒体与 Agent 接口 | [FFmpeg、R2 和可选 `/mcp`](https://github.com/A7s-AI/a7s-builder/blob/main/template/src/media/rpc.ts) | [AI 聊天示例](https://supastarter.dev/docs/nextjs/ai/chatbot) | [Void 可为客户开启 `/api/mcp`](https://makerkit.dev/docs/void-cloudflare/mcp-server/overview) | AI Kit 包含多媒体与远程 MCP 服务模板 | [视频模板与后台 Agent API](https://shipany.ai/updates) | 未披露 |
-| 增长分析 | [A7s Analytics 归因，授权后用 `pnpm growth draft` 提交草稿 PR](https://github.com/A7s-AI/a7s-builder/blob/main/guides/growth.md) | 可接多种分析服务 | [PostHog / Google Analytics](https://makerkit.dev/docs/next-supabase-turbo/analytics) | Plausible / PostHog | [转化漏斗](https://shipany.ai/updates) | [DataFast](https://shipfa.st/docs/features/analytics) |
+| 授权与套餐 | MIT 开源 | 商业授权 · Solo / Startup / Agency | 商业授权 · Pro / Teams | 商业授权 · Core / AI / Edge | 商业授权 · TanStack / Premium | 商业授权 · Starter / All-in |
+| 运行环境 | Workers · D1 · R2 · Queues · Containers (cf CLI) | Next.js / TanStack Start | Void · Workers + PostgreSQL | Edge · Workers / D1 / R2 / Queues | TanStack · Workers + D1 | Next.js |
+| 本地预览 | 本地示例 $0，免 Docker 和密钥 | 离线方案可用 Compose + PostgreSQL | Void 用 PGlite，免 Docker | Edge 免 Docker | SQLite (TanStack) | .env.local |
+| 积分与退款 | 先到期先扣，全额退款回收与复核 | 按量计费 | 用量计费 | Web 提供原子扣减指南 | FIFO 与过期处理 | Stripe Webhook 自定义加分 |
+| 支付渠道 | Waffo Pancake / Dodo Payments / Stripe | Stripe / Polar / Creem / Dodo | Next.js + Supabase · Stripe / Lemon Squeezy | Core · Stripe / Polar / Dodo | TanStack · Stripe / Creem / Alipay / WeChat Pay | Stripe / Lemon Squeezy |
+| AI、多媒体与 Agent | FFmpeg、R2 和可选 `/mcp` | AI 聊天示例 | Void 可为客户开启 `/api/mcp` | AI Kit 包含多媒体与远程 MCP 服务模板 | 视频模板与后台 Agent API | GPT 隐私政策教程 |
+| 增长分析 | A7s Analytics 归因，授权后用 `pnpm growth draft` 提交草稿 PR | 可接多种分析服务 | PostHog / Google Analytics | Plausible / PostHog | DataAny | DataFast |
 
-未披露只表示所引页面未说明。开发工具不能直接当作客户可用的 MCP 接口。个人和 AIGC 项目可向 Waffo Pancake 申请，能否收款及享受优惠以审核和活动条款为准。
+基于 2026 年 12 月公开文档整理，商业模板套餐与定价可能变动。
 
 ### 坦诚的选型建议
 

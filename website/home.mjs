@@ -298,7 +298,7 @@ function ledger(l, name) {
       <p>${item.detail}</p>
     </div>`
   })
-  return `<section id="ledger" class="sheet section split">
+  return `<section id="ledger" tabindex="-1" class="sheet section split">
     <div class="story">${kicker(2, l.kicker)}
       <h2>${l.first}<br>${l.second}</h2>
       <p>${l.story}</p><p><b>${l.where}</b></p><p>${l.lookup}</p>
@@ -322,7 +322,7 @@ function numbers(n, media) {
         )
         .join('')}</tr>`,
   )
-  return `<section id="numbers" class="sheet section">
+  return `<section id="numbers" tabindex="-1" class="sheet section">
     <div id="insights" class="split">
       <div class="story">${kicker(3, n.kicker)}
         <h2>${n.first}<br>${n.second}</h2>
@@ -360,7 +360,7 @@ function raphaelNote(copy, portrait) {
 }
 
 function capabilities(m) {
-  return `<section class="sheet section" id="menu">
+  return `<section class="sheet section" id="menu" tabindex="-1">
     <div id="matrix">${kicker(7, m.kicker)}<h2>${m.title}</h2>
       <div class="intro story"><p>${m.more}</p><p>${m.answer}</p></div>
       <div class="moduleHead">${options('filter', m.label, m.filters, 3)}<span class="note">${m.hint}</span></div>
@@ -375,7 +375,7 @@ function capabilities(m) {
 
 function questions(f) {
   const anchors = { 2: 'deploy', 3: 'product', 6: 'interfaces', 9: 'license' }
-  return `<section class="sheet section questions" id="faq">
+  return `<section class="sheet section questions" id="faq" tabindex="-1">
     <div id="access">${kicker(8, f.kicker)}<h2>${f.title}</h2></div>
     <div>${f.items.map(([q, a], i) => `<details${anchors[i] ? ` id="${anchors[i]}"` : ''}><summary>${q}</summary><p>${a}</p></details>`).join('')}</div>
   </section>`

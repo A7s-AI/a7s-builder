@@ -4,6 +4,14 @@ All notable user-visible changes to **A7s Builder** are documented in this file.
 
 Format: [Semantic Versioning](https://semver.org/) · Release notes are generated from `.changesets/` cards via `pnpm release:prepare`.
 
+## v1.1.2
+
+Released 2026-12-17 · [Compare with v1.1.1](https://github.com/A7s-AI/a7s-builder/compare/v1.1.1...v1.1.2)
+
+### Bug Fixes
+
+- The A7s Builder website now fits product comparisons on small screens and keeps section links in view across all eight languages. Readers can compare starters without JavaScript, follow stable source links and copy all five Commerce release commands together. Existing projects need no changes.
+
 ## v1.1.1
 
 Released 2026-12-17 · [Compare with v1.1.0](https://github.com/A7s-AI/a7s-builder/compare/v1.1.0...v1.1.1)

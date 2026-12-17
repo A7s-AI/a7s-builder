@@ -115,19 +115,17 @@ Born from the same production architecture behind **Raphael AI (3M+ monthly acti
 
 ## Starter Comparison
 
-2026-12-17 · Public prices in USD. Plans, discounts and features vary by edition. ShipAny Vinext is a separate template. Follow the links for sources.
-
-| Feature | [A7s Builder](https://github.com/A7s-AI/a7s-builder) | [Supastarter](https://supastarter.dev/) | [MakerKit](https://makerkit.dev/pricing) | [TurboStarter](https://www.turbostarter.dev/pricing) | [ShipAny](https://shipany.ai/pricing) | [ShipFast](https://shipfa.st/) |
+| Feature | A7s Builder | Supastarter | MakerKit | TurboStarter | ShipAny | ShipFast |
 | --- | --- | --- | --- | --- | --- | --- |
-| License and price | [MIT · free and open source](https://github.com/A7s-AI/a7s-builder/blob/main/LICENSE) | $249–$1,499 | List $349 / $649. Sale $226.85 / $421.85 | Core, AI or Edge $227 each. Bundle $487 | TanStack $199. Membership separate | $199 / $249. With course $299 |
-| Runtime | [Workers · D1 · R2 · Queues · Containers (cf CLI)](https://github.com/A7s-AI/a7s-builder/blob/main/template/cloudflare.md) | Next.js / TanStack Start | [Void · Workers + PostgreSQL](https://makerkit.dev/docs/void-cloudflare/installation/overview) | Edge · Workers / D1 / R2 / Queues | [TanStack · Workers + D1](https://shipany.ai/docs/shipany-tanstack) | Next.js |
-| Local setup | [Sample · $0, no Docker or keys](https://github.com/A7s-AI/a7s-builder/blob/main/START.md) | [Offline option · Compose + PostgreSQL](https://supastarter.dev/docs/tanstack-start/codebase/local-development) | [Void · PGlite without Docker](https://makerkit.dev/docs/void-cloudflare/installation/overview) | [Edge · no Docker](https://www.turbostarter.dev/edge/docs/installation/development) | [SQLite (TanStack)](https://shipany.ai/docs/shipany-tanstack/quick-start) | [.env.local](https://shipfa.st/docs) |
-| Credits and refunds | [Expiry first · full refund reclaim and review](https://github.com/A7s-AI/a7s-builder/blob/main/modules/commerce/commerce/migrations/0008_consistency_and_hardening.sql) | Usage billing | [Metered billing](https://makerkit.dev/docs/next-supabase-turbo/billing/overview) | [Web guide to atomic deductions](https://www.turbostarter.dev/docs/web/billing/credits) | [FIFO with expiry. Updates cover refunds and atomic writes](https://shipany.ai/updates) | Not disclosed |
-| Payments | [Waffo Pancake / Dodo Payments / Stripe](https://github.com/A7s-AI/a7s-builder/blob/main/modules/commerce/commerce/setup.md) | Stripe / Polar / Creem / Dodo | [Next.js + Supabase · Stripe / Lemon Squeezy](https://makerkit.dev/docs/next-supabase-turbo/billing/overview) | Core · Stripe / Polar / Dodo | [TanStack · Stripe / Creem / Alipay / WeChat Pay](https://shipany.ai/docs/shipany-tanstack) | Stripe / Lemon Squeezy |
-| Media and agent access | [FFmpeg · R2 · optional `/mcp`](https://github.com/A7s-AI/a7s-builder/blob/main/template/src/media/rpc.ts) | [AI chatbot](https://supastarter.dev/docs/nextjs/ai/chatbot) | [Void · optional customer `/api/mcp`](https://makerkit.dev/docs/void-cloudflare/mcp-server/overview) | AI Kit · media and remote MCP server template | [Video templates and admin Agent API](https://shipany.ai/updates) | Not disclosed |
-| Growth | [A7s Analytics · `pnpm growth draft` with approval](https://github.com/A7s-AI/a7s-builder/blob/main/guides/growth.md) | Analytics integrations | [PostHog / Google Analytics](https://makerkit.dev/docs/next-supabase-turbo/analytics) | Plausible / PostHog | [Conversion funnels](https://shipany.ai/updates) | [DataFast](https://shipfa.st/docs/features/analytics) |
+| License and plans | MIT open source | Commercial · Solo / Startup / Agency | Commercial · Pro / Teams | Commercial · Core / AI / Edge | Commercial · TanStack / Premium | Commercial · Starter / All-in |
+| Runtime | Workers · D1 · R2 · Queues · Containers (cf CLI) | Next.js / TanStack Start | Void · Workers + PostgreSQL | Edge · Workers / D1 / R2 / Queues | TanStack · Workers + D1 | Next.js |
+| Local setup | Sample · $0, no Docker or keys | Offline option · Compose + PostgreSQL | Void · PGlite without Docker | Edge · no Docker | SQLite (TanStack) | .env.local |
+| Credits and refunds | Expiry first · full refund reclaim and review | Usage billing | Metered billing | Web guide to atomic deductions | FIFO with expiry | Custom credits via Stripe webhooks |
+| Payments | Waffo Pancake / Dodo Payments / Stripe | Stripe / Polar / Creem / Dodo | Next.js + Supabase · Stripe / Lemon Squeezy | Core · Stripe / Polar / Dodo | TanStack · Stripe / Creem / Alipay / WeChat Pay | Stripe / Lemon Squeezy |
+| AI, media and agents | FFmpeg · R2 · optional `/mcp` | AI chatbot | Void · optional customer `/api/mcp` | AI Kit · media and remote MCP server template | Video templates and admin Agent API | GPT privacy policy tutorial |
+| Growth | A7s Analytics · `pnpm growth draft` with approval | Analytics integrations | PostHog / Google Analytics | Plausible / PostHog | DataAny | DataFast |
 
-Missing details are undisclosed in the cited pages. Developer tools alone do not imply a customer MCP endpoint. Individual and AIGC applications to Waffo Pancake are subject to review. Offers depend on eligibility.
+Based on public documentation as of Dec 2026. Commercial plans and pricing may change.
 
 ### When to Choose What
 

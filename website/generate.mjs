@@ -99,7 +99,7 @@ const promptMarkup = (before, after, docTitle) =>
 
 const allLangs = Object.keys(locales)
 const sitemapUrls = []
-const lastmod = '2026-12-15'
+const lastmod = '2026-12-17'
 for (const lang of allLangs) {
   const { default: t } = await import(`./content/${lang}.mjs`)
   const [nativeName, htmlLang, ogLocale, shortCode] = locales[lang]
@@ -109,7 +109,7 @@ for (const lang of allLangs) {
 
   function renderHeader(subpath) {
     const isHome = subpath === ''
-    const navLinks = ['#sample', '#ledger', '#numbers', '#architecture', '#menu', '#faq'].map((anchor, i) => {
+    const navLinks = ['#sample', '#ledger', '#numbers', '#architecture', '#source', '#comparison', '#menu', '#faq'].map((anchor, i) => {
       const label = t.nav[i]
       const href = isHome ? anchor : `${homePath}${anchor}`
       return `<a href="${href}">${esc(label)}</a>`
@@ -121,17 +121,17 @@ for (const lang of allLangs) {
       return `<a data-lang="${key}" lang="${code}" hreflang="${code}" href="${target}"${isCurrent ? ' aria-current="page"' : ''}><span>${esc(name)}</span>${isCurrent ? icon('check') : ''}</a>`
     }).join('')
     if (isHome) return `<a class="skip" href="#content">${esc(t.ui.skip)}</a>
-    <header class="a7s-wrap" id="top">
-      <nav class="a7s-nav" aria-label="${esc(t.ui.mainNav)}">
+    <header class="a7s-masthead">
+      <nav class="a7s-nav a7s-wrap" aria-label="${esc(t.ui.mainNav)}">
         <a class="a7s-brand" href="#top" title="${esc(t.ui.homeAria)}">${brandMark}<span>A7s Builder</span></a>
         <div class="a7s-nav-links">${navLinks}</div>
         <div class="a7s-nav-end">
           <button class="a7s-theme-btn" id="themeBtn" aria-label="${esc(t.controls.darkAria)}">${icon('sun')}<span>${esc(t.controls.dark)}</span></button>
           <details id="languages" class="a7s-langs">
-            <summary aria-label="${esc(t.ui.langAria)} · ${esc(nativeName)}">${icon('globe')}${esc(nativeName)}</summary>
+            <summary aria-label="${esc(t.ui.langAria)} · ${esc(nativeName)}">${icon('globe')}<span>${esc(nativeName)}</span></summary>
             <div class="lang-menu a7s-langs-pop">${langItems}</div>
           </details>
-          <a class="start-link" href="${repo}" title="${esc(t.ui.githubTitle)}" aria-label="GitHub · A7s Builder" ${extAttrs}>GitHub ${icon('arrow-up-right')}</a>
+          <a class="start-link" href="${repo}" title="${esc(t.ui.githubTitle)}" aria-label="GitHub · A7s Builder" ${extAttrs}><span>GitHub ${icon('arrow-up-right')}</span>${icon('github')}</a>
         </div>
       </nav>
     </header>`
@@ -160,7 +160,6 @@ for (const lang of allLangs) {
     const linkMap = {
       repo: [repo, true, extAttrs],
       start: ['/start.md', false, ''],
-      a7s: [a7sFooterHref, true, a7sExtAttrs],
       raphael: [raphaelUrl, true, extAttrs],
     }
     const linksHtml = t.footer.links.map(([key, label]) => {
@@ -172,7 +171,7 @@ for (const lang of allLangs) {
         <a class="brand brand-case" href="${isHome ? '#top' : homePath}" title="${esc(t.ui.homeAria)}">${brandMark}<span>A7s Builder</span></a>
         <span class="small dim">${esc(t.footer.meta)}</span>
       </div>
-      <p class="a7s-family">${esc(t.engineering.family)}</p>
+      <p class="a7s-family">A7s.ai · A7s Builder · <a href="${esc(isHome ? a7sFooterHref : a7sFooterHref.split('?')[0])}" ${a7sExtAttrs}>A7s Analytics ↗</a></p>
       <div class="footer-links">${linksHtml}</div>
       <div class="footer-meta">
         <span>${esc(t.footer.copyright)}</span>
@@ -226,7 +225,7 @@ for (const lang of allLangs) {
   ${headMeta}
   <script defer src="${scriptUrl}"></script>
 </head>
-<body>
+<body${subpath === '' ? ' id="top"' : ''}>
   ${renderHeader(subpath)}
   <main id="content" class="site-main" tabindex="-1">${bodyHtml}</main>
   ${renderFooter(subpath === '')}
