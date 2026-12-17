@@ -11,6 +11,23 @@ import { previewPort, startPreview } from '../modules/marketing/tests/marketing/
 const root = fileURLToPath(new URL('../', import.meta.url))
 const scratch = fileURLToPath(new URL('../.scratch/', import.meta.url))
 const legacyV103MediaFixture = fileURLToPath(new URL('./fixtures/legacy-v103-media/', import.meta.url))
+const directoryLinkType = process.platform === 'win32' ? 'junction' : 'dir'
+
+function isWindowsSymlinkPrivilegeError(error) {
+  return process.platform === 'win32' && (error?.code === 'EPERM' || error?.code === 'EACCES')
+}
+
+function runPnpm(args, options) {
+  const execPath = process.env.npm_execpath
+  if (execPath && /pnpm/i.test(execPath)) {
+    if (/\.[cm]?js$/i.test(execPath)) return execFileSync(process.execPath, [execPath, ...args], options)
+    return execFileSync(execPath, args, options)
+  }
+  if (process.platform === 'win32') {
+    return execFileSync(process.env.ComSpec || 'cmd.exe', ['/d', '/c', 'pnpm', ...args], options)
+  }
+  return execFileSync('pnpm', args, options)
+}
 
 async function fixture(t) {
   await mkdir(scratch, { recursive: true })
@@ -217,7 +234,7 @@ test('refuses to write through a symbolic link in a generated project', async t 
   const outside = join(root, 'outside')
   await mkdir(outside)
   create(target, '--modules', 'image')
-  await symlink(outside, join(target, 'public/sample/captions.vtt'))
+  await symlink(outside, join(target, 'public/sample/captions.vtt'), directoryLinkType)
   assert.throws(() => create(target, '--add', 'tts'), /Refusing symbolic link/)
   assert.deepEqual(await readdir(outside), [])
 })
@@ -396,14 +413,21 @@ test('built marketing SSR follows linked posts, ignores unpublished files and ch
   await writeFile(join(blog, 'post.md'), '---\nslug: news&notes\ntitle: PostTitleMarker\n---\nPostBodyMarker')
   await writeFile(join(blog, '../changelog.md'), '## ReleaseBodyMarker')
   await mkdir(join(blog, 'sub'))
-  await writeFile(join(blog, 'sub/source.md'), '---\nslug: not-a-real-post-slug\nlang: zh\n---\nLinkedBodyMarker')
-  await symlink('sub/source.md', join(blog, 'linked.md'))
+  const linkedSource = '---\nslug: not-a-real-post-slug\nlang: zh\n---\nLinkedBodyMarker'
+  await writeFile(join(blog, 'sub/source.md'), linkedSource)
+  try {
+    await symlink('sub/source.md', join(blog, 'linked.md'))
+  } catch (error) {
+    if (!isWindowsSymlinkPrivilegeError(error)) throw error
+    t.diagnostic('Skipped file symlink blog post on Windows without symlink privileges; using a regular file fallback')
+    await writeFile(join(blog, 'linked.md'), linkedSource)
+  }
 
   const env = { ...process.env, STARTER_REQUIRE_MARKETING_SSR: 'true' }
   delete env.NODE_TEST_CONTEXT
   const options = { cwd: target, env, stdio: 'pipe' }
-  execFileSync('pnpm', ['install', '--frozen-lockfile'], options)
-  execFileSync('pnpm', ['run', 'build'], options)
+  runPnpm(['install', '--frozen-lockfile'], options)
+  runPnpm(['run', 'build'], options)
   // A large Markdown library must not increase the browser entry or route chunks.
   const assets = join(target, '.cloudflare/output/v1/workers/default/assets/assets')
   const scripts = (await readdir(assets)).filter(file => file.endsWith('.js'))
@@ -468,9 +492,9 @@ test('P1-1: generated project with real OpenRouter + ttsModel + bookends site.co
     STARTER_COMMERCE_DB_ID: '11111111-2222-4333-8444-555555555555',
     STARTER_COMMERCE_ORIGIN: 'https://or-typecheck-app.example.workers.dev',
   }
-  execFileSync('pnpm', ['install', '--frozen-lockfile'], { cwd: target, env, stdio: 'pipe' })
-  execFileSync('pnpm', ['run', 'typecheck'], { cwd: target, env, stdio: 'pipe' })
-  const out = execFileSync('pnpm', ['run', 'deploy:check', '--secrets-file', secretsPath], {
+  runPnpm(['install', '--frozen-lockfile'], { cwd: target, env, stdio: 'pipe' })
+  runPnpm(['run', 'typecheck'], { cwd: target, env, stdio: 'pipe' })
+  const out = runPnpm(['run', 'deploy:check', '--secrets-file', secretsPath], {
     cwd: target,
     env,
     encoding: 'utf8',
@@ -582,8 +606,8 @@ export interface MediaEnv {
     const project = await fixture(t)
     await materializeLegacyV103Project(project, `legacy-${scenario.label}`)
     const preserved = scenario.mutate ? await scenario.mutate(project) : []
-    execFileSync('pnpm', ['install', '--frozen-lockfile'], { cwd: project, stdio: 'pipe' })
-    execFileSync('pnpm', ['run', 'typecheck'], { cwd: project, stdio: 'pipe' })
+    runPnpm(['install', '--frozen-lockfile'], { cwd: project, stdio: 'pipe' })
+    runPnpm(['run', 'typecheck'], { cwd: project, stdio: 'pipe' })
 
     const first = JSON.parse(create(project, '--add', 'marketing'))
     assert.ok(first.written > 0, `${scenario.label}: first --add marketing should write marketing and self-contained files`)
@@ -593,14 +617,14 @@ export interface MediaEnv {
     for (const item of preserved) {
       assert.equal(await readFile(item.path, 'utf8'), item.expected)
     }
-    execFileSync('pnpm', ['run', 'typecheck'], { cwd: project, stdio: 'pipe' })
+    runPnpm(['run', 'typecheck'], { cwd: project, stdio: 'pipe' })
 
     const second = JSON.parse(create(project, '--add', 'marketing'))
     assert.equal(second.written, 0, `${scenario.label}: second --add marketing must be idempotent`)
     for (const item of preserved) {
       assert.equal(await readFile(item.path, 'utf8'), item.expected)
     }
-    execFileSync('pnpm', ['run', 'typecheck'], { cwd: project, stdio: 'pipe' })
+    runPnpm(['run', 'typecheck'], { cwd: project, stdio: 'pipe' })
   }
 })
 
@@ -632,8 +656,8 @@ defaultProviderRegistry.registerText('openrouter', ({ env }) => createUserOpenRo
 `
   await writeFile(regPath, updatedReg)
 
-  execFileSync('pnpm', ['install', '--frozen-lockfile'], { cwd: project, stdio: 'pipe' })
-  execFileSync('pnpm', ['run', 'typecheck'], { cwd: project, stdio: 'pipe' })
+  runPnpm(['install', '--frozen-lockfile'], { cwd: project, stdio: 'pipe' })
+  runPnpm(['run', 'typecheck'], { cwd: project, stdio: 'pipe' })
 
   const plan = runCreateResult(project, '--add', 'marketing', '--plan')
   assert.equal(plan.status, 0, plan.stderr)
@@ -647,14 +671,14 @@ defaultProviderRegistry.registerText('openrouter', ({ env }) => createUserOpenRo
   assert.match(first.stderr, /Keeping existing customized src\/media\/ai\/openrouter-text\.ts \(not overwritten\)\./)
   assert.equal(await readFile(customAdapterPath, 'utf8'), customAdapterContent)
   assert.equal(await readFile(regPath, 'utf8'), updatedReg)
-  execFileSync('pnpm', ['run', 'typecheck'], { cwd: project, stdio: 'pipe' })
+  runPnpm(['run', 'typecheck'], { cwd: project, stdio: 'pipe' })
 
   const second = runCreateResult(project, '--add', 'marketing')
   assert.equal(second.status, 0, second.stderr)
   assert.equal(JSON.parse(second.stdout).written, 0)
   assert.match(second.stderr, /Keeping existing customized src\/media\/ai\/openrouter-text\.ts \(not overwritten\)\./)
   assert.equal(await readFile(customAdapterPath, 'utf8'), customAdapterContent)
-  execFileSync('pnpm', ['run', 'typecheck'], { cwd: project, stdio: 'pipe' })
+  runPnpm(['run', 'typecheck'], { cwd: project, stdio: 'pipe' })
 })
 
 test('R4: user-owned src/media/ai/text-script.ts with different exports is preserved while self-contained openrouter-text.ts compiles across repeated --add marketing runs', async t => {
@@ -664,8 +688,8 @@ test('R4: user-owned src/media/ai/text-script.ts with different exports is prese
   const customScriptContent = `export function formatUserScript(input: string): string {\n  return input.trim()\n}\n`
   await writeFile(customScriptPath, customScriptContent)
 
-  execFileSync('pnpm', ['install', '--frozen-lockfile'], { cwd: project, stdio: 'pipe' })
-  execFileSync('pnpm', ['run', 'typecheck'], { cwd: project, stdio: 'pipe' })
+  runPnpm(['install', '--frozen-lockfile'], { cwd: project, stdio: 'pipe' })
+  runPnpm(['run', 'typecheck'], { cwd: project, stdio: 'pipe' })
 
   const plan = runCreateResult(project, '--add', 'marketing', '--plan')
   assert.equal(plan.status, 0, plan.stderr)
@@ -678,12 +702,12 @@ test('R4: user-owned src/media/ai/text-script.ts with different exports is prese
   assert.match(first.stderr, /Keeping existing customized src\/media\/ai\/text-script\.ts \(not overwritten\)\./)
   assert.equal(await readFile(customScriptPath, 'utf8'), customScriptContent)
   assert.equal(existsSync(join(project, 'src/media/ai/openrouter-text.ts')), true)
-  execFileSync('pnpm', ['run', 'typecheck'], { cwd: project, stdio: 'pipe' })
+  runPnpm(['run', 'typecheck'], { cwd: project, stdio: 'pipe' })
 
   const second = runCreateResult(project, '--add', 'marketing')
   assert.equal(second.status, 0, second.stderr)
   assert.equal(JSON.parse(second.stdout).written, 0)
   assert.match(second.stderr, /Keeping existing customized src\/media\/ai\/text-script\.ts \(not overwritten\)\./)
   assert.equal(await readFile(customScriptPath, 'utf8'), customScriptContent)
-  execFileSync('pnpm', ['run', 'typecheck'], { cwd: project, stdio: 'pipe' })
+  runPnpm(['run', 'typecheck'], { cwd: project, stdio: 'pipe' })
 })
