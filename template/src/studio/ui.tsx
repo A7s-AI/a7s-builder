@@ -34,7 +34,7 @@ export function Brand({ official, locale }: { official: boolean; locale?: Locale
   return <a className="brand" href={locale && pageLocales('/') ? publicHref('/', locale) : '/'}>
     <svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="currentColor">
       <path d="m1 12 12-10 12 10-4 3-8-7-8 7zm0 7 12-10 12 10-4 3-8-7-8 7zm9 2 3-3 3 3-3 3z" />
-    </svg>{official ? 'a7S Builder' : 'Launch Studio'}
+    </svg>{official ? 'A7s Builder' : 'Launch Studio'}
   </a>
 }
 

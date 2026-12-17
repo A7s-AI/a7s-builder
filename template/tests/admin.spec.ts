@@ -7,7 +7,7 @@ import { panel } from '../src/admin/route'
 import { readReport } from '../src/admin/report'
 import { host, registration, statsDouble } from './admin-stats'
 
-test.skip(!existsSync('src/features/installed/a7s.ts'), 'Only with the a7S module')
+test.skip(!existsSync('src/features/installed/a7s.ts'), 'Only with the A7s Analytics module')
 const code = process.env.STUDIO_TEST_CODE!
 const directory = process.env.ANALYTICS_SCREENSHOTS
 

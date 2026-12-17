@@ -1,4 +1,4 @@
-// Progressive enhancement for a7S Builder. All core content renders statically without JS.
+// Progressive enhancement for A7s Builder. All core content renders statically without JS.
 const $ = (selector, root = document) => root.querySelector(selector)
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector))
 
@@ -60,6 +60,9 @@ function activeSectionHash() {
     'ledger',
     'numbers',
     'raphael',
+    'architecture',
+    'source',
+    'comparison',
     'menu',
     'faq',
     'start',
@@ -389,7 +392,6 @@ function initThreeCases() {
     })
     if (idx !== 0 && movie && !movie.paused) movie.pause()
     const p = C.products[idx]
-    $('#a7s-case-num').textContent = '0' + (idx + 1)
     $('#a7s-case-product').textContent = p.product
     $('#a7s-case-pitch').textContent = p.pitch
     $('#a7s-case-person').textContent = p.person

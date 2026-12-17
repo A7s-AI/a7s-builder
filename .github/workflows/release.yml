@@ -95,19 +95,19 @@ jobs:
 
           if [ "$api_rc" -eq 0 ] && [ "$http_status" = "200" ]; then
             if [ "$PRERELEASE" = "true" ]; then
-              gh release edit --title "a7S Builder $TAG" --notes-file release-notes.md --prerelease -- "$TAG"
+              gh release edit --title "A7s Builder $TAG" --notes-file release-notes.md --prerelease -- "$TAG"
             elif [ "$IS_LATEST_STABLE" = "true" ]; then
-              gh release edit --title "a7S Builder $TAG" --notes-file release-notes.md --latest -- "$TAG"
+              gh release edit --title "A7s Builder $TAG" --notes-file release-notes.md --latest -- "$TAG"
             else
-              gh release edit --title "a7S Builder $TAG" --notes-file release-notes.md -- "$TAG"
+              gh release edit --title "A7s Builder $TAG" --notes-file release-notes.md -- "$TAG"
             fi
           elif [ "$http_status" = "404" ]; then
             if [ "$PRERELEASE" = "true" ]; then
-              gh release create --verify-tag --title "a7S Builder $TAG" --notes-file release-notes.md --prerelease --latest=false -- "$TAG"
+              gh release create --verify-tag --title "A7s Builder $TAG" --notes-file release-notes.md --prerelease --latest=false -- "$TAG"
             elif [ "$IS_LATEST_STABLE" = "true" ]; then
-              gh release create --verify-tag --title "a7S Builder $TAG" --notes-file release-notes.md --latest -- "$TAG"
+              gh release create --verify-tag --title "A7s Builder $TAG" --notes-file release-notes.md --latest -- "$TAG"
             else
-              gh release create --verify-tag --title "a7S Builder $TAG" --notes-file release-notes.md --latest=false -- "$TAG"
+              gh release create --verify-tag --title "A7s Builder $TAG" --notes-file release-notes.md --latest=false -- "$TAG"
             fi
           else
             echo "Unexpected GitHub API error while checking existing release for ${TAG} (HTTP ${http_status:-unknown}):" >&2
@@ -201,7 +201,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          pnpm --dir website exec cf deploy --prebuilt --mode production --tag "$TAG" --message "a7S Builder $TAG"
+          pnpm --dir website exec cf deploy --prebuilt --mode production --tag "$TAG" --message "A7s Builder $TAG"
 
       - name: Verify published site with edge-propagation retries
         run: |

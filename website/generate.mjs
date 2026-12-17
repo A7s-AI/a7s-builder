@@ -109,7 +109,7 @@ for (const lang of allLangs) {
 
   function renderHeader(subpath) {
     const isHome = subpath === ''
-    const navLinks = ['#sample', '#ledger', '#numbers', '#menu', '#faq'].map((anchor, i) => {
+    const navLinks = ['#sample', '#ledger', '#numbers', '#architecture', '#menu', '#faq'].map((anchor, i) => {
       const label = t.nav[i]
       const href = isHome ? anchor : `${homePath}${anchor}`
       return `<a href="${href}">${esc(label)}</a>`
@@ -123,7 +123,7 @@ for (const lang of allLangs) {
     if (isHome) return `<a class="skip" href="#content">${esc(t.ui.skip)}</a>
     <header class="a7s-wrap" id="top">
       <nav class="a7s-nav" aria-label="${esc(t.ui.mainNav)}">
-        <a class="a7s-brand" href="#top" title="${esc(t.ui.homeAria)}">${brandMark}<span>a7S Builder</span></a>
+        <a class="a7s-brand" href="#top" title="${esc(t.ui.homeAria)}">${brandMark}<span>A7s Builder</span></a>
         <div class="a7s-nav-links">${navLinks}</div>
         <div class="a7s-nav-end">
           <button class="a7s-theme-btn" id="themeBtn" aria-label="${esc(t.controls.darkAria)}">${icon('sun')}<span>${esc(t.controls.dark)}</span></button>
@@ -131,14 +131,14 @@ for (const lang of allLangs) {
             <summary aria-label="${esc(t.ui.langAria)} · ${esc(nativeName)}">${icon('globe')}${esc(nativeName)}</summary>
             <div class="lang-menu a7s-langs-pop">${langItems}</div>
           </details>
-          <a class="start-link" href="${repo}" title="${esc(t.ui.githubTitle)}" aria-label="GitHub · a7S Builder" ${extAttrs}>GitHub ${icon('arrow-up-right')}</a>
+          <a class="start-link" href="${repo}" title="${esc(t.ui.githubTitle)}" aria-label="GitHub · A7s Builder" ${extAttrs}>GitHub ${icon('arrow-up-right')}</a>
         </div>
       </nav>
     </header>`
     return `<a class="skip" href="#content">${esc(t.ui.skip)}</a>
     <header class="nav-bar" id="top">
       <div class="wrap nav-inner">
-        <a class="brand brand-case" href="${homePath}" title="${esc(t.ui.homeAria)}">${brandMark}<span>a7S Builder</span></a>
+        <a class="brand brand-case" href="${homePath}" title="${esc(t.ui.homeAria)}">${brandMark}<span>A7s Builder</span></a>
         <nav class="site-nav" aria-label="${esc(t.ui.mainNav)}">${navLinks}</nav>
         <div class="nav-end">
           <details id="languages">
@@ -147,7 +147,7 @@ for (const lang of allLangs) {
             </summary>
             <div class="lang-menu">${langItems}</div>
           </details>
-          <a class="gh-link" href="${repo}" title="${esc(t.ui.githubTitle)}" aria-label="GitHub · a7S Builder" ${extAttrs}>GitHub ${icon('arrow-up-right')}</a>
+          <a class="gh-link" href="${repo}" title="${esc(t.ui.githubTitle)}" aria-label="GitHub · A7s Builder" ${extAttrs}>GitHub ${icon('arrow-up-right')}</a>
           <button class="menu-btn" type="button" aria-expanded="false" aria-label="${esc(t.ui.menuAria)}">
             <span class="icon-menu">${icon('menu')}</span><span class="icon-close">${icon('x')}</span>
           </button>
@@ -169,9 +169,10 @@ for (const lang of allLangs) {
     }).join('')
     return `<footer class="${isHome ? 'sheet' : 'wrap'} site-footer">
       <div class="footer-top">
-        <a class="brand brand-case" href="${isHome ? '#top' : homePath}" title="${esc(t.ui.homeAria)}">${brandMark}<span>a7S Builder</span></a>
+        <a class="brand brand-case" href="${isHome ? '#top' : homePath}" title="${esc(t.ui.homeAria)}">${brandMark}<span>A7s Builder</span></a>
         <span class="small dim">${esc(t.footer.meta)}</span>
       </div>
+      <p class="a7s-family">${esc(t.engineering.family)}</p>
       <div class="footer-links">${linksHtml}</div>
       <div class="footer-meta">
         <span>${esc(t.footer.copyright)}</span>
@@ -187,7 +188,7 @@ for (const lang of allLangs) {
     const canonical = root + pagePath
     const ogImage = socialCover(`home-${lang}`)
     const seoGraph = [
-      { '@type': 'WebSite', '@id': `${root}/#site`, url: root, name: 'a7S Builder', inLanguage: allLangs.map(k => locales[k][1]) },
+      { '@type': 'WebSite', '@id': `${root}/#site`, url: root, name: 'A7s Builder', inLanguage: allLangs.map(k => locales[k][1]) },
       { '@type': 'WebPage', '@id': canonical, url: canonical, name: title, headline: title, description, inLanguage: htmlLang, isPartOf: { '@id': `${root}/#site` }, image: ogImage },
     ]
     const headMeta = isMissing
@@ -195,7 +196,7 @@ for (const lang of allLangs) {
       : `<link rel="canonical" href="${canonical}">
   ${allLangs.map(k => `<link rel="alternate" hreflang="${locales[k][1]}" href="${root}${localeHomePath(k)}${subpath}">`).join('\n  ')}
   <link rel="alternate" hreflang="x-default" href="${root}/${subpath}">
-  <meta property="og:site_name" content="a7S Builder">
+  <meta property="og:site_name" content="A7s Builder">
   <meta property="og:type" content="website">
   <meta property="og:url" content="${canonical}">
   <meta property="og:title" content="${esc(title)}">
@@ -262,17 +263,17 @@ for (const lang of allLangs) {
   writePage('', t.title, t.description, renderHome(labels, icon, prompt, raphaelPortrait, caseMedia, a7sHeroHref), homeData)
 
   const missingHtml = `<section class="empty-state wrap">
-    <div class="over"><span>404</span>a7S Builder</div>
+    <div class="over"><span>404</span>A7s Builder</div>
     <h1>${esc(t.missingTitle)}</h1>
     <p>${esc(t.missingBody)}</p>
     <div class="empty-actions">
       <a class="btn" href="${homePath}">${esc(t.ui.homeAria)} ${icon('arrow-right')}</a>
     </div>
   </section>`
-  writePage('404.html', `404 · a7S Builder`, t.missingBody, missingHtml)
+  writePage('404.html', `404 · A7s Builder`, t.missingBody, missingHtml)
 }
 
-const llmsTxt = `# a7S Builder
+const llmsTxt = `# A7s Builder
 
 > MIT open-source, agent-native full-stack AI product starter for Cloudflare Workers, D1, R2, Queues, Containers, and Sandbox.
 
@@ -287,11 +288,13 @@ Turn a single product wish into a production-ready AI web app with sign-in, mult
 - [Homepage & Interactive Demos](${root}/): Login-free interactive product demos, credit ledger walkthroughs, and 8-language overview.
 - [Open-Source Repository (MIT)](${repo}): Generator CLI, Cloudflare templates, commerce/marketing/sandbox modules, and documentation.
 
-## Companion Analytics Ecosystem (A7s.ai)
+## A7s Analytics
 
-- [A7s.ai Documentation Index](https://a7s.ai/llms.txt): Web, AI crawler, and revenue analytics for products built with a7S Builder.
-- [A7s.ai Agent Playbook](https://a7s.ai/agent.md): Automated setup playbook for first-party tags, server-side AI crawler collection, custom events, and revenue attribution.
-- [A7s.ai Remote MCP](https://a7s.ai/mcp): Official Streamable HTTP MCP server for querying traffic, funnels, and revenue.
+Build with A7s Builder. Grow with A7s Analytics.
+
+- [A7s Analytics Documentation Index](https://a7s.ai/llms.txt): Web, AI crawler, and revenue analytics for products built with A7s Builder.
+- [A7s Analytics Agent Playbook](https://a7s.ai/agent.md): Automated setup playbook for first-party tags, server-side AI crawler collection, custom events, and revenue attribution.
+- [A7s Analytics Remote MCP](https://a7s.ai/mcp): Official Streamable HTTP MCP server for querying traffic, funnels, and revenue.
 `
 
 write('llms.txt', llmsTxt)

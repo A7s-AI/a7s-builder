@@ -1,6 +1,6 @@
-# Contributing to a7S Builder · 参与贡献指南
+# Contributing to A7s Builder · 参与贡献指南
 
-Thank you for helping make **a7S Builder** better! · 感谢你为 **a7S Builder** 贡献代码、文档与反馈！
+Thank you for helping make **A7s Builder** better! · 感谢你为 **A7s Builder** 贡献代码、文档与反馈！
 
 ---
 

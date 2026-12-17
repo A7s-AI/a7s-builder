@@ -32,7 +32,7 @@ node commerce/local.mjs --teams --agent --port 5173
 
 ## 站主运营目录与审计操作
 
-安装 a7S 模块并配置站主认证后，从 `/admin` 打开 `/owner/directory`。使用 Cloudflare Access 时，请为 `/owner/directory` 和 `/api/owner/directory*` 应用与增长面板相同的应用和策略。页面与接口均在服务端核验站主身份，本机演示账户无权访问。
+安装 A7s Analytics 模块并配置站主认证后，从 `/admin` 打开 `/owner/directory`。使用 Cloudflare Access 时，请为 `/owner/directory` 和 `/api/owner/directory*` 应用与增长面板相同的应用和策略。页面与接口均在服务端核验站主身份，本机演示账户无权访问。
 
 支持完整显示名称、邮箱或 ID 前缀查询。尚未绑定邮箱的 Google 用户请用显示名称或 ID 查找。邮箱使用登录指纹匹配。每条成员关系显示该账户余额。
 

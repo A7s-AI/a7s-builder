@@ -1,6 +1,8 @@
 <div align="center">
 
-# a7S Builder
+# A7s Builder
+
+Build with A7s Builder. Grow with A7s Analytics.
 
 **Turn a single wish into a production-ready AI product on Cloudflare.**
 
@@ -17,7 +19,7 @@
 
 ---
 
-Copy one sentence into **Codex · Orca · Claude Code · Antigravity** and preview your product locally at **$0**:
+Copy one sentence into **Codex · Orca · Claude Code · Antigravity** and preview the sample locally at **$0**:
 
 ```text
 Please read https://builder.a7s.ai/start.md first, then turn “Create a poster and a narrated, captioned 15-second video from one product description” into a production-ready product. Show me a preview first.
@@ -34,7 +36,7 @@ Please read https://builder.a7s.ai/start.md first, then turn “Create a poster 
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/hero-en-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="./docs/assets/hero-en-light.png" />
-    <img alt="a7S Builder homepage with one-line agent prompt and login-free interactive product demos" src="./docs/assets/hero-en-light.png" width="100%" />
+    <img alt="A7s Builder homepage with one-line agent prompt and login-free interactive product demos" src="./docs/assets/hero-en-light.png" width="100%" />
   </picture>
 </p>
 
@@ -42,7 +44,9 @@ Please read https://builder.a7s.ai/start.md first, then turn “Create a poster 
 
 ## Sponsors
 
-a7S Builder recommends and pre-wires our official sponsors across **AI Models** (**BF16.ai** + **EvoLink**) and **Payments** (**Waffo Pancake** + **Dodo Payments**) — with **zero vendor lock-in**: **OpenRouter** (text) and **Stripe** (payments) are built in, and **fal.ai** or any custom vendor can be plugged in via SOLID registries anytime. Huge thanks to our four official sponsors:
+A7s Builder recommends our official sponsors **BF16.ai** and **EvoLink** for AI, and **Waffo Pancake** and **Dodo Payments** for billing. **OpenRouter** for Commerce text and **Stripe** for payments are also built in. Other providers such as **fal.ai** require an adapter. AI, payments, email and sandbox execution have separate interfaces. Hosting depends on Cloudflare.
+
+Sponsor offers depend on current terms and eligibility. Payment providers review applicants, jurisdictions and product categories, including generative AI.
 
 ### AI Models
 
@@ -69,14 +73,14 @@ a7S Builder recommends and pre-wires our official sponsors across **AI Models** 
   <tr>
     <td width="50%" valign="top">
       <h3>Waffo Pancake — No Company · AIGC-Friendly (Recommended First)</h3>
-      <p><strong>Recommended first payment gateway for solo builders and AIGC products</strong> — open an account as an individual with <strong>no domestic or overseas company entity required</strong>, built to be friendly to <strong>AIGC</strong> (image, video, and generative content) products, with full subscription, credit-pack, and one-time checkout support.</p>
+      <p><strong>Recommended first payment gateway for solo builders and AIGC products</strong> — apply as an individual with <strong>no domestic or overseas company entity required</strong>, built to be friendly to <strong>AIGC</strong> (image, video, and generative content) products, with full subscription, credit-pack, and one-time checkout support.</p>
       <p><strong>🎁 Official Sponsor Perk: Register via our partner link to enjoy $0 processing fees on your first $1,000 in volume!</strong></p>
       <p><a href="https://waffo.ai?ref=RAPH01"><strong>Start Fee-Free ($1,000) on Waffo Pancake →</strong></a></p>
     </td>
     <td width="50%" valign="top">
       <h3>Dodo Payments — Low-Fee Company Payments</h3>
-      <p><strong>Lowest fees via our exclusive partner invite link when you have an overseas company and build non-AIGC general SaaS / tools</strong> — supports <strong>40+ local payment methods including WeChat Pay</strong> plus an official remote MCP server (<code>https://mcp.dodopayments.com/mcp</code>). <em>Objective note: Dodo applies stricter review to certain AIGC generative categories — pick Waffo Pancake first for AIGC apps.</em></p>
-      <p><strong>🎁 Official Sponsor Perk: Register via the partner link below to lock in <code>3.8% + $0.40</code> (<code>0%</code> international card fee, <code>0%</code> subscription fee) plus your first $200 fee-free</strong> — do not sign up directly on their homepage or you will land on higher standard rates.</p>
+      <p><strong>Partner rates via our exclusive partner invite link when you have an overseas company and build non-AIGC general SaaS / tools</strong> — supports <strong>40+ local payment methods including WeChat Pay</strong> plus an official remote MCP server (<code>https://mcp.dodopayments.com/mcp</code>). <em>Objective note: Dodo applies stricter review to certain AIGC generative categories — pick Waffo Pancake first for AIGC apps.</em></p>
+      <p><strong>🎁 Official Sponsor Perk: Register via the partner link below to apply for <code>3.8% + $0.40</code> (<code>0%</code> international card fee, <code>0%</code> subscription fee) plus your first $200 fee-free</strong> — do not sign up directly on their homepage or you will land on higher standard rates.</p>
       <p><a href="https://app.dodopayments.com/partners/W5PU4ZrGTK/signup"><strong>Lock In 3.8% + $0.40 on Dodo Payments →</strong></a></p>
     </td>
   </tr>
@@ -86,7 +90,7 @@ a7S Builder recommends and pre-wires our official sponsors across **AI Models** 
 
 ## Core Architecture
 
-Born from the same production architecture behind **Raphael AI (3M+ monthly active users)**, a7S Builder is an MIT-licensed, agent-native AI product starter built natively for **Cloudflare** — designed for **Codex · Orca · Claude Code · Antigravity** from line one.
+Born from the same production architecture behind **Raphael AI (3M+ monthly active users)**, A7s Builder is an MIT-licensed, agent-native AI product starter built natively for **Cloudflare** — designed for **Codex · Orca · Claude Code · Antigravity** from line one.
 
 - **Wish-Driven Scaffolding & Two-Layer On-Demand Modularity**:
   - **Layer 1 (10 Physical Modules)**: Start lean with `--modules` or `--brief`, then grow incrementally with `--add` (`launch-assistant`, `image`, `video`, `tts`, `agent-api`, `media`, `sandbox`, `marketing`, `a7s`, `commerce`/`credit-packs`) — your customized homepage `src/routes/index.tsx` is always preserved.
@@ -100,10 +104,10 @@ Born from the same production architecture behind **Raphael AI (3M+ monthly acti
   - Personal and Team workspaces keep credits, orders, files, and API keys strictly isolated.
   - `/owner/directory` gives site owners audited user management, bans, manual credit adjustments, and review queue resolution with an immutable audit trail.
 - **Agent-Ready Product Surface**:
-  - Expose your own product to external agents out of the box via **`POST /api/v1/media/tasks` REST API** (prefix `/api/v1/media/*`, requires `media` + `agent-api`, active Commerce, `media.external`, and scoped user keys), Streamable HTTP **`POST /mcp`**, and **`GET /agent.md`** — sharing user-scoped `/account#keys`, sliding-window rate limits, and idempotent single-charge billing.
+  - Expose your own product to external agents out of the box via **`POST /api/v1/media/tasks` REST API** (prefix `/api/v1/media/*`, requires `media` + `agent-api`, active Commerce, `media.external`, and scoped user keys), Streamable HTTP **`POST /mcp`**, and **`GET /agent.md`** — sharing user-scoped `/account#keys`, separate rate limits for REST and MCP, and per-account `taskKey` deduplication.
 - **8 Languages Built In**:
   - English, 简体中文, 日本語, 한국어, Deutsch, Français, Español, and Português across the UI, marketing shell (`/landing`, `/pricing`, `/blog`, `/changelog`, `/waitlist`), legal pages (`/privacy`, `/terms`, `/refund`), and responsive HTML transactional emails.
-- **Analyze User Behavior with [A7s.ai](https://a7s.ai/?utm_source=github&utm_medium=readme&utm_campaign=a7s_builder_readme&utm_content=en) & Ship Data-Backed Fixes**:
+- **Analyze User Behavior with [A7s Analytics](https://a7s.ai/?utm_source=github&utm_medium=readme&utm_campaign=a7s_builder_readme&utm_content=en) & Ship Data-Backed Fixes**:
   - See where users come from, what they try, where they get stuck, and which channel actually pays — with zero-code, non-blocking, PII-free `a7s_visitor_id` pass-through (strict 32-hex validation, zero DB schema changes) across **Waffo Pancake, Dodo Payments, and Stripe** (`cookieless: true` by default; retention & backfill rules in [`a7s.ai/docs/revenue.md`](https://a7s.ai/docs/revenue.md)).
   - Includes privacy-first `/analytics-preview`, single-owner `/admin` dashboard, full support for [`https://a7s.ai/agent.md`](https://a7s.ai/agent.md), the official remote MCP (`https://a7s.ai/mcp`, exposing 20–46 tools depending on connector and auth scope — see [`a7s.ai/docs/mcp.md`](https://a7s.ai/docs/mcp.md)), MIT offline skills (`npx skills add A7s-AI/a7s`), and local `pnpm growth site | read-event | cmo | preview | draft` so your agent reads real usage, previews a targeted fix on an isolated branch, and opens a GitHub Draft PR only when you approve.
 
@@ -111,24 +115,26 @@ Born from the same production architecture behind **Raphael AI (3M+ monthly acti
 
 ## Starter Comparison
 
-An objective look at how **a7S Builder** compares with popular commercial (closed-source) and open-source SaaS starters (capability overview based on publicly available documentation; pricing varies by vendor promotions and tiers):
+2026-12-17 · Public prices in USD. Plans, discounts and features vary by edition. ShipAny Vinext is a separate template. Follow the links for sources.
 
-| Dimension | **a7S Builder** | ShipFast | MakerKit | Supastarter | ShipAny | Open SaaS (Wasp) | Next.js SaaS Starter | Cloudflare SaaS Stack |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| **License & Pricing Tier** | **MIT Free & Open Source** | Paid Proprietary | Paid Proprietary | Paid Proprietary | Paid Proprietary | MIT Free & Open Source | MIT Free & Open Source | MIT Free & Open Source |
-| **Primary Runtime** | **Cloudflare Workers (`cf` CLI)** | Vercel / Node | Next.js / Remix | Next.js / Nuxt | Next.js / CF | Wasp (Node) | Next.js (Vercel) | Cloudflare Pages / Next |
-| **Agent-Native Workflow** | **Wish-driven `START.md` + `AGENTS.md` + incremental `--add` + `/mcp` + deploy & behavior-driven iteration** | Partial | Manual setup | Static rules / agent skills | Partial | Manual setup | Manual setup | Manual setup |
-| **Payment Gateways** | **Waffo + Dodo + Stripe** (Sub / Credits / One-time) | Stripe / Lemon Squeezy | Stripe / Lemon Squeezy | Stripe / Lemon Squeezy / Polar / Creem | Stripe / Creem | Stripe / Lemon Squeezy | Stripe | Stripe |
-| **Atomic Credit Ledger & Refund Reclaim** | **Built-in D1 ledger + `/owner/directory`** | DIY | DIY | DIY | Credits table | DIY | DIY | DIY |
-| **Live AI Media + Serverless Containers** | **BF16 + EvoLink + CF Containers** | DIY | DIY | DIY | AI wrappers | OpenAI demo | DIY | DIY |
-| **Built-in i18n (UI + Legal + Email)** | **8 languages built in** | English base | i18n ready | Multi-lang | Multi-lang | English base | English base | English base |
-| **User Behavior Analytics & Local Fix PRs** | **A7s.ai + `pnpm growth` Draft PRs** | Plausible / GA | DIY | DIY | Plausible / GA | Plausible / GA | DIY | DIY |
+| Feature | [A7s Builder](https://github.com/A7s-AI/a7s-builder) | [Supastarter](https://supastarter.dev/) | [MakerKit](https://makerkit.dev/pricing) | [TurboStarter](https://www.turbostarter.dev/pricing) | [ShipAny](https://shipany.ai/pricing) | [ShipFast](https://shipfa.st/) |
+| --- | --- | --- | --- | --- | --- | --- |
+| License and price | [MIT · free and open source](https://github.com/A7s-AI/a7s-builder/blob/main/LICENSE) | $249–$1,499 | List $349 / $649. Sale $226.85 / $421.85 | Core, AI or Edge $227 each. Bundle $487 | TanStack $199. Membership separate | $199 / $249. With course $299 |
+| Runtime | [Workers · D1 · R2 · Queues · Containers (cf CLI)](https://github.com/A7s-AI/a7s-builder/blob/main/template/cloudflare.md) | Next.js / TanStack Start | [Void · Workers + PostgreSQL](https://makerkit.dev/docs/void-cloudflare/installation/overview) | Edge · Workers / D1 / R2 / Queues | [TanStack · Workers + D1](https://shipany.ai/docs/shipany-tanstack) | Next.js |
+| Local setup | [Sample · $0, no Docker or keys](https://github.com/A7s-AI/a7s-builder/blob/main/START.md) | [Offline option · Compose + PostgreSQL](https://supastarter.dev/docs/tanstack-start/codebase/local-development) | [Void · PGlite without Docker](https://makerkit.dev/docs/void-cloudflare/installation/overview) | [Edge · no Docker](https://www.turbostarter.dev/edge/docs/installation/development) | [SQLite (TanStack)](https://shipany.ai/docs/shipany-tanstack/quick-start) | [.env.local](https://shipfa.st/docs) |
+| Credits and refunds | [Expiry first · full refund reclaim and review](https://github.com/A7s-AI/a7s-builder/blob/main/modules/commerce/commerce/migrations/0008_consistency_and_hardening.sql) | Usage billing | [Metered billing](https://makerkit.dev/docs/next-supabase-turbo/billing/overview) | [Web guide to atomic deductions](https://www.turbostarter.dev/docs/web/billing/credits) | [FIFO with expiry. Updates cover refunds and atomic writes](https://shipany.ai/updates) | Not disclosed |
+| Payments | [Waffo Pancake / Dodo Payments / Stripe](https://github.com/A7s-AI/a7s-builder/blob/main/modules/commerce/commerce/setup.md) | Stripe / Polar / Creem / Dodo | [Next.js + Supabase · Stripe / Lemon Squeezy](https://makerkit.dev/docs/next-supabase-turbo/billing/overview) | Core · Stripe / Polar / Dodo | [TanStack · Stripe / Creem / Alipay / WeChat Pay](https://shipany.ai/docs/shipany-tanstack) | Stripe / Lemon Squeezy |
+| Media and agent access | [FFmpeg · R2 · optional `/mcp`](https://github.com/A7s-AI/a7s-builder/blob/main/template/src/media/rpc.ts) | [AI chatbot](https://supastarter.dev/docs/nextjs/ai/chatbot) | [Void · optional customer `/api/mcp`](https://makerkit.dev/docs/void-cloudflare/mcp-server/overview) | AI Kit · media and remote MCP server template | [Video templates and admin Agent API](https://shipany.ai/updates) | Not disclosed |
+| Growth | [A7s Analytics · `pnpm growth draft` with approval](https://github.com/A7s-AI/a7s-builder/blob/main/guides/growth.md) | Analytics integrations | [PostHog / Google Analytics](https://makerkit.dev/docs/next-supabase-turbo/analytics) | Plausible / PostHog | [Conversion funnels](https://shipany.ai/updates) | [DataFast](https://shipfa.st/docs/features/analytics) |
+
+Missing details are undisclosed in the cited pages. Developer tools alone do not imply a customer MCP endpoint. Individual and AIGC applications to Waffo Pancake are subject to review. Offers depend on eligibility.
 
 ### When to Choose What
 
-- **Choose ShipFast / MakerKit / Supastarter / ShipAny** if your team already standardizes on Next.js + Prisma/Supabase/Drizzle, wants a large library of pre-styled SaaS admin templates, and prefers buying a commercial template ecosystem.
-- **Choose Open SaaS / Next.js SaaS Starter / Cloudflare SaaS Stack** if you specifically want a minimal Next.js or Wasp learning scaffold to wire billing, auth, and AI workflows by hand.
-- **Choose a7S Builder** if you want a **free MIT, Cloudflare-native** foundation engineered for **Codex · Orca · Claude Code · Antigravity** — where a single wish gets you from a **$0 Docker-free local preview** to Workers + D1 + R2, multi-gateway payments, an atomic credit ledger, Turnstile protection, serverless AI media/agent sandboxes, 8-language marketing & legal pages, external `/mcp` APIs, and A7s.ai user behavior analysis to guide what to fix next.
+- **Best for** Solo builders and small teams shipping paid AI tools with Codex, Orca, Claude Code or Antigravity who need credits, agent access and revenue attribution. [Workers Paid](https://developers.cloudflare.com/workers/platform/pricing/) starts at $5/month. Extra usage and third-party services cost more.
+- **When to look elsewhere** A static page builder may suit a brochure site. For a team committed to Next.js and self-hosted PostgreSQL or Kubernetes, consider Supastarter or MakerKit.
+
+Across all modes, 43 distinct D1 tables include the separate Owner database and its deployment marker. Commerce accounts for 37 tables and 26 triggers, including five credit controls.
 
 ---
 
@@ -171,7 +177,7 @@ pnpm dev
 | **Agent Sandbox & Containers (`--add sandbox`)** | [modules/sandbox/sandbox/setup.md](modules/sandbox/sandbox/setup.md) | [modules/sandbox/sandbox/setup.zh-CN.md](modules/sandbox/sandbox/setup.zh-CN.md) |
 | **Live Customer Media & Owner Studio** | [template/media/setup.md](template/media/setup.md) · [owner-setup.md](template/media/owner-setup.md) | — |
 | **Cloudflare Deployment & Recovery** | [template/cloudflare.md](template/cloudflare.md) | [template/cloudflare.zh-CN.md](template/cloudflare.zh-CN.md) |
-| **A7s.ai User Behavior Analytics & Local Iteration** | [guides/growth.md](guides/growth.md) · [analytics-admin.md](guides/analytics-admin.md) | [guides/growth.zh-CN.md](guides/growth.zh-CN.md) · [analytics-admin.zh-CN.md](guides/analytics-admin.zh-CN.md) |
+| **A7s Analytics & Local Iteration** | [guides/growth.md](guides/growth.md) · [analytics-admin.md](guides/analytics-admin.md) | [guides/growth.zh-CN.md](guides/growth.zh-CN.md) · [analytics-admin.zh-CN.md](guides/analytics-admin.zh-CN.md) |
 | **Changelog, Contributing, Security & Legal** | [CHANGELOG.md](CHANGELOG.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · [LICENSE](LICENSE) |
 
 ---
@@ -182,7 +188,7 @@ pnpm dev
   <tr>
     <td width="62%" valign="top">
       <h3>Liu Xiaopai (刘小排)</h3>
-      <p>Founder of <strong>Raphael AI</strong> (3M+ MAU) and <strong>A7s AI</strong>. Building open-source, agent-native infrastructure so solo builders and small teams can turn sharp ideas into revenue-generating AI products.</p>
+      <p>Founder of <strong>Raphael AI</strong> (3M+ MAU) and <strong>A7s.ai</strong>. Building open-source, agent-native infrastructure so solo builders and small teams can turn sharp ideas into revenue-generating AI products.</p>
       <ul>
         <li><strong>X (Twitter)</strong>: <a href="https://x.com/bourneliu66">@bourneliu66</a></li>
         <li><strong>WeChat Official Account</strong>: <strong>刘小排r</strong> (scan QR on the right)</li>

@@ -1,8 +1,20 @@
 # Changelog
 
-All notable user-visible changes to **a7S Builder** are documented in this file.
+All notable user-visible changes to **A7s Builder** are documented in this file.
 
 Format: [Semantic Versioning](https://semver.org/) · Release notes are generated from `.changesets/` cards via `pnpm release:prepare`.
+
+## v1.1.1
+
+Released 2026-12-17 · [Compare with v1.1.0](https://github.com/A7s-AI/a7s-builder/compare/v1.1.0...v1.1.1)
+
+### Bug Fixes
+
+- Marketing SSR tests now use directory junctions on Windows and skip only file symlink checks when Windows denies permission. This applies to new projects with marketing and to projects adding marketing for the first time. Running `--add marketing` again preserves the existing `tests/marketing/ssr-contracts.mjs`. Merge the changes from `modules/marketing/tests/marketing/ssr-contracts.mjs` into that file manually to adopt the fix. The file symlink exception is limited to Windows `EPERM` and `EACCES` errors. Thanks @jidekaixin2dian (#33).
+
+### Documentation
+
+- The A7s Builder site now explains billing safeguards, links to the source code and compares five paid starters in eight languages. The site, guides and generated interface use the A7s Builder and A7s Analytics names. Existing projects need no configuration or database changes for the new names.
 
 ## v1.1.0
 

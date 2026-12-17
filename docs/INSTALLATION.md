@@ -34,7 +34,7 @@ Your coding agent will:
 
 ## Path B · Manual CLI Scaffolding
 
-### 1. Clone a7S Builder
+### 1. Clone A7s Builder
 
 ```sh
 git clone --depth 1 --branch main https://github.com/A7s-AI/a7s-builder.git a7s-builder

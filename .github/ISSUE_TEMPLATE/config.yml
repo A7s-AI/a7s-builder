@@ -1,11 +1,11 @@
 blank_issues_enabled: false
 contact_links:
-  - name: a7S Builder Website · 官网
+  - name: A7s Builder Website · 官网
     url: https://builder.a7s.ai
     about: Project overview, interactive demos, and multi-language guides · 项目介绍、演示与多语言指南
   - name: Agent Build Guide (/start.md) · Agent 建站总指南
     url: https://builder.a7s.ai/start.md
     about: Canonical guide for Codex, Orca, Claude Code, and Antigravity · 给编程 Agent 的权威建站总指南
-  - name: a7S Analytics · a7S 增长分析
+  - name: A7s Analytics · 增长分析
     url: https://a7s.ai
     about: Privacy-first product analytics and growth measurement · 隐私优先的产品增长分析

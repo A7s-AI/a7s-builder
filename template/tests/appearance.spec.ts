@@ -28,8 +28,8 @@ for (const lang of ['zh', 'en'] as const) {
       await expect(root).toHaveAttribute('lang', lang)
       await expect(root).toHaveCSS('background-color', dark)
       if (official) {
-        await expect(page.locator('.brand')).toHaveText('a7S Builder')
-        await expect(page).toHaveTitle('a7S Builder')
+        await expect(page.locator('.brand')).toHaveText('A7s Builder')
+        await expect(page).toHaveTitle('A7s Builder')
         await expect(action).toBeEnabled()
         await expect(page.locator('.wish')).toHaveCSS('background-color', surface)
         await expect(action).toHaveCSS('color', dark)

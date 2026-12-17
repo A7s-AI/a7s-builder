@@ -53,16 +53,16 @@ export function tagStatus(mounts, truncated) {
   let next = 'Preview your product and review the success events and main funnel with the owner.'
   if (keys.size > 1) {
     status = 'conflicting_a7s_configuration'
-    next = 'Open the listed locations and verify the authorized domain and its public key in a7S Install. Keep only that installation in each rendered page, then rerun diagnosis.'
+    next = 'Open the listed locations and verify the authorized domain and its public key in A7s Analytics Install. Keep only that installation in each rendered page, then rerun diagnosis.'
   } else if (mounts.filter(mount => mount.key).length > 1) {
     status = 'duplicate_a7s_tags'
     next = 'Check the listed locations and shared layout. Keep one approved tag per rendered page, preserve its consent and settings, then rerun diagnosis.'
   } else if (truncated || mounts.some(mount => mount.kind === 'dynamic')) {
     status = 'a7s_configuration_unverified'
-    next = 'Resolve the environment, proxy or conditional tag and inspect the rendered head with consent both enabled and disabled. Compare its public key with a7S Install before wiring events or retrying.'
+    next = 'Resolve the environment, proxy or conditional tag and inspect the rendered head with consent both enabled and disabled. Compare its public key with A7s Analytics Install before wiring events or retrying.'
   } else if (mounts.length === 1) {
     status = mounts[0].kind === 'managed' ? 'managed_a7s_adapter' : 'single_static_tag'
-    next = 'Compare the installed public key and storage setting with the authorized domain in a7S Install. Verify one script in the rendered head before reusing it.'
+    next = 'Compare the installed public key and storage setting with the authorized domain in A7s Analytics Install. Verify one script in the rendered head before reusing it.'
   }
   return { status, locations: mounts.map(({ file, line, kind }) => ({ file, line, kind })), next }
 }

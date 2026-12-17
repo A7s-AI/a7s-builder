@@ -28,6 +28,10 @@ test.beforeEach(async ({ page, baseURL }) => {
   })
   await page.route('**/*', (route) => {
     const target = new URL(route.request().url())
+    if (target.pathname.startsWith('/api/') || target.pathname === '/mcp' || target.pathname === '/_a7s/e') {
+      errors.push('Unexpected API request ' + target.pathname)
+      return route.abort()
+    }
     if (target.origin === baseURL) return route.continue()
     errors.push('Unexpected external request ' + target.origin)
     return route.abort()
@@ -73,7 +77,7 @@ test('GET /start.md returns 200 text/markdown without Accept-Language redirect a
   })
   expect(res.status()).toBe(200)
   expect(res.headers()['content-type']).toContain('text/markdown')
-  expect(await res.text()).toContain('# a7S Builder')
+  expect(await res.text()).toContain('# A7s Builder')
 
   const upper = await request.get('/START.md', {
     maxRedirects: 0,
@@ -414,7 +418,7 @@ for (const [number, lang] of langs.entries()) {
         expect(buf[1]).toBe(0x4b)
       }
 
-      // Credit ledger receipts & a7S funnel numbers
+      // Credit ledger receipts & A7s Analytics funnel numbers
       for (const [i, total] of [10, 9, 9, 0].entries()) {
         await buttons(page, 'case').nth(i).click()
         const slip = page.locator('.receipt:visible')
@@ -451,6 +455,9 @@ for (const [number, lang] of langs.entries()) {
         await expect(summaries).toHaveCount(selector === '.index' ? 16 : 10)
         for (const el of await summaries.all()) await el.click()
       }
+      await expect(page.locator('#stack dt:visible')).toHaveCount(6)
+      await page.locator('#stack summary').click()
+      await expect(page.locator('#stack dt:visible')).toHaveCount(0)
       await page.locator('#stack summary').click()
       await expect(page.locator('#stack dt:visible')).toHaveCount(6)
       await assertNoOverflow(page)
@@ -739,5 +746,70 @@ test('all 6 A7s conversion events emit exact payloads when window.a7s is mocked 
     expect(cleanErrors).toEqual([])
   } finally {
     await cleanPage.close()
+  }
+})
+
+test.describe('Architecture on a 375px touch screen', () => {
+  test.use({ hasTouch: true, viewport: { width: 375, height: 812 }, reducedMotion: 'reduce' })
+  for (const lang of langs) {
+    test(lang + ' shows copyable endpoint examples without making them interactive', async ({ page, context, baseURL }) => {
+      await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: baseURL })
+      await page.goto(homePath(lang))
+      await expect(page.locator('#comparison a[href="https://makerkit.dev/docs/void-cloudflare/mcp-server/overview"]')).toContainText('Void')
+      for (const [selector, path] of [['#architecture code', '/api/v1/media/*'], ['#comparison code', '/api/mcp']]) {
+        const code = page.locator(selector)
+        await expect(code).toBeVisible()
+        await expect(code).toHaveText(path)
+        expect(await code.evaluate(el => el.closest('a,button,form,[role="link"],[onclick]') === null)).toBe(true)
+        await code.evaluate(el => window.getSelection().selectAllChildren(el))
+        await page.keyboard.press('ControlOrMeta+C')
+        await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(path)
+      }
+      expect(await page.locator('[href],[src],[action],[formaction],[data-api]').evaluateAll(nodes =>
+        nodes.some(el => ['href', 'src', 'action', 'formaction', 'data-api'].some(name => el.getAttribute(name)?.includes('/api/'))),
+      )).toBe(false)
+    })
+
+    test(lang + ' keeps section numbers, focus and the last comparison column visible', async ({ page }) => {
+      await page.goto(homePath(lang))
+      await page.locator('#t-books').tap()
+      await expect(page.locator('#a7s-case-num')).toHaveText('01')
+      const anchor = page.locator('.a7s-nav-links a[href="#architecture"]')
+      await anchor.focus()
+      await anchor.press('Enter')
+      await expect(page.locator('#architecture')).toBeFocused()
+      const region = page.locator('.a7s-scroll')
+      await region.evaluate(el => el.scrollIntoView({ block: 'center' }))
+      await expect(page.locator('#scroll-help')).toBeVisible()
+      await region.focus()
+      await region.press('ArrowRight')
+      await expect.poll(() => region.evaluate(el => el.scrollLeft)).toBeGreaterThan(0)
+      const session = await page.context().newCDPSession(page)
+      const before = await region.evaluate(el => el.scrollLeft)
+      for (const x of [320, 270, 220, 160, 100, 55]) {
+        await session.send('Input.dispatchTouchEvent', {
+          type: x === 320 ? 'touchStart' : 'touchMove', touchPoints: [{ x, y: 400 }],
+        })
+      }
+      await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await session.detach()
+      await expect.poll(() => region.evaluate(el => el.scrollLeft)).toBeGreaterThan(before + 60)
+      for (const colorScheme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme })
+        await region.evaluate(el => {
+          el.scrollLeft = el.scrollWidth
+          el.scrollTop = el.scrollHeight
+        })
+        await expect(region.locator('thead th:last-child')).toContainText('ShipFast')
+        await expect(region.locator('tbody tr:last-child td:last-child')).toBeInViewport({ ratio: 0.99 })
+        expect(await region.evaluate(el => {
+          const header = el.querySelector('thead th:last-child').getBoundingClientRect()
+          const corner = el.querySelector('thead th').getBoundingClientRect()
+          const box = el.getBoundingClientRect()
+          return Math.abs(header.left - corner.right) < 2 && header.right <= box.right + 1 && header.top >= box.top
+        })).toBe(true)
+        await assertNoOverflow(page)
+      }
+    })
   }
 })

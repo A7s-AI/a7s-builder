@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-CN.md)
 
-This project was generated with a7S Builder. Run these commands here with Node 24 LTS+ (`>=24.0.0`, compatible with Node 26 LTS) and pnpm 10.34.5.
+This project was generated with A7s Builder. Run these commands here with Node 24 LTS+ (`>=24.0.0`, compatible with Node 26 LTS) and pnpm 10.34.5.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -25,7 +25,7 @@ For a separate customer product with `commerce` or `credit-packs`, run `node com
 
 Run `pnpm typecheck` and `pnpm run deploy:check --profile default` locally. Review the Worker name, bindings and [deployment checklist](cloudflare.md) before authorizing any upload. Use a separate Worker per environment. Keep its name, profile and local resource receipt when resuming. After deployment, compare the source commit, version and tag at `GET /api/version`.
 
-## Set up A7s.ai after preview
+## Set up A7s Analytics after preview
 
 With `a7s` installed, open **Behavior analytics sample** at `/analytics-preview?lang=en` in local preview or after Demo sign-in. It uses sample data. Copying a setup task grants no access. Real reports at `/admin` require separate owner authorization and a read-only key stored on the Worker. The owner
 can skip collection or configure an approved registration by setting
@@ -41,7 +41,7 @@ to the browser, once per asset in a preview. The save dialog and final save
 location are outside the browser's observation. Live generation requires its
 own confirmed completion event.
 
-See the [A7s.ai setup guide](https://a7s.ai/agent.md), the
+See the [A7s Analytics setup guide](https://a7s.ai/agent.md), the
 [MIT license](LICENSE) and the [sample media credits](https://github.com/A7s-AI/a7s-builder/blob/main/template/public/sample/MEDIA-LICENSE.txt).
 
 ## Verification and resuming
@@ -65,10 +65,10 @@ Record the following in the authorized test site's analytics:
 | Generate | The pre-made preview opens and `demo_sample_ready` records a sample occurrence. |
 | Export | The complete ZIP downloads and `asset_download_success` increases by one. Re-export it from the same preview and verify the count stays the same. |
 
-For read-only evidence, compare the event total in the site's A7s.ai Events view
+For read-only evidence, compare the event total in the site's A7s Analytics Events view
 before and after. You can also query
 `GET /api/sites/{site_id}/stats/timeseries?period=today&metric=events&filter=event:is:asset_download_success`
-on A7s.ai with an authorized read credential. The metric counts occurrences in
+on A7s Analytics with an authorized read credential. The metric counts occurrences in
 the returned human and AI buckets. An automated browser can instead appear
 in event-filtered other-bot visits under `ai-readers`. A zero in the event
 series alone cannot establish installation status. Use the same time range

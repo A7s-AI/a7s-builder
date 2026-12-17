@@ -58,7 +58,7 @@ function raw(cf, plan, local, sql, params = []) {
   const result = cf(['d1', 'raw', plan.db, ...(local ? ['--local'] : []), '--sql', sql,
     ...params.flatMap(value => ['--params', value])])
   if (!Array.isArray(result) || !result[0]?.success || !Array.isArray(result[0].results?.rows)) {
-    throw new Error('D1 query failed. Verify database permissions and the a7S Builder schema.')
+    throw new Error('D1 query failed. Verify database permissions and the A7s Builder schema.')
   }
   return result[0].results.rows
 }
@@ -95,7 +95,7 @@ export async function databaseStatus(cf, plan, { local = false, initialize = fal
     throw new Error('D1 belongs to another origin or mode. Supply its matching configuration or a dedicated empty database.')
   }
   if (!marker.length && !initialize) {
-    throw new Error('D1 is unmarked. Select an initialized database or use --init-empty for an empty a7S Builder database.')
+    throw new Error('D1 is unmarked. Select an initialized database or use --init-empty for an empty A7s Builder database.')
   }
   const groups = await histories(plan)
   if (!marker.length) {

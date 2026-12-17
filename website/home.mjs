@@ -1,3 +1,4 @@
+import { renderEngineering } from './engineering.mjs'
 import { raphaelUrl, startDocUrl } from './locales.mjs'
 import { renderSponsors } from './sponsors.mjs'
 
@@ -298,7 +299,7 @@ function ledger(l, name) {
     </div>`
   })
   return `<section id="ledger" class="sheet section split">
-    <div class="story">${kicker(1, l.kicker)}
+    <div class="story">${kicker(2, l.kicker)}
       <h2>${l.first}<br>${l.second}</h2>
       <p>${l.story}</p><p><b>${l.where}</b></p><p>${l.lookup}</p>
       ${options(
@@ -323,7 +324,7 @@ function numbers(n, media) {
   )
   return `<section id="numbers" class="sheet section">
     <div id="insights" class="split">
-      <div class="story">${kicker(2, n.kicker)}
+      <div class="story">${kicker(3, n.kicker)}
         <h2>${n.first}<br>${n.second}</h2>
         <p>${n.sources}</p><p>${n.buyers}<b>${n.split}</b></p><p>${n.question}</p>
         <button type="button" class="linkbtn" id="testBtn" aria-expanded="false" aria-controls="experiment">${n.expand} ↓</button>
@@ -360,12 +361,12 @@ function raphaelNote(copy, portrait) {
 
 function capabilities(m) {
   return `<section class="sheet section" id="menu">
-    <div id="matrix">${kicker(3, m.kicker)}<h2>${m.title}</h2>
+    <div id="matrix">${kicker(7, m.kicker)}<h2>${m.title}</h2>
       <div class="intro story"><p>${m.more}</p><p>${m.answer}</p></div>
       <div class="moduleHead">${options('filter', m.label, m.filters, 3)}<span class="note">${m.hint}</span></div>
       <div class="aside" id="plan" aria-live="polite">${m.plans[3]}</div>
       <div class="index">${m.items.map(([title, body], i) => `<details><summary><small>${String(i + 1).padStart(2, '0')}</small>${title}</summary><p>${body}</p></details>`).join('')}</div>
-      <details class="technical" id="stack"><summary>${m.stackTitle}</summary>
+      <details class="technical" id="stack" open><summary>${m.stackTitle}</summary>
         <dl>${m.stack.map(([title, body], i) => `<div><dt>${title}</dt><dd><b>${technologies[i]}</b><p>${body}</p></dd></div>`).join('')}</dl>
       </details>
     </div>
@@ -375,7 +376,7 @@ function capabilities(m) {
 function questions(f) {
   const anchors = { 2: 'deploy', 3: 'product', 6: 'interfaces', 9: 'license' }
   return `<section class="sheet section questions" id="faq">
-    <div id="access">${kicker(4, f.kicker)}<h2>${f.title}</h2></div>
+    <div id="access">${kicker(8, f.kicker)}<h2>${f.title}</h2></div>
     <div>${f.items.map(([q, a], i) => `<details${anchors[i] ? ` id="${anchors[i]}"` : ''}><summary>${q}</summary><p>${a}</p></details>`).join('')}</div>
   </section>`
 }
@@ -384,8 +385,8 @@ export function renderHome(t, icon, prompt, raphaelPortrait, caseMedia, a7sHref)
   const { hero: h, start, guide, controls } = t
   const safeA7sHref = a7sHref.replaceAll('&', '&amp;').replaceAll('"', '&quot;')
   const leadThird = h.lead[2].replace(
-    'A7s.ai',
-    `<a class="a7s-inline-brand" href="${safeA7sHref}" target="_blank" rel="noopener">A7s.ai</a>`,
+    'A7s Analytics',
+    `<a class="a7s-inline-brand" href="${safeA7sHref}" target="_blank" rel="noopener">A7s Analytics</a>`,
   )
   function command(id) {
     return `<div class="a7s-cmd-box">
@@ -407,6 +408,7 @@ export function renderHome(t, icon, prompt, raphaelPortrait, caseMedia, a7sHref)
     ${ledger(t.ledger, t.cases.products[0].product)}
     ${numbers(t.numbers, caseMedia)}
     ${raphaelNote(t.raphael, raphaelPortrait)}
+    ${renderEngineering(t.engineering, kicker)}
     ${capabilities(t.menu)}
     ${questions(t.faq)}
     <section class="closing section sheet" id="start">

@@ -64,7 +64,7 @@ function extractAnchors(markdown) {
 for (const spec of readmeSpecs) {
   test(`${spec.file} opens with release badge, wish prompt, sponsors, hero, comparison, and author`, async () => {
     const entry = await read(spec.file)
-    assert.ok(entry.includes('# a7S Builder'))
+    assert.ok(entry.includes('# A7s Builder'))
     assert.ok(entry.includes('https://img.shields.io/github/v/release/A7s-AI/a7s-builder'))
     assert.ok(entry.includes('](START.md)'))
     assert.ok(entry.includes(['```text', spec.prompt, '```'].join('\n')))
@@ -291,4 +291,23 @@ test('repository, docs, templates, and module guides link to existing files and 
       }
     }
   }
+})
+
+test('Builder and Analytics names stay distinct from machine identifiers and generated projects exclude comparisons', async () => {
+  for (const path of ['START.md', 'README.md', 'README.zh-CN.md', 'template/AGENTS.md', 'template/README.md',
+    'template/src/routes/__root.tsx', 'template/src/routes/index.tsx', 'template/src/routes/studio.tsx',
+    'template/src/studio/ui.tsx', 'template/src/media/http.ts', 'modules/commerce/src/commerce/directory.js',
+    'scripts/create.mjs', '.github/workflows/release.yml']) {
+    const text = await read(path)
+    assert.ok(text.includes('A7s Builder'), path)
+    assert.doesNotMatch(text, /a7S\b/, path)
+    if (path.startsWith('template/') || path.startsWith('modules/')) {
+      assert.doesNotMatch(text, /Supastarter|MakerKit|TurboStarter|ShipAny|ShipFast/i, path)
+    }
+  }
+  for (const path of ['template/src/admin/copy.ts', 'template/src/server.ts', 'template/src/i18n.ts', 'scripts/growth/tags.mjs']) {
+    assert.ok((await read(path)).includes('A7s Analytics'), path)
+  }
+  assert.equal(JSON.parse(await read('package.json')).name, '@a7s-ai/a7s-builder')
+  assert.equal((await read('.github/workflows/release.yml')).match(/--title "A7s Builder \$TAG"/g)?.length, 6)
 })

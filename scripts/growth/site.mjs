@@ -246,7 +246,7 @@ function settingDifferences(current, proposed, fields) {
 function settingsConflict(file, fields) {
   return {
     status: 'existing_configuration_requires_review', written: false, file, fields,
-    next: 'Review these fields against the authorized a7S Install page. Keep the existing settings or explicitly edit the reviewed configuration before retrying.',
+    next: 'Review these fields against the authorized A7s Analytics Install page. Keep the existing settings or explicitly edit the reviewed configuration before retrying.',
   }
 }
 
@@ -303,7 +303,7 @@ export async function configure(target, options) {
   }
   if (!plan.starter && !adapterPath) {
     return { ...plan.a7s, status: 'a7s_adapter_path_required', written: false,
-      next: 'Use --tag-file to identify the a7S Builder adapter. For a hand-written installation, manage the listed tags and consent in the existing site.' }
+      next: 'Use --tag-file to identify the A7s Builder adapter. For a hand-written installation, manage the listed tags and consent in the existing site.' }
   }
   if (plan.starter && enabling && !(await stat(await localFile(root, 'src/features/installed/a7s.ts')))?.isFile()) {
     return { status: 'a7s_module_required', written: false, next: 'Run pnpm create:starter --target <project> --add a7s, preview, then repeat authorization.' }

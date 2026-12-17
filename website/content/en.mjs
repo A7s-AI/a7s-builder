@@ -1,7 +1,7 @@
 export default {
-  title: 'a7S Builder · From a wish to a working AI product',
+  title: 'A7s Builder · From a wish to a working AI product',
   description:
-    'Tell your coding agent what to build and try it locally first. Explore animated MV, creator quotes, and store reconciliation demos with sign-in, billing, credits, and A7s.ai.',
+    'Tell your coding agent what to build and try it locally first. Explore animated MV, creator quotes, and store reconciliation demos with sign-in, billing, credits, and A7s Analytics.',
   missingTitle: 'Page not found',
   missingBody: 'This page does not exist. Head back to the home page to continue.',
   ui: {
@@ -13,7 +13,7 @@ export default {
     close: 'Close',
     githubTitle: 'Free and open source under the MIT License',
   },
-  nav: ['Example', 'Credits', 'Numbers', 'Features & stack', 'FAQ'],
+  nav: ['Example', 'Credits', 'Numbers', 'Architecture', 'Features & stack', 'FAQ'],
   controls: {
     dark: 'Dark',
     light: 'Light',
@@ -31,9 +31,9 @@ export default {
     lead: [
       'Send this to your coding agent. ',
       'We’ve built sign-in, payments and credits. ',
-      'Analyze user behavior with A7s.ai so you know what to improve.',
+      'Analyze user behavior with A7s Analytics so you know what to improve.',
     ],
-    docTitle: 'a7S Builder unified start guide (Markdown)',
+    docTitle: 'A7s Builder unified start guide (Markdown)',
   },
   cases: {
     sectionAria: 'Three interactive product examples',
@@ -46,16 +46,16 @@ export default {
     copyBuildBtn: 'Copy prompt for this product',
     inspectPrompt: 'View full prompt',
     promptTemplate:
-      'Please read {url} and use a7S Builder to build a paid “{product}” website. Customers register their own accounts and only see their own jobs and results. {task}. Let me set pricing in the owner console, starting with {billing}. Run sign-up, job submission, results, and billing locally with mock data so I can preview first.',
+      'Please read {url} and use A7s Builder to build a paid “{product}” website. Customers register their own accounts and only see their own jobs and results. {task}. Let me set pricing in the owner console, starting with {billing}. Run sign-up, job submission, results, and billing locally with mock data so I can preview first.',
     copiedBuildToast: 'Copied — paste into your coding agent',
     copiedDraftToast: 'Reply draft copied',
-    analysisTitle: 'What can you see with A7s.ai?',
+    analysisTitle: 'What can you see with A7s Analytics?',
     analysisPrefix: 'See where visitors came from, what they tried, and whether they paid: ',
     fineprint:
       'Mock data running locally in your browser — click anything freely; nothing is uploaded or charged.',
     boundary: [
       ['Built in out of the box', 'Sign-in and sessions, async job queues, R2 file storage, D1 database, and Cloudflare deployment config.'],
-      ['Switch on as needed', 'Waffo / Dodo / Stripe checkout, credit ledger, Turnstile sign-up/sign-in protection, team workspaces, 8 languages, and A7s.ai user behavior analytics.'],
+      ['Switch on as needed', 'Waffo / Dodo / Stripe checkout, credit ledger, Turnstile sign-up/sign-in protection, team workspaces, 8 languages, and A7s Analytics.'],
       ['Your own product logic', 'Each example’s custom workflow — video pipeline, quote calculator, or multi-sheet reconciliation — built by your agent to fit your idea.'],
     ],
     products: [
@@ -268,7 +268,7 @@ export default {
     ],
   },
   numbers: {
-    kicker: 'Analyze user behavior with A7s.ai',
+    kicker: 'Analyze user behavior with A7s Analytics',
     first: '1,000 visitors.',
     second: 'Now what?',
     sources: '800 came from Google Search. 200 came from an indie music community.',
@@ -286,13 +286,13 @@ export default {
     rows: ['Visited', 'Viewed storyboard', 'Played sample clip', 'Bought credits'],
     countNote: 'Counts unique people per step — buying twice still counts as 1 person.',
     shareNote: 'Measured against each source’s visitors: community converts at 9x Google’s rate.',
-    example: 'Sample A7s.ai data — real numbers come from your own live site.',
+    example: 'Sample A7s Analytics data — real numbers come from your own live site.',
     expand: 'What would you change on the homepage?',
     collapse: 'Hide the change',
     title: 'Lead with the climactic frame.',
     doubt:
       'Of the 320 Google visitors who viewed the storyboard, only 32 hit play. The opening cover frame probably isn’t hooking search traffic.',
-    idea: 'Have your agent read A7s.ai data, swap the hero cover frame to the climax for search visitors, and preview the change locally.',
+    idea: 'Have your agent read A7s Analytics data, swap the hero cover frame to the climax for search visitors, and preview the change locally.',
     check:
       'Check Google traffic a week later: can play rate pass 4%, and can paid conversion pass 1%?',
     use: 'Try it on my site',
@@ -303,6 +303,141 @@ export default {
     monthly: '{users} people use Raphael AI every month.',
     users: '3 million',
     architecture: 'Products you build with Builder run on the same underlying architecture.',
+  },
+  engineering: {
+    nav: "Architecture",
+    family: "Build with A7s Builder. Grow with A7s Analytics.",
+    facts: [
+      "MIT open source",
+      "Cloudflare native · cf CLI",
+      "Commerce · 37 D1 tables · 26 triggers",
+      "50+ test files",
+      "8 languages",
+    ],
+    title: "Built for the edge cases coding agents quietly break",
+    subtitle: "Prompt-only code gets you to a demo. Real revenue breaks on concurrency, replays, refunds, and permission drift.",
+    risk: "If an agent writes it from scratch",
+    guard: "How A7s Builder handles it",
+    cases: [
+      [
+        "Atomic credit ledger",
+        "Two jobs read the same balance and both spend the last credit.",
+        "D1 reserves the first credits to expire. A shortfall aborts the write. Settlement records the spend or releases the hold.",
+      ],
+      [
+        "Checkout and refunds",
+        "Two clicks start two checkouts. A refund leaves usable credits behind.",
+        "A 45-second lease protects checkout. Waffo Pancake uses SDK verification. Dodo and Stripe check a 300-second window. Confirmed full refunds reclaim unused credits and leave spent units visible for review. Retries keep the original checkout snapshot.",
+      ],
+      [
+        "Team access",
+        "An old tab submits work after a workspace switch.",
+        "Stale scope can return 409 scope_changed. Removing a member resets team sessions and revokes their team keys. Sign-in options include magic links, Google and passwords, with optional Turnstile for email flows.",
+      ],
+      [
+        "Private media",
+        "A late callback overwrites a newer render or exposes a download.",
+        "Queues run long jobs. Revision checks guard updates. Containers run FFmpeg, and private R2 downloads check access even for Range requests. Callbacks prompt a provider status check.",
+      ],
+      [
+        "Audit and deployment",
+        "An edit erases a credit adjustment or a deploy targets the wrong database.",
+        "Triggers reject updates and deletes on the audit and adjustment logs. Deployment checks the D1 origin and mode against starter_environment.",
+      ],
+      [
+        "External agents",
+        "An agent retries a timed-out request and pays twice.",
+        "Enable external media with Commerce and scoped keys. REST /api/v1/media/* and Streamable HTTP POST /mcp share taskKey checks within an account. See /agent.md for protocol 2025-11-25.",
+      ],
+    ],
+    source: "Inside the repository",
+    inventory: "Across all modes, 43 distinct D1 tables include the separate Owner database and its deployment marker.",
+    sourceTitle: "Transparent architecture, SOLID seams, and agent guardrails",
+    metrics: [
+      "Commerce tables / triggers, including 5 credit controls",
+      "Test files across the repository, including Playwright",
+      "Replaceable provider interfaces",
+      "Local sample without Docker or API keys",
+    ],
+    modules: "Start with the modules you need",
+    folders: [
+      "Workers runtime",
+      "Accounts and billing",
+      "SEO in 8 languages",
+      "Isolated execution",
+    ],
+    add: "Add modules with --add and keep src/routes/index.tsx. Enable individual Commerce features in configuration.",
+    interfaces: "Four extension points",
+    adapters: [
+      "BF16.ai for text and EvoLink for media by default. OpenRouter is an option for Commerce text.",
+      "Waffo Pancake, Dodo or Stripe per SKU.",
+      "Cloudflare Email by default, with Resend and SMTP options.",
+      "Local dry run or @cloudflare/sandbox on Workers.",
+    ],
+    rules: "Instructions for coding agents",
+    instructions: "Use app_* for your tables. Keep raw SQL away from credit balances. Follow the --a7s-* theme and use cf@1.0.0 for Cloudflare.",
+    gates: "Before a Commerce release",
+    steps: [
+      "Check with Biome",
+      "Generate routes and run TypeScript",
+      "Test concurrent charges, retries and refunds",
+      "Check the build and required bindings, including secret names",
+      "Publish after approval",
+    ],
+    boundary: "New providers can need an adapter. The runtime still depends on Cloudflare.",
+    compare: "Choosing a starter",
+    compareTitle: "How A7s Builder compares — and when to choose something else",
+    dimension: "Feature",
+    dimensions: [
+      "License and price",
+      "Runtime",
+      "Local setup",
+      "Credits and refunds",
+      "Payments",
+      "Media and agent access",
+      "Growth",
+    ],
+    prices: [
+      "MIT · free and open source",
+      "List $349 / $649. Sale $226.85 / $421.85",
+      "Core, AI or Edge $227 each. Bundle $487",
+      "TanStack $199. Membership separate",
+      "$199 / $249. With course $299",
+    ],
+    local: [
+      "Sample · $0, no Docker or keys",
+      "Offline option · Compose + PostgreSQL",
+      "Void · PGlite without Docker",
+      "Edge · no Docker",
+    ],
+    credits: [
+      "Expiry first · full refund reclaim and review",
+      "Usage billing",
+      "Metered billing",
+      "Web guide to atomic deductions",
+      "FIFO with expiry. Updates cover refunds and atomic writes",
+    ],
+    unknown: "Not disclosed",
+    media: [
+      "FFmpeg · R2 · optional /mcp",
+      "AI chatbot",
+      "Void · optional customer /api/mcp",
+      "AI Kit · media and remote MCP server template",
+      "Video templates and admin Agent API",
+    ],
+    growth: [
+      "A7s Analytics · pnpm growth draft with approval",
+      "Analytics integrations",
+    ],
+    funnel: "Conversion funnels",
+    snapshot: "Public prices in USD. Plans, discounts and features vary by edition. ShipAny Vinext is a separate template. Follow the links for sources.",
+    scroll: "Swipe or focus the table and use the arrow keys.",
+    terms: "Missing details are undisclosed in the cited pages. Developer tools alone do not imply a customer MCP endpoint. Individual and AIGC applications to Waffo Pancake are subject to review. Offers depend on eligibility.",
+    fit: "Best for",
+    best: "Solo builders and small teams shipping paid AI tools with Codex, Orca, Claude Code or Antigravity who need credits, agent access and revenue attribution.",
+    cost: "starts at $5/month. Extra usage and third-party services cost more.",
+    other: "When to look elsewhere",
+    avoid: "A static page builder may suit a brochure site. For a team committed to Next.js and self-hosted PostgreSQL or Kubernetes, consider Supastarter or MakerKit.",
   },
   menu: {
     kicker: 'Inside Builder',
@@ -321,7 +456,7 @@ export default {
     items: [
       [
         'Multimodal generation',
-        'Wire up text, images, video, or voice as needed. Defaults to BF16.ai and EvoLink, swappable to any API anytime.',
+        'BF16.ai for text and EvoLink for media by default. OpenRouter is an option for Commerce text.',
       ],
       [
         'Job queue',
@@ -374,8 +509,8 @@ export default {
         'Enable /agent.md so external agents can authenticate with user consent to submit jobs, poll status, and download outputs.',
       ],
       [
-        'A7s.ai user behavior analytics',
-        'Connect A7s.ai to see which channels bring users, what they try, where they get stuck, and who pays, so you know what to improve next.',
+        'A7s Analytics',
+        'Connect A7s Analytics to see which channels bring users, what they try, where they get stuck, and who pays, so you know what to improve next.',
       ],
     ],
     stackTitle: 'Underlying tech stack',
@@ -416,7 +551,7 @@ export default {
       ],
       [
         'What will it cost each month?',
-        'Cloudflare is nearly free to start (Workers Paid with Containers starts at $5/month). Your real spend is model API calls — run 10 test jobs first to measure unit cost before setting a free tier.',
+        'Workers Paid starts at $5/month. Extra usage and third-party services cost more. Measure the cost of 10 model requests before setting a free allowance.',
       ],
       [
         'Can I change providers?',
@@ -427,7 +562,7 @@ export default {
         'Yes. Enable the endpoint and let users issue scoped keys; external agents can submit jobs, track progress, and fetch outputs billed straight to that account or team.',
       ],
       [
-        'Can I use Builder without A7s.ai?',
+        'Can I use Builder without A7s Analytics?',
         'Yes. Behavior analytics starts off by default — turn it on whenever you want to see where users get stuck and what to fix.',
       ],
       [
@@ -473,10 +608,10 @@ export default {
     links: [
       ['repo', 'GitHub'],
       ['start', 'start.md'],
-      ['a7s', 'A7s.ai'],
+      ['a7s', 'A7s Analytics'],
       ['raphael', 'Raphael AI'],
     ],
-    copyright: '© 2026 A7s AI',
+    copyright: '© 2026 A7s.ai',
     licenseLabel: 'MIT',
     contactLabel: 'Contact',
   },

@@ -69,24 +69,24 @@ async function createFixedRepoFixture(t, startVersion = '1.0.2', { initGit = tru
   await writeFile(
     join(dir, 'START.md'),
     [
-      `# a7S Builder · Self-Contained Encyclopedic Agent Build & Launch Guide (\`v${startVersion}\`)`,
+      `# A7s Builder · Self-Contained Encyclopedic Agent Build & Launch Guide (\`v${startVersion}\`)`,
       '',
       'Sandbox package example stays pinned: `@cloudflare/sandbox@^1.0.3`.',
       '',
-      `- \`a7S Builder\` (\`v${startVersion}\`, MIT, \`https://github.com/A7s-AI/a7s-builder\`) is open-sourced by Liu Xiaopai.`,
+      `- \`A7s Builder\` (\`v${startVersion}\`, MIT, \`https://github.com/A7s-AI/a7s-builder\`) is open-sourced by Liu Xiaopai.`,
       '',
     ].join('\n'),
   )
   await writeFile(
     join(dir, 'template/AGENTS.md'),
-    `# AGENTS.md\n\nThis project was generated with **a7S Builder v${startVersion}** (MIT).\n`,
+    `# AGENTS.md\n\nThis project was generated with **A7s Builder v${startVersion}** (MIT).\n`,
   )
   await writeFile(
     join(dir, 'CHANGELOG.md'),
     [
       '# Changelog',
       '',
-      'All notable user-visible changes to **a7S Builder** are documented in this file.',
+      'All notable user-visible changes to **A7s Builder** are documented in this file.',
       '',
       `## v${startVersion}`,
       '',
@@ -471,10 +471,10 @@ test('P1-1: fixed fixture supports --dry-run and consecutive releases (1.0.2 -> 
     assert.equal(JSON.parse(await readFile(join(dir, rel), 'utf8')).version, '1.1.0', rel)
   }
   const startAfterMinor = await readFile(join(dir, 'START.md'), 'utf8')
-  assert.match(startAfterMinor, /# a7S Builder .* \(`v1\.1\.0`\)/)
-  assert.match(startAfterMinor, /- `a7S Builder` \(`v1\.1\.0`, MIT/)
+  assert.match(startAfterMinor, /# A7s Builder .* \(`v1\.1\.0`\)/)
+  assert.match(startAfterMinor, /- `A7s Builder` \(`v1\.1\.0`, MIT/)
   assert.match(startAfterMinor, /@cloudflare\/sandbox@\^1\.0\.3/, 'Must never rewrite sandbox package version in START.md')
-  assert.match(await readFile(join(dir, 'template/AGENTS.md'), 'utf8'), /\*\*a7S Builder v1\.1\.0\*\*/)
+  assert.match(await readFile(join(dir, 'template/AGENTS.md'), 'utf8'), /\*\*A7s Builder v1\.1\.0\*\*/)
   assert.match(await readFile(join(dir, 'template/src/starter-meta.ts'), 'utf8'), /version:\s*'1\.1\.0'/)
 
   const changelog = await readFile(join(dir, 'CHANGELOG.md'), 'utf8')

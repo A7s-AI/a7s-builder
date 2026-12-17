@@ -13,7 +13,7 @@ export function configureCommerce(config) {
   if (config.includes(importLine) && config.includes(commerceOverlay)) return config
   if (config.includes(commerceEntry) || config.includes(commerceOverlay) ||
       config.split(originalEntry).length !== 2 || config.split(demoBinding).length !== 2) {
-    throw new Error('Commerce needs a small Worker config change. See commerce/setup.md in the a7S Builder source.')
+    throw new Error('Commerce needs a small Worker config change. See commerce/setup.md in the A7s Builder source.')
   }
   return importLine + config.replace(originalEntry, commerceEntry).replace(demoBinding, demoBinding + '\n      ' + commerceOverlay)
 }

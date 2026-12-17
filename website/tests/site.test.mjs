@@ -80,7 +80,7 @@ test('every page has valid SEO metadata, links, anchors, JSON-LD, and footer lic
 
     const title = html.match(/<title>(.+?)<\/title>/)[1]
     assert.ok(title.length <= 72, title)
-    assert.ok(!titles.has(title) && title.includes('a7S Builder'), title)
+    assert.ok(!titles.has(title) && title.includes('A7s Builder'), title)
     titles.add(title)
 
     const summary = html.match(/<meta name="description" content="(.+?)">/)[1]
@@ -90,7 +90,7 @@ test('every page has valid SEO metadata, links, anchors, JSON-LD, and footer lic
     assert.ok(html.includes(`<html lang="${locales[lang][1]}">`), path)
     assert.ok(html.includes(`rel="canonical" href="${root + path}"`), path)
     assert.ok(html.includes(`hreflang="x-default" href="${root}/${suffix}"`), path)
-    assert.ok(html.includes('© 2026 A7s AI'), path)
+    assert.ok(html.includes('© 2026 A7s.ai'), path)
     assert.ok(html.includes(`mailto:${contactEmail}`), path)
     assert.ok(html.includes('>MIT<'), path)
 
@@ -164,17 +164,17 @@ test('every page has valid SEO metadata, links, anchors, JSON-LD, and footer lic
       [
         [repo, 'GitHub ↗'],
         ['/start.md', 'start.md'],
-        [expectedFooterA7s, 'A7s.ai ↗'],
+        [expectedFooterA7s, 'A7s Analytics ↗'],
         [raphaelUrl, 'Raphael AI ↗'],
       ],
       path,
     )
     const footerMeta = footerHtml.match(/<div class="footer-meta">([\s\S]*?)<\/div>/)[1]
     assert.equal([...footerMeta.matchAll(/<(?:span|a)\b/g)].length, 3, path)
-    // Hero lead line 3 must link A7s.ai cleanly with UTM & rel="noopener" (no noreferrer)
+    // Hero lead line 3 must link A7s Analytics cleanly with UTM & rel="noopener" (no noreferrer)
     assert.ok(
-      html.includes(`<a class="a7s-inline-brand" href="${expectedHeroA7s}" target="_blank" rel="noopener">A7s.ai</a>`),
-      `${path} missing lightweight A7s.ai link in hero lead`,
+      html.includes(`<a class="a7s-inline-brand" href="${expectedHeroA7s}" target="_blank" rel="noopener">A7s Analytics</a>`),
+      `${path} missing lightweight A7s Analytics link in hero lead`,
     )
   }
 })
@@ -191,16 +191,16 @@ test('all 32 home prompts use the same canonical Markdown URL once', async () =>
   }
 })
 
-test('Chinese copy enforces Liu Xiaopai anti-AI-tone rules and A7s.ai brand disambiguation', async () => {
+test('Chinese copy enforces Liu Xiaopai anti-AI-tone rules and A7s Analytics brand disambiguation', async () => {
   const zhSrc = read('../content/zh.mjs')
   const zhHtml = readHTML('/zh/')
-  assert.ok(zhHtml.includes('用 A7s.ai 分析用户行为'))
+  assert.ok(zhHtml.includes('用 A7s Analytics 分析用户行为'))
   assert.ok(
     zhHtml.includes(
-      '用 <a class="a7s-inline-brand" href="https://a7s.ai/zh/?utm_source=builder&amp;utm_medium=referral&amp;utm_campaign=hero_a7s&amp;utm_content=zh" target="_blank" rel="noopener">A7s.ai</a> 分析用户行为，知道该改什么。',
+      '用 <a class="a7s-inline-brand" href="https://a7s.ai/zh/?utm_source=builder&amp;utm_medium=referral&amp;utm_campaign=hero_a7s&amp;utm_content=zh" target="_blank" rel="noopener">A7s Analytics</a> 分析用户行为，知道该改什么。',
     ),
   )
-  const forbidden = /自愿接入|由你决定是否接入|领域编排|防重积分账本|预制交互样例|合并请求|站点地图|模型密钥|用户来信|分享贴|，“|的委托|——|A7s\.ai 统计|\ba7S\b(?! Builder)/
+  const forbidden = /自愿接入|由你决定是否接入|领域编排|防重积分账本|预制交互样例|合并请求|站点地图|模型密钥|用户来信|分享贴|，“|的委托|——|A7s\.ai 统计|\ba7S\b/
   assert.doesNotMatch(zhSrc, forbidden)
   assert.doesNotMatch(zhHtml.replace(/<script[\s\S]*?<\/script>/g, ''), /自愿接入|由你决定是否接入|领域编排|防重积分账本|预制交互样例|合并请求|站点地图|模型密钥|用户来信|分享贴|，“|的委托|A7s\.ai 统计/)
 })
@@ -698,4 +698,57 @@ test('worker serves /start.md as 200 text/markdown without Accept-Language redir
     assert.equal(res.status, 308, legacyPath)
     assert.equal(res.headers.get('location'), expectedLocation, legacyPath)
   }
+})
+
+test('architecture, sources and product identity are complete in every language', async () => {
+  const expected = ['sample', 'ledger', 'numbers', 'raphael', 'architecture', 'source', 'comparison', 'menu', 'faq', 'start', 'sponsors']
+  const titles = new Set()
+  for (const lang of all) {
+    const path = homePath(lang)
+    const html = readHTML(path)
+    const { default: t } = await import('../content/' + lang + '.mjs')
+    assert.doesNotMatch(html + get(path + '404.html'), /a7S\b|A7s AI\b/)
+    assert.ok(html.includes('property="og:site_name" content="A7s Builder"'))
+    assert.ok(html.includes('property="og:image:alt" content="A7s Builder'))
+    assert.ok(html.includes('"name":"A7s Builder"'))
+    assert.ok(html.includes('href="#architecture">' + t.engineering.nav + '</a>'))
+    assert.ok(html.includes('<details class="technical" id="stack" open>'))
+    const offsets = expected.map(id => html.indexOf('id="' + id + '"'))
+    assert.ok(offsets.every((v, i) => v > (offsets[i - 1] ?? -1)), path)
+    assert.deepEqual([...html.matchAll(/(?:id="a7s-case-num">|class="kicker"><i>)(\d+)/g)].map(m => m[1]),
+      ['01', '02', '03', '04', '05', '06', '07', '08'])
+    assert.equal(html.match(/class="a7s-case-study"/g)?.length, 6)
+    assert.equal(html.match(/class="a7s-references"/g)?.length, 6)
+    const table = html.split('id="comparison"')[1].split('</table>')[0]
+    assert.equal(table.match(/scope="col"/g)?.length, 7)
+    assert.equal(table.match(/scope="row"/g)?.length, 7)
+    assert.equal(table.match(/<td>/g)?.length, 42)
+    for (const phrase of ['Supastarter', 'MakerKit', 'TurboStarter', 'ShipAny', 'ShipFast', '$226.85', '$421.85', '$1,499',
+      '$487', '$199', '$299', '2026-12-17', 'PGlite', 'SQLite', 'FIFO', 'Vinext']) assert.ok(table.includes(phrase), lang + phrase)
+    assert.ok(table.includes('<code>&#47;api/mcp</code>'), lang)
+    assert.ok(html.includes('<code>&#47;api/v1/media/*</code>'), lang)
+    assert.equal(html.split('&#47;api/').length - 1, 2)
+    assert.doesNotMatch(html, /\/api\//)
+    for (const key of ['title', 'sourceTitle', 'compareTitle', 'family']) {
+      assert.ok(html.includes(t.engineering[key]), lang + key)
+      titles.add(t.engineering[key])
+    }
+    for (const [, kind, target] of html.matchAll(/href="https:\/\/github.com\/A7s-AI\/a7s-builder\/(blob|tree)\/main\/([^"?#]+)/g)) {
+      if (kind === 'tree') assert.ok(readdirSync(new URL('../../' + target, import.meta.url)).length)
+      else assert.ok(read('../../' + target).length)
+    }
+    if (lang === 'en' || lang === 'zh') {
+      const readme = read(lang === 'en' ? '../../README.md' : '../../README.zh-CN.md')
+      for (const value of [...t.engineering.prices, t.engineering.family, t.engineering.inventory]) assert.ok(readme.includes(value), value)
+    }
+  }
+  assert.equal(titles.size, 32)
+  for (const file of ['/start.md', '/llms.txt']) {
+    const doc = get(file)
+    assert.ok(doc.startsWith('# A7s Builder'))
+    assert.ok(doc.includes('A7s Analytics'))
+    assert.doesNotMatch(doc, /a7S\b|\/(start\.md|llms\.txt|agent\.md|mcp)\?[^\s]*utm_/)
+  }
+  assert.match(readHTML('/'), /Build with A7s Builder\. Grow with A7s Analytics\./)
+  assert.match(readHTML('/zh/'), /用 A7s Builder 做出产品，用 A7s Analytics 看懂增长。/)
 })

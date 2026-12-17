@@ -483,7 +483,7 @@ test('maybeCollectBotHit dispatches via waitUntil for AI crawlers/assistants onl
       'Signature-Agent': '"https://openai.com"',
     },
   })
-  const okTextRes = new Response('# a7S Builder', { status: 200, headers: { 'Content-Type': 'text/plain; charset=utf-8' } })
+  const okTextRes = new Response('# A7s Builder', { status: 200, headers: { 'Content-Type': 'text/plain; charset=utf-8' } })
 
   assert.equal(maybeCollectBotHit(botReq, okTextRes, { A7S_SECRET_KEY: 'a7s_sk_test' }, ctx, mockFetch, { nowMs: 1796720000000 }), true)
   await Promise.all(waitPromises)

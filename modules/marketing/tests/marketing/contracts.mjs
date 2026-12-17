@@ -592,7 +592,7 @@ test('waitlist API validates strict emails, persists to D1, refuses silent fallb
   assert.ok(Number(r3.headers.get('Retry-After')) >= 1)
 })
 
-test('direct /waitlist analytics initializes a7S and emits waitlist_signup only on confirmed new signups', async t => {
+test('direct /waitlist analytics initializes A7s Analytics and emits waitlist_signup only on confirmed new signups', async t => {
   const prevWindow = globalThis.window
   const prevDocument = globalThis.document
   t.after(() => {

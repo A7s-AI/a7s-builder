@@ -1,5 +1,5 @@
 # ==============================================================================
-# a7S Builder · Local Runtime Secrets & Environment Template
+# A7s Builder · Local Runtime Secrets & Environment Template
 # Copy this file to `.dev.vars` for local `cf dev` testing.
 # NEVER commit `.dev.vars` or real credentials to version control.
 #
@@ -84,7 +84,7 @@
 # MEDIA_OWNER_LOGIN_HASH=
 
 # ------------------------------------------------------------------------------
-# 3. a7S Admin Dashboard Secrets (Optional `--add a7s`)
+# 3. A7s Analytics Admin Dashboard Secrets (Optional `--add a7s`)
 # Configure `analyticsAdmin.auth`, `team`, `aud`, `siteId`, `read` in `site.config.json`.
 # ------------------------------------------------------------------------------
 # A7S_OWNER_EMAIL=owner@your-domain.example

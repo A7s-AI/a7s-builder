@@ -15,7 +15,7 @@ const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/
 const CHANGELOG_HEADER = [
   '# Changelog',
   '',
-  'All notable user-visible changes to **a7S Builder** are documented in this file.',
+  'All notable user-visible changes to **A7s Builder** are documented in this file.',
   '',
   'Format: [Semantic Versioning](https://semver.org/) · Release notes are generated from `.changesets/` cards via `pnpm release:prepare`.',
   '',

@@ -91,7 +91,7 @@ test('existing site diagnosis and setup preserve old tracking and copy through s
   assert.match(await readFile(adapterPath, 'utf8'), /Existing owner customization/)
 })
 
-test('existing a7S, consent, migration history, proxy config and symlinks are left in place', async t => {
+test('existing A7s Analytics, consent, migration history, proxy config and symlinks are left in place', async t => {
   const project = await fixture(t)
   const code = 'window.a7s = existingConsentGate(); // owner proxy and campaign'
   await writeFile(join(project, 'app.js'), code)
@@ -102,7 +102,7 @@ test('existing a7S, consent, migration history, proxy config and symlinks are le
   await assert.rejects(configure(project, authorization), /symbolic link/)
 })
 
-test('CLI diagnoses and preserves single, duplicate, conflicting and dynamic a7S mounts beside other analytics', async t => {
+test('CLI diagnoses and preserves single, duplicate, conflicting and dynamic A7s Analytics mounts beside other analytics', async t => {
   const target = await fixture(t)
   const html = join(target, 'index.html')
   const jsx = join(target, 'layout.tsx')

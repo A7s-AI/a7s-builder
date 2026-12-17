@@ -10,7 +10,7 @@ export interface AdminSettings {
   verifiedFrom?: string
 }
 
-// No required secrets for the default build or for installations without a7S.
+// No required secrets for the default build or for installations without A7s Analytics.
 export function adminBindings(settings?: AdminSettings) {
   if (settings?.enabled !== true) return {}
   return {

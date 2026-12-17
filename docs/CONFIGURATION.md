@@ -2,7 +2,7 @@
 
 [简体中文](CONFIGURATION.zh-CN.md) · [Installation Guide](INSTALLATION.md) · [Agent Guide (`START.md`)](../START.md)
 
-a7S Builder cleanly separates **build-time configuration** (read from `site.config.json` and shell `STARTER_*` variables during `cf build` / `cf deploy`) from **runtime Worker bindings & secrets** (read from `env.*` via `.dev.vars` locally or Cloudflare Worker secrets in production).
+A7s Builder cleanly separates **build-time configuration** (read from `site.config.json` and shell `STARTER_*` variables during `cf build` / `cf deploy`) from **runtime Worker bindings & secrets** (read from `env.*` via `.dev.vars` locally or Cloudflare Worker secrets in production).
 
 > See [`template/.dev.vars.example`](../template/.dev.vars.example) for a copy-ready runtime template. Never commit `.dev.vars`, `.env*`, or `*.secrets.json`.
 

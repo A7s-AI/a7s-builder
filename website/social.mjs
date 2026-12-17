@@ -74,7 +74,7 @@ try {
       'home-' + locale,
       locale,
       t.hero.first + '<br>' + t.hero.second + '<i>' + t.hero.accent + '</i>',
-      'a7S Builder',
+      'A7s Builder',
       t.hero.license,
     )
   }

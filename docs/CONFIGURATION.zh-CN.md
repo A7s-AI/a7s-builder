@@ -2,7 +2,7 @@
 
 [English](CONFIGURATION.md) · [安装与增量指南](INSTALLATION.zh-CN.md) · [Agent 总指南 (`START.md`)](../START.md)
 
-a7S Builder 严格区分 **构建期配置**（由 `site.config.json` 与 Shell `STARTER_*` 环境变量在 `cf build` / `cf deploy` 阶段编译进绑定）与 **运行期 Worker 环境变量及 Secrets**（本地放进未追踪的 `.dev.vars`，生产通过 `cf` Secrets 注入）。
+A7s Builder 严格区分 **构建期配置**（由 `site.config.json` 与 Shell `STARTER_*` 环境变量在 `cf build` / `cf deploy` 阶段编译进绑定）与 **运行期 Worker 环境变量及 Secrets**（本地放进未追踪的 `.dev.vars`，生产通过 `cf` Secrets 注入）。
 
 > 可直接复制 [`template/.dev.vars.example`](../template/.dev.vars.example) 为 `.dev.vars` 进行本地开发。**严禁提交 `.dev.vars`、`.env*` 或 `*.secrets.json`。**
 
