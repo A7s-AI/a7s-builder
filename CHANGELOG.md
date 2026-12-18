@@ -4,6 +4,14 @@ All notable user-visible changes to **A7s Builder** are documented in this file.
 
 Format: [Semantic Versioning](https://semver.org/) · Release notes are generated from `.changesets/` cards via `pnpm release:prepare`.
 
+## v1.1.3
+
+Released 2026-12-18 · [Compare with v1.1.2](https://github.com/A7s-AI/a7s-builder/compare/v1.1.2...v1.1.3)
+
+### Bug Fixes
+
+- Readers can move between marketing pages and blog posts without reloading the entire site. Browser history keeps the page, waitlist form, and search metadata in the language of the destination. Language redirects preserve repeated query parameters. Existing v1.1.0 sites can add marketing while keeping their custom routing code. Thanks @netlogs (#30).
+
 ## v1.1.2
 
 Released 2026-12-17 · [Compare with v1.1.1](https://github.com/A7s-AI/a7s-builder/compare/v1.1.1...v1.1.2)
