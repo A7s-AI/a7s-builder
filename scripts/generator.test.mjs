@@ -61,6 +61,71 @@ test('creates from an empty directory, keeps edits, and adds only requested asse
   ])
 })
 
+test('--add marketing typechecks with the two-argument public helpers retained from v1.1.0', async t => {
+  const cwd = await fixture(t)
+  create(cwd, '--name', 'legacy-locale-site')
+  const head = join(cwd, 'src/public-head.ts')
+  const paths = join(cwd, 'src/locale-paths.ts')
+  // Pin the published signatures without fetching a tag or copying a whole starter.
+  const legacyHead = `import type { Locale } from './i18n'
+import { buildHeadMeta, type PageMetaInput } from './seo'
+export function publicHead(
+  input: PageMetaInput & { canonicalPath: string },
+  copy?: (locale: Locale) => { title: string; description: string },
+) {
+  return buildHeadMeta({ ...input, ...copy?.('en') })
+}
+`
+  const legacyPaths = `import type { Locale } from './i18n'
+import { publicHref as href } from './site-paths'
+export * from './site-paths'
+export const publicHref: (path: string, locale: Locale) => string = href
+`
+  await cp(paths, join(cwd, 'src/site-paths.ts'))
+  await writeFile(paths, legacyPaths)
+  await writeFile(head, legacyHead)
+  await rm(join(cwd, 'src/route-head.ts'))
+
+  create(cwd, '--add', 'marketing')
+  assert.equal(await readFile(head, 'utf8'), legacyHead)
+  assert.equal(await readFile(paths, 'utf8'), legacyPaths)
+  assert.equal(JSON.parse(create(cwd, '--add', 'marketing', '--plan')).wouldWrite, 0)
+  runPnpm(['install', '--frozen-lockfile'], { cwd, stdio: 'pipe' })
+  runPnpm(['run', 'typecheck'], { cwd, stdio: 'pipe' })
+})
+
+test('only --add marketing upgrades stock v1.1.0 locale routing and preserves customized files', async t => {
+  const revision = '19f627ddc92e16dcdae5931015ba14c972ee005d'
+  const git = ['-C', root]
+  if (spawnSync('git', [...git, 'cat-file', '-e', revision], { stdio: 'ignore' }).status !== 0) {
+    return t.skip('requires the v1.1.0 commit in local history')
+  }
+  const files = ['src/router.tsx', 'src/locale-paths.ts']
+  for (const customized of [false, true]) {
+    const cwd = await fixture(t)
+    create(cwd, '--name', 'existing-router')
+    const original = new Map()
+    for (const file of files) {
+      const stock = execFileSync('git', [...git, 'show', revision + ':template/' + file], { encoding: 'utf8' })
+      original.set(file, stock + (customized ? '\n// site-specific routing\n' : ''))
+      await writeFile(join(cwd, file), original.get(file))
+    }
+    const other = JSON.parse(create(cwd, '--add', 'image', '--plan'))
+    const plan = JSON.parse(create(cwd, '--add', 'marketing', '--plan'))
+    for (const file of files) {
+      assert.ok(!other.upgrades?.includes(file))
+      assert.equal(plan.upgrades?.includes(file) ?? false, !customized)
+      assert.equal(await readFile(join(cwd, file), 'utf8'), original.get(file))
+    }
+    create(cwd, '--add', 'marketing')
+    for (const file of files) {
+      const expected = customized ? original.get(file) : await readFile(join(root, 'template', file), 'utf8')
+      assert.equal(await readFile(join(cwd, file), 'utf8'), expected)
+    }
+    assert.equal(JSON.parse(create(cwd, '--add', 'marketing', '--plan')).wouldWrite, 0)
+  }
+})
+
 test('selects a preset from a short brief without copying it into the project', async t => {
   const root = await fixture(t)
   const target = join(root, 'project')

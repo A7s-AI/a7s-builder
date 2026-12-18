@@ -4,6 +4,7 @@ import { getBlogPost } from '../marketing/content.functions'
 import { MarketingLayout, useMarketingLocale } from '../marketing/MarketingLayout'
 import { buildHeadMeta } from '../seo'
 import { officialDemo, siteSeo, testProtection } from '../studio/site'
+import { Link, marketingLinkProps } from '../marketing/links'
 
 function languageBadge(lang: string): string {
   return Object.hasOwn(languageNames, lang) ? languageNames[lang as Locale] : lang.toUpperCase()
@@ -48,14 +49,13 @@ export const Route = createFileRoute('/blog/$slug')({
 function BlogPostPage() {
   const { post } = Route.useLoaderData()
   const { locale, chooseLocale, copy } = useMarketingLocale()
-  const suffix = `?lang=${locale}`
 
   return (
     <MarketingLayout active="blog" locale={locale} chooseLocale={chooseLocale} copy={copy}>
       <section className="mkt-section">
         <div className="mkt-container">
           <div className="mkt-prose">
-            <p><a href={`/blog${suffix}`}>← {copy.blog.backToList}</a></p>
+            <p><Link to="/blog" {...marketingLinkProps(locale)}>← {copy.blog.backToList}</Link></p>
             <article lang={post.lang}>
               <p className="mkt-step-num">
                 {post.date} · {post.readingTime} · {languageBadge(post.lang)}
@@ -74,14 +74,13 @@ function BlogPostPage() {
 
 function BlogPostNotFound() {
   const { locale, chooseLocale, copy } = useMarketingLocale()
-  const suffix = `?lang=${locale}`
 
   return (
     <MarketingLayout active="blog" locale={locale} chooseLocale={chooseLocale} copy={copy}>
       <section className="mkt-section">
         <div className="mkt-container">
           <div className="mkt-prose">
-            <p><a href={`/blog${suffix}`}>← {copy.blog.backToList}</a></p>
+            <p><Link to="/blog" {...marketingLinkProps(locale)}>← {copy.blog.backToList}</Link></p>
             <h1>{copy.blog.notFound}</h1>
           </div>
         </div>

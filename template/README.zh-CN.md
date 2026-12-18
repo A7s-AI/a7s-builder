@@ -87,6 +87,8 @@ Agent API 模块提供 REST 和 `/mcp` Streamable HTTP，复用同一签名会�
 }
 ```
 
+启用前先确认目标页面已经安装，并填写有效的 `seo.siteUrl`。缺少站点域名时永久跳转仍会生效，但规范地址和多语言标注会缺失。自定义路由可在 `head` 回调中使用 `src/route-head.ts` 的 `routeHead({ match, ...input }, copy)`，让浏览器前进、后退时的页面标题和规范地址跟随目标路由。旧的 `publicHead(input, copy)` 仍可使用。
+
 重新构建并预览。无前缀路径固定为英文，`/zh` 和 `/zh/pricing` 固定为中文。原来的 `/pricing?lang=zh&plan=pro` 会 301 跳到 `/zh/pricing?plan=pro`。发布前检查规范链接、hreflang、站点地图和永久跳转。切换已配置页面的语言会打开对应文档。
 
-可配置首页、`/privacy`、`/terms`、`/refund`，安装营销模块后还可选 `/landing`、`/pricing` 和 `/waitlist`。只列出已实际翻译的语种，模板中部分法律文本仍使用英文回退。未列出的语种继续支持查询参数，不加入语言标注。独立文章、工作台、登录、支付及 API 路径保持原样。自定义首页需要保留 `publicHead`，并在生成链接时使用 `publicHref`。增量安装不会自动重写已有的路由、服务端入口和语言选择器。
+可配置首页、`/privacy`、`/terms`、`/refund`，安装营销模块后还可选 `/landing`、`/pricing` 和 `/waitlist`。只列出已实际翻译的语种，模板中部分法律文本仍使用英文回退。未列出的语种继续支持查询参数，不加入语言标注。独立文章、工作台、登录、支付及 API 路径保持原样。自定义首页请用 `publicHref` 生成链接。增装营销模块时，生成器只会更新与已知官方版本逐字节一致的 `src/router.tsx` 和 `src/locale-paths.ts`。如果你改过这些文件，请手动核对重复查询参数的处理。

@@ -1,3 +1,4 @@
+import { Link, marketingLinkProps } from './links'
 import { defaultStudioPath, MarketingLayout, normalizeStudioPath, useMarketingLocale } from './MarketingLayout'
 
 /**
@@ -28,9 +29,9 @@ export function LandingView({ studioPath = defaultStudioPath }: { studioPath?: s
             <a className="mkt-btn mkt-btn-primary" href={studioHref}>
               <span>{copy.hero.primaryCta}</span>
             </a>
-            <a className="mkt-btn" href={`/pricing${suffix}`}>
+            <Link className="mkt-btn" to="/pricing" {...marketingLinkProps(locale)}>
               {copy.hero.secondaryCta}
-            </a>
+            </Link>
           </div>
         </div>
       </section>
@@ -92,9 +93,9 @@ export function LandingView({ studioPath = defaultStudioPath }: { studioPath?: s
             <h2>{copy.ctaBanner.title}</h2>
             <p>{copy.ctaBanner.subtitle}</p>
             <div className="mkt-actions">
-              <a className="mkt-btn mkt-btn-primary" href={`/waitlist?source=landing&lang=${locale}`}>
+              <Link className="mkt-btn mkt-btn-primary" to="/waitlist" {...marketingLinkProps(locale, { source: 'landing' })}>
                 <span>{copy.ctaBanner.primary}</span>
-              </a>
+              </Link>
               <a className="mkt-btn" href={studioHref}>
                 {copy.ctaBanner.secondary}
               </a>

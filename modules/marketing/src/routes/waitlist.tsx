@@ -4,12 +4,13 @@ import { publicHref } from '../locale-paths'
 import { recordWaitlistSignup } from '../analytics'
 import { MarketingLayout, useMarketingLocale } from '../marketing/MarketingLayout'
 import { normalizeEmail, normalizeWaitlistSource } from '../marketing/waitlist-api'
-import { publicHead } from '../public-head'
+import { routeHead } from '../route-head'
 import { marketingCopy } from '../marketing/i18n'
 import { officialDemo, siteSeo, testProtection } from '../studio/site'
 
 export const Route = createFileRoute('/waitlist')({
-  head: () => publicHead({
+  head: ({ match }) => routeHead({
+    match,
     title: `Waitlist · ${siteSeo.siteName || 'Launch Studio'}`,
     description: 'Join the waitlist and receive product launch updates.',
     siteName: siteSeo.siteName,

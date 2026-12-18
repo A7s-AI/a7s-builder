@@ -46,14 +46,23 @@ export function publicLocale(url: URL) {
   if (route) return route.prefix ?? queryLocale(url) ?? 'en'
 }
 
+// Editing URL.searchParams also normalizes unrelated values (e.g. %20 to +).
+// Only remove the language field, preserving raw keys, order and encoding.
+function writeQueryLocale(url: URL, locale?: Locale) {
+  const fields = url.search ? url.search.slice(1).split('&') : []
+  const kept = fields.filter(field => !new URLSearchParams('?' + field).has('lang'))
+  if (locale) kept.push('lang=' + locale)
+  url.search = kept.length ? '?' + kept.join('&') : ''
+}
+
 function setLocale(url: URL, path: string, locale: Locale) {
   if (pageLocales(path)?.includes(locale)) {
     url.pathname = publicHref(path, locale)
-    if (url.searchParams.has('lang')) url.searchParams.delete('lang')
+    if (url.searchParams.has('lang')) writeQueryLocale(url)
   } else {
     // Keep existing query-only language options out of the advertised set.
     url.pathname = path
-    url.searchParams.set('lang', locale)
+    writeQueryLocale(url, locale)
   }
   return url
 }
@@ -82,7 +91,7 @@ export const localeRewrite = byPath.size ? {
     const route = page(url)
     if (route?.prefix) {
       url.pathname = route.path
-      url.searchParams.set('lang', route.prefix)
+      writeQueryLocale(url, route.prefix)
     }
     return url
   },

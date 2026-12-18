@@ -302,7 +302,7 @@ async function create() {
       target,
       outputs,
       replacements,
-      features: { withMarketing, withCommerce, withMedia },
+      features: { withMarketing, withCommerce, withMedia, addingMarketing: selected.includes('marketing') },
       checkPath,
     })
     keptCustomNotes.push(...plan.notes)

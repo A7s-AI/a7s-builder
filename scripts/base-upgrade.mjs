@@ -60,6 +60,13 @@ const KNOWN_LEGACY_HASHES = {
     '6f90c5d09c5a4046389b685e376cf56f5083c7aefaeee43a778cf9202ba305f',
     '3acf1a85be64988ca1e520af123967c09a8c3e8cfa73c586d8f8d8d16feebbff',
   ]),
+  // v1.1.0–v1.1.2. Upgrade only the stock router and URL rewriting code.
+  'src/router.tsx': new Set([
+    'ed4112e3f539401d4983dabbc1bf82565020d478fedda20a2ae0effa672a8247',
+  ]),
+  'src/locale-paths.ts': new Set([
+    '579c7bb52e48e1f5ae25029eb1af00d16dfd7f56e08c0bfa74ddd0f748cd29ea',
+  ]),
   'src/routeTree.gen.ts': new Set([
     '0614ca2c12cbdaee196fdc0f10944485a469647ec74ade78df03767adcc00c75',
     '7364fd923809f54ae61eda163249cc3d29630b2270f9ba8f5324b169770a8edf',
@@ -345,6 +352,18 @@ const SHARED_BASE_CONTRACTS = [
     applies: ({ withMarketing, withCommerce }) => withMarketing || withCommerce,
     checks: [],
     guidance: 'Merge the updated root document head/SEO helpers from template/src/routes/__root.tsx.',
+  },
+  {
+    path: 'src/router.tsx',
+    applies: ({ addingMarketing }) => addingMarketing,
+    checks: [],
+    guidance: 'Keep repeated query keys intact when rewriting public URLs.',
+  },
+  {
+    path: 'src/locale-paths.ts',
+    applies: ({ addingMarketing }) => addingMarketing,
+    checks: [],
+    guidance: 'Preserve unrelated query fields when switching languages.',
   },
   {
     path: 'src/routeTree.gen.ts',
