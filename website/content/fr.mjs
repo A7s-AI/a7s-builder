@@ -572,7 +572,7 @@ export default {
     tabs: ['Mon idée', 'Clip animé', 'Devis créateur', 'Mon site actuel'],
     before: 'Lis d’abord ',
     after: [
-      ', puis demande-moi ce que je veux créer et prépare d’abord un aperçu local fonctionnel.',
+      ' et demande-moi ce que je veux créer, puis prépare un aperçu local fonctionnel.',
       ' et crée un Studio de clips animés pour musiciens indépendants : dépôt de morceau et histoire, validation du storyboard et export 16:9 et 9:16. Lance-le d’abord en local avec des données simulées.',
       ' et crée un Assistant devis créateur : à partir d’un courriel de marque et d’une grille tarifaire, calcule les droits, rédige la réponse et exporte un devis HTML hors ligne. Montre d’abord la version locale.',
       ' — j’ai déjà un site. Demande-moi son URL et ses chiffres, identifie où les visiteurs décrochent par source et prépare une amélioration locale.',

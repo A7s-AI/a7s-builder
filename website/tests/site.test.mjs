@@ -184,14 +184,20 @@ test('every page has valid SEO metadata, links, anchors, JSON-LD, and footer lic
   }
 })
 
-test('all 32 home prompts use the same canonical Markdown URL once', async () => {
+test('all 40 home and case prompts use the canonical Markdown URL once followed by an ASCII space', () => {
   for (const lang of all) {
-    const { default: t } = await import('../content/' + lang + '.mjs')
-    const home = t.start.after.map((after) => t.start.before + startDocUrl + after)
-    assert.equal(new Set(home).size, 4)
-    for (const text of home) {
-      assert.equal(text.split(startDocUrl).length - 1, 1, lang)
-      assert.doesNotMatch(text, /[\u200B-\u200D\uFEFF]/, lang)
+    const html = readHTML(homePath(lang))
+    const page = JSON.parse(html.match(/<script type="application\/json" id="a7s-page-data">(.*?)<\/script>/s)[1])
+    const home = page.start.after.map((after) => page.start.before + page.startDocUrl + after)
+    assert.equal(home.length, 4, lang)
+    assert.equal(new Set(home).size, 4, lang)
+    const casePrompt = html.match(/<p id="a7s-case-prompt">(.*?)<\/p>/s)[1]
+    for (const [index, text] of [...home, casePrompt].entries()) {
+      const label = lang + (index === home.length ? ' case' : ' start.after[' + index + ']')
+      const parts = text.split(startDocUrl)
+      assert.equal(parts.length, 2, label)
+      assert.equal(parts[1][0], ' ', label)
+      assert.doesNotMatch(text, /[\u200B-\u200D\uFEFF]/, label)
     }
   }
 })
