@@ -94,6 +94,38 @@ export const publicHref: (path: string, locale: Locale) => string = href
   runPnpm(['run', 'typecheck'], { cwd, stdio: 'pipe' })
 })
 
+test('only --add marketing upgrades stock v1.1.0 locale routing and preserves customized files', async t => {
+  const revision = '19f627ddc92e16dcdae5931015ba14c972ee005d'
+  const git = ['-C', root]
+  if (spawnSync('git', [...git, 'cat-file', '-e', revision], { stdio: 'ignore' }).status !== 0) {
+    return t.skip('requires the v1.1.0 commit in local history')
+  }
+  const files = ['src/router.tsx', 'src/locale-paths.ts']
+  for (const customized of [false, true]) {
+    const cwd = await fixture(t)
+    create(cwd, '--name', 'existing-router')
+    const original = new Map()
+    for (const file of files) {
+      const stock = execFileSync('git', [...git, 'show', revision + ':template/' + file], { encoding: 'utf8' })
+      original.set(file, stock + (customized ? '\n// site-specific routing\n' : ''))
+      await writeFile(join(cwd, file), original.get(file))
+    }
+    const other = JSON.parse(create(cwd, '--add', 'image', '--plan'))
+    const plan = JSON.parse(create(cwd, '--add', 'marketing', '--plan'))
+    for (const file of files) {
+      assert.ok(!other.upgrades?.includes(file))
+      assert.equal(plan.upgrades?.includes(file) ?? false, !customized)
+      assert.equal(await readFile(join(cwd, file), 'utf8'), original.get(file))
+    }
+    create(cwd, '--add', 'marketing')
+    for (const file of files) {
+      const expected = customized ? original.get(file) : await readFile(join(root, 'template', file), 'utf8')
+      assert.equal(await readFile(join(cwd, file), 'utf8'), expected)
+    }
+    assert.equal(JSON.parse(create(cwd, '--add', 'marketing', '--plan')).wouldWrite, 0)
+  }
+})
+
 test('selects a preset from a short brief without copying it into the project', async t => {
   const root = await fixture(t)
   const target = join(root, 'project')
