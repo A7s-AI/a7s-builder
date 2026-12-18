@@ -19,11 +19,10 @@ export function pageLocales(path: string) {
   return byPath.get(path)
 }
 
-export function publicHref(path: string, locale: Locale, search?: Record<string, string>) {
-  const params = new URLSearchParams(search)
-  if (!pageLocales(path)?.includes(locale)) params.set('lang', locale)
-  else if (locale !== 'en') path = '/' + locale + (path === '/' ? '' : path)
-  return params.size ? path + '?' + params.toString() : path
+export function publicHref(path: string, locale: Locale) {
+  if (!pageLocales(path)?.includes(locale)) return path + '?lang=' + locale
+  if (locale === 'en') return path
+  return '/' + locale + (path === '/' ? '' : path)
 }
 
 function page(url: URL) {

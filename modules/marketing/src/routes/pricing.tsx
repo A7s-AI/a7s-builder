@@ -3,12 +3,13 @@ import { useState } from 'react'
 import { publicHref } from '../locale-paths'
 import { hasCommerceModule, MarketingLayout, useMarketingLocale } from '../marketing/MarketingLayout'
 import { derivePricingMetaDescription, derivePricingView, publicPricingConfig } from '../marketing/pricing-config'
-import { publicHead } from '../public-head'
+import { routeHead } from '../route-head'
 import { marketingCopy } from '../marketing/i18n'
 import { officialDemo, siteSeo, testProtection } from '../studio/site'
 
 export const Route = createFileRoute('/pricing')({
-  head: ({ match }) => publicHead(match, {
+  head: ({ match }) => routeHead({
+    match,
     title: `Pricing · ${siteSeo.siteName || 'Launch Studio'}`,
     description: derivePricingMetaDescription(publicPricingConfig),
     siteName: siteSeo.siteName,
@@ -47,10 +48,11 @@ function PricingPage() {
         : subscriptionOffer.priceDisplay)
     : ''
 
+  const [waitlist, query] = publicHref('/waitlist', locale).split('?')
   const offerHref = (sku: string) =>
     liveCheckoutEnabled
       ? `/account?sku=${encodeURIComponent(sku)}&lang=${locale}`
-      : publicHref('/waitlist', locale, { plan: sku })
+      : `${waitlist}?plan=${encodeURIComponent(sku)}${query ? '&' + query : ''}`
 
   return (
     <MarketingLayout active="pricing" locale={locale} chooseLocale={chooseLocale} copy={copy}>

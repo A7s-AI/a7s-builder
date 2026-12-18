@@ -61,6 +61,39 @@ test('creates from an empty directory, keeps edits, and adds only requested asse
   ])
 })
 
+test('--add marketing typechecks with the two-argument public helpers retained from v1.1.0', async t => {
+  const cwd = await fixture(t)
+  create(cwd, '--name', 'legacy-locale-site')
+  const head = join(cwd, 'src/public-head.ts')
+  const paths = join(cwd, 'src/locale-paths.ts')
+  // Pin the published signatures without fetching a tag or copying a whole starter.
+  const legacyHead = `import type { Locale } from './i18n'
+import { buildHeadMeta, type PageMetaInput } from './seo'
+export function publicHead(
+  input: PageMetaInput & { canonicalPath: string },
+  copy?: (locale: Locale) => { title: string; description: string },
+) {
+  return buildHeadMeta({ ...input, ...copy?.('en') })
+}
+`
+  const legacyPaths = `import type { Locale } from './i18n'
+import { publicHref as href } from './site-paths'
+export * from './site-paths'
+export const publicHref: (path: string, locale: Locale) => string = href
+`
+  await cp(paths, join(cwd, 'src/site-paths.ts'))
+  await writeFile(paths, legacyPaths)
+  await writeFile(head, legacyHead)
+  await rm(join(cwd, 'src/route-head.ts'))
+
+  create(cwd, '--add', 'marketing')
+  assert.equal(await readFile(head, 'utf8'), legacyHead)
+  assert.equal(await readFile(paths, 'utf8'), legacyPaths)
+  assert.equal(JSON.parse(create(cwd, '--add', 'marketing', '--plan')).wouldWrite, 0)
+  runPnpm(['install', '--frozen-lockfile'], { cwd, stdio: 'pipe' })
+  runPnpm(['run', 'typecheck'], { cwd, stdio: 'pipe' })
+})
+
 test('selects a preset from a short brief without copying it into the project', async t => {
   const root = await fixture(t)
   const target = join(root, 'project')

@@ -1,11 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { LegalPage } from '../legal/LegalPage'
-import { publicHead } from '../public-head'
+import { routeHead } from '../route-head'
 import { getLegalDocument } from '../legal/content'
 import { officialDemo, siteSeo, testProtection } from '../studio/site'
 
 export const Route = createFileRoute('/terms')({
-  head: ({ match }) => publicHead(match, {
+  head: ({ match }) => routeHead({
+    match,
     title: `Terms of Service · ${siteSeo.siteName || 'Launch Studio'}`,
     description: 'Terms of Service and acceptable use.',
     siteName: siteSeo.siteName,
