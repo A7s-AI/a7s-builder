@@ -4,6 +4,14 @@ All notable user-visible changes to **A7s Builder** are documented in this file.
 
 Format: [Semantic Versioning](https://semver.org/) · Release notes are generated from `.changesets/` cards via `pnpm release:prepare`.
 
+## v1.1.4
+
+Released 2026-12-18 · [Compare with v1.1.3](https://github.com/A7s-AI/a7s-builder/compare/v1.1.3...v1.1.4)
+
+### Bug Fixes
+
+- Chinese and French homepage prompts now separate the start guide URL from the following text with a space so copied links stay intact.
+
 ## v1.1.3
 
 Released 2026-12-18 · [Compare with v1.1.2](https://github.com/A7s-AI/a7s-builder/compare/v1.1.2...v1.1.3)
