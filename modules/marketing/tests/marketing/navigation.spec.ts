@@ -83,6 +83,46 @@ test('waitlist search history restores the displayed and submitted locale', asyn
   await expectLocale('de')
 })
 
+test.describe('waitlist history with a Chinese browser', () => {
+  test.use({ locale: 'zh-CN' })
+
+  for (const scenario of ['cleared storage', 'disabled storage', 'repeated lang']) {
+    test(`back to the waitlist restores the original locale after a route change with ${scenario}`, async ({ page }) => {
+      await page.route('https://a7s.ai/js/a7s.js', route => route.fulfill({ contentType: 'application/javascript', body: '' }))
+      await page.route('**/api/marketing/waitlist', route => route.fulfill({ json: { ok: true, status: 'already_subscribed' } }))
+      const repeated = scenario === 'repeated lang'
+      if (scenario === 'disabled storage') {
+        await page.addInitScript(() => Object.defineProperty(window, 'localStorage', {
+          get() { throw new DOMException('Storage disabled', 'SecurityError') },
+        }))
+      }
+      const original = '/waitlist?plan=pro-monthly' + (repeated ? '&lang=zh&lang=de' : '') + '#form'
+      await Promise.all([page.waitForResponse('**/api/config'), page.goto(original)])
+      const language = page.getByLabel('Language')
+      await expect(language).toHaveValue('zh')
+      await page.locator('.mkt-nav a[href="/landing?lang=zh"]').click()
+      await expect(page).toHaveURL('/landing?lang=zh')
+      await expect(page.locator('.mkt-banner')).toBeVisible()
+      await language.selectOption('fr')
+      await expect(page.locator('html')).toHaveAttribute('lang', 'fr')
+      if (scenario === 'cleared storage') await page.evaluate(() => localStorage.clear())
+
+      await page.goBack()
+      await expect(page).toHaveURL(original)
+      await expect(page.locator('html')).toHaveAttribute('lang', 'zh')
+      await expect(language).toHaveValue('zh')
+      await expect(page.locator('h1')).toHaveText(marketingCopy('zh').waitlist.title)
+      await page.locator('#waitlist-email').fill('history@example.test')
+      const [submit] = await Promise.all([
+        page.waitForRequest('**/api/marketing/waitlist'),
+        page.locator('form button[type=submit]').click(),
+      ])
+      expect(submit.method()).toBe('POST')
+      expect(submit.postDataJSON()).toMatchObject({ source: 'pro-monthly', locale: 'zh' })
+    })
+  }
+})
+
 test('switching locale preserves the plan and fragment and replaces the current entry', async ({ page }) => {
   await page.route('https://a7s.ai/js/a7s.js', route => route.fulfill({ contentType: 'application/javascript', body: '' }))
   await page.addInitScript(() => localStorage.setItem('starter.language', 'fr'))

@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { initAnalytics } from '../analytics'
 import { languageNames, type Locale } from '../i18n'
 import { publicHref, publicLocale, switchPublicLocale } from '../locale-paths'
+import { routeLanguage } from '../route-head'
 import { initialLocale, supportedLanguage } from '../studio/locale'
 import { siteSeo } from '../studio/site'
 import { marketingCopy, type MarketingCopy } from './i18n'
@@ -20,22 +21,24 @@ export function normalizeStudioPath(path?: string): string {
   return trimmed
 }
 
+// Route components remount on Back. Capture the original client document
+// language before any selector edits <html lang>, never across SSR requests.
+const documentLocale = typeof document === 'undefined' ? undefined : initialLocale()
+
 export function useMarketingLocale() {
-  const href = useLocation({ select: route => route.href })
-  // Keep the original document language even after the selector updates <html lang>.
-  const [fallback] = useState(initialLocale)
-  const [locale, setLocale] = useState(fallback)
+  const route = useLocation()
+  const [locale, setLocale] = useState(() => documentLocale ?? initialLocale())
 
   useEffect(() => {
-    const url = new URL(href, window.location.origin)
-    const requested = publicLocale(url) ?? supportedLanguage(url.searchParams.get('lang'))
+    const url = new URL(route.publicHref, window.location.origin)
+    const requested = publicLocale(url) ?? routeLanguage(route)
     try {
       const preferred = requested ?? supportedLanguage(window.localStorage.getItem('starter.language'))
-      setLocale(preferred ?? fallback)
+      setLocale(preferred ?? documentLocale ?? 'en')
     } catch {
-      setLocale(fallback)
+      setLocale(documentLocale ?? 'en')
     }
-  }, [href, fallback])
+  }, [route])
 
   useEffect(() => {
     document.documentElement.lang = locale
