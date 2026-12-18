@@ -36,7 +36,7 @@ node commerce/local.mjs --teams --agent --port 5173
 
 支持完整显示名称、邮箱或 ID 前缀查询。尚未绑定邮箱的 Google 用户请用显示名称或 ID 查找。邮箱使用登录指纹匹配。每条成员关系显示该账户余额。
 
-经核验的站主可在同源校验、滑动窗口限流与显式二次确认保护下执行三项核心运营写操作：
+经核验的站主可在同源校验、`/owner/directory` 下发的时间窗 HMAC `X-Owner-Confirm-Token` 强制校验、滑动窗口限流与显式二次确认保护下执行三项核心运营写操作：
 
 - **封禁 / 解封用户**（`POST /api/owner/directory/ban`）：记录原因与可选到期时间，封禁瞬间吊销其全部活跃会话与 Agent 密钥，并阻断新登录与 API/MCP 调用。
 - **人工补偿 / 扣除积分**（`POST /api/owner/directory/credits`）：严格通过可追溯的 `admin_adjust` 账本流水发放，或按先到期先扣顺序（按过期时间升序，同到期时间再按生效时间与 ID 升序）原子扣减，在同一事务内生成精确余额快照并支持 `request_id` 幂等去重，杜绝负数余额。传入相同 `requestId` 可对重试及并发扣尽余额返回一致幂等快照；省略 `requestId` 时每次请求均视为独立调分，不自动去重。

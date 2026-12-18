@@ -3,6 +3,10 @@
   "officialLaunchLink": false,
   "testProtection": false,
   "publicAgentGuide": false,
+  "theme": {
+    "preset": "vercel",
+    "mode": "system"
+  },
   "seo": {
     "siteName": "Launch Studio",
     "title": "Launch Studio",

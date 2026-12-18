@@ -297,6 +297,44 @@ const chineseDocs: Record<LegalDocumentKind, LegalDocumentCopy> = {
   },
 }
 
+export interface LegalBrandVars {
+  readonly brandName?: string | null
+  readonly supportEmail?: string | null
+}
+
+function interpolateLegalText(text: string, vars?: LegalBrandVars): string {
+  const brand = vars?.brandName?.trim()
+  const email = vars?.supportEmail?.trim()
+  let out = text
+  if (brand) {
+    out = out
+      .replaceAll('[Your Product Name]', brand)
+      .replaceAll('[Your Legal Entity]', brand)
+      .replaceAll('[Your Company or Entity Name]', brand)
+      .replaceAll('[你的产品名称]', brand)
+      .replaceAll('[你的公司或主体名称]', brand)
+  }
+  if (email) {
+    out = out.replaceAll('[support@your-domain.com]', email)
+  }
+  return out
+}
+
+function applyLegalVars(doc: LegalDocumentCopy, vars?: LegalBrandVars): LegalDocumentCopy {
+  if (!vars?.brandName && !vars?.supportEmail) return doc
+  return {
+    ...doc,
+    title: interpolateLegalText(doc.title, vars),
+    subtitle: interpolateLegalText(doc.subtitle, vars),
+    templateNotice: interpolateLegalText(doc.templateNotice, vars),
+    effectiveLabel: interpolateLegalText(doc.effectiveLabel, vars),
+    sections: doc.sections.map(section => ({
+      heading: interpolateLegalText(section.heading, vars),
+      paragraphs: section.paragraphs.map(p => interpolateLegalText(p, vars)),
+    })),
+  }
+}
+
 function localizedFallback(
   locale: Exclude<Locale, 'en' | 'zh'>,
   kind: LegalDocumentKind,
@@ -311,12 +349,11 @@ function localizedFallback(
   return {
     ...base,
     title: titles[kind],
-    templateNotice: `${ui.footerHint} (${base.templateNotice})`,
+    templateNotice: `${ui.footerHint} ${base.templateNotice}`,
   }
 }
 
-export function getLegalDocument(locale: Locale, kind: LegalDocumentKind): LegalDocumentCopy {
-  if (locale === 'zh') return chineseDocs[kind]
-  if (locale === 'en') return englishDocs[kind]
-  return localizedFallback(locale, kind)
+export function getLegalDocument(locale: Locale, kind: LegalDocumentKind, vars?: LegalBrandVars): LegalDocumentCopy {
+  const raw = locale === 'zh' ? chineseDocs[kind] : locale === 'en' ? englishDocs[kind] : localizedFallback(locale, kind)
+  return applyLegalVars(raw, vars)
 }

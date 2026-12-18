@@ -3,7 +3,8 @@ import { CommerceError, digest, now, sql, token, type Database } from './db.ts'
 
 interface PrivateBucket {
   get(key: string): Promise<{ body: ReadableStream<Uint8Array>; size: number } | null>
-  delete(keys: string[]): Promise<void>
+  put?(key: string, value: ArrayBuffer | ArrayBufferView | ReadableStream | string, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>
+  delete(keys: string | string[]): Promise<void>
 }
 export interface ResourcesEnv { MEDIA_BUCKET?: PrivateBucket; COMMERCE_AGENT?: string }
 type Json = (data: unknown, status?: number) => Response

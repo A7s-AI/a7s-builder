@@ -134,6 +134,7 @@ export function waffoAdapter(mode: Mode, merchantId: string, privateKey: string,
           if (!validBreakdown) event = { type: 'review', order, reason: 'waffo_discount_mismatch' }
           else {
             const eventAtMs = epochMs(message.timestamp)
+            const receiptUrl = str(data.invoiceUrl) || str(data.receiptUrl) || undefined
             event = {
               type: 'payment', order, product: str(obj(data.orderMetadata).starter_product),
               productSku: str(obj(data.productMetadata).starter_sku), payment: str(data.paymentId), cycle: subscribed ? cycle! : 'one', currency,
@@ -141,6 +142,7 @@ export function waffoAdapter(mode: Mode, merchantId: string, privateKey: string,
               discountAmount: discount, taxAmount, netAmount, hasDiscount: discount > 0,
               subscription: subscribed ? orderRef : undefined, customer,
               ...(Number.isSafeInteger(eventAtMs) && eventAtMs > 0 ? { at: eventAtMs } : {}),
+              ...(receiptUrl ? { receiptUrl, receiptKind: data.invoiceUrl ? 'invoice' as const : 'receipt' as const } : {}),
             }
           }
         }
@@ -148,7 +150,7 @@ export function waffoAdapter(mode: Mode, merchantId: string, privateKey: string,
         const amount = minor(data.refundedAmount, currency)
         const original = minor(data.originalChargedAmount, currency)
         event = {
-          type: 'refund', refund: message.eventId, payment: str(data.paymentId), currency,
+          type: 'refund', refund: str(data.refundTicketMerchantExternalId) || message.eventId, payment: str(data.paymentId), currency,
           amount: Number.isSafeInteger(amount) ? amount : null,
           full: data.refundStatus === 'succeeded' && amount > 0 && amount === original,
         }
@@ -175,6 +177,40 @@ export function waffoAdapter(mode: Mode, merchantId: string, privateKey: string,
       try {
         const result = await client().auth.createCustomerPortalLink({ storeId, buyerIdentity: order.account_id })
         return urlMode(result.portalUrl)
+      } catch {
+        throw retry()
+      }
+    },
+    async refund(input) {
+      try {
+        const places = new Intl.NumberFormat('en', { style: 'currency', currency: input.currency }).resolvedOptions().maximumFractionDigits ?? 2
+        const amountStr = (input.minorAmount / 10 ** places).toFixed(places)
+        const c = client()
+        const { token } = await c.auth.issueSessionToken({ storeId, buyerIdentity: input.order.account_id })
+        const { ticket } = await c.customer(token).createRefundTicket(
+          {
+            paymentId: input.paymentRef,
+            reason: input.reason,
+            requestedAmount: { amount: amountStr, currency: input.currency },
+            refundTicketMerchantExternalId: input.idempotencyKey.slice(0, 128),
+          },
+          { idempotencyKey: input.idempotencyKey },
+        )
+        return {
+          refundRef: ticket.refundTicketMerchantExternalId || input.idempotencyKey.slice(0, 128),
+          status: ticket.executedAt || ticket.status === 'succeeded' ? 'succeeded' : 'pending',
+        }
+      } catch {
+        throw retry()
+      }
+    },
+    async cancelSubscription(order, idempotencyKey) {
+      if (!order.subscription_ref) return
+      try {
+        await client().orders.cancelSubscription(
+          { orderId: order.subscription_ref },
+          { idempotencyKey },
+        )
       } catch {
         throw retry()
       }

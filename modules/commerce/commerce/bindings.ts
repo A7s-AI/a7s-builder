@@ -35,6 +35,11 @@ export function commerceBindings() {
       ? { COMMERCE_LOCAL_PREVIEW: bindings.text('true') } : {}),
     COMMERCE_TEAMS: bindings.text(String(vars.STARTER_COMMERCE_TEAMS === 'true')),
     COMMERCE_AGENT: bindings.text(String(vars.STARTER_COMMERCE_AGENT === 'true')),
+    ...(vars.STARTER_COMMERCE_REDEEM === 'true' ? { COMMERCE_REDEEM_ENABLED: bindings.text('true') } : {}),
+    ...(vars.STARTER_COMMERCE_COOKIE_PREFIX?.trim()
+      ? { COMMERCE_COOKIE_PREFIX: bindings.text(vars.STARTER_COMMERCE_COOKIE_PREFIX.trim()) }
+      : {}),
+    ...(vars.STARTER_ADMIN_AGENT_ENABLED === 'false' ? { ADMIN_AGENT_ENABLED: bindings.text('false') } : {}),
     ...(vars.STARTER_COMMERCE_PASSWORD === 'true' ? { COMMERCE_PASSWORD_AUTH: bindings.text('true') } : {}),
     ...(google || oneTap ? { COMMERCE_GOOGLE_ID: bindings.secret() } : {}),
     ...(google ? { COMMERCE_GOOGLE_SECRET: bindings.secret() } : {}),

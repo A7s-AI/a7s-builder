@@ -3,7 +3,16 @@ import {
   listAccounts, listMembers, logout, redeemLogin, removeMember, requestEmailVerification,
   requireCurrentScope, resolveAccount, reviewAuthorized, sendLogin, switchAccount, transferTeamOwnership,
 } from './accounts.ts'
-import { applyEvent, catalog, checkout, entitlements, mode, portal, providers, type Adapters, type BillingEnv } from './billing.ts'
+import { ensureCommerceRuntimeHooks } from './lifecycle-hooks.ts'
+import { deleteUserAvatar, readUserAvatar, uploadUserAvatar } from './avatar.ts'
+import {
+  applyEvent, backfillChargeReceipts, catalog, checkout, creditLedger, entitlements, mode, portal, providers,
+  type Adapters, type BillingEnv,
+} from './billing.ts'
+import { createOpsNotifyDispatcher } from '../admin/ops-notify.ts'
+import { createAdminRuntimeConfigStore } from '../admin/settings-test.ts'
+import type { AdminDatabase } from '../admin/control-plane/contracts.ts'
+import { candidateSessionCookieNames } from './cookie-name.ts'
 import { CommerceError, digest, now, sql, token, type Database } from './db.ts'
 import {
   beginGoogle, beginGoogleLink, beginGoogleOneTap, finishGoogle, finishGoogleOneTap, googleEnabled, googleOneTapClientId,
@@ -17,8 +26,10 @@ import {
 } from './password.ts'
 import { adapters } from './providers/index.ts'
 import { enforceRateLimit, RATE_LIMITS } from './rate-limit.ts'
+import { listAccountRedeemHistory, redeemCodeForAccount, redeemEnabled, type RedeemEnv } from './redeem.ts'
 import { resources, type ResourcesEnv } from './resources.ts'
 import { readSettings, revokeSession, savePreferences } from './settings.ts'
+import { appendUserSupportMessage, createSupportTicket, getUserSupportTicket, listUserSupportTickets } from './support.ts'
 import { readTask } from './tasks.ts'
 import { turnstilePublicSiteKey, verifyTurnstileToken, type TurnstileEnv } from '../turnstile.ts'
 
@@ -107,12 +118,34 @@ async function reviews(db: Database) {
   return { refunds: refunds.results, usage: usage.results, exceptions: exceptions.results }
 }
 
-export async function commerce(request: Request, env: BillingEnv & ResourcesEnv & TurnstileEnv, makeAdapters: (env: BillingEnv) => Adapters = adapters) {
+function hasCandidateSessionCookie(request: Request, env: BillingEnv, url: URL): boolean {
+  const cookieHeader = request.headers.get('Cookie')
+  if (!cookieHeader) return false
+  const names = new Set(candidateSessionCookieNames(env, url))
+  for (const part of cookieHeader.split(';')) {
+    const eq = part.indexOf('=')
+    if (eq > 0 && names.has(part.slice(0, eq).trim())) return true
+  }
+  return false
+}
+
+export async function commerce(
+  request: Request,
+  env: BillingEnv & RedeemEnv & ResourcesEnv & TurnstileEnv,
+  makeAdapters: (env: BillingEnv) => Adapters = adapters,
+  waitUntil?: (promise: Promise<unknown>) => void,
+) {
+  ensureCommerceRuntimeHooks()
   try {
     const url = new URL(request.url)
-    const action = url.pathname.slice('/api/commerce/'.length)
+    const rawAction = url.pathname.slice('/api/commerce/'.length)
+    const action = rawAction === 'support/tickets' || rawAction.startsWith('support/tickets/')
+      ? rawAction.slice('support/'.length)
+      : rawAction
     const method = request.method
-    if (!['GET', 'POST'].includes(method)) return json({ error: 'method_not_allowed' }, 405)
+    if (!['GET', 'POST', 'DELETE'].includes(method) || (method === 'DELETE' && action !== 'profile/avatar')) {
+      return json({ error: 'method_not_allowed' }, 405)
+    }
     if (env.OFFICIAL_DEMO === 'true' || env.MEDIA_OWNER_MODE === 'true' ||
         (typeof __OFFICIAL_DEMO__ !== 'undefined' && __OFFICIAL_DEMO__)) {
       return action === 'status' && method === 'GET'
@@ -123,11 +156,23 @@ export async function commerce(request: Request, env: BillingEnv & ResourcesEnv 
       try {
         await bindEnvironment(request, env)
         const turnstileSiteKey = turnstilePublicSiteKey(env)
+        const includeSession = url.searchParams.get('session') === '1'
+        let signedIn = false
+        if (includeSession && hasCandidateSessionCookie(request, env, url)) {
+          try {
+            await resolveAccount(request, env)
+            signedIn = true
+          } catch {
+            signedIn = false
+          }
+        }
         return json({
           status: localPreview(request, env) ? 'local' : 'ready',
+          ...(includeSession ? { signedIn } : {}),
           ...(googleEnabled(env) ? { canGoogle: true } : {}),
           googleOneTapClientId: googleOneTapClientId(env),
           ...(passwordAuthEnabled(env) ? { canPassword: true } : {}),
+          ...(redeemEnabled(env) ? { canRedeem: true } : {}),
           ...(turnstileSiteKey ? { turnstileSiteKey } : {}),
           canEmail: mailEnabled(env),
         })
@@ -142,16 +187,18 @@ export async function commerce(request: Request, env: BillingEnv & ResourcesEnv 
       const adapter = provider ? channels[provider] : undefined
       if (!provider || !adapter) return json({ error: 'provider_unavailable' }, 409)
       const event = await adapter.read(request, await readText(request, 256 * 1024))
-      await applyEvent(db, env, provider, environment, event.eventId, event.event, adapter)
+      await applyEvent(db, env, provider, environment, event.eventId, event.event, adapter, waitUntil)
       return json({ received: true })
     }
-    if (method === 'POST' && request.headers.get('origin') !== url.origin) throw new CommerceError('forbidden', 403)
+    if ((method === 'POST' || method === 'DELETE') && request.headers.get('origin') !== url.origin) {
+      throw new CommerceError('forbidden', 403)
+    }
     if (method === 'POST' && (action === 'google/one-tap/start' || action === 'google/one-tap')) {
       if (!googleOneTapClientId(env)) throw new CommerceError('not_found', 404)
       const data = await body(request)
       if (action === 'google/one-tap') return await finishGoogleOneTap(db, env, request, data, headers)
       await enforceRateLimit(db, env, request, RATE_LIMITS.googleStart)
-      const start = await beginGoogleOneTap(db, request)
+      const start = await beginGoogleOneTap(db, request, env)
       return json({ nonce: start.nonce }, 200, { 'Set-Cookie': start.cookie })
     }
     if (action === 'google' && method === 'POST' && googleEnabled(env)) {
@@ -181,11 +228,11 @@ export async function commerce(request: Request, env: BillingEnv & ResourcesEnv 
         sql(db, 'INSERT INTO starter_login_links VALUES (?, ?, ?, NULL)',
           await digest(login), 'starter-local-preview-user', now() + 60),
       ])
-      return json({ signedIn: true }, 200, { 'Set-Cookie': await redeemLogin(db, login, url, request) })
+      return json({ signedIn: true }, 200, { 'Set-Cookie': await redeemLogin(db, login, url, request, env) })
     }
     if (action === 'redeem' && method === 'POST') {
       const data = await body(request)
-      return json({ signedIn: true }, 200, { 'Set-Cookie': await redeemLogin(db, data.token, url, request) })
+      return json({ signedIn: true }, 200, { 'Set-Cookie': await redeemLogin(db, data.token, url, request, env) })
     }
     // Public email + password authentication endpoints (rate limited inside password.ts; optional Turnstile on sign-up and sign-in)
     if (action === 'auth/password/register' && method === 'POST') {
@@ -220,7 +267,14 @@ export async function commerce(request: Request, env: BillingEnv & ResourcesEnv 
       return json({ signedIn: true }, 200, { 'Set-Cookie': setCookie })
     }
     if (action === 'auth/password/forgot' && method === 'POST') {
-      await requestPasswordReset(db, env, request, await body(request))
+      const payload = await body(request)
+      const check = await verifyTurnstileToken(request, env, {
+        token: payload.turnstileToken ?? payload['cf-turnstile-response'],
+        expectedAction: 'forgot',
+        allowLocalDev: localPreview(request, env),
+      })
+      if (!check.ok) throw new CommerceError(check.code, 403)
+      await requestPasswordReset(db, env, request, payload)
       return json({ accepted: true }, 202)
     }
     if (action === 'auth/password/reset' && method === 'POST') {
@@ -240,8 +294,13 @@ export async function commerce(request: Request, env: BillingEnv & ResourcesEnv 
         ? await readSettings(db, context, { environment, teams, adapters: channels, env })
         : undefined
       return json({ accountId, scopeVersion, session, settings, role, kind, teams, agent: env.COMMERCE_AGENT === 'true',
-        ...(source === 'session' && env.MEDIA_BUCKET ? { files: true } : {}),
+        ...(source === 'session' && env.MEDIA_BUCKET ? { files: true, canAvatar: true } : {}),
+        ...(redeemEnabled(env) ? { canRedeem: true } : {}),
         accounts: source === 'session' ? (await listAccounts(db, context, teams)).results : [] })
+    }
+    if (context.source !== 'session') throw new CommerceError('forbidden', 403)
+    if (action === 'profile/avatar' && method === 'GET') {
+      return await readUserAvatar(db, env, context, request)
     }
     requireCurrentScope(request, context)
     if (action === 'entitlements' && method === 'GET') return json(await entitlements(db, context))
@@ -250,12 +309,28 @@ export async function commerce(request: Request, env: BillingEnv & ResourcesEnv 
       if (!task) throw new CommerceError('not_found', 404)
       return json({ id: task.id, state: task.state, units: task.units })
     }
-    if (context.source !== 'session') throw new CommerceError('forbidden', 403)
+    if (action === 'profile/avatar') {
+      if (method === 'POST') {
+        await enforceRateLimit(db, env, request, RATE_LIMITS.accountMutation, context.userId)
+        return json(await uploadUserAvatar(db, env, context, request), 201)
+      }
+      if (method === 'DELETE') {
+        await enforceRateLimit(db, env, request, RATE_LIMITS.accountMutation, context.userId)
+        return json(await deleteUserAvatar(db, env, context))
+      }
+    }
     if (/^(files|keys)(\/|$)/.test(action)) {
       if (method === 'POST' && (action === 'keys' || action === 'keys/revoke')) {
         await enforceRateLimit(db, env, request, RATE_LIMITS.keys, context.accountId)
       }
       return await resources(db, env, context, action, url, method === 'POST' ? await body(request) : undefined, json)
+    }
+    if (action === 'credits/ledger' && method === 'GET') {
+      return json(await creditLedger(db, context))
+    }
+    if (action === 'redeem-history' && method === 'GET') {
+      if (!redeemEnabled(env)) throw new CommerceError('not_found', 404)
+      return json({ items: await listAccountRedeemHistory(db, context) })
     }
     if (action === 'charges' && method === 'GET') {
       return json(await chargeHistory(db, context, environment, url.searchParams.get('id')))
@@ -281,12 +356,61 @@ export async function commerce(request: Request, env: BillingEnv & ResourcesEnv 
     if (action === 'members' && method === 'GET' && teams && context.kind === 'team') {
       return json((await listMembers(db, context)).results)
     }
+    if (action === 'tickets' && method === 'GET') {
+      return json({ items: await listUserSupportTickets(db, context) })
+    }
+    if (action.startsWith('tickets/') && !action.endsWith('/messages') && method === 'GET') {
+      const ticketId = action.slice('tickets/'.length)
+      return json(await getUserSupportTicket(db, context, ticketId))
+    }
     if (method !== 'POST') return json({ error: 'not_found' }, 404)
     const data = await body(request)
+    if (action === 'tickets') {
+      await enforceRateLimit(db, env, request, RATE_LIMITS.accountMutation, context.userId)
+      const created = await createSupportTicket(db, env as unknown as BillingEnv & Record<string, unknown>, context, {
+        subject: data.subject,
+        body: data.body,
+        category: data.category,
+        priority: data.priority,
+        replyEmail: data.replyEmail,
+        language: data.language,
+      })
+      const store = createAdminRuntimeConfigStore(
+        env as unknown as Record<string, unknown>,
+        (env.COMMERCE_DB ?? null) as AdminDatabase | null,
+      )
+      const dispatcher = createOpsNotifyDispatcher(store)
+      const notifyTask = dispatcher
+        .notifyTicketCreated({
+          ticketId: created.ticketId,
+          subject: typeof data.subject === 'string' ? data.subject.replace(/[\r\n]+/g, ' ').trim().slice(0, 140) : 'Support Ticket',
+          category: typeof data.category === 'string' ? data.category : 'other',
+          priority: typeof data.priority === 'string' ? data.priority : 'normal',
+          origin: env.COMMERCE_ORIGIN,
+        })
+        .catch(() => {})
+      if (waitUntil) waitUntil(notifyTask)
+      return json(created, 201)
+    }
+    if (action.startsWith('tickets/') && action.endsWith('/messages')) {
+      await enforceRateLimit(db, env, request, RATE_LIMITS.accountMutation, context.userId)
+      const ticketId = action.slice('tickets/'.length, -'/messages'.length)
+      return json(await appendUserSupportMessage(db, context, ticketId, data.body), 201)
+    }
     switch (action) {
       case 'profile': return json(await savePreferences(db, context, data))
+      case 'profile/avatar/delete':
+        await enforceRateLimit(db, env, request, RATE_LIMITS.accountMutation, context.userId)
+        return json(await deleteUserAvatar(db, env, context))
+      case 'charges/receipts':
+        await enforceRateLimit(db, env, request, RATE_LIMITS.accountMutation, context.accountId)
+        return json(await backfillChargeReceipts(db, env, channels, context, typeof data.orderId === 'string' ? data.orderId : null))
+      case 'redeem-code':
+        if (!redeemEnabled(env)) throw new CommerceError('not_found', 404)
+        await enforceRateLimit(db, env, request, RATE_LIMITS.redeemCode, context.accountId)
+        return json(await redeemCodeForAccount(db, env, context, data.code))
       case 'revoke-session': return json(await revokeSession(db, context, data.id))
-      case 'logout': return json({ signedIn: false }, 200, { 'Set-Cookie': await logout(db, context, url) })
+      case 'logout': return json({ signedIn: false }, 200, { 'Set-Cookie': await logout(db, context, url, env) })
       case 'switch': await switchAccount(db, context, data.accountId, teams); return json({ ok: true })
       case 'checkout':
         await enforceRateLimit(db, env, request, RATE_LIMITS.checkout, context.accountId)
@@ -306,10 +430,10 @@ export async function commerce(request: Request, env: BillingEnv & ResourcesEnv 
         return json(await requestEmailVerification(db, env, context, data.email, data.purpose === 'bind_google' ? 'bind_google' : 'verify_email', data.language))
       case 'auth/verify-email':
       case 'auth/verify-email/confirm':
-        return json(await confirmEmailVerification(db, context, data.token))
+        return json(await confirmEmailVerification(db, context, data.token, env))
       case 'account/delete': {
         await enforceRateLimit(db, env, request, RATE_LIMITS.accountMutation, context.userId)
-        const cleared = await deleteSelfAccount(db, context, url, data.confirm, env.MEDIA_BUCKET)
+        const cleared = await deleteSelfAccount(db, context, url, data.confirm, env.MEDIA_BUCKET, env)
         return json({ deleted: true }, 200, { 'Set-Cookie': cleared })
       }
       case 'team':
@@ -325,7 +449,10 @@ export async function commerce(request: Request, env: BillingEnv & ResourcesEnv 
         if (teams) return json(await inviteMemberWithDelivery(db, env, context, data.email, data.language))
         break
       case 'accept':
-        if (teams) { await acceptInvite(db, context, data.invite); return json({ ok: true }) }
+        if (teams) {
+          const accepted = await acceptInvite(db, context, data.invite)
+          return json({ ok: true, accountId: accepted.accountId })
+        }
         break
       case 'leave':
         if (teams) { await removeMember(db, context, data.member); return json({ ok: true }) }

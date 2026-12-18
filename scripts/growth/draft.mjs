@@ -1,7 +1,23 @@
 import { execFileSync } from 'node:child_process'
 
+function stripSensitiveEnv(sourceEnv) {
+  const cleaned = {}
+  for (const [key, value] of Object.entries(sourceEnv)) {
+    if (
+      key === 'A7S_STATS_API_KEY' ||
+      key === 'A7S_SECRET_KEY' ||
+      key === 'A7S_ADMIN_AGENT_KEY' ||
+      /^A7S_.*(?:KEY|TOKEN|SECRET)$/i.test(key)
+    ) {
+      continue
+    }
+    cleaned[key] = value
+  }
+  return cleaned
+}
+
 function command(cwd, file, args, input) {
-  const { A7S_STATS_API_KEY, A7S_SECRET_KEY, ...env } = process.env
+  const env = stripSensitiveEnv(process.env)
   try {
     return execFileSync(file, args, {
       cwd, input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'],

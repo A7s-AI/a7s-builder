@@ -87,15 +87,15 @@ const landscapeRidges = Array.from({ length: 32 }, (_, n) => ({
   d: `M-2 ${33 + n * 3.2} C50 ${32 + n * 1.9} 84 ${92 + n * 1.7} 143 ${72 + n * 2} S214 ${29 + n * 3} 244 ${42 + n * 2.7}`,
 }))
 
-// Linework for the public entry point is independent of the protected campaign.
+// Linework for the public entry point adapts to the active design token palette.
 function Landscape() {
   return <svg viewBox="0 0 240 116" width="240" height="116" aria-hidden="true">
-    <rect width="240" height="116" fill="#ebe8de" />
-    <circle cx="157" cy="42" r="23" fill="#df744e" />
+    <rect width="240" height="116" fill="var(--muted)" />
+    <circle cx="157" cy="42" r="23" fill="var(--primary)" opacity="0.82" />
     {landscapeRidges.map(ridge =>
-      <path key={ridge.id} fill="none" stroke="#303633" strokeWidth={ridge.strokeWidth} d={ridge.d} />)}
-    <path d="M43 39 117 14 84 54 71 40Z" fill="#fff" stroke="#292c29" strokeLinejoin="round" />
-    <path d="m71 40 46-26-54 19 3 15Z" fill="#292c29" />
+      <path key={ridge.id} fill="none" stroke="var(--foreground)" strokeOpacity="0.48" strokeWidth={ridge.strokeWidth} d={ridge.d} />)}
+    <path d="M43 39 117 14 84 54 71 40Z" fill="var(--background)" stroke="var(--foreground)" strokeLinejoin="round" />
+    <path d="m71 40 46-26-54 19 3 15Z" fill="var(--foreground)" />
   </svg>
 }
 

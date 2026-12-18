@@ -5,9 +5,15 @@ import { basename, dirname, join, posix, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { diagnose } from './growth/site.mjs'
-import { checkCommerceMigrationPairing, planSharedBaseUpgrades } from './base-upgrade.mjs'
+import {
+  checkBaseRuntimeCompatibility,
+  checkCommerceMigrationPairing,
+  planSharedBaseUpgrades,
+} from './base-upgrade.mjs'
 import { configureProjectChecks, syncModuleLock } from './project-checks.mjs'
 import { combinedEntry, combinedFile, configureMediaTypes, configureModules, replaceProjectFile } from './media-install.mjs'
+import { compileDesignMarkdown } from '../template/scripts/design-compiler.mjs'
+import { resolveDesignMarkdown } from '../template/scripts/design.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const template = join(root, 'template')
@@ -42,6 +48,7 @@ const { values } = parseArgs({
     target: { type: 'string' },
     name: { type: 'string' },
     preset: { type: 'string' },
+    design: { type: 'string' },
     add: { type: 'string', multiple: true },
     modules: { type: 'string' },
     brief: { type: 'string' },
@@ -160,11 +167,13 @@ async function readJson(path) {
   return JSON.parse(await readFile(path, 'utf8'))
 }
 
+const ALLOWED_DOT_DIRS = new Set(['.github', '.agents', '.claude'])
+
 async function filesUnder(directory, prefix = '') {
   const entries = await readdir(directory, { withFileTypes: true })
   const files = []
   for (const entry of entries) {
-    if (entry.isDirectory() && ((entry.name.startsWith('.') && entry.name !== '.github') || ['node_modules', 'dist', 'test-results', 'playwright-report', '__pycache__'].includes(entry.name))) continue
+    if (entry.isDirectory() && ((entry.name.startsWith('.') && !ALLOWED_DOT_DIRS.has(entry.name)) || ['node_modules', 'dist', 'test-results', 'playwright-report', '__pycache__'].includes(entry.name))) continue
     if (entry.name === '.DS_Store' || (entry.name.startsWith('.dev.vars') && entry.name !== '.dev.vars.example') ||
         entry.name.startsWith('.env') || entry.name.endsWith('.secrets.json')) continue
     // Map keys and module contracts use '/', including on Windows.
@@ -198,7 +207,7 @@ function sourceRevision() {
 
 async function create() {
   if (values.help) {
-    process.stdout.write('pnpm create:starter --target PATH [--preset launch-assistant | --modules image,video,tts,agent-api,a7s,media,marketing,sandbox,commerce,credit-packs | --brief FILE] [--add MODULE] [--name WORKER] [--plan]\n')
+    process.stdout.write('pnpm create:starter --target PATH [--preset launch-assistant | --modules image,video,tts,agent-api,a7s,media,marketing,sandbox,commerce,credit-packs | --brief FILE] [--design SLUG] [--add MODULE] [--name WORKER] [--plan]\n')
     return
   }
   if (!values.target) throw new Error('Set --target to an empty or previously generated directory.')
@@ -283,7 +292,7 @@ async function create() {
     await checkPath(target, path)
     const previous = (await exists(join(target, path))) ? await readFile(join(target, path)) : undefined
     const baseSource = replacements.has(path) ? outputs.get(path) : (previous ?? outputs.get(path))
-    const next = Buffer.from(edit(baseSource.toString('utf8')))
+    const next = Buffer.from(edit((baseSource ?? Buffer.alloc(0)).toString('utf8')))
     outputs.set(path, next)
     if (previous && !previous.equals(next)) replacements.set(path, previous)
   }
@@ -298,6 +307,7 @@ async function create() {
   let baseUpgrades = []
   let baseConflicts = []
   if (fromStarter) {
+    const runtimeConflicts = await checkBaseRuntimeCompatibility({ target, checkPath })
     const plan = await planSharedBaseUpgrades({
       target,
       outputs,
@@ -307,7 +317,7 @@ async function create() {
     })
     keptCustomNotes.push(...plan.notes)
     baseUpgrades = plan.upgrades
-    baseConflicts = plan.conflicts
+    baseConflicts = [...runtimeConflicts, ...plan.conflicts]
     // Never inject newer Commerce migrations into an existing Commerce project when only adding
     // non-Commerce modules (e.g. `--add marketing`), keeping legacy runtime code and migrations paired.
   }
@@ -353,6 +363,32 @@ async function create() {
   }
   for (const feature of selected.filter(feature => Object.hasOwn(features, feature))) {
     outputs.set(`src/features/installed/${feature}.ts`, 'export {}\n')
+  }
+  let designSummary
+  if (values.design !== undefined) {
+    const slug = values.design.trim()
+    if (!slug) throw new Error('Set --design to a valid pure-MIT DESIGN.md slug (for example: vercel, apple, claude, airbnb, supabase, wise, ibm, clickhouse, posthog, resend).')
+    const resolvedDesign = await resolveDesignMarkdown(slug, { preferCurated: true })
+    const compiledDesign = compileDesignMarkdown(resolvedDesign.markdown, { slug, presetId: 'design-md' })
+    await updateOutput('DESIGN.md', () => resolvedDesign.markdown)
+    await updateOutput('src/styles/design-tokens.css', () => compiledDesign.css)
+    await updateOutput('site.config.json', content => {
+      const parsedSite = JSON.parse(content)
+      parsedSite.theme = {
+        ...(parsedSite.theme && typeof parsedSite.theme === 'object' ? parsedSite.theme : {}),
+        preset: 'design-md',
+        designSlug: slug,
+        mode: compiledDesign.defaultMode,
+      }
+      return JSON.stringify(parsedSite, null, 2) + '\n'
+    })
+    designSummary = {
+      slug,
+      name: resolvedDesign.entry.name,
+      mode: compiledDesign.defaultMode,
+      source: resolvedDesign.source,
+      radius: `${compiledDesign.radius}px`,
+    }
   }
   for (const file of assets) {
     if (!outputs.has('public/sample/' + file)) throw new Error(`Sample file missing: ${file}`)
@@ -436,6 +472,7 @@ async function create() {
     kept: skip.length,
     ...(baseUpgrades.length ? { upgrades: baseUpgrades } : {}),
     ...(baseConflicts.length ? { conflicts: baseConflicts } : {}),
+    ...(designSummary ? { design: designSummary } : {}),
     commerce: commerceStart,
   }) + '\n')
   if (values.plan && baseConflicts.length > 0) {

@@ -1,173 +1,175 @@
 import type { MarketingCopy } from '../types'
 
 export const en: MarketingCopy = {
-  nav: {
-    landing: 'Overview',
-    pricing: 'Pricing',
-    blog: 'Blog',
-    changelog: 'Changelog',
-    waitlist: 'Waitlist',
-    studio: 'Open Studio',
-    account: 'Account',
+  "nav": {
+    "landing": "Overview",
+    "pricing": "Pricing",
+    "blog": "Blog",
+    "changelog": "Changelog",
+    "waitlist": "Waitlist",
+    "studio": "Open Studio",
+    "account": "Account"
   },
-  hero: {
-    eyebrow: 'Edge-Native AI Product Shell',
-    title: 'Ship a calm, credible storefront around your AI product',
-    subtitle:
-      'Pair your interactive studio with a fast landing page, transparent pricing, Markdown publishing, and a rate-limited waitlist on Cloudflare Workers.',
-    primaryCta: 'Launch Studio',
-    secondaryCta: 'View Pricing',
+  "hero": {
+    "eyebrow": "AI Creative Launch Studio",
+    "title": "Turn one product sentence into a launch-ready campaign",
+    "subtitle": "Generate a studio poster, narrated 15-second film, captions, and launch kit in minutes — ready to publish across every channel.",
+    "primaryCta": "Open Studio",
+    "secondaryCta": "View Pricing"
   },
-  featuresTitle: 'Everything you need to present, convert, and scale',
-  featuresSubtitle: 'Composable pages with zero heavy CMS dependencies and full ownership of every file.',
-  features: [
+  "featuresTitle": "Crafted for clarity, speed, and consistent output",
+  "featuresSubtitle": "Everything you need to go from a rough product idea to polished visual and audio assets.",
+  "features": [
     {
-      title: 'Localized by Default',
-      description: 'Native 8-language switching synchronized with the studio and legal pages.',
+      "title": "Global Ready in 8 Languages",
+      "description": "Switch seamlessly across eight languages so your product story lands naturally with international audiences."
     },
     {
-      title: 'Flexible Monetization',
-      description: 'Present recurring subscriptions, pay-as-you-go credit packs, and one-time unlocks side by side.',
+      "title": "Flexible Plans & Credits",
+      "description": "Start with pay-as-you-go credit packs, upgrade to recurring monthly credits, or unlock watermark-free exports forever."
     },
     {
-      title: 'Markdown Publishing',
-      description: 'Author blog posts and release notes as local Markdown files bundled directly at the edge.',
+      "title": "Studio-Grade Media Pipeline",
+      "description": "Produce cohesive posters, voiceovers, timed captions, and short product films from a single concise brief."
     },
     {
-      title: 'Privacy-First Lead Capture',
-      description: 'Built-in waitlist API with origin checks, atomic rate limits, and deduplicated D1 storage.',
-    },
+      "title": "Private by Design",
+      "description": "Your briefs, generated assets, and workspace files stay scoped to your account with transparent billing and instant downloads."
+    }
   ],
-  workflowTitle: 'From local preview to live customers in three steps',
-  workflowSubtitle: 'Keep your studio reachable at /studio while growing your marketing pages incrementally.',
-  workflow: [
+  "workflowTitle": "From brief to launch kit in three steps",
+  "workflowSubtitle": "Stay focused on your product story while the studio handles layout, narration, and export.",
+  "workflow": [
     {
-      step: '01',
-      title: 'Customize your copy & offer',
-      description: 'Edit localized copy, public pricing config, and local Markdown articles directly in your repository.',
+      "step": "01",
+      "title": "Describe your product",
+      "description": "Write one clear sentence about what you are launching, or import a short product brief."
     },
     {
-      step: '02',
-      title: 'Connect payments when ready',
-      description: 'Configure COMMERCE_CATALOG and flip catalogConfigured to link each SKU directly to /account.',
+      "step": "02",
+      "title": "Preview every asset",
+      "description": "Inspect your poster, narrated 15-second film, captions, and announcement copy side by side."
     },
     {
-      step: '03',
-      title: 'Deploy globally on Cloudflare',
-      description: 'Serve SSR marketing pages, dynamic sitemaps, and rate-limited APIs from a single Worker.',
-    },
+      "step": "03",
+      "title": "Download & publish",
+      "description": "Export individual media files or grab the complete launch kit archive in one click."
+    }
   ],
-  faqTitle: 'Frequently asked questions',
-  faq: [
+  "faqTitle": "Frequently asked questions",
+  "faq": [
     {
-      q: 'Can I use this landing page as my homepage without losing the studio?',
-      a: 'Yes. The interactive studio is always available at /studio. When you render LandingView from src/routes/index.tsx, every Studio button routes cleanly to /studio.',
+      "q": "Can I preview results before committing to a paid plan?",
+      "a": "Yes. Open the interactive studio to test the workflow and inspect sample outputs before purchasing credits or a subscription."
     },
     {
-      q: 'Does the blog require an external CMS or database?',
-      a: 'No. Articles live as Markdown files with frontmatter inside src/marketing/content/blog/ and are bundled directly into your Worker.',
+      "q": "How do credits work if a generation fails?",
+      "a": "Credits are reserved only while a task runs. If a generation fails or is canceled, unused reserved credits are automatically released back to your balance."
     },
     {
-      q: 'How does the waitlist store and protect signups?',
-      a: 'POST /api/marketing/waitlist enforces same-origin checks, strict email validation, SHA-256 deduplication, per-IP rate limiting, and durable D1 writes in production.',
-    },
+      "q": "Can I cancel a subscription or switch plans anytime?",
+      "a": "Yes. You can manage active subscriptions, view billing receipts, and check your full credit ledger anytime from your account workspace."
+    }
   ],
-  ctaBanner: {
-    title: 'Ready to introduce your product to the world?',
-    subtitle: 'Join early adopters on the waitlist or jump directly into the interactive studio.',
-    primary: 'Join Waitlist',
-    secondary: 'Try Studio',
+  "ctaBanner": {
+    "title": "Ready to introduce your product to the world?",
+    "subtitle": "Join early adopters on the waitlist or jump directly into the interactive studio.",
+    "primary": "Join Waitlist",
+    "secondary": "Try Studio"
   },
-  pricing: {
-    title: 'Simple, transparent pricing',
-    subtitle: 'Choose recurring credits, pay-as-you-go credit packs, or a one-time feature unlock.',
-    subtitleVariants: {
-      subscriptionAndCredits: 'Choose recurring credits or pay-as-you-go credit packs.',
-      subscriptionAndFeature: 'Choose recurring credits or a one-time feature unlock.',
-      creditsAndFeature: 'Choose pay-as-you-go credit packs or a one-time feature unlock.',
-      subscriptionOnly: 'Choose a predictable recurring credit subscription.',
-      creditsOnly: 'Choose pay-as-you-go credit packs with no recurring commitment.',
-      featureOnly: 'Unlock permanent access with a single one-time payment.',
-      empty: 'No active plans are currently listed. Check back soon or contact the site owner.',
+  "pricing": {
+    "title": "Simple, transparent pricing",
+    "subtitle": "Choose recurring credits, pay-as-you-go credit packs, or a one-time feature unlock.",
+    "subtitleVariants": {
+      "subscriptionAndCredits": "Choose recurring credits or pay-as-you-go credit packs.",
+      "subscriptionAndFeature": "Choose recurring credits or a one-time feature unlock.",
+      "creditsAndFeature": "Choose pay-as-you-go credit packs or a one-time feature unlock.",
+      "subscriptionOnly": "Choose a predictable recurring credit subscription.",
+      "creditsOnly": "Choose pay-as-you-go credit packs with no recurring commitment.",
+      "featureOnly": "Unlock permanent access with a single one-time payment.",
+      "empty": "No active plans are currently listed. Check back soon or contact the site owner."
     },
-    sampleBadge: 'Sample Pricing',
-    sampleNotice: 'Illustrative catalog pricing matching commerce/setup.md. Configure COMMERCE_CATALOG and set catalogConfigured: true in src/marketing/pricing-config.ts to activate live checkout.',
-    monthly: 'Monthly',
-    yearly: 'Yearly',
-    saveBadge: 'Save {percent}%',
-    perMonth: '/ mo',
-    billedYearly: 'billed annually',
-    oneTime: 'one-time',
-    creditsLabel: '{units} credits · never expire',
-    commerceReadyNote: 'Catalog configured: selecting an offer forwards its SKU directly to /account for confirmation and checkout.',
-    commercePendingNote: 'Sample pricing mode: live checkout is not enabled yet. Join the waitlist or configure your commerce catalog to sell directly.',
-    subscriptionName: 'Pro Plan',
-    subscriptionTag: 'Subscription',
-    subscriptionDesc: 'Predictable recurring credit allowance for active creators and regular workflows.',
-    subscriptionFeatures: [
-      '{units} recurring usage credits each billing cycle',
-      'Revocable Agent API tokens across REST & MCP tools',
-      'Shared team workspaces with role-based access',
-      'Cancel or manage anytime in /account',
+    "sampleBadge": "Sample Pricing",
+    "sampleNotice": "Illustrative preview pricing. Live checkout activates automatically as soon as billing is enabled for this workspace.",
+    "monthly": "Monthly",
+    "yearly": "Yearly",
+    "saveBadge": "Save {percent}%",
+    "perMonth": "/ mo",
+    "perWeek": "/ wk",
+    "perQuarter": "/ qtr",
+    "perYear": "/ yr",
+    "billedYearly": "billed annually",
+    "oneTime": "one-time",
+    "creditsLabel": "{units} credits · never expire",
+    "commerceReadyNote": "Transparent checkout: choose a plan to confirm details and complete payment securely in your account.",
+    "commercePendingNote": "Preview pricing mode: direct checkout is opening soon. Join the waitlist to receive early access.",
+    "subscriptionName": "Pro Plan",
+    "subscriptionTag": "Subscription",
+    "subscriptionDesc": "Predictable recurring credit allowance for active creators and regular workflows.",
+    "subscriptionFeatures": [
+      "{units} recurring usage credits each billing cycle",
+      "Revocable Agent API tokens across REST & MCP tools",
+      "Shared team workspaces with role-based access",
+      "Cancel or manage anytime in /account"
     ],
-    subscriptionCta: 'Continue with Pro',
-    creditsName: '{units}-Credit Pack',
-    creditsTag: 'Pay As You Go',
-    creditsDesc: 'Top up credits only when you need them with no recurring commitment.',
-    creditsFeatures: [
-      '{units} usage credits with zero expiration',
-      'Automatic credit release on failed or canceled tasks',
-      'Works across web studio, REST & MCP',
-      'Instant balance & ledger history in /account',
+    "subscriptionCta": "Continue with Pro",
+    "creditsName": "{units}-Credit Pack",
+    "creditsTag": "Pay As You Go",
+    "creditsDesc": "Top up credits only when you need them with no recurring commitment.",
+    "creditsFeatures": [
+      "{units} usage credits with zero expiration",
+      "Automatic credit release on failed or canceled tasks",
+      "Works across web studio, REST & MCP",
+      "Instant balance & ledger history in /account"
     ],
-    creditsCta: 'Continue with Credit Pack',
-    featureName: 'Watermark Removal',
-    featureTag: 'One-Time Unlock',
-    featureDesc: 'Permanent export unlock for creators who need clean deliverables.',
-    featureFeatures: [
-      'Single payment with no recurring platform fee',
-      'Bound directly to your account entitlement',
-      'Verifiable order receipt in /account',
-      'Direct legal & refund policies ready to ship',
+    "creditsCta": "Continue with Credit Pack",
+    "featureName": "Watermark Removal",
+    "featureTag": "One-Time Unlock",
+    "featureDesc": "Permanent export unlock for creators who need clean deliverables.",
+    "featureFeatures": [
+      "Single payment with no recurring platform fee",
+      "Bound directly to your account entitlement",
+      "Verifiable order receipt in /account",
+      "Direct legal & refund policies ready to ship"
     ],
-    featureCta: 'Continue with Unlock',
-    sampleWaitlistCta: 'Join Waitlist (Sample)',
+    "featureCta": "Continue with Unlock",
+    "sampleWaitlistCta": "Join Waitlist (Sample)"
   },
-  blog: {
-    title: 'Blog',
-    subtitle: 'Notes on shipping AI products, edge architecture, and sustainable monetization.',
-    readMore: 'Read article',
-    backToList: 'All articles',
-    notFound: 'Article not found.',
-    languageLabel: 'Article language',
-    sampleLanguageHint: 'Sample article shown in its original language.',
+  "blog": {
+    "title": "Blog",
+    "subtitle": "Notes on shipping AI products, edge architecture, and sustainable monetization.",
+    "readMore": "Read article",
+    "backToList": "All articles",
+    "notFound": "Article not found.",
+    "languageLabel": "Article language",
+    "sampleLanguageHint": "Some articles are shown in their original language."
   },
-  changelog: {
-    title: 'Changelog',
-    subtitle: 'Product updates, improvements, and release milestones.',
+  "changelog": {
+    "title": "Changelog",
+    "subtitle": "Product updates, improvements, and release milestones."
   },
-  waitlist: {
-    title: 'Join the waitlist & product updates',
-    subtitle: 'Receive release notes, early access invites, and practical launch guides. No spam.',
-    emailLabel: 'Work or personal email',
-    emailPlaceholder: 'you@example.com',
-    submit: 'Join Waitlist',
-    submitting: 'Submitting…',
-    success: 'You are on the list. Thank you for subscribing.',
-    memoryPreviewNotice: 'Local preview mode: saved in temporary process memory only. Bind WAITLIST_DB for durable D1 storage.',
-    duplicate: 'This email is already subscribed.',
-    invalidEmail: 'Please enter a valid email address.',
-    rateLimited: 'Too many requests. Please wait a moment and try again.',
-    storageUnconfigured: 'Waitlist storage is not configured on this deployment yet.',
-    storageUnavailable: 'Waitlist storage is temporarily unavailable. Please try again in a moment.',
-    genericError: 'Could not save your request right now. Please try again.',
-    privacyLead: 'We respect your inbox and never sell your email. Read our ',
-    privacyLink: 'Privacy Policy',
+  "waitlist": {
+    "title": "Join the waitlist & product updates",
+    "subtitle": "Receive release notes, early access invites, and practical launch guides. No spam.",
+    "emailLabel": "Work or personal email",
+    "emailPlaceholder": "you@example.com",
+    "submit": "Join Waitlist",
+    "submitting": "Submitting…",
+    "success": "You are on the list. Thank you for subscribing.",
+    "memoryPreviewNotice": "Preview mode active: your email was recorded for this preview session.",
+    "duplicate": "This email is already subscribed.",
+    "invalidEmail": "Please enter a valid email address.",
+    "rateLimited": "Too many requests. Please wait a moment and try again.",
+    "storageUnconfigured": "Waitlist storage is not configured on this deployment yet.",
+    "storageUnavailable": "Waitlist storage is temporarily unavailable. Please try again in a moment.",
+    "genericError": "Could not save your request right now. Please try again.",
+    "privacyLead": "We respect your inbox and never sell your email. Read our ",
+    "privacyLink": "Privacy Policy"
   },
-  footer: {
-    tagline: 'Built for independent builders and product teams on Cloudflare Workers.',
-    privacy: 'Privacy',
-    terms: 'Terms',
-    refund: 'Refunds',
-  },
+  "footer": {
+    "tagline": "One sentence in. Studio poster, narrated short film, and launch kit out.",
+    "privacy": "Privacy",
+    "terms": "Terms",
+    "refund": "Refunds"
+  }
 }

@@ -1,4 +1,5 @@
 import { resolveAccount, scopeGuard, type AccountContext } from './accounts.ts'
+import { AVAILABLE_CREDIT_BATCH_PREDICATES, BASE_AVAILABLE_CREDIT_BATCH_PREDICATES } from './credit-balance.ts'
 import { CommerceError, now, sql, token, type Database } from './db.ts'
 
 export { resolveAccount, type AccountContext }
@@ -197,17 +198,7 @@ export async function availableCredits(db: Database, context: AccountContext) {
   try {
     return await sql(db, `SELECT COALESCE(SUM(b.available), 0) AS units FROM starter_batch_balance b
       JOIN starter_charges c ON c.id = b.id JOIN starter_orders o ON o.id = c.order_id
-      WHERE b.account_id = ? AND b.revoked = 0 AND b.starts <= unixepoch() AND (b.expires IS NULL OR b.expires > unixepoch())
-        AND COALESCE(o.subscription_status, 'active') NOT IN ('paused', 'ended')
-        AND (o.kind <> 'subscription' OR c.subscription_ref = o.subscription_ref)
-        AND NOT EXISTS (SELECT 1 FROM starter_active_service_windows w WHERE w.charge_id = b.id AND w.status = 'disputed')
-        AND NOT EXISTS (
-          SELECT 1 FROM starter_subscription_periods p
-           WHERE p.order_id = c.order_id
-             AND p.subscription_ref = c.subscription_ref
-             AND p.cycle_ref = c.cycle_ref
-             AND p.conflict_event_ref IS NOT NULL
-        )
+      WHERE b.account_id = ? AND ${AVAILABLE_CREDIT_BATCH_PREDICATES}
         AND ${guard.condition}`, context.accountId, ...guard.values).first<{ units: number }>()
   } catch (error) {
     if (
@@ -219,9 +210,7 @@ export async function availableCredits(db: Database, context: AccountContext) {
     }
     return await sql(db, `SELECT COALESCE(SUM(b.available), 0) AS units FROM starter_batch_balance b
       JOIN starter_charges c ON c.id = b.id JOIN starter_orders o ON o.id = c.order_id
-      WHERE b.account_id = ? AND b.revoked = 0 AND b.starts <= unixepoch() AND (b.expires IS NULL OR b.expires > unixepoch())
-        AND COALESCE(o.subscription_status, 'active') NOT IN ('paused', 'ended')
-        AND (o.kind <> 'subscription' OR c.subscription_ref = o.subscription_ref)
+      WHERE b.account_id = ? AND ${BASE_AVAILABLE_CREDIT_BATCH_PREDICATES}
         AND ${guard.condition}`, context.accountId, ...guard.values).first<{ units: number }>()
   }
 }

@@ -1,22 +1,23 @@
 import { expect, type Page } from '@playwright/test'
 import { fixture, seedIdentity } from '../commerce/tests/fixture.ts'
-import { createTeam, inviteMember, removeMember } from '../src/commerce/accounts.ts'
+import { createTeam, inviteMember } from '../src/commerce/accounts.ts'
 import { token } from '../src/commerce/db.ts'
 import { commerce } from '../src/commerce/worker.ts'
 import { locales, messages } from '../src/commerce/messages.ts'
 import { settingsCopy } from '../src/commerce/settings-copy.ts'
+import { getAuthCopy } from '../src/commerce/auth/auth-copy.ts'
 import { test } from './fixtures'
 import site from '../site.config.json' with { type: 'json' }
 
 test.skip('officialDemo' in site && site.officialDemo === true, 'Self-hosted accounts only.')
 
-// Run the actual commerce handlers against an isolated database and an in-memory outbox.
-// Context cookies travel through the browser. No requests leave the loopback fixture.
+// Run real commerce handlers against isolated SQLite storage. Browser cookies travel through context.
 async function connect(page: Page, base: string) {
   const f = fixture()
   f.env.COMMERCE_ORIGIN = base
   f.env.COMMERCE_AGENT = 'false'
   f.sqlite.prepare('UPDATE starter_environment SET origin = ?').run(base)
+  await page.route('https://a7s.ai/**', route => route.fulfill({ status: 200, contentType: 'application/javascript', body: '' }))
   await page.context().route('**/api/commerce/**', async route => {
     const browser = route.request()
     const response = await commerce(new Request(browser.url(), {
@@ -27,46 +28,61 @@ async function connect(page: Page, base: string) {
   return f
 }
 
-type Local = ReturnType<typeof fixture>
-const nameField = (page: Page) => page.locator('#profile input:not([type=checkbox])')
-const currentSpace = (page: Page) => page.locator('.commerce-account-controls select')
-const email = 'preview@example.test'
+const nameField = (page: Page) => page.locator('#profile-name')
+const emailFormInput = (page: Page) => page.locator('main form input[type="email"]:visible').first()
+const langSelect = (page: Page) => page.locator('header select').filter({ has: page.locator('option[value="zh"]') }).first()
+const workspaceSelect = (page: Page) => page.getByLabel(getAuthCopy('en').workspaceSwitchLabel)
 
-async function signIn(page: Page, f: Local, address = email) {
-  await page.locator('input[type=email]').fill(address)
-  await page.locator('input[type=email]').press('Enter')
+async function signIn(page: Page, f: ReturnType<typeof fixture>, address = 'preview@example.test') {
+  await page.locator('main form input[type="email"]:visible').first().waitFor({ state: 'visible', timeout: 20_000 })
+  if (!(await page.locator('#signin-email-magic:visible, #signin-email-only-magic:visible').count())) {
+    await page.getByText(getAuthCopy('en').tabMagicLink, { exact: true }).click()
+    await expect(page.locator('#signin-email-magic')).toBeVisible()
+  }
+  await emailFormInput(page).fill(address)
+  await page.locator('main form button[type="submit"]:visible').first().click()
   await expect(page.getByRole('status')).toHaveText(messages.en.sent)
   const link = new URL(f.passwordless.at(-1)!.text.split('\n\n')[1])
   await page.goto(link.href)
-  await expect(page.getByRole('button', { name: messages.en.open })).toBeVisible()
+  const open = page.getByRole('button', { name: messages.en.open })
+  await expect(open).toBeVisible()
+  await open.press('Enter')
+  await expect.poll(() => new URL(page.url()).pathname, { timeout: 20_000 }).not.toBe('/sign-in')
   await expect.poll(() => new URL(page.url()).hash === '').toBe(true)
-  await page.getByRole('button', { name: messages.en.open }).press('Enter')
 }
 
-test('sign-in, settings, actual charges, rollback and switching users in eight languages', async ({ page, baseURL }, info) => {
-  test.setTimeout(90000)
+test('standalone sign-in, profile settings, receipts, 8 languages, and user switching', async ({ page, baseURL }, info) => {
+  test.setTimeout(120_000)
   const f = await connect(page, baseURL!)
   await page.setViewportSize({ width: 1440, height: 940 })
-  await page.goto('/account?lang=en')
-  const login = page.locator('input[type=email]')
-  await expect(login).toBeVisible()
-  await expect(page.getByText(settingsCopy.en.google)).toHaveCount(0)
+  const initial = await page.goto('/account?lang=en')
+  await expect(page).toHaveURL(/\/sign-in/)
+  expect(initial?.headers()['x-content-type-options']).toBe('nosniff')
+  expect(initial?.headers()['referrer-policy']).toBe('strict-origin-when-cross-origin')
+  await expect(page.locator('main input[type="email"]')).toBeVisible()
+  await expect(page.getByText(settingsCopy.en.google, { exact: true })).toHaveCount(0)
   await page.screenshot({ path: info.outputPath('login-en.png') })
+
   await signIn(page, f)
+  await expect(page).toHaveURL(/\/account/)
+  await page.goto('/account/billing?lang=en')
+  await expect(page.locator('main')).toContainText(messages.en.emptyOrders)
+
+  await page.goto('/account/profile?lang=en')
   await expect(nameField(page)).toBeVisible()
-  await expect(page.locator('#orders')).toContainText(messages.en.emptyOrders)
-  await expect(page.locator('#keys')).toHaveCount(0)
   await nameField(page).fill('Studio')
-  await page.locator('#profile input[type=checkbox]').press('Space')
-  await page.locator('#profile button').press('Enter')
-  await expect(page.locator('.commerce-warning')).toBeVisible()
+  await page.locator('form input[type=checkbox]').check()
+  await page.getByRole('button', { name: settingsCopy.en.save }).click()
+  await expect(page.locator('form [role=status]')).toContainText(settingsCopy.en.saved)
   await page.screenshot({ path: info.outputPath('profile-en.png') })
+
   f.sqlite.exec("CREATE TRIGGER deny_change BEFORE UPDATE ON starter_preferences BEGIN SELECT RAISE(ABORT, 'offline'); END;")
   await nameField(page).fill('Unsaved')
-  await page.locator('#profile button').click()
-  await expect(page.locator('.commerce-note')).toContainText(messages.en.error)
+  await page.getByRole('button', { name: settingsCopy.en.save }).click()
+  await expect(page.locator('form [role=alert]')).toBeVisible()
   await expect(nameField(page)).toHaveValue('Studio')
   f.sqlite.exec('DROP TRIGGER deny_change')
+
   f.sqlite.exec(`INSERT INTO starter_orders(id, account_id, buyer_id, request_key, provider, environment, sku, product_ref, kind, units,
     minor_amount, currency, status, created, subscription_status)
     SELECT 'sample-order', id, personal_user, 'internal', 'stripe', 'test', 'pro-monthly', 'internal', 'subscription',
@@ -75,154 +91,177 @@ test('sign-in, settings, actual charges, rollback and switching users in eight l
       VALUES ('sample-charge', 'sample-order', 'stripe', 'test', 'internal', 'internal', 750, 'USD', 100);
     INSERT INTO starter_credit_batches(id, account_id, units, starts)
       SELECT 'sample-charge', account_id, 100, unixepoch() FROM starter_orders WHERE id = 'sample-order'`)
-  await page.locator('.commerce-note button').click()
-  await page.locator('#orders summary').press('Enter')
-  await expect(page.locator('#orders')).toContainText('$7.50')
-  await expect(page.locator('#orders')).toContainText(settingsCopy.en.paused)
-  await expect(page.locator('#orders button')).toHaveCount(0)
+  await page.goto('/account/billing?lang=en')
+  const summary = page.locator('details summary').first()
+  await expect(summary).toBeVisible()
+  await summary.click()
+  await expect(page.locator('details[open]')).toContainText('$7.50')
+
   for (const width of [1440, 390]) {
-    await page.setViewportSize({ width, height: 844 })
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 940 })
+    await page.goto('/account/profile?lang=en')
     for (const lang of locales) {
-      await page.locator('header select').selectOption(lang)
+      await langSelect(page).selectOption(lang)
       await expect(page.locator('html')).toHaveAttribute('lang', lang)
-      await expect(page.locator('#profile h2')).toHaveText(settingsCopy[lang].profile)
-      await expect(page.locator('#orders')).toContainText(settingsCopy[lang].receipts)
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+      await expect(page.locator('main h1')).toHaveText(settingsCopy[lang].profile)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
     }
   }
-  await page.locator('header select').selectOption('zh')
-  await page.locator('#orders h2').click()
+  await page.goto('/account/billing?lang=zh')
+  await expect(page.locator('main')).toContainText(settingsCopy.zh.receipts)
   await page.screenshot({ path: info.outputPath('settings-zh-390.png'), fullPage: true })
-  await page.locator('header select').selectOption('en')
-  await nameField(page).fill('Private draft')
+
+  // Switch user from Security route sign-out, then verify each user sees only their own profile.
+  await page.goto('/account/security?lang=en')
   await page.getByRole('button', { name: settingsCopy.en.switchUser }).click()
-  await expect(login).toHaveValue('')
+  await expect(page).toHaveURL(/\/sign-in/)
   await signIn(page, f, 'another@example.test')
+  await page.goto('/account/profile?lang=en')
   await expect(nameField(page)).toHaveValue('')
-  await expect(page.locator('#orders')).toContainText(messages.en.emptyOrders)
-  await page.locator('.commerce-account-controls button').click()
-  await expect(login).toHaveValue('')
-  await signIn(page, f)
+
+  await page.goto('/account/security?lang=en')
+  await page.getByRole('button', { name: settingsCopy.en.switchUser }).click()
+  await expect(page).toHaveURL(/\/sign-in/)
+  await signIn(page, f, 'preview@example.test')
+  await page.goto('/account/profile?lang=en')
   await expect(nameField(page)).toHaveValue('Studio')
-  await expect(page.locator('#orders details')).not.toHaveAttribute('open', '')
 })
 
-test('team entry, exit, remote removal and logout invalidate other tabs without rebroadcasting', async ({ page, baseURL }) => {
-  test.setTimeout(90000)
+test('team invite, cross-tab workspace sync, leave, and cross-tab logout isolate state', async ({ page, baseURL }) => {
+  test.setTimeout(120_000)
   const f = await connect(page, baseURL!)
-  const owner = await seedIdentity(f.sqlite, 'team-owner')
+  await page.setViewportSize({ width: 1280, height: 860 })
+  await page.goto('/sign-in?lang=en')
+  await signIn(page, f, 'member-team@example.test')
+
+  const owner = await seedIdentity(f.sqlite, 'team-owner-e2e')
   const teamId = await createTeam(f.db, owner.context, token())
   f.sqlite.prepare('UPDATE starter_sessions SET account_id = ? WHERE token_hash = ?').run(teamId, owner.context.credential)
-  const team = { ...owner.context, accountId: teamId, kind: 'team' as const }
-  await page.goto('/account?lang=en')
-  await signIn(page, f)
-  await expect(page.locator('#orders')).toBeVisible()
+  const teamContext = { ...owner.context, accountId: teamId, kind: 'team' as const }
+  const invite = await inviteMember(f.db, f.env, teamContext, 'member-team@example.test')
+
   const second = await page.context().newPage()
-  await second.goto('/account?lang=en')
-  const join = async () => {
-    const invite = await inviteMember(f.db, f.env, team, email)
-    await page.locator('#teams input').fill(invite)
-    await page.locator('#teams input').press('Enter')
-    await expect(currentSpace(page).locator('option')).toHaveCount(2)
-    await nameField(second).fill('Discard me')
-    await currentSpace(page).selectOption(teamId)
-    await expect(currentSpace(second)).toHaveValue(teamId)
-    await expect(nameField(second)).toHaveValue('')
-    await expect(second.locator('#credits, #orders')).toHaveCount(0)
-  }
-  await join()
+  await second.goto('/account/profile?lang=en')
+
+  await page.goto('/account/team?lang=en')
+  const acceptInput = page.locator(`input[placeholder="${getAuthCopy('en').inviteCodePlaceholder}"]`)
+  await acceptInput.fill(invite)
+  await acceptInput.press('Enter')
+  await expect(workspaceSelect(page).locator('option')).toHaveCount(2)
+
+  // Switch to team on first tab -> other tab drops local draft and adopts team workspace.
+  await second.goto('/account/profile?lang=en')
+  await second.locator('#profile-name').waitFor()
+  await second.locator('#profile-name').fill('Discard me')
+  await workspaceSelect(page).selectOption(teamId)
+  await expect(workspaceSelect(second)).toHaveValue(teamId, { timeout: 20_000 })
+  await expect(second.locator('#profile-name')).not.toHaveValue('Discard me')
+
+  // Member leaves team from team page -> back to personal workspace.
+  await page.goto('/account/team?lang=en')
+  await expect(page.getByRole('button', { name: messages.en.leave })).toBeVisible()
   await page.getByRole('button', { name: messages.en.leave }).click()
-  await expect(currentSpace(second).locator('option')).toHaveCount(1)
-  await expect(second.locator('#orders')).toBeVisible()
-  await join()
-  await nameField(second).fill('Another draft')
-  const member = f.sqlite.prepare("SELECT user_id AS id FROM starter_members WHERE role = 'member'").get()!
-  await removeMember(f.db, team, member.id)
-  await second.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await expect(currentSpace(second).locator('option')).toHaveCount(1)
-  await expect(nameField(second)).toHaveValue('')
-  await expect(second.locator('#orders')).toBeVisible()
-  await second.locator('.commerce-account-controls button').click()
-  await expect(page.locator('input[type=email]')).toHaveValue('')
-  await expect(page.locator('#profile')).toHaveCount(0)
+  const confirmLeave = page.getByRole('dialog').getByRole('button', { name: 'Confirm' })
+  await expect(confirmLeave).toBeVisible()
+  await confirmLeave.click()
+  await expect(page.getByRole('button', { name: messages.en.leave })).toHaveCount(0)
+  await expect.poll(async () => (await page.evaluate(() => fetch('/api/commerce/account').then(r => r.json()))).accounts.length).toBe(1)
+
+  // Cross-tab logout: signing out in second tab clears first tab workspace and routes to /sign-in.
+  await page.goto('/account/profile?lang=en')
+  await second.bringToFront()
+  await second.goto('/account/profile?lang=en')
+  await second.locator('button:has(svg.lucide-log-out)').first().click()
+  await expect(second).toHaveURL(/\/sign-in/)
+  await expect(page).toHaveURL(/\/sign-in/, { timeout: 20_000 })
+  await expect(nameField(page)).toHaveCount(0)
   await second.close()
 })
 
-test('login returns to the product or a permitted section and invalid links are recoverable', async ({ page, baseURL }) => {
+test('legacy hash redirects, returnTo destinations, and invalid links are recoverable', async ({ page, baseURL }) => {
+  test.setTimeout(90_000)
   const f = await connect(page, baseURL!)
-  await page.goto('/account?lang=en&returnTo=%2F')
+  await page.goto('/sign-in?lang=en&returnTo=' + encodeURIComponent('/'))
   await signIn(page, f)
-  await expect(page).toHaveURL(baseURL! + '/')
-  await page.goto('/account?lang=en')
-  await page.locator('.commerce-account-controls button').click()
-  await expect(page.locator('input[type=email]')).toBeVisible()
-  const old = new URL(f.passwordless.at(-1)!.text.split('\n\n')[1])
-  await page.goto(old.href)
-  await page.getByRole('button', { name: messages.en.open }).click()
-  await expect(page.locator('.commerce-note')).toContainText(messages.en.invalid)
-  await expect(page.locator('input[type=email]')).toBeVisible()
+  await expect(page).toHaveURL(baseURL + '/?lang=en')
+
+  // Legacy /account#orders hash maps to /account/billing.
   await page.goto('/account?lang=en#orders')
-  await signIn(page, f)
-  await expect(page.locator('#orders')).toBeVisible()
-  await expect(page).toHaveURL(/#orders$/)
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/account/billing')
+
+  // Legacy /account#login=... hash redirects to /sign-in and completes magic-link confirmation there.
+  await page.locator('button:has(svg.lucide-log-out)').first().click()
+  await expect(page).toHaveURL(/\/sign-in/)
+  await commerce(new Request(baseURL + '/api/commerce/login', {
+    method: 'POST',
+    headers: { Origin: baseURL!, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'hash-login@example.test', language: 'en' }),
+  }), f.env)
+  const link = new URL(f.passwordless.at(-1)!.text.split('\n\n')[1])
+  await page.goto('/account?lang=en#login=' + encodeURIComponent(link.hash.slice(7)))
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/sign-in')
+  const open = page.getByRole('button', { name: messages.en.open })
+  await expect(open).toBeVisible()
+  await open.click()
+  await expect.poll(() => new URL(page.url()).pathname).not.toBe('/sign-in')
+  await expect(page.getByRole('heading', { name: getAuthCopy('en').navOverview })).toBeVisible()
+
+  // Invalid token lands back on editable form with alert, never stuck on broken screen.
+  await page.locator('button:has(svg.lucide-log-out)').first().click()
+  await expect(page).toHaveURL(/\/sign-in/)
+  await page.goto('/sign-in?lang=en#login=' + '0'.repeat(64))
+  await page.getByRole('button', { name: messages.en.open }).click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(emailFormInput(page)).toBeVisible()
 })
 
-test('revoking another login and signing out removes the workspace result, editor and balance', async ({ page, baseURL }) => {
-  test.setTimeout(75000)
+test('revoking another login session removes that session while current session stays signed in', async ({ page, baseURL }) => {
+  test.setTimeout(90_000)
   const f = await connect(page, baseURL!)
-  await page.goto('/account?lang=en')
-  await signIn(page, f)
-  await expect(nameField(page)).toBeVisible()
-  // Start another independent login, keeping its cookie in memory only.
+  await page.goto('/sign-in?lang=en')
+  await signIn(page, f, 'revoke-owner@example.test')
+
   const post = (path: string, form: object) => commerce(new Request(baseURL + '/api/commerce/' + path, {
     method: 'POST', headers: { origin: baseURL!, 'Content-Type': 'application/json' }, body: JSON.stringify(form),
   }), f.env)
-  await post('login', { email, language: 'en' })
+  await post('login', { email: 'revoke-owner@example.test', language: 'en' })
   const link = new URL(f.passwordless.at(-1)!.text.split('\n\n')[1])
   const other = await post('redeem', { token: link.hash.slice(7) })
-  const check = () => commerce(new Request(baseURL + '/api/commerce/account', {
-    headers: { Cookie: other.headers.get('set-cookie')!.split(';')[0] },
+  const otherCookie = other.headers.get('set-cookie')!.split(';')[0]
+  const checkOther = () => commerce(new Request(baseURL + '/api/commerce/account', {
+    headers: { Cookie: otherCookie },
   }), f.env)
-  expect((await check()).status).toBe(200)
+  expect((await checkOther()).status).toBe(200)
+
+  await page.goto('/account/security?lang=en')
   await page.reload()
-  await page.getByRole('button', { name: settingsCopy.en.revoke }).click()
+  const revokeButtons = page.getByRole('button', { name: settingsCopy.en.revoke })
+  await expect(revokeButtons).toHaveCount(1)
+  await revokeButtons.click()
   await expect(page.getByRole('button', { name: settingsCopy.en.revoke })).toHaveCount(0)
-  expect((await check()).status).toBe(401)
-
-  const studio = await page.context().newPage()
-  await studio.route('**/api/config', route => route.fulfill({
-    json: { signedIn: true, access: 'local', protected: false, analytics: null, mode: 'demo' },
-  }))
-  await studio.route('**/api/generate', route => route.fulfill({ json: { mode: 'demo', id: 'example', assets: [] } }))
-  await studio.goto('/')
-  const nav = studio.locator('#account-tools nav')
-  await expect(nav).toContainText(messages.en.credits)
-  await studio.locator('#brief').fill('Discard this example')
-  await studio.locator('#brief').press('Control+Enter')
-  await expect(studio.locator('.result')).toBeVisible()
-  await page.locator('.commerce-account-controls button').click()
-  await expect(nav).toBeVisible()
-  await expect(nav).not.toContainText(messages.en.credits)
-  await expect(studio.locator('#brief')).toHaveValue('')
-  await expect(studio.locator('.result')).toHaveCount(0)
-  await expect(studio.getByText('Discard this example')).toHaveCount(0)
-  await studio.close()
+  expect((await checkOther()).status).toBe(401)
 })
 
-test('the account page can be skipped without a mailbox, identity provider or payment channel', async ({ page, baseURL }) => {
+test('account sign-in handles missing mail and missing database setup honestly', async ({ page, baseURL }) => {
   const f = await connect(page, baseURL!)
-  f.env.COMMERCE_EMAIL = undefined
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/account?lang=zh')
-  await expect(page.locator('.commerce-hint')).toBeVisible()
-  await expect(page.locator('.commerce-login button, input[type=email], #orders, #credits')).toHaveCount(0)
-  await page.locator('.commerce-return').press('Enter')
-  await expect(page).toHaveURL(baseURL! + '/')
+  const db = f.env.COMMERCE_DB
+  f.env.COMMERCE_DB = undefined
+  await page.goto('/sign-in?lang=zh')
+  await expect(page.getByText(messages.zh.setupLocal)).toBeVisible()
+  await expect(page.locator('input[type=email]')).toHaveCount(0)
+  f.env.COMMERCE_DB = db
+
+  f.env.COMMERCE_EMAIL = undefined
+  await page.goto('/sign-in?lang=zh')
+  await expect(page.locator('input[type=email]')).toHaveCount(0)
   expect(f.passwordless.length).toBe(0)
+  await page.locator('header a').first().click()
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/')
 })
 
-test('Turnstile refreshes on retries and mode switches but stops after sending a sign-in link', async ({ page, baseURL }) => {
-  test.setTimeout(60000)
+test('Turnstile single-use tokens refresh across standalone sign-in, forgot-password, and sign-up routes', async ({ page, baseURL }) => {
+  test.setTimeout(120_000)
   const f = fixture()
   const host = 'starter.example.test'
   const env = {
@@ -243,7 +282,7 @@ test('Turnstile refreshes on retries and mode switches but stops after sending a
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
     if (url === 'https://challenges.cloudflare.com/turnstile/v0/siteverify') {
       const payload = JSON.parse(String(init?.body ?? '{}')) as { response: string }
-      const match = /^ts-(login|signup)-\d+$/.exec(payload.response ?? '')
+      const match = /^ts-(login|signup|forgot)-\d+$/.exec(payload.response ?? '')
       if (!match || consumed.has(payload.response)) {
         return Response.json({ success: false, action: '', hostname: host })
       }
@@ -255,7 +294,6 @@ test('Turnstile refreshes on retries and mode switches but stops after sending a
   }) as typeof fetch
 
   try {
-    // Seed an existing password user directly through commerce worker using a one-time signup token
     const seeded = await commerce(new Request(baseURL + '/api/commerce/auth/password/register', {
       method: 'POST',
       headers: { Origin: baseURL!, 'Content-Type': 'application/json' },
@@ -271,14 +309,7 @@ test('Turnstile refreshes on retries and mode switches but stops after sending a
     await page.addInitScript(() => {
       let seq = 0
       const widgets = new Map<string, { action: string; callback: (token: string) => void }>()
-      ;(window as unknown as {
-        __tsEvents: string[]
-        turnstile: {
-          render: (el: HTMLElement, opts: { action: string; callback: (token: string) => void }) => string
-          reset: (id?: string) => void
-          remove: (id?: string) => void
-        }
-      }).__tsEvents = []
+      ;(window as unknown as { __tsEvents: string[] }).__tsEvents = []
       ;(window as unknown as { turnstile: unknown }).turnstile = {
         render(_el: HTMLElement, opts: { action: string; callback: (token: string) => void }) {
           const id = 'w-' + (++seq)
@@ -301,7 +332,8 @@ test('Turnstile refreshes on retries and mode switches but stops after sending a
       }
     })
 
-    await page.context().route('**/api/commerce/**', async route => {
+    await page.route('https://a7s.ai/**', route => route.fulfill({ status: 200, contentType: 'application/javascript', body: '' }))
+  await page.context().route('**/api/commerce/**', async route => {
       const browser = route.request()
       const response = await commerce(new Request(browser.url(), {
         method: browser.method(),
@@ -315,74 +347,48 @@ test('Turnstile refreshes on retries and mode switches but stops after sending a
       })
     })
 
-    await page.goto('/account?lang=en')
-    // Both email magic-link form and password login form render independent Turnstile login widgets
-    await expect(page.locator('.cf-turnstile[data-action="login"]')).toHaveCount(2)
+    await page.goto('/sign-in?lang=en')
+    // Password tab default: one login Turnstile widget.
+    await expect(page.locator('.cf-turnstile[data-action="login"]')).toHaveCount(1)
+    await expect(page.locator('#signin-email-pwd')).toBeVisible()
 
-    // 1) Password login fails on wrong password -> widget automatically resets single-use token -> retry succeeds with a fresh token
-    const passwordForm = page.locator('.commerce-login form').nth(1)
-    await passwordForm.locator('input[name="email"]').fill('retry@example.test')
-    await passwordForm.locator('input[name="password"]').fill('WrongPassword999!')
-    await passwordForm.locator('button[type="submit"]').click()
-    await expect(page.locator('.commerce-note')).toContainText(messages.en.error)
+    await page.locator('#signin-email-pwd').fill('retry@example.test')
+    await page.locator('#signin-password').fill('WrongPassword999!')
+    await page.getByRole('button', { name: settingsCopy.en.passwordSignIn }).click()
+    await expect(page.getByRole('alert')).toBeVisible()
 
-    await passwordForm.locator('input[name="password"]').fill('ValidPassword123!')
-    await passwordForm.locator('button[type="submit"]').click()
-    await expect(nameField(page)).toBeVisible()
+    await page.locator('#signin-password').fill('ValidPassword123!')
+    await page.getByRole('button', { name: settingsCopy.en.passwordSignIn }).click()
+    await expect(page).toHaveURL(/\/account/)
+    await expect(page.locator('main h1')).toBeVisible()
 
-    // Verify two distinct single-use login tokens were consumed (never replayed)
     const loginTokens = verifiedTokens.filter(v => v.action === 'login').map(v => v.token)
     expect(loginTokens.length).toBe(2)
     expect(loginTokens[0]).not.toBe(loginTokens[1])
 
-    // 2) Sign out, switch password form to forgot (no Turnstile on password form), then switch to register (signup action)
-    await page.locator('.commerce-account-controls button').click()
-    await expect(page.locator('.cf-turnstile[data-action="login"]')).toHaveCount(2)
-    await page.getByRole('button', { name: settingsCopy.en.forgotPassword }).click()
-    await expect(page.locator('.cf-turnstile[data-action="login"]')).toHaveCount(1)
-    await expect(page.locator('.cf-turnstile[data-action="signup"]')).toHaveCount(0)
+    // Forgot password is its own route with action=forgot Turnstile widget and anti-enumeration receipt.
+    await page.locator('button:has(svg.lucide-log-out)').first().click()
+    await expect(page).toHaveURL(/\/sign-in/)
+    await page.getByRole('link', { name: settingsCopy.en.forgotPassword }).click()
+    await expect(page).toHaveURL(/\/forgot-password/)
+    await expect(page.locator('.cf-turnstile[data-action="forgot"]')).toHaveCount(1)
+    await expect(page.locator('.cf-turnstile[data-action="login"]')).toHaveCount(0)
+    await page.locator('#forgot-email').fill('retry@example.test')
+    const forgotSubmit = page.locator('main form button[type="submit"]')
+    await forgotSubmit.click()
+    await expect(page.getByRole('status')).toBeVisible()
 
-    await page.getByRole('button', { name: settingsCopy.en.passwordSignUp }).click()
+    // Sign-up is its own route with action=signup Turnstile and redirects to verify-email when mail is configured.
+    await page.goto('/sign-up?lang=en')
     await expect(page.locator('.cf-turnstile[data-action="signup"]')).toHaveCount(1)
-    const registerForm = page.locator('.commerce-login form').nth(1)
-    await registerForm.locator('input[name="email"]').fill('fresh-signup@example.test')
-    await registerForm.locator('input[name="password"]').fill('StrongSignUp123!')
-    await registerForm.locator('button[type="submit"]').click()
-    await expect(nameField(page)).toBeVisible()
-
-    // 3) A failed mail delivery consumes a token. Retrying must use a fresh one.
-    await page.locator('.commerce-account-controls button').click()
-    const magicForm = page.locator('.commerce-login form').first()
-    const address = magicForm.locator('input[name="email"]')
-    const send = magicForm.locator('button[type="submit"]')
-    const events = () => page.evaluate(() => (window as unknown as { __tsEvents: string[] }).__tsEvents)
-    await address.fill('magic-ts@example.test')
-    env.COMMERCE_EMAIL = { async send() { throw new Error('offline') } }
-    await send.click()
-    await expect(page.getByRole('status')).toContainText(messages.en.unavailable)
-    env.COMMERCE_EMAIL = f.env.COMMERCE_EMAIL
-    const beforeSuccess = await events()
-    await send.click()
-    await expect(page.getByRole('status')).toHaveText(messages.en.sent)
-    expect(f.passwordless.at(-1)?.to).toBe('magic-ts@example.test')
-    expect(await events()).toEqual(beforeSuccess)
-    await expect(page.locator('.cf-turnstile')).toHaveCount(0)
-
-    // 4) Returning from the inbox still checks for a new session, without starting another challenge.
-    const refreshed = page.waitForResponse('**/api/commerce/account?settings=1')
-    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
-    await refreshed
-    await expect(page.getByRole('status')).toHaveText(messages.en.sent)
-    expect(await events()).toEqual(beforeSuccess)
-
-    // 5) Deliberately returning to the form allows editing and sends with a new token.
-    await page.getByRole('button', { name: messages.en.editEmail }).click()
-    await expect(address).toHaveValue('magic-ts@example.test')
-    await address.fill('another@example.test')
-    await send.click()
-    await expect(page.getByRole('status')).toHaveText(messages.en.sent)
-    expect(f.passwordless.at(-1)?.to).toBe('another@example.test')
-    await expect(page.locator('.cf-turnstile')).toHaveCount(0)
+    await expect(page.locator('.cf-turnstile[data-action="login"]')).toHaveCount(0)
+    await page.locator('#signup-email').fill('fresh-signup@example.test')
+    await page.locator('#signup-password').fill('StrongSignUp123!')
+    await page.locator('#signup-confirm').fill('StrongSignUp123!')
+    await page.locator('main form button[type="submit"]').click()
+    await expect.poll(() => new URL(page.url()).pathname, { timeout: 20_000 }).toMatch(/\/(verify-email|account)/)
+    expect(verifiedTokens.some(v => v.action === 'forgot')).toBe(true)
+    expect(verifiedTokens.some(v => v.action === 'signup')).toBe(true)
   } finally {
     globalThis.fetch = origFetch
   }

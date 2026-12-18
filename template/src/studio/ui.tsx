@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { languageNames, translations, type Locale } from '../i18n'
+import { usePublicSiteConfig } from '../kernel/public-config-context'
 import { pageLocales, publicHref } from '../locale-paths'
 import { words } from './words'
 
@@ -31,10 +32,24 @@ export function Icon({ name }: { name: keyof typeof paths }) {
 }
 
 export function Brand({ official, locale }: { official: boolean; locale?: Locale }) {
+  const site = usePublicSiteConfig()
+  const label = official ? 'A7s Builder' : (site.brandName || 'Launch Studio')
   return <a className="brand" href={locale && pageLocales('/') ? publicHref('/', locale) : '/'}>
-    <svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="currentColor">
-      <path d="m1 12 12-10 12 10-4 3-8-7-8 7zm0 7 12-10 12 10-4 3-8-7-8 7zm9 2 3-3 3 3-3 3z" />
-    </svg>{official ? 'A7s Builder' : 'Launch Studio'}
+    {!official && site.brandLogoUrl ? (
+      <img src={site.brandLogoUrl} alt="" style={{ height: 24, width: 'auto', maxWidth: 112, objectFit: 'contain' }} />
+    ) : official ? (
+      <svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="currentColor">
+        <path d="m1 12 12-10 12 10-4 3-8-7-8 7zm0 7 12-10 12 10-4 3-8-7-8 7zm9 2 3-3 3 3-3 3z" />
+      </svg>
+    ) : (
+      <span
+        aria-hidden="true"
+        className="inline-flex size-6 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-primary text-xs font-semibold text-primary-foreground"
+      >
+        {Array.from(label.trim())[0]?.toUpperCase() || 'A'}
+      </span>
+    )}
+    {label}
   </a>
 }
 

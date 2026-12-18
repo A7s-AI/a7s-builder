@@ -44,6 +44,15 @@ function build() {
   writeFileSync(join(container, 'container.config.json'), JSON.stringify({
     image: { localReference: 'fixture-renderer' }, maxInstances: site.media.rendererPoolSize ?? 4, instanceType: 'standard-2',
   }))
+  // Emit minimal prebuilt server bundle and Vite client manifest artifacts so deploy.mjs budget checks run.
+  mkdirSync(join(worker, 'bundle'), { recursive: true })
+  writeFileSync(join(worker, 'bundle/index.js'), 'export default { fetch() { return new Response("fixture") } }\n')
+  mkdirSync(join(worker, 'assets/.vite'), { recursive: true })
+  mkdirSync(join(worker, 'assets/assets'), { recursive: true })
+  writeFileSync(join(worker, 'assets/assets/index-fixture.js'), 'export const fixtureEntry = true;\n')
+  writeFileSync(join(worker, 'assets/.vite/manifest.json'), JSON.stringify({
+    'index.html': { file: 'assets/index-fixture.js', isEntry: true, imports: [] },
+  }))
 }
 
 function database() {

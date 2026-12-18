@@ -7,6 +7,9 @@ import {
   type ProviderRegistry,
 } from './ai/registry'
 import { mediaKinds, object, type Commerce, type MediaBookends, type MediaBrand, type MediaConfig, type MediaEnv } from './contracts'
+import { secureOrigin } from '../kernel/url-safety'
+
+export { secureOrigin }
 
 export interface ConfigurationProviderOptions {
   ai?: Partial<AIProviders>
@@ -36,15 +39,6 @@ export function configuredBrand(value?: string) {
       brand[field] = fieldValue.trim()
     }
     return brand
-  } catch { return null }
-}
-
-export function secureOrigin(value?: string) {
-  if (!value) return null
-  try {
-    const url = new URL(value)
-    return url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash &&
-      url.pathname === '/' && url.hostname.includes('.') ? url.origin : null
   } catch { return null }
 }
 

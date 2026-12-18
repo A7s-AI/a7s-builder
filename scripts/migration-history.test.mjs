@@ -16,7 +16,9 @@ import {
 
 const commerce = ['0001_identity.sql', '0002_billing.sql', '0003_dodo_portal.sql',
   '0004_account_settings.sql', '0005_resources.sql', '0006_auth_and_audit.sql',
-  '0007_integrity_and_verification.sql', '0008_consistency_and_hardening.sql']
+  '0007_integrity_and_verification.sql', '0008_consistency_and_hardening.sql',
+  '0009_admin_platform.sql', '0010_admin_agent_control_plane.sql',
+  '0011_redeem_and_invoices.sql']
 const owner = ['0001_owner_media.sql']
 const media = ['0001_media_jobs.sql']
 
@@ -62,14 +64,14 @@ test('deployment reads existing Commerce and owner migration ledgers separately,
   assert.deepEqual((await status(independent)).pending, [])
   assert.deepEqual((await status(account)).pending.map(g => g.table), ['d1_migrations'])
   const db = databases.get(account.db)
-  for (const name of [commerce[3], commerce[5], commerce[6], commerce[7]]) {
+  for (const name of [commerce[3], commerce[5], commerce[6], commerce[7], commerce[8], commerce[9], commerce[10]]) {
     db.exec(readFileSync(join(groups[0].dir, name), 'utf8'))
     db.prepare('INSERT INTO d1_migrations(name) VALUES (?)').run(name)
   }
   assert.deepEqual((await status(account)).pending, [])
   await assert.rejects(status({ ...account, db: independent.db }), /separate databases/)
   await assert.rejects(status({ ...independent, db: account.db }), /separate databases/)
-  for (const file of ['0009_unrecognized.sql', commerce[3], commerce[4]]) {
+  for (const file of ['0099_unrecognized.sql', commerce[3], commerce[4]]) {
     db.prepare('UPDATE d1_migrations SET name = ? WHERE id = 2').run(file)
     await assert.rejects(status(account), /Unexpected D1 history/)
   }

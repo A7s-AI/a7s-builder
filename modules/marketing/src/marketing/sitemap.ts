@@ -1,5 +1,5 @@
 import type { SitemapEntry } from '../seo'
-import { loadBlogPosts } from './content'
+import { loadBlogPosts, loadPublicBlogSitemapEntries } from './content'
 
 export function marketingSitemapEntries(): SitemapEntry[] {
   const staticEntries: SitemapEntry[] = [
@@ -16,4 +16,10 @@ export function marketingSitemapEntries(): SitemapEntry[] {
     priority: '0.6',
   }))
   return [...staticEntries, ...blogEntries]
+}
+
+export async function resolveMarketingSitemapEntries(env?: Record<string, unknown>): Promise<SitemapEntry[]> {
+  const baseEntries = marketingSitemapEntries().filter(entry => !entry.path.startsWith('/blog/'))
+  const mergedPosts = await loadPublicBlogSitemapEntries(env)
+  return [...baseEntries, ...mergedPosts]
 }

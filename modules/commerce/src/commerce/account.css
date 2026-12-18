@@ -1,39 +1,7 @@
-/* Account Center & Asymmetric Editorial Auth Spread (--a7s-* tokens only) */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]):has(.starter-account) {
-    color-scheme: dark;
-    --a7s-paper: #141311;
-    --a7s-vellum: #1D1B18;
-    --a7s-surface: #23211D;
-    --a7s-ink: #F2EFE9;
-    --a7s-ink-muted: #A9A298;
-    --a7s-hairline: rgba(242, 239, 233, 0.12);
-    --a7s-hairline-strong: rgba(242, 239, 233, 0.28);
-    --a7s-wash: rgba(242, 239, 233, 0.07);
-    --a7s-seal: #C94A4E;
-    --a7s-seal-text: #E3787B;
-    --a7s-seal-soft: rgba(201, 74, 78, 0.14);
-    --a7s-on-ink: #141311;
-  }
-}
-:root[data-theme="dark"]:has(.starter-account) {
-  color-scheme: dark;
-  --a7s-paper: #141311;
-  --a7s-vellum: #1D1B18;
-  --a7s-surface: #23211D;
-  --a7s-ink: #F2EFE9;
-  --a7s-ink-muted: #A9A298;
-  --a7s-hairline: rgba(242, 239, 233, 0.12);
-  --a7s-hairline-strong: rgba(242, 239, 233, 0.28);
-  --a7s-wash: rgba(242, 239, 233, 0.07);
-  --a7s-seal: #C94A4E;
-  --a7s-seal-text: #E3787B;
-  --a7s-seal-soft: rgba(201, 74, 78, 0.14);
-  --a7s-on-ink: #141311;
-}
+/* Account Center & Asymmetric Auth Spread (inherits active DESIGN.md semantic & structural tokens) */
 
 .starter-commerce-nav, .starter-account {
-  color: var(--a7s-ink, #1D1C1A);
+  color: var(--foreground, var(--a7s-ink, #1D1C1A));
 }
 .starter-commerce-nav, .starter-account header, .starter-account fieldset,
 .starter-account article, .commerce-price, .commerce-account-controls {
@@ -114,15 +82,24 @@
   margin-top: 8px; padding-top: 20px; border-top: 1px solid var(--a7s-hairline, rgba(29, 28, 26, 0.11));
 }
 .starter-account .commerce-login :is(button, input) {
-  width: 100%; min-height: 46px; border-radius: 10px;
+  width: 100%; min-height: 46px; border-radius: var(--radius-input, 8px);
 }
 .starter-account .commerce-login button.commerce-primary {
-  border-radius: 999px; font-weight: 560;
+  background: var(--primary, var(--a7s-ink, #1D1C1A));
+  border-color: var(--primary, var(--a7s-ink, #1D1C1A));
+  color: var(--primary-foreground, var(--a7s-on-ink, #FAF8F3));
+  border-radius: var(--radius-button, 8px);
+  box-shadow: var(--button-primary-shadow, none);
+  font-weight: 560;
+}
+.starter-account .commerce-login button.commerce-primary:hover:not(:disabled) {
+  background: var(--primary-hover, var(--a7s-ink, #1D1C1A));
+  border-color: var(--primary-hover, var(--a7s-ink, #1D1C1A));
 }
 .starter-account .commerce-login button.commerce-oauth {
-  background: var(--a7s-surface, #FFFDF9);
-  border: 1px solid var(--a7s-hairline-strong, rgba(29, 28, 26, 0.24));
-  border-radius: 999px; font-weight: 550;
+  background: var(--card, var(--a7s-surface, #FFFDF9));
+  border: 1px solid var(--border-strong, var(--a7s-hairline-strong, rgba(29, 28, 26, 0.24)));
+  border-radius: var(--radius-button, 8px); font-weight: 550;
 }
 .commerce-auth-links {
   display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 2px;
@@ -142,11 +119,12 @@
   display: grid; gap: 12px;
 }
 
-/* Right Vellum Editorial Folio Panel */
+/* Right Folio Panel */
 .commerce-folio {
-  background: var(--a7s-vellum, #F2EFE7);
-  border: 1px solid var(--a7s-hairline, rgba(29, 28, 26, 0.11));
-  border-radius: 4px;
+  background: var(--card, var(--a7s-vellum, #F2EFE7));
+  border: var(--card-border-width, 1px) solid var(--card-border-color, var(--border, rgba(29, 28, 26, 0.11)));
+  border-radius: var(--radius-card, 12px);
+  box-shadow: var(--card-shadow, none);
   padding: clamp(28px, 4vw, 48px);
   display: flex; flex-direction: column; justify-content: space-between; gap: 28px;
   position: relative; overflow: hidden;
@@ -298,30 +276,36 @@
 .starter-account label { display: grid; gap: 6px; min-width: 0; flex: auto; font-size: 13.5px; color: var(--a7s-ink, #1D1C1A); }
 .starter-account :is(input, select, button) {
   min-height: 42px; min-width: 0; max-width: 100%; padding: 8px 13px;
-  border: 1px solid var(--a7s-hairline, rgba(29, 28, 26, 0.11));
-  border-radius: 10px; background: var(--a7s-surface, #FFFDF9);
-  color: var(--a7s-ink, #1D1C1A);
+  border: 1px solid var(--border, var(--a7s-hairline, rgba(29, 28, 26, 0.11)));
+  border-radius: var(--radius-input, 8px); background: var(--card, var(--a7s-surface, #FFFDF9));
+  color: var(--foreground, var(--a7s-ink, #1D1C1A));
 }
-.starter-account :is(input, select):focus { outline: none; border-color: var(--a7s-seal, #8F2429); }
+.starter-account :is(input, select):focus { outline: none; border-color: var(--ring, var(--a7s-seal, #8F2429)); }
 .starter-account button:hover:not(:disabled) {
-  background: var(--a7s-wash, rgba(29, 28, 26, 0.05));
-  border-color: var(--a7s-hairline-strong, rgba(29, 28, 26, 0.24));
+  background: var(--accent, var(--a7s-wash, rgba(29, 28, 26, 0.05)));
+  border-color: var(--border-strong, var(--a7s-hairline-strong, rgba(29, 28, 26, 0.24)));
 }
 .starter-account .commerce-panels button.commerce-primary {
-  color: var(--a7s-on-ink, #FAF8F3); background: var(--a7s-ink, #1D1C1A);
-  border-color: var(--a7s-ink, #1D1C1A); border-radius: 999px; padding-inline: 20px; font-weight: 550;
+  color: var(--primary-foreground, var(--a7s-on-ink, #FAF8F3));
+  background: var(--primary, var(--a7s-ink, #1D1C1A));
+  border-color: var(--primary, var(--a7s-ink, #1D1C1A));
+  border-radius: var(--radius-button, 8px);
+  box-shadow: var(--button-primary-shadow, none);
+  padding-inline: 20px; font-weight: 550;
 }
 .starter-account .commerce-panels button.commerce-primary:hover:not(:disabled) {
-  background: var(--a7s-ink, #1D1C1A); opacity: .86;
+  background: var(--primary-hover, var(--a7s-ink, #1D1C1A));
+  border-color: var(--primary-hover, var(--a7s-ink, #1D1C1A));
 }
 .starter-account .commerce-panels button.commerce-danger {
-  color: var(--a7s-seal-text, #8F2429);
-  border-color: color-mix(in srgb, var(--a7s-seal, #8F2429) 45%, transparent);
+  color: var(--destructive, #dc2626);
+  border-color: color-mix(in oklch, var(--destructive, #dc2626) 45%, transparent);
   background: transparent;
+  border-radius: var(--radius-button, 8px);
 }
 .starter-account .commerce-panels button.commerce-danger:hover:not(:disabled) {
-  background: var(--a7s-seal-soft, rgba(143, 36, 41, 0.07));
-  border-color: var(--a7s-seal, #8F2429);
+  background: color-mix(in oklch, var(--destructive, #dc2626) 10%, transparent);
+  border-color: var(--destructive, #dc2626);
 }
 
 .starter-account output {

@@ -17,7 +17,7 @@ export function stripeAdapter(mode: Mode, apiKey: string, signingSecret: string)
   const paymentUrl = (id: string) => '/payment_intents/' + segment(id)
 
   async function sessionPayment(id: string): Promise<PaymentEvent | undefined> {
-    const session = await call('/checkout/sessions/' + segment(id) + '?expand[]=line_items&expand[]=payment_intent')
+    const session = await call('/checkout/sessions/' + segment(id) + '?expand[]=line_items&expand[]=payment_intent&expand[]=payment_intent.latest_charge')
     const order = link(session.metadata)
     if (session.livemode !== expectedLive || !order.id || session.mode !== 'payment') return
     if (!['paid', 'no_payment_required'].includes(str(session.payment_status))) return
@@ -36,10 +36,13 @@ export function stripeAdapter(mode: Mode, apiKey: string, signingSecret: string)
       return { type: 'review', order, reason: 'payment_details_mismatch' }
     }
     const hasDiscount = discountAmount > 0 || arr(nested(details, 'breakdown').discounts).length > 0
+    const latestCharge = obj(intent.latest_charge)
+    const receiptUrl = str(latestCharge.receipt_url) || undefined
     return {
       type: 'payment', order, payment: ref(intent) || id, cycle: 'one', customer: ref(session.customer) || undefined,
       product: ref(line.price), currency: str(session.currency).toUpperCase(), amount: num(session.amount_total),
       list, due: netAmount + taxAmount, discountAmount, taxAmount, netAmount, hasDiscount,
+      ...(receiptUrl ? { receiptUrl, receiptKind: 'receipt' as const } : {}),
     }
   }
 
@@ -102,11 +105,13 @@ export function stripeAdapter(mode: Mode, apiKey: string, signingSecret: string)
         return { type: 'review', order, reason: 'payment_details_mismatch' }
       }
       const hasDiscount = discounts > 0 || arr(invoice.discounts).length > 0
+      const receiptUrl = str(invoice.hosted_invoice_url) || str(invoice.invoice_pdf) || undefined
       return {
         type: 'payment', order, payment: ref(intent) || id, cycle: String(starts), customer: ref(invoice.customer),
         subscription: subscriptionId, product: ref(item.price), currency: str(invoice.currency).toUpperCase(),
         amount, list, due: netAmount + taxes, discountAmount: discounts, taxAmount: taxes, netAmount, hasDiscount,
         starts, expires,
+        ...(receiptUrl ? { receiptUrl, receiptKind: 'invoice' as const } : {}),
       }
     }
 
@@ -184,6 +189,44 @@ export function stripeAdapter(mode: Mode, apiKey: string, signingSecret: string)
     async portal(order, returnUrl) {
       const result = await call('/billing_portal/sessions', { customer: order.customer_ref!, return_url: returnUrl })
       return str(result.url)
+    },
+    async refund(input) {
+      const result = await call(
+        '/refunds',
+        {
+          payment_intent: input.paymentRef,
+          reason: 'requested_by_customer',
+          'metadata[starter_admin_reason]': input.reason.slice(0, 200),
+        },
+        input.idempotencyKey,
+      )
+      const refundRef = str(result.id)
+      if (!refundRef) throw retry()
+      return {
+        refundRef,
+        status: str(result.status) === 'succeeded' ? 'succeeded' : 'pending',
+      }
+    },
+    async cancelSubscription(order, idempotencyKey) {
+      if (!order.subscription_ref) return
+      await call(
+        '/subscriptions/' + segment(order.subscription_ref),
+        { cancel_at_period_end: 'true' },
+        idempotencyKey,
+      )
+    },
+    async fetchReceiptUrl(paymentRef) {
+      if (paymentRef.startsWith('pi_')) {
+        const intent = await call('/payment_intents/' + segment(paymentRef) + '?expand[]=latest_charge')
+        const receiptUrl = str(obj(intent.latest_charge).receipt_url)
+        return receiptUrl ? { url: receiptUrl, kind: 'receipt' } : null
+      }
+      if (paymentRef.startsWith('in_')) {
+        const invoice = await call('/invoices/' + segment(paymentRef))
+        const invoiceUrl = str(invoice.hosted_invoice_url) || str(invoice.invoice_pdf)
+        return invoiceUrl ? { url: invoiceUrl, kind: 'invoice' } : null
+      }
+      return null
     },
   }
 }

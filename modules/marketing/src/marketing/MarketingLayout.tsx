@@ -1,13 +1,13 @@
 import { useLocation } from '@tanstack/react-router'
 import { useEffect, useState, type ReactNode } from 'react'
 import { initAnalytics } from '../analytics'
-import { languageNames, type Locale } from '../i18n'
+import { SiteFooter } from '../components/site/SiteFooter'
+import { SiteHeader, type SiteNavItem } from '../components/site/SiteHeader'
+import type { Locale } from '../i18n'
 import { publicHref, publicLocale, switchPublicLocale } from '../locale-paths'
 import { routeLanguage } from '../route-head'
 import { initialLocale, supportedLanguage } from '../studio/locale'
-import { siteSeo } from '../studio/site'
 import { marketingCopy, type MarketingCopy } from './i18n'
-import { Link, marketingLinkProps } from './links'
 import './marketing.css'
 
 const commerceModules = import.meta.glob('../commerce/navigation.tsx', { eager: true })
@@ -74,8 +74,6 @@ export function MarketingLayout({
   children: ReactNode
 }) {
   const suffix = `?lang=${locale}`
-  const link = marketingLinkProps(locale)
-  const brandName = siteSeo.siteName || 'Launch Studio'
   const studioHref = normalizeStudioPath(studioPath) + suffix
 
   useEffect(() => {
@@ -84,50 +82,47 @@ export function MarketingLayout({
     return () => controller.abort()
   }, [])
 
+  const navItems: readonly SiteNavItem[] = [
+    { id: 'landing', label: copy.nav.landing, href: publicHref('/landing', locale), active: active === 'landing' },
+    { id: 'pricing', label: copy.nav.pricing, href: publicHref('/pricing', locale), active: active === 'pricing' },
+    { id: 'blog', label: copy.nav.blog, href: publicHref('/blog', locale), active: active === 'blog' },
+    { id: 'changelog', label: copy.nav.changelog, href: publicHref('/changelog', locale), active: active === 'changelog' },
+    { id: 'waitlist', label: copy.nav.waitlist, href: publicHref('/waitlist', locale), active: active === 'waitlist' },
+  ]
+
+  const footerProductLinks = [
+    { label: copy.nav.landing, href: publicHref('/landing', locale) },
+    { label: copy.nav.pricing, href: publicHref('/pricing', locale) },
+    { label: copy.nav.blog, href: publicHref('/blog', locale) },
+    { label: copy.nav.changelog, href: publicHref('/changelog', locale) },
+    { label: copy.nav.waitlist, href: publicHref('/waitlist', locale) },
+  ]
+
   return (
-    <div className="mkt-page">
-      <header className="mkt-header">
-        <div className="mkt-container mkt-header-inner">
-          <Link className="mkt-brand" to="/landing" {...link}>{brandName}</Link>
-          <nav className="mkt-nav" aria-label="Marketing navigation">
-            <Link to="/landing" {...link} aria-current={active === 'landing' ? 'page' : undefined}>{copy.nav.landing}</Link>
-            <Link to="/pricing" {...link} aria-current={active === 'pricing' ? 'page' : undefined}>{copy.nav.pricing}</Link>
-            <Link to="/blog" {...link} aria-current={active === 'blog' ? 'page' : undefined}>{copy.nav.blog}</Link>
-            <Link to="/changelog" {...link} aria-current={active === 'changelog' ? 'page' : undefined}>{copy.nav.changelog}</Link>
-            <Link to="/waitlist" {...link} aria-current={active === 'waitlist' ? 'page' : undefined}>{copy.nav.waitlist}</Link>
-          </nav>
-          <div className="mkt-header-actions">
-            <select
-              aria-label="Language"
-              value={locale}
-              onChange={event => chooseLocale(event.target.value as Locale)}
-            >
-              {Object.entries(languageNames).map(([code, label]) => (
-                <option key={code} value={code}>{label}</option>
-              ))}
-            </select>
-            {hasCommerceModule && (
-              <a className="mkt-btn" href={`/account${suffix}`}>{copy.nav.account}</a>
-            )}
-            <a className="mkt-btn mkt-btn-primary" href={studioHref}>
-              <span>{copy.nav.studio}</span>
-            </a>
-          </div>
-        </div>
-      </header>
+    <div className="flex min-h-dvh flex-col bg-background text-foreground">
+      <SiteHeader
+        locale={locale}
+        onLocaleChange={chooseLocale}
+        brandHref={publicHref('/landing', locale)}
+        navItems={navItems}
+        primaryCta={{ label: copy.nav.studio, href: studioHref }}
+        hasCommerce={hasCommerceModule}
+        accountLabel={copy.nav.account}
+        navAriaLabel="Marketing navigation"
+      />
 
-      <main className="mkt-main">{children}</main>
+      <main className="flex-1">{children}</main>
 
-      <footer className="mkt-footer">
-        <div className="mkt-container mkt-footer-inner">
-          <span>{copy.footer.tagline}</span>
-          <nav className="mkt-nav" aria-label="Legal links">
-            <a href={publicHref('/privacy', locale)}>{copy.footer.privacy}</a>
-            <a href={publicHref('/terms', locale)}>{copy.footer.terms}</a>
-            <a href={publicHref('/refund', locale)}>{copy.footer.refund}</a>
-          </nav>
-        </div>
-      </footer>
+      <SiteFooter
+        locale={locale}
+        tagline={copy.footer.tagline}
+        productLinks={footerProductLinks}
+        legalLabels={{
+          privacy: copy.footer.privacy,
+          terms: copy.footer.terms,
+          refund: copy.footer.refund,
+        }}
+      />
     </div>
   )
 }

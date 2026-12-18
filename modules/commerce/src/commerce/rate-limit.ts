@@ -20,6 +20,7 @@ export const RATE_LIMITS = {
   googleStart: { scope: 'google-start', windowSeconds: 900, ipLimit: 30 },
   accountMutation: { scope: 'account-mutation', windowSeconds: 300, ipLimit: 20, subjectLimit: 10 },
   emailVerification: { scope: 'email-verify', windowSeconds: 900, ipLimit: 20, subjectLimit: 3 },
+  redeemCode: { scope: 'redeem-code', windowSeconds: 600, ipLimit: 15, subjectLimit: 5 },
 } as const satisfies Record<string, RateLimitRule>
 
 export function clientIp(request: Request): string {

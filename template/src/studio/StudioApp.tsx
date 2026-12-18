@@ -18,6 +18,63 @@ const available = modes.filter(installed)
 const tabKey = { 'launch-assistant': 'workspace', image: 'image', video: 'video', tts: 'voice', 'agent-api': 'agent' } as const
 const assetKeys = { bundle: 'bundle', copy: 'copy', image: 'image', voice: 'voice', captions: 'captions', film: 'film', clean: 'clean' } as const
 
+const STUDIO_NAV_LABELS: Record<Locale, { landing: string; pricing: string }> = {
+  en: { landing: 'Overview', pricing: 'Pricing' },
+  zh: { landing: '产品概览', pricing: '定价方案' },
+  ja: { landing: '概要', pricing: '料金' },
+  ko: { landing: '개요', pricing: '가격' },
+  de: { landing: 'Übersicht', pricing: 'Preise' },
+  fr: { landing: 'Présentation', pricing: 'Tarifs' },
+  es: { landing: 'Resumen', pricing: 'Precios' },
+  pt: { landing: 'Visão geral', pricing: 'Preços' },
+}
+
+const IDEA_FIRST: Record<Locale, { tag: string; title: string }> = {
+  en: { tag: 'Focus App', title: 'Focal Arc Timer' },
+  zh: { tag: '效率应用', title: 'Focal Arc 专注计时器' },
+  ja: { tag: '集中アプリ', title: 'Focal Arc タイマー' },
+  ko: { tag: '집중 앱', title: 'Focal Arc 타이머' },
+  de: { tag: 'Fokus-App', title: 'Focal Arc Timer' },
+  fr: { tag: 'App de focus', title: 'Minuteur Focal Arc' },
+  es: { tag: 'App de enfoque', title: 'Temporizador Focal Arc' },
+  pt: { tag: 'App de foco', title: 'Temporizador Focal Arc' },
+}
+
+const IDEA_EXTRAS: Record<Locale, { tag: string; title: string; prompt: string }[]> = {
+  en: [
+    { tag: 'Hardware', title: 'Luma Desk Lamp', prompt: 'Luma is a minimal desk lamp that gently mirrors natural daylight throughout your workday.' },
+    { tag: 'SaaS Tool', title: 'Pulse Weekly Digest', prompt: 'Pulse turns scattered commits and meeting notes into a crisp two-minute weekly team brief.' },
+  ],
+  zh: [
+    { tag: '硬件新品', title: 'Luma 智能台灯', prompt: 'Luma 是一盏能随自然日光自动调节色温与亮度的极简桌面台灯，守护全天候阅读舒适感。' },
+    { tag: 'SaaS 工具', title: 'Pulse 团队周报助手', prompt: 'Pulse 将分散的提交记录与会议纪要自动浓缩为 2 分钟团队周报，让异步协作清晰有序。' },
+  ],
+  ja: [
+    { tag: 'ハードウェア', title: 'Luma デスクライト', prompt: 'Luma は自然光の変化に合わせて色温度と明るさを調整する、ミニマルな卓上ライトです。' },
+    { tag: 'SaaS ツール', title: 'Pulse 週次レポート', prompt: 'Pulse は散らばったコミット記録と議事録を、2 分で読める週次レポートにまとめます。' },
+  ],
+  ko: [
+    { tag: '하드웨어', title: 'Luma 데스크 램프', prompt: 'Luma는 하루 종일 자연광의 색온도와 밝기를 따라가는 미니멀한 탁상 조명입니다.' },
+    { tag: 'SaaS 도구', title: 'Pulse 주간 보고서', prompt: 'Pulse는 흩어진 커밋과 회의록을 2분 분량의 팀 주간 보고서로 정리해 줍니다.' },
+  ],
+  de: [
+    { tag: 'Hardware', title: 'Luma Schreibtischlampe', prompt: 'Luma ist eine minimalistische Tischlampe, die Tageslichtfarbe und Helligkeit sanft im Tagesverlauf anpasst.' },
+    { tag: 'SaaS-Tool', title: 'Pulse Wochenbericht', prompt: 'Pulse fasst verstreute Commits und Meetingnotizen zu einem klaren, zweiminütigen Team-Wochenbericht zusammen.' },
+  ],
+  fr: [
+    { tag: 'Matériel', title: 'Lampe de bureau Luma', prompt: 'Luma est une lampe minimaliste qui ajuste doucement la couleur et l’intensité de la lumière au rythme du jour.' },
+    { tag: 'Outil SaaS', title: 'Synthèse Pulse', prompt: 'Pulse transforme les commits et notes de réunion dispersés en un rapport hebdomadaire clair de deux minutes.' },
+  ],
+  es: [
+    { tag: 'Hardware', title: 'Lámpara de escritorio Luma', prompt: 'Luma es una lámpara minimalista que adapta suavemente la temperatura y el brillo de la luz a la luz natural del día.' },
+    { tag: 'Herramienta SaaS', title: 'Resumen Pulse', prompt: 'Pulse convierte commits dispersos y notas de reunión en un resumen semanal claro de dos minutos.' },
+  ],
+  pt: [
+    { tag: 'Hardware', title: 'Candeeiro de secretária Luma', prompt: 'Luma é um candeeiro minimalista que acompanha suavemente a cor e o brilho da luz natural ao longo do dia.' },
+    { tag: 'Ferramenta SaaS', title: 'Resumo semanal Pulse', prompt: 'O Pulse transforma commits dispersos e notas de reunião num resumo semanal claro de dois minutos.' },
+  ],
+}
+
 async function readConfig() {
   const response = await fetch('/api/config')
   if (!response.ok) throw new Error('Config unavailable')
@@ -55,8 +112,12 @@ export function StudioApp() {
   const ownerMedia = config?.media?.ownerFirstRun === true
   const live = hasLive && !showSample && (!ownerMedia || kind === 'launch-assistant')
   const locked = Boolean(busy || exporting)
-  const allowTools = Boolean(config?.signedIn && (!officialDemo ||
-    (config.protected && config.access === 'code' && config.mode === 'demo' && !config.media?.requested)))
+  // Demo sample preview is open on non-protected sites; the access code only gates TEST_PROTECTION sites.
+  const allowTools = Boolean(config && (
+    (!config.protected && !officialDemo) ||
+    (config.signedIn && (!officialDemo ||
+      (config.protected && config.access === 'code' && config.mode === 'demo' && !config.media?.requested)))
+  ))
   const growthAvailable = officialLaunchLink && installed('a7s')
   const home = officialDemo && !(studio && allowTools)
   const resultArea = useRef<HTMLElement>(null)
@@ -264,10 +325,8 @@ export function StudioApp() {
     if (switchPublicLocale(next)) return
     setLocale(next)
     const url = new URL(location.href)
-    if (url.searchParams.has('lang')) {
-      url.searchParams.set('lang', next)
-      history.replaceState(history.state, '', url)
-    }
+    url.searchParams.set('lang', next)
+    history.replaceState(history.state, '', url)
     try { window.localStorage.setItem('starter.language', next) } catch { /* Optional preference. */ }
   }
 
@@ -354,8 +413,12 @@ export function StudioApp() {
           <span className="mode-label">{live ? ui.live : text.tag}</span>
         </> : <Brand locale={locale} official={officialDemo} />}
         <div id="account-tools" />
-        {installed('a7s') && config?.ownerSetup && !officialDemo &&
-          <a className="text-button owner-link" href={`/starter-owner?lang=${locale}`}>{text.analytics}</a>}
+        {installed('marketing') && !officialDemo && (
+          <nav aria-label={text.workspace} className="flex items-center gap-3 text-xs text-muted-foreground">
+            <a className="hover:text-foreground" href={`/landing?lang=${locale}`}>{STUDIO_NAV_LABELS[locale].landing}</a>
+            <a className="hover:text-foreground" href={`/pricing?lang=${locale}`}>{STUDIO_NAV_LABELS[locale].pricing}</a>
+          </nav>
+        )}
         {language}{signOut}
       </header>
       <main className={`main-content${current && !live ? ' has-result' : ''}`}>
@@ -388,10 +451,13 @@ export function StudioApp() {
                       event.currentTarget.form?.requestSubmit()
                   }} maxLength={500} required placeholder={text.placeholder} disabled={busy} rows={3} />
                 <div className="tools">
-                  <ImportBrief locale={locale} limit={500} disabled={busy}
-                    change={value => { setIntro(value); introInput.current?.focus() }} />
-                  <button type="button" className="text-button" disabled={busy}
-                    onClick={() => { setIntro(text.samplePrompt); introInput.current?.focus() }}>{text.useExample}</button>
+                  <div className="flex items-center gap-2">
+                    <ImportBrief locale={locale} limit={500} disabled={busy}
+                      change={value => { setIntro(value); introInput.current?.focus() }} />
+                    <span className="h-4 w-px bg-border" aria-hidden="true" />
+                    <button type="button" className="text-button" disabled={busy}
+                      onClick={() => { setIntro(text.samplePrompt); introInput.current?.focus() }}>{text.useExample}</button>
+                  </div>
                   <span className="count">{intro.length} / 500</span>
                   <button type="submit" className="primary" disabled={locked || !intro.trim()} aria-busy={busy}>
                     {busy ? text.generating : text.generate}<Icon name="send" />
@@ -399,6 +465,26 @@ export function StudioApp() {
                 </div>
               </form>
               <p className="sample-notice">{text.sampleNotice} {ui.noCost}</p>
+              {!current && (
+                <section aria-label={text.examples} className="mt-5 grid gap-3 sm:grid-cols-3">
+                  {[
+                    { ...IDEA_FIRST[locale], prompt: text.samplePrompt },
+                    ...IDEA_EXTRAS[locale],
+                  ].map(card => (
+                    <button
+                      key={card.title}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => { setIntro(card.prompt); introInput.current?.focus() }}
+                      className="flex flex-col gap-1.5 rounded-[var(--radius-card)] border border-border/80 bg-card/70 p-4 text-left transition-colors hover:border-border-strong hover:bg-card"
+                    >
+                      <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">{card.tag}</span>
+                      <span className="text-sm font-medium text-foreground">{card.title}</span>
+                      <span className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">{card.prompt}</span>
+                    </button>
+                  ))}
+                </section>
+              )}
               {error && <p role="alert" className="error">{text[error]}</p>}
               {current && <section className="result" aria-label={text.preview} ref={resultArea} tabIndex={-1}>
                 <div className="result-top">
@@ -425,15 +511,6 @@ export function StudioApp() {
                   {exportStatus === 'downloadError' && <p className="error" role="alert">{text.downloadError}</p>}
                 </div>
               </section>}
-              {current && installed('a7s') && !officialDemo && config?.ownerSetup && !config.analytics && !skipAnalytics &&
-                <aside className="analytics-card">
-                  <h2>{text.analytics} <small>{text.optional}</small></h2><p>{text.analyticsHint}</p>
-                  <a href={`/starter-owner?lang=${locale}`}>{text.connect} ↗</a>
-                  <button type="button" className="text-button" onClick={() => {
-                    setSkipAnalytics(true)
-                    try { window.sessionStorage.setItem('starter.analyticsSkipped', 'true') } catch { /* Optional preference. */ }
-                  }}>{text.skip}</button>
-                </aside>}
             </>}
           </>}
       </main>

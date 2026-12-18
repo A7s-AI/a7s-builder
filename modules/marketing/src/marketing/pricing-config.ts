@@ -1,11 +1,26 @@
 import type { MarketingCopy } from './types'
 
+export type BillingCadence = 'weekly' | 'monthly' | 'quarterly' | 'yearly'
+
+export interface PublicProductDisplay {
+  name: string
+  description?: string
+  features?: string[]
+}
+
 export interface PublicPricingOffer {
   sku: string
   kind: 'subscription' | 'pack' | 'feature'
   /** Set to `false` to hide an offer that is not sold in `COMMERCE_CATALOG`. Defaults to `true`. */
   enabled?: boolean
   interval?: 'monthly' | 'yearly'
+  /** True billing cadence from catalog; prevents weekly/quarterly/yearly SKUs from rendering as monthly. */
+  cadence?: BillingCadence
+  /** Whether this SKU currently has a configured checkout channel. Defaults to `true`. */
+  available?: boolean
+  amountMinor?: number
+  currency?: string
+  display?: Record<string, PublicProductDisplay>
   priceDisplay: string
   /** Optional numeric monthly price used for exact yearly savings calculation (falls back to parsing `priceDisplay`). */
   monthlyPriceAmount?: number
@@ -93,6 +108,169 @@ export const publicPricingConfig: PublicPricingConfig = {
       units: 0,
     },
   },
+}
+
+export function minorUnitDivisor(currency: string): number {
+  const code = /^[A-Z]{3}$/.test(currency) ? currency : 'USD'
+  try {
+    const digits = new Intl.NumberFormat('en', { style: 'currency', currency: code }).resolvedOptions().maximumFractionDigits ?? 2
+    return 10 ** digits
+  } catch {
+    return 100
+  }
+}
+
+export function formatMinorCurrency(minor: number, currency: string, locale = 'en'): string {
+  const code = /^[A-Z]{3}$/.test(currency) ? currency : 'USD'
+  const divisor = minorUnitDivisor(code)
+  try {
+    const digits = Math.round(Math.log10(divisor))
+    return new Intl.NumberFormat(locale, {
+      style: 'currency',
+      currency: code,
+      minimumFractionDigits: minor % divisor === 0 ? 0 : Math.min(digits, 2),
+      maximumFractionDigits: digits,
+    }).format(minor / divisor)
+  } catch {
+    return `${code} ${(minor / divisor).toFixed(2)}`
+  }
+}
+
+export function cadenceSuffix(
+  cadence: BillingCadence | undefined,
+  copy: Pick<MarketingCopy['pricing'], 'perMonth' | 'perWeek' | 'perQuarter' | 'perYear'>,
+): string {
+  switch (cadence) {
+    case 'weekly': return copy.perWeek
+    case 'quarterly': return copy.perQuarter
+    case 'yearly': return copy.perYear
+    default: return copy.perMonth
+  }
+}
+
+export interface LiveCatalogProductInput {
+  sku: string
+  kind: 'pack' | 'feature' | 'subscription'
+  amount: number
+  currency: string
+  units?: number
+  interval?: string
+  provider?: string
+  refs?: Record<string, string>
+  display?: Record<string, { name?: unknown; description?: unknown; features?: unknown }>
+}
+
+function cleanProductDisplay(raw: LiveCatalogProductInput['display']): Record<string, PublicProductDisplay> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const out: Record<string, PublicProductDisplay> = {}
+  for (const lang of ['en', 'zh', 'ja', 'ko', 'de', 'fr', 'es', 'pt']) {
+    const entry = raw[lang]
+    if (!entry || typeof entry.name !== 'string' || !entry.name.trim()) continue
+    const clean: PublicProductDisplay = { name: entry.name.trim().slice(0, 120) }
+    if (typeof entry.description === 'string' && entry.description.trim()) {
+      clean.description = entry.description.trim().slice(0, 300)
+    }
+    if (Array.isArray(entry.features)) {
+      const list = entry.features
+        .filter((f): f is string => typeof f === 'string' && f.trim().length > 0)
+        .map(f => f.trim().slice(0, 200))
+        .slice(0, 12)
+      if (list.length) clean.features = list
+    }
+    out[lang] = clean
+  }
+  return Object.keys(out).length > 0 ? out : undefined
+}
+
+function normalizeCadence(value: unknown): BillingCadence {
+  return value === 'weekly' || value === 'quarterly' || value === 'yearly' ? value : 'monthly'
+}
+
+/**
+ * Pure mapper from parsed catalog products to public pricing cards.
+ * Preserves true cadence (weekly/monthly/quarterly/yearly), merchant display copy,
+ * and marks offers unavailable when their payment channel or product ref is missing.
+ */
+export function deriveOffersFromCatalogProducts(
+  products: readonly LiveCatalogProductInput[],
+  defaultProvider: string | undefined,
+  options?: { isChannelEnabled?: (provider: string) => boolean },
+): PublicPricingConfig['offers'] | null {
+  const isProductAvailable = (product: LiveCatalogProductInput): boolean => {
+    if (!options?.isChannelEnabled) return true
+    const provider = product.provider ?? defaultProvider
+    if (!provider) return false
+    const hasRef = Boolean(product.refs?.[provider])
+    return hasRef && options.isChannelEnabled(provider)
+  }
+
+  const subs = products.filter(p => p.kind === 'subscription' && p.amount > 0)
+  const monthlyCadenceSub = subs.find(p => normalizeCadence(p.interval) === 'monthly') ?? subs[0]
+  const yearlySub = subs.find(p => normalizeCadence(p.interval) === 'yearly' && p.sku !== monthlyCadenceSub?.sku)
+  const pack = products.find(p => p.kind === 'pack' && p.amount > 0)
+  const feature = products.find(p => p.kind === 'feature' && p.amount > 0)
+
+  const offers: PublicPricingConfig['offers'] = {}
+  if (monthlyCadenceSub) {
+    const cadence = normalizeCadence(monthlyCadenceSub.interval)
+    const currency = monthlyCadenceSub.currency
+    const display = cleanProductDisplay(monthlyCadenceSub.display)
+    const subOffer: PublicPricingOffer = {
+      sku: monthlyCadenceSub.sku,
+      kind: 'subscription',
+      enabled: true,
+      interval: cadence === 'yearly' ? 'yearly' : 'monthly',
+      cadence,
+      available: isProductAvailable(monthlyCadenceSub),
+      amountMinor: monthlyCadenceSub.amount,
+      currency,
+      ...(display ? { display } : {}),
+      priceDisplay: formatMinorCurrency(monthlyCadenceSub.amount, currency),
+      monthlyPriceAmount: monthlyCadenceSub.amount / minorUnitDivisor(currency),
+      units: monthlyCadenceSub.units ?? 0,
+      featured: true,
+    }
+    if (
+      cadence === 'monthly' &&
+      yearlySub &&
+      yearlySub.currency === currency &&
+      isProductAvailable(yearlySub)
+    ) {
+      subOffer.yearlySku = yearlySub.sku
+      subOffer.yearlyPriceAmount = yearlySub.amount / minorUnitDivisor(currency)
+      subOffer.yearlyPriceUnit = 'year'
+    }
+    offers.subscription = subOffer
+  }
+  if (pack) {
+    const display = cleanProductDisplay(pack.display)
+    offers.credits = {
+      sku: pack.sku,
+      kind: 'pack',
+      enabled: true,
+      available: isProductAvailable(pack),
+      amountMinor: pack.amount,
+      currency: pack.currency,
+      ...(display ? { display } : {}),
+      priceDisplay: formatMinorCurrency(pack.amount, pack.currency),
+      units: pack.units ?? 0,
+    }
+  }
+  if (feature) {
+    const display = cleanProductDisplay(feature.display)
+    offers.feature = {
+      sku: feature.sku,
+      kind: 'feature',
+      enabled: true,
+      available: isProductAvailable(feature),
+      amountMinor: feature.amount,
+      currency: feature.currency,
+      ...(display ? { display } : {}),
+      priceDisplay: formatMinorCurrency(feature.amount, feature.currency),
+      units: 0,
+    }
+  }
+  return offers.subscription || offers.credits || offers.feature ? offers : null
 }
 
 export function isOfferEnabled(offer?: PublicPricingOffer): offer is PublicPricingOffer {

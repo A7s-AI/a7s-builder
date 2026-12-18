@@ -164,7 +164,8 @@ function WaitlistPage() {
             )}
             <p className="mkt-status" style={{ opacity: 0.7 }}>
               {w.privacyLead}
-              <a href={publicHref('/privacy', locale)}>{w.privacyLink}</a>.
+              <a href={publicHref('/privacy', locale)}>{w.privacyLink}</a>
+              {locale === 'zh' || locale === 'ja' ? '。' : '.'}
             </p>
           </div>
         </div>

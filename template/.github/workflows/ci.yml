@@ -52,6 +52,9 @@ jobs:
       - name: Build Cloudflare Worker bundle
         run: pnpm run build
 
+      - name: Verify server and client bundle budgets
+        run: pnpm run budget:check
+
       - name: Test the built marketing site
         if: hashFiles('src/features/installed/marketing.ts') != ''
         env:

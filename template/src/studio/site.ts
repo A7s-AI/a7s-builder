@@ -1,4 +1,5 @@
 import type { SiteSeoConfig } from '../seo'
+import type { SiteThemeConfig } from '../theme'
 
 // Only these public settings cross the build boundary. The rest of the site settings stay on the server.
 declare const __OFFICIAL_DEMO__: boolean
@@ -12,3 +13,9 @@ export const testProtection = typeof __TEST_PROTECTION__ !== 'undefined' && __TE
 
 declare const __SITE_SEO__: SiteSeoConfig | undefined
 export const siteSeo: SiteSeoConfig = typeof __SITE_SEO__ !== 'undefined' && __SITE_SEO__ ? __SITE_SEO__ : {}
+
+declare const __SITE_THEME__: SiteThemeConfig | undefined
+export const siteTheme: SiteThemeConfig =
+  typeof __SITE_THEME__ !== 'undefined' && __SITE_THEME__
+    ? __SITE_THEME__
+    : { preset: officialDemo ? 'editorial-paper' : 'vercel', mode: 'system' }

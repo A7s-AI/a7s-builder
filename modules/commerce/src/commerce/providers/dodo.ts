@@ -167,6 +167,7 @@ export function dodoAdapter(mode: Mode, apiKey: string, secret: string, business
     const list = subscription ? recurringList : listExplicit ? explicitSubtotal : 0
     const evidenceIncomplete = !listExplicit && preTax === 0 && discountRules.length === 0
 
+    const receiptUrl = str(payment.invoice_url) || str(payment.receipt_url) || undefined
     return {
       type: 'payment', order: binding, amount: total, list, due: total,
       taxAmount: tax, netAmount: preTax, hasDiscount: discountRules.length > 0,
@@ -175,6 +176,7 @@ export function dodoAdapter(mode: Mode, apiKey: string, secret: string, business
       cycle: subscription ? String(starts) : 'one', subscription: subscriptionId || undefined,
       starts, expires, customer: str(nested(payment, 'customer').customer_id),
       portalLoginHash: await emailFingerprint(env, nested(payment, 'customer').email),
+      ...(receiptUrl ? { receiptUrl, receiptKind: payment.invoice_url ? 'invoice' as const : 'receipt' as const } : {}),
     }
   }
 
@@ -227,6 +229,44 @@ export function dodoAdapter(mode: Mode, apiKey: string, secret: string, business
     async portal(order, returnUrl) {
       const result = await call('/customers/' + segment(order.customer_ref!) + '/customer-portal/session?return_url=' + segment(returnUrl), {})
       return str(result.link)
+    },
+    async refund(input) {
+      const result = await call(
+        '/refunds',
+        {
+          payment_id: input.paymentRef,
+          reason: input.reason.slice(0, 200),
+        },
+        input.idempotencyKey,
+      )
+      const refundRef = str(result.refund_id)
+      if (!refundRef) throw invalid()
+      return {
+        refundRef,
+        status: str(result.status) === 'succeeded' ? 'succeeded' : 'pending',
+      }
+    },
+    async cancelSubscription(order, idempotencyKey) {
+      if (!order.subscription_ref) return
+      await api(
+        base,
+        '/subscriptions/' + segment(order.subscription_ref),
+        {
+          Authorization: 'Bearer ' + apiKey,
+          'Content-Type': 'application/json',
+          'Idempotency-Key': idempotencyKey,
+        },
+        { method: 'PATCH', body: JSON.stringify({ cancel_at_next_billing_date: true }) },
+      )
+    },
+    async fetchReceiptUrl(paymentRef) {
+      const payment = await call('/payments/' + segment(paymentRef))
+      if (payment.business_id !== business) return null
+      const invoiceUrl = str(payment.invoice_url)
+      if (invoiceUrl) return { url: invoiceUrl, kind: 'invoice' }
+      const receiptUrl = str(payment.receipt_url)
+      if (receiptUrl) return { url: receiptUrl, kind: 'receipt' }
+      return null
     },
   }
 }

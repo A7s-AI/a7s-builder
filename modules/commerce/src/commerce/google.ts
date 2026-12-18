@@ -2,66 +2,25 @@ import {
   assertUserActive, emailAddress, issueSessionForUser, loginHash, redeemLogin, scopeGuard,
   type AccountContext, type IdentityEnv,
 } from './accounts.ts'
-import { bytes, CommerceError, digest, now, same, sql, token, validToken, type Database } from './db.ts'
+import { oauthBindingCookieName, oneTapBindingCookieName } from './cookie-name.ts'
+import { CommerceError, digest, now, same, sql, token, validToken, type Database } from './db.ts'
 import { locale } from './messages.ts'
+import {
+  buildOidcAuthorizeUrl, exchangeOidcCode, generatePkcePair, JwksCache, verifyOidcIdToken,
+} from './oidc.ts'
 import { destination } from './return.ts'
 
 const callback = '/api/commerce/google/callback'
-const binding = '__Host-starter_signin'
 const issuer = 'https://accounts.google.com'
+const authEndpoint = 'https://accounts.google.com/o/oauth2/v2/auth'
+const tokenEndpoint = 'https://oauth2.googleapis.com/token'
 const certsUrl = 'https://www.googleapis.com/oauth2/v3/certs'
 const failed = () => new CommerceError('invalid_link', 401)
 
-type GoogleJwk = JsonWebKey & { kid: string; alg?: string; use?: string }
-interface JwksCacheEntry {
-  keys: GoogleJwk[]
-  expiresAt: number
-  fetchedAt: number
-}
-
-let jwksCache: JwksCacheEntry | null = null
+const googleJwks = new JwksCache(certsUrl)
 
 export function clearGoogleJwksCache() {
-  jwksCache = null
-}
-
-function parseMaxAge(header: string | null): number {
-  if (!header) return 300
-  const match = /(?:^|,)\s*max-age=(\d+)/i.exec(header)
-  const parsed = match ? Number(match[1]) : 300
-  if (!Number.isSafeInteger(parsed)) return 300
-  return Math.max(60, Math.min(parsed, 3600))
-}
-
-async function fetchGoogleJwks(forceRefresh = false, currentEpoch = now()): Promise<GoogleJwk[]> {
-  if (!forceRefresh && jwksCache && currentEpoch < jwksCache.expiresAt) {
-    return jwksCache.keys
-  }
-  const response = await fetch(certsUrl, {
-    redirect: 'error',
-    signal: AbortSignal.timeout(8000),
-  })
-  if (!response.ok) throw failed()
-  const payload = await response.json() as { keys?: GoogleJwk[] }
-  if (!Array.isArray(payload.keys)) throw failed()
-  const ttl = parseMaxAge(response.headers.get('Cache-Control'))
-  jwksCache = {
-    keys: payload.keys,
-    expiresAt: currentEpoch + ttl,
-    fetchedAt: currentEpoch,
-  }
-  return jwksCache.keys
-}
-
-async function resolveGoogleKey(kid: string): Promise<GoogleJwk | undefined> {
-  const matches = (keys: GoogleJwk[]) =>
-    keys.find(k => k.kid === kid && k.kty === 'RSA' && k.use === 'sig' && k.alg === 'RS256')
-  const cachedKeys = await fetchGoogleJwks(false)
-  const hit = matches(cachedKeys)
-  if (hit) return hit
-  // Force-refresh once on kid miss to handle upstream key rotation seamlessly.
-  const refreshedKeys = await fetchGoogleJwks(true)
-  return matches(refreshedKeys)
+  googleJwks.clear()
 }
 
 export function googleEnabled(env: IdentityEnv) {
@@ -74,19 +33,24 @@ export function googleOneTapClientId(env: IdentityEnv) {
   }
 }
 
-// Keep One Tap independent of a pending OAuth redirect or explicit account link.
-const oneTapBinding = '__Host-starter_one_tap'
-const oneTapCookie = (secret: string) =>
-  `${oneTapBinding}=${secret}; Path=/; Max-Age=${secret ? 600 : 0}; Secure; HttpOnly; SameSite=Strict`
+const oneTapCookie = (secret: string, env?: IdentityEnv) =>
+  `${oneTapBindingCookieName(env)}=${secret}; Path=/; Max-Age=${secret ? 600 : 0}; Secure; HttpOnly; SameSite=Strict`
 
-function readBinding(request: Request, name: string) {
-  return request.headers.get('Cookie')?.split(';').map(part => part.trim())
-    .find(part => part.startsWith(name + '='))?.slice(name.length + 1)
+const oauthCookie = (secret: string, env?: IdentityEnv) =>
+  `${oauthBindingCookieName(env)}=${secret}; Path=/; Max-Age=${secret ? 600 : 0}; Secure; HttpOnly; SameSite=Lax`
+
+function readBinding(request: Request, names: readonly string[]) {
+  const parts = request.headers.get('Cookie')?.split(';').map(part => part.trim()) ?? []
+  for (const name of names) {
+    const found = parts.find(part => part.startsWith(name + '='))?.slice(name.length + 1)
+    if (found) return found
+  }
+  return undefined
 }
 
-export async function beginGoogleOneTap(db: Database, request: Request) {
-  // Tabs share a short-lived browser binding but each gets its own single-use nonce.
-  const existing = readBinding(request, oneTapBinding)
+export async function beginGoogleOneTap(db: Database, request: Request, env?: IdentityEnv) {
+  const cookieName = oneTapBindingCookieName(env)
+  const existing = readBinding(request, [cookieName, '__Host-starter_one_tap'])
   const verifier = validToken(existing) ? existing : token()
   const nonce = token()
   await db.batch([
@@ -94,41 +58,45 @@ export async function beginGoogleOneTap(db: Database, request: Request) {
     sql(db, `INSERT INTO starter_oauth_requests (state_hash, binding_hash, expires, language, destination)
       VALUES (?, ?, unixepoch()+600, 'en', 'one-tap')`, await digest('one-tap:' + nonce), await digest(verifier)),
   ])
-  return { nonce, cookie: oneTapCookie(verifier) }
+  return { nonce, cookie: oneTapCookie(verifier, env) }
 }
 
 export async function finishGoogleOneTap(db: Database, env: IdentityEnv, request: Request, data: Record<string, unknown>, headers: HeadersInit) {
   const client = googleOneTapClientId(env)
-  const verifier = readBinding(request, oneTapBinding)
+  const verifier = readBinding(request, [oneTapBindingCookieName(env), '__Host-starter_one_tap'])
   const { nonce, credential } = data
   if (!client || !validToken(verifier) || !validToken(nonce)) throw failed()
-  // Consume before fetching keys. A given challenge can authorize only one verification attempt.
   const flow = await sql(db, `DELETE FROM starter_oauth_requests WHERE state_hash = ? AND binding_hash = ?
     AND destination = 'one-tap' AND expires > unixepoch() RETURNING 1`,
     await digest('one-tap:' + nonce), await digest(verifier)).first()
   if (!flow) throw failed()
-  const identity = await googleIdentity(credential, client, nonce).catch(() => { throw failed() })
+  const identity = await verifyOidcIdToken({
+    idToken: credential,
+    jwks: googleJwks,
+    validIssuers: [issuer, 'accounts.google.com'],
+    clientId: client,
+    expectedNonce: nonce,
+    requireVerifiedEmail: true,
+  }).catch(() => { throw failed() })
   const subjectHash = await loginHash(env, 'google:' + identity.sub)
   const result = new Headers(headers)
-  result.append('Set-Cookie', oneTapCookie(''))
-  result.append('Set-Cookie', await googleSession(db, subjectHash, new URL(request.url), request))
+  result.append('Set-Cookie', oneTapCookie('', env))
+  result.append('Set-Cookie', await googleSession(db, env, subjectHash, new URL(request.url), request, identity.email))
   return Response.json({ signedIn: true }, { headers: result })
 }
 
-const cookie = (secret: string) =>
-  `${binding}=${secret}; Path=/; Max-Age=${secret ? 600 : 0}; Secure; HttpOnly; SameSite=Lax`
-
 export async function beginGoogle(db: Database, env: IdentityEnv, request: Request, data: Record<string, unknown>) {
   const state = token()
-  const verifier = token()
-  const challenge = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes(verifier)))))
-    .replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
-  const url = new URL('/o/oauth2/v2/auth', issuer)
-  url.search = new URLSearchParams({
-    response_type: 'code', scope: 'openid email', client_id: env.COMMERCE_GOOGLE_ID!,
-    redirect_uri: new URL(callback, request.url).href, state, nonce: await digest('nonce:' + verifier),
-    code_challenge: challenge, code_challenge_method: 'S256', prompt: 'select_account',
-  }).toString()
+  const pkce = await generatePkcePair()
+  const url = buildOidcAuthorizeUrl({
+    authorizationEndpoint: authEndpoint,
+    clientId: env.COMMERCE_GOOGLE_ID!,
+    redirectUri: new URL(callback, request.url).href,
+    state,
+    nonce: await digest('nonce:' + pkce.verifier),
+    pkce,
+    prompt: 'select_account',
+  })
   const key = await loginHash(env, 'google-rate:' + Math.floor(now() / 900) + ':' + (request.headers.get('CF-Connecting-IP') ?? 'local'))
   const results = await db.batch([
     sql(db, 'DELETE FROM starter_oauth_requests WHERE expires <= unixepoch()'),
@@ -136,11 +104,11 @@ export async function beginGoogle(db: Database, env: IdentityEnv, request: Reque
     sql(db, `INSERT INTO starter_login_rate VALUES (?, 1, unixepoch()+1800)
       ON CONFLICT(bucket) DO UPDATE SET hits = MIN(hits + 1, 31)`, key),
     sql(db, `INSERT INTO starter_oauth_requests SELECT ?, ?, unixepoch()+600, ?, ?
-      WHERE (SELECT hits FROM starter_login_rate WHERE bucket = ?) <= 30`, await digest(state), await digest(verifier),
+      WHERE (SELECT hits FROM starter_login_rate WHERE bucket = ?) <= 30`, await digest(state), await digest(pkce.verifier),
     locale(data.language), destination(data.returnTo), key),
   ]) as { meta: { changes: number } }[]
   if (!results[3].meta.changes) throw new CommerceError('rate_limited', 429, 900)
-  return { url: url.href, cookie: cookie(verifier) }
+  return { url, cookie: oauthCookie(pkce.verifier, env) }
 }
 
 /**
@@ -171,18 +139,20 @@ export async function beginGoogleLink(
   }
 
   const state = token()
-  const verifier = token()
-  const challenge = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes(verifier)))))
-    .replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
-  const url = new URL('/o/oauth2/v2/auth', issuer)
-  url.search = new URLSearchParams({
-    response_type: 'code', scope: 'openid email', client_id: env.COMMERCE_GOOGLE_ID!,
-    redirect_uri: new URL(callback, request.url).href, state, nonce: await digest('nonce:' + verifier),
-    code_challenge: challenge, code_challenge_method: 'S256', prompt: 'select_account', login_hint: address,
-  }).toString()
+  const pkce = await generatePkcePair()
+  const url = buildOidcAuthorizeUrl({
+    authorizationEndpoint: authEndpoint,
+    clientId: env.COMMERCE_GOOGLE_ID!,
+    redirectUri: new URL(callback, request.url).href,
+    state,
+    nonce: await digest('nonce:' + pkce.verifier),
+    pkce,
+    prompt: 'select_account',
+    loginHint: address,
+  })
 
   const stateHash = await digest(state)
-  const verifierHash = await digest(verifier)
+  const verifierHash = await digest(pkce.verifier)
   const linkMarker = `link:${context.userId}:${expectedHash}`
   const results = await db.batch([
     sql(db, 'DELETE FROM starter_oauth_requests WHERE expires <= unixepoch()'),
@@ -190,33 +160,7 @@ export async function beginGoogleLink(
       stateHash, verifierHash, locale(data.language), linkMarker, ...guard.values),
   ]) as { meta: { changes: number } }[]
   if (!results[1].meta.changes) throw new CommerceError('scope_changed', 409)
-  return { url: url.href, cookie: cookie(verifier) }
-}
-
-function decode(value: string) {
-  return Uint8Array.from(atob(value.replaceAll('-', '+').replaceAll('_', '/')), char => char.charCodeAt(0))
-}
-
-async function googleIdentity(idToken: unknown, client: string, expectedNonce: string): Promise<{ sub: string; email?: string }> {
-  if (typeof idToken !== 'string' || idToken.length > 16384) throw failed()
-  const segments = idToken.split('.')
-  if (segments.length !== 3) throw failed()
-  const [header, body, signature] = segments
-  const parse = (segment: string) => JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(decode(segment)))
-  const { alg, kid, crit } = parse(header)
-  if (alg !== 'RS256' || typeof kid !== 'string' || !kid || crit !== undefined) throw failed()
-  const key = await resolveGoogleKey(kid)
-  if (!key) throw failed()
-  const algorithm = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }
-  const imported = await crypto.subtle.importKey('jwk', key, algorithm, false, ['verify'])
-  if (!await crypto.subtle.verify(algorithm, imported, decode(signature), bytes(header + '.' + body))) throw failed()
-  const { iss, sub, aud, azp, exp, iat, nonce, email_verified, email } = parse(body)
-  if (![issuer, 'accounts.google.com'].includes(iss) || aud !== client || (azp !== undefined && azp !== client) ||
-    !Number.isSafeInteger(exp) || exp <= now() || !Number.isSafeInteger(iat) || iat > now() + 60 || iat < now() - 660 ||
-    typeof sub !== 'string' || !sub || sub.length > 255 || email_verified !== true || nonce !== expectedNonce) {
-    throw failed()
-  }
-  return { sub, email: typeof email === 'string' ? email : undefined }
+  return { url, cookie: oauthCookie(pkce.verifier, env) }
 }
 
 function isMissingTable(error: unknown, table: string): boolean {
@@ -227,10 +171,13 @@ export async function finishGoogle(db: Database, env: IdentityEnv, request: Requ
   const url = new URL(request.url)
   const target = new URL('/account', url)
   const result = new Headers(headers)
-  result.append('Set-Cookie', cookie(''))
+  result.append('Set-Cookie', oauthCookie('', env))
+  let flowLanguage = 'en'
+  let flowReturnTo = '/account'
+  let isLink = false
   try {
     const state = url.searchParams.get('state')
-    const verifier = readBinding(request, binding)
+    const verifier = readBinding(request, [oauthBindingCookieName(env), '__Host-starter_signin'])
     if (!validToken(state) || !validToken(verifier)) throw failed()
     const flow = await sql(db, `DELETE FROM starter_oauth_requests WHERE state_hash = ? AND binding_hash = ?
       AND expires > unixepoch() RETURNING language, destination`, await digest(state), await digest(verifier))
@@ -238,26 +185,31 @@ export async function finishGoogle(db: Database, env: IdentityEnv, request: Requ
     if (!flow) throw failed()
     target.searchParams.set('lang', locale(flow.language))
     const isLinkFlow = flow.destination.startsWith('link:')
-    if (!isLinkFlow) {
-      target.searchParams.set('returnTo', destination(flow.destination))
-    } else {
-      target.searchParams.set('returnTo', '/account#sessions')
-    }
+    isLink = isLinkFlow
+    flowLanguage = locale(flow.language)
+    flowReturnTo = isLinkFlow ? '/account/security' : destination(flow.destination)
+    target.searchParams.set('returnTo', flowReturnTo)
     const code = url.searchParams.get('code')
     if (!code || code.length > 4096 || url.searchParams.has('error')) throw failed()
-    const response = await fetch('https://oauth2.googleapis.com/token', {
-      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
-      body: new URLSearchParams({
-        code, code_verifier: verifier, client_id: env.COMMERCE_GOOGLE_ID!, client_secret: env.COMMERCE_GOOGLE_SECRET!,
-        redirect_uri: new URL(callback, url).href, grant_type: 'authorization_code',
-      }),
+    const tokens = await exchangeOidcCode({
+      tokenEndpoint,
+      code,
+      clientId: env.COMMERCE_GOOGLE_ID!,
+      clientSecret: env.COMMERCE_GOOGLE_SECRET!,
+      redirectUri: new URL(callback, url).href,
+      codeVerifier: verifier,
     })
-    if (!response.ok) throw failed()
-    const identity = await googleIdentity((await response.json()).id_token, env.COMMERCE_GOOGLE_ID!, await digest('nonce:' + verifier))
+    const identity = await verifyOidcIdToken({
+      idToken: tokens.idToken,
+      jwks: googleJwks,
+      validIssuers: [issuer, 'accounts.google.com'],
+      clientId: env.COMMERCE_GOOGLE_ID!,
+      expectedNonce: await digest('nonce:' + verifier),
+      requireVerifiedEmail: true,
+    })
     const subjectHash = await loginHash(env, 'google:' + identity.sub)
 
     if (isLinkFlow) {
-      // Explicit verified same-email linking flow initiated by a signed-in email owner.
       const [, targetUserId, expectedEmailHash] = flow.destination.split(':')
       if (!targetUserId || !expectedEmailHash || !identity.email) throw failed()
       const googleEmailHash = await loginHash(env, 'email:' + emailAddress(identity.email))
@@ -278,15 +230,17 @@ export async function finishGoogle(db: Database, env: IdentityEnv, request: Requ
 
       const existingLink = await sql(db, `SELECT user_id FROM starter_identities
         WHERE provider = 'google' AND subject_hash = ?`, subjectHash).first<{ user_id: string }>()
-      if (existingLink && existingLink.user_id !== targetUserId) {
+      const existingStandalone = await sql(db, 'SELECT id FROM starter_users WHERE login_hash = ?', 'google:' + subjectHash)
+        .first<{ id: string }>()
+      const belongsToStandalone = Boolean(
+        existingLink && existingStandalone && existingLink.user_id === existingStandalone.id,
+      )
+      if (existingLink && existingLink.user_id !== targetUserId && !belongsToStandalone) {
         target.searchParams.set('auth', 'link_conflict')
         result.set('Location', target.href)
         return new Response(null, { status: 303, headers: result })
       }
-      const existingStandalone = await sql(db, 'SELECT id FROM starter_users WHERE login_hash = ?', 'google:' + subjectHash)
-        .first<{ id: string }>()
       if (existingStandalone && existingStandalone.id !== targetUserId) {
-        // Only allow merging an unused standalone Google stub with zero orders/tasks/teams.
         const hasActivity = await sql(db, `SELECT 1 FROM starter_orders WHERE buyer_id = ?
           UNION ALL SELECT 1 FROM starter_tasks WHERE actor = ?
           UNION ALL SELECT 1 FROM starter_members m JOIN starter_accounts a ON a.id = m.account_id WHERE m.user_id = ? AND a.kind = 'team'
@@ -300,6 +254,7 @@ export async function finishGoogle(db: Database, env: IdentityEnv, request: Requ
           sql(db, 'DELETE FROM starter_sessions WHERE user_id = ?', existingStandalone.id),
           sql(db, 'DELETE FROM starter_agent_tokens WHERE user_id = ?', existingStandalone.id),
           sql(db, 'UPDATE starter_users SET login_hash = ? WHERE id = ?', 'merged:' + crypto.randomUUID(), existingStandalone.id),
+          sql(db, "DELETE FROM starter_identities WHERE provider = 'google' AND user_id = ?", existingStandalone.id),
           sql(db, `INSERT OR REPLACE INTO starter_identities(provider, subject_hash, user_id, email_hash, created_at)
             VALUES ('google', ?, ?, ?, ?)`, subjectHash, targetUserId, expectedEmailHash, now()),
         ])
@@ -307,24 +262,37 @@ export async function finishGoogle(db: Database, env: IdentityEnv, request: Requ
         await sql(db, `INSERT OR REPLACE INTO starter_identities(provider, subject_hash, user_id, email_hash, created_at)
           VALUES ('google', ?, ?, ?, ?)`, subjectHash, targetUserId, expectedEmailHash, now()).run()
       }
-      result.append('Set-Cookie', await issueSessionForUser(db, targetUserId, url, request))
+      result.append('Set-Cookie', await issueSessionForUser(db, targetUserId, url, request, env))
       target.searchParams.set('auth', 'linked')
       result.set('Location', target.href)
       return new Response(null, { status: 303, headers: result })
     }
 
-    result.append('Set-Cookie', await googleSession(db, subjectHash, url, request))
+    result.append('Set-Cookie', await googleSession(db, env, subjectHash, url, request, identity.email))
     target.searchParams.set('auth', 'complete')
   } catch {
+    if (!isLink) {
+      const failTarget = new URL('/sign-in', url)
+      failTarget.searchParams.set('lang', flowLanguage)
+      failTarget.searchParams.set('auth', 'failed')
+      if (flowReturnTo !== '/account') failTarget.searchParams.set('returnTo', flowReturnTo)
+      result.set('Location', failTarget.href)
+      return new Response(null, { status: 303, headers: result })
+    }
     target.searchParams.set('auth', 'failed')
   }
   result.set('Location', target.href)
   return new Response(null, { status: 303, headers: result })
 }
 
-async function googleSession(db: Database, subjectHash: string, url: URL, request: Request) {
-  // Standard Google sign-in: ONLY follow an explicitly verified link in starter_identities.
-  // Never auto-merge based on an OAuth email claim alone.
+async function googleSession(
+  db: Database,
+  env: IdentityEnv,
+  subjectHash: string,
+  url: URL,
+  request: Request,
+  verifiedEmail?: string,
+) {
   let linkedUser: { user_id: string } | null = null
   try {
     linkedUser = await sql(db, `SELECT user_id FROM starter_identities
@@ -333,8 +301,32 @@ async function googleSession(db: Database, subjectHash: string, url: URL, reques
     if (!isMissingTable(error, 'starter_identities')) throw error
   }
 
-  if (linkedUser) return issueSessionForUser(db, linkedUser.user_id, url, request)
+  if (linkedUser) {
+    const cookie = await issueSessionForUser(db, linkedUser.user_id, url, request, env)
+    if (verifiedEmail) await recordGoogleEmailHash(db, env, linkedUser.user_id, subjectHash, verifiedEmail)
+    return cookie
+  }
   const login = token()
   await sql(db, 'INSERT INTO starter_login_links VALUES (?, ?, ?, NULL)', await digest(login), 'google:' + subjectHash, now() + 60).run()
-  return redeemLogin(db, login, url, request)
+  const cookie = await redeemLogin(db, login, url, request, env)
+  if (verifiedEmail) {
+    const created = await sql(db, 'SELECT id FROM starter_users WHERE login_hash = ?', 'google:' + subjectHash)
+      .first<{ id: string }>()
+    if (created) await recordGoogleEmailHash(db, env, created.id, subjectHash, verifiedEmail)
+  }
+  return cookie
+}
+
+async function recordGoogleEmailHash(db: Database, env: IdentityEnv, userId: string, subjectHash: string, email: string) {
+  try {
+    const emailHash = await loginHash(env, 'email:' + emailAddress(email))
+    await db.batch([
+      sql(db, `INSERT OR IGNORE INTO starter_identities(provider, subject_hash, user_id, email_hash, created_at)
+        VALUES ('google', ?, ?, ?, ?)`, subjectHash, userId, emailHash, now()),
+      sql(db, `UPDATE starter_identities SET email_hash = ?
+        WHERE provider = 'google' AND subject_hash = ? AND user_id = ?`, emailHash, subjectHash, userId),
+    ])
+  } catch (error) {
+    if (!isMissingTable(error, 'starter_identities')) throw error
+  }
 }

@@ -905,3 +905,65 @@ test('real repository CHANGELOG.md and release state pass check and extract v1.0
   )
   assert.ok(cliNotes.includes('Compare with v1.0.1'))
 })
+
+test('parseChangeset and prepareRelease support optional upgrade frontmatter blocks and prepend UPGRADING.md', async t => {
+  const card = parseChangeset(
+    [
+      '---',
+      'type: feat',
+      'bump: minor',
+      'upgrade:',
+      '  action: "Adopt theme tokens & resolve #123 upgrade path."',
+      '  files:',
+      '    - src/styles/tokens.css',
+      '    - src/routes/__root.tsx',
+      '  handoff:',
+      '    - Run pnpm install --frozen-lockfile and pnpm run build.',
+      '---',
+      '',
+      'Added semantic OKLCH theme presets and modular kernel hooks.',
+    ].join('\n'),
+    'theme-kernel.md',
+  )
+  assert.equal(card.upgrade?.action, 'Adopt theme tokens & resolve #123 upgrade path.')
+  assert.deepEqual(card.upgrade?.files, ['src/styles/tokens.css', 'src/routes/__root.tsx'])
+  assert.deepEqual(card.upgrade?.handoff, ['Run pnpm install --frozen-lockfile and pnpm run build.'])
+
+  const dir = await createFixedRepoFixture(t, '1.1.3')
+  await writeFile(
+    join(dir, 'UPGRADING.md'),
+    '# Upgrading an A7s Builder Project\n\n## Agent Upgrade Protocol\n\n1. Inspect starter.json.\n\n---\n\n## v1.1.3\n\nReleased 2026-12-17\n\n- **Action required**: Optional.\n',
+    'utf8',
+  )
+  await writeFile(
+    join(dir, '.changesets', 'theme-kernel.md'),
+    [
+      '---',
+      'type: feat',
+      'bump: minor',
+      'upgrade:',
+      '  action: "Adopt theme tokens & resolve #123 upgrade path."',
+      '  files:',
+      '    - src/styles/tokens.css',
+      '  handoff:',
+      '    - Run pnpm run build.',
+      '---',
+      '',
+      'Added semantic OKLCH theme presets and modular kernel hooks.',
+    ].join('\n') + '\n',
+    'utf8',
+  )
+  commitFixture(dir, 'chore: add upgrading fixture and changeset')
+
+  const outcome = await prepareRelease({ repoRoot: dir, date: '2026-12-18' })
+  assert.equal(outcome.nextVersion, '1.2.0')
+  assert.ok(outcome.upgradingSection?.includes('## v1.2.0'))
+
+  const updatedUpgrading = await readFile(join(dir, 'UPGRADING.md'), 'utf8')
+  const posProtocol = updatedUpgrading.indexOf('## Agent Upgrade Protocol')
+  const posNew = updatedUpgrading.indexOf('## v1.2.0')
+  const posOld = updatedUpgrading.indexOf('## v1.1.3')
+  assert.ok(posProtocol >= 0 && posNew > posProtocol && posOld > posNew, 'new version must prepend right before prior version heading')
+  assert.ok(updatedUpgrading.includes('`src/styles/tokens.css`'))
+  assert.ok(updatedUpgrading.includes('Run pnpm run build.'))
+})

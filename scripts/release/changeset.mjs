@@ -23,23 +23,96 @@ export function countEnglishSentences(line) {
   return count
 }
 
+function stripQuotes(raw) {
+  const trimmed = raw.trim()
+  if (trimmed.startsWith('"') || trimmed.startsWith("'")) {
+    const quote = trimmed[0]
+    let escaped = false
+    for (let i = 1; i < trimmed.length; i += 1) {
+      const ch = trimmed[i]
+      if (quote === '"' && ch === '\\' && !escaped) {
+        escaped = true
+        continue
+      }
+      if (ch === quote && !escaped) {
+        const trailing = trimmed.slice(i + 1).trim()
+        if (!trailing || trailing.startsWith('#')) {
+          return trimmed.slice(1, i).trim()
+        }
+        break
+      }
+      escaped = false
+    }
+  }
+  return trimmed.replace(/\s+#.*$/, '').trim()
+}
+
 function parseFrontmatter(block, id) {
   const fields = Object.create(null)
+  let upgradeBlock = null
+  let currentUpgradeListKey = null
+
   for (const rawLine of block.split('\n')) {
     const trimmed = rawLine.trim()
     if (!trimmed || trimmed.startsWith('#')) continue
+
+    const indent = rawLine.length - rawLine.trimStart().length
+
+    // Support optional structured `upgrade:` YAML block in frontmatter
+    if (indent > 0 && upgradeBlock !== null) {
+      if (trimmed.startsWith('- ') && currentUpgradeListKey) {
+        upgradeBlock[currentUpgradeListKey].push(stripQuotes(trimmed.slice(2).trim()))
+        continue
+      }
+      const colonIndex = trimmed.indexOf(':')
+      if (colonIndex === -1) {
+        throw new Error(`Changeset "${id}" has malformed upgrade frontmatter line: "${rawLine}".`)
+      }
+      const subKey = trimmed.slice(0, colonIndex).trim()
+      const subVal = trimmed.slice(colonIndex + 1).trim()
+      if (!['action', 'files', 'handoff'].includes(subKey)) {
+        throw new Error(`Changeset "${id}" has unsupported upgrade field "${subKey}". Expected action, files, or handoff.`)
+      }
+      if (subKey === 'action') {
+        currentUpgradeListKey = null
+        upgradeBlock.action = stripQuotes(subVal)
+      } else {
+        upgradeBlock[subKey] ??= []
+        if (subVal) {
+          currentUpgradeListKey = null
+          upgradeBlock[subKey].push(stripQuotes(subVal))
+        } else {
+          currentUpgradeListKey = subKey
+        }
+      }
+      continue
+    }
+
+    currentUpgradeListKey = null
     const colonIndex = trimmed.indexOf(':')
     if (colonIndex === -1) {
       throw new Error(`Changeset "${id}" has malformed frontmatter line: "${rawLine}".`)
     }
     const key = trimmed.slice(0, colonIndex).trim()
-    let value = trimmed.slice(colonIndex + 1).trim()
-    value = value.replace(/\s+#.*$/, '').trim()
-    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
-      value = value.slice(1, -1).trim()
+    const rawValue = trimmed.slice(colonIndex + 1).trim()
+    const value = stripQuotes(rawValue)
+
+    if (key === 'upgrade') {
+      if (Object.hasOwn(fields, 'upgrade')) {
+        throw new Error(`Changeset "${id}" declares duplicate frontmatter field "upgrade".`)
+      }
+      if (value) {
+        upgradeBlock = { action: value, files: [], handoff: [] }
+      } else {
+        upgradeBlock = { action: '', files: [], handoff: [] }
+      }
+      fields.upgrade = upgradeBlock
+      continue
     }
+
+    upgradeBlock = null
     if (key !== 'type' && key !== 'bump') {
-      throw new Error(`Changeset "${id}" has unsupported frontmatter field "${key}". Only "type" and "bump" are allowed.`)
+      throw new Error(`Changeset "${id}" has unsupported frontmatter field "${key}". Only "type", "bump", and optional "upgrade" are allowed.`)
     }
     if (Object.hasOwn(fields, key)) {
       throw new Error(`Changeset "${id}" declares duplicate frontmatter field "${key}".`)
@@ -107,6 +180,13 @@ export function parseChangeset(markdown, id = '<memory>') {
 
   const details = lines.slice(2).join('\n').trim()
   const category = bump === 'major' ? 'breaking' : type
+  const upgrade = fields.upgrade
+    ? Object.freeze({
+        action: fields.upgrade.action || summary,
+        files: Object.freeze([...(fields.upgrade.files ?? [])]),
+        handoff: Object.freeze([...(fields.upgrade.handoff ?? [])]),
+      })
+    : null
 
   return Object.freeze({
     id,
@@ -115,6 +195,7 @@ export function parseChangeset(markdown, id = '<memory>') {
     category,
     summary,
     details,
+    ...(upgrade ? { upgrade } : {}),
   })
 }
 

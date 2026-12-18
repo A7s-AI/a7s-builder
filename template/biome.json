@@ -32,6 +32,11 @@
       "trailingCommas": "all"
     }
   },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
+  },
   "linter": {
     "enabled": true,
     "rules": {
@@ -61,6 +66,7 @@
       "style": {
         "noDescendingSpecificity": "off",
         "noNonNullAssertion": "off",
+        "noRestrictedImports": "off",
         "useNodejsImportProtocol": "error",
         "useTemplate": "off"
       },
@@ -74,5 +80,37 @@
         "useIterableCallbackReturn": "error"
       }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": [
+        "src/**",
+        "!src/kernel/request-env.ts",
+        "!src/admin/skill-assets/**",
+        "!src/admin/**/skill-assets/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "node:fs": "Browser/Worker runtime code must not import node:fs. Use R2, D1, or Vite ?raw imports instead.",
+                  "fs": "Browser/Worker runtime code must not import fs. Use node: import protocol only in Node scripts outside src.",
+                  "node:fs/promises": "Browser/Worker runtime code must not import node:fs/promises.",
+                  "fs/promises": "Browser/Worker runtime code must not import fs/promises.",
+                  "node:child_process": "Browser/Worker runtime code must not spawn child processes.",
+                  "child_process": "Browser/Worker runtime code must not spawn child processes.",
+                  "node:net": "Browser/Worker runtime code must not open raw TCP sockets.",
+                  "node:tls": "Browser/Worker runtime code must not open raw TLS sockets.",
+                  "node:os": "Browser/Worker runtime code must not depend on host OS modules."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

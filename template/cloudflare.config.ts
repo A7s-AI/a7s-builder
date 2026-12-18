@@ -34,7 +34,7 @@ export default defineConfig({
     name: starter.name,
     entrypoint: './src/server.ts',
     compatibilityDate: '2026-12-01',
-    compatibilityFlags: ['nodejs_compat', 'fetch_redirect_error'],
+    compatibilityFlags: ['nodejs_compat', 'fetch_redirect_error', 'global_fetch_strictly_public'],
     workersDev: true,
     previewUrls: false,
     assets: { runWorkerFirst: site.testProtection },

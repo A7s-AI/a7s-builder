@@ -1,6 +1,7 @@
 import { createIsomorphicFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
 import { publicLocale } from '../locale-paths'
+import { resolveAdminBootLocale } from '../admin/ui/boot-locale'
 import { languageNames, type Locale } from '../i18n'
 
 export function supportedLanguage(value: string | null) {
@@ -29,6 +30,14 @@ export const initialLocale = createIsomorphicFn()
   .server((): Locale => {
     const request = getRequest()
     const url = new URL(request.url)
+    if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) {
+      return resolveAdminBootLocale({
+        pathname: url.pathname,
+        search: url.search,
+        cookieHeader: request.headers.get('cookie'),
+        acceptLanguage: request.headers.get('accept-language'),
+      })
+    }
     return publicLocale(url) ?? supportedLanguage(url.searchParams.get('lang')) ?? preferredLanguage(request.headers.get('accept-language'))
   })
   .client((): Locale => supportedLanguage(document.documentElement.lang) ?? 'en')

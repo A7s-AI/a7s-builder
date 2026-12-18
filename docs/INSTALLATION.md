@@ -92,7 +92,7 @@ Available modules (10): `launch-assistant`, `image`, `video`, `tts`, `agent-api`
 
 ### Layer 2: Enabling Features Inside `commerce`
 
-Installing `commerce` / `credit-packs` lets you start with free login and `/account` (checkout disabled). Enable **Cloudflare Email** (default), **Google OAuth**, **PBKDF2 password auth**, **Teams**, **Agent API keys**, and **Stripe / Dodo Payments / Waffo Pancake** incrementally via configuration flags — without modifying the `0001..0008` D1 migration chain. See [Configuration Reference](CONFIGURATION.md).
+Installing `commerce` / `credit-packs` lets you start with free login and `/account` (checkout disabled). Enable **Cloudflare Email** (default), **Google OAuth**, **PBKDF2 password auth**, **Teams**, **Agent API keys**, **Redeem codes**, and **Stripe / Dodo Payments / Waffo Pancake** incrementally via configuration flags — without modifying the `0001..0011` D1 migration chain (`0009..0011` add the Admin Console, Admin Agent/MCP control plane, and redeem/invoice tables; historical `0001..0008` remain immutable). See [Configuration Reference](CONFIGURATION.md).
 
 ---
 

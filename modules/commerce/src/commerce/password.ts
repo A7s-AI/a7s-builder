@@ -1,9 +1,10 @@
+import { dispatchAuthEmailVerified } from './auth-lifecycle-dispatch.ts'
 import {
-  assertUserActive, emailAddress, issueSessionForUser, loginHash, scopeGuard, sendVerificationEmailForUser,
+  assertUserActive, emailAddress, emitAccountCreated, issueSessionForUser, loginHash, scopeGuard, sendVerificationEmailForUser,
   type AccountContext, type IdentityEnv,
 } from './accounts.ts'
 import { bytes, CommerceError, digest, hex, now, same, sql, token, validToken, type Database } from './db.ts'
-import { renderMailTemplate, resolveMailProvider } from './mail/index.ts'
+import { renderMailTemplate, resolveMailBrand, resolveMailProvider, sendMailWithFallback } from './mail/index.ts'
 import { locale } from './messages.ts'
 import { enforceRateLimit, RATE_LIMITS } from './rate-limit.ts'
 
@@ -90,7 +91,15 @@ export async function registerWithPassword(
     sql(db, `INSERT INTO starter_password_credentials(user_id, password_hash, salt, iterations, updated_at)
       VALUES (?, ?, ?, ?, ?)`, userId, hashed.hash, hashed.salt, hashed.iterations, timestamp),
   ])
-  const setCookie = await issueSessionForUser(db, userId, new URL(request.url), request)
+  await emitAccountCreated({
+    db,
+    env,
+    userId,
+    accountId,
+    method: 'password',
+    request,
+  })
+  const setCookie = await issueSessionForUser(db, userId, new URL(request.url), request, env)
   const delivery = await sendVerificationEmailForUser(db, env, userId, address, key, 'verify_email', data.language)
   return {
     setCookie,
@@ -126,7 +135,7 @@ export async function loginWithPassword(
   const matched = await verifyPassword(password, stored)
   if (!matched || !row) throw new CommerceError('invalid_credentials', 401)
   await assertUserActive(db, row.id)
-  return issueSessionForUser(db, row.id, new URL(request.url), request)
+  return issueSessionForUser(db, row.id, new URL(request.url), request, env)
 }
 
 export async function requestPasswordReset(
@@ -163,21 +172,27 @@ export async function requestPasswordReset(
   ])
 
   const lang = locale(data.language)
-  const link = new URL('/account', env.COMMERCE_ORIGIN)
+  const link = new URL('/reset-password', env.COMMERCE_ORIGIN)
   link.searchParams.set('lang', lang)
   link.hash = 'reset=' + raw
-  const rendered = renderMailTemplate('password_reset', lang, { actionUrl: link.href })
-  try {
-    await provider.send({
-      from: env.COMMERCE_EMAIL_FROM,
-      to: address,
-      subject: rendered.subject,
-      text: rendered.text,
-      html: rendered.html,
-    })
-  } catch {
+  const brand = await resolveMailBrand(env as unknown as Record<string, unknown>, db)
+  const rendered = renderMailTemplate('password_reset', lang, { actionUrl: link.href, ...brand })
+  const delivery = await sendMailWithFallback(env, {
+    from: env.COMMERCE_EMAIL_FROM,
+    to: address,
+    subject: rendered.subject,
+    text: rendered.text,
+    html: rendered.html,
+  })
+  if (!delivery.delivered) {
+    // Remove undelivered token hashes and log a redacted warning (never recipient or token),
+    // returning the exact same success response as an unknown address to block enumeration.
     await sql(db, 'DELETE FROM starter_password_resets WHERE token_hash = ?', hash).run()
-    throw new CommerceError('mail_unavailable', 503)
+    console.warn(JSON.stringify({
+      event: 'password_reset_mail_delivery_failed',
+      channel: delivery.channel ?? 'unknown',
+      attempts: delivery.attempts,
+    }))
   }
 }
 
@@ -213,6 +228,12 @@ export async function resetPasswordWithToken(
     sql(db, 'DELETE FROM starter_sessions WHERE user_id = ?', claimed.user_id),
     sql(db, 'DELETE FROM starter_password_resets WHERE user_id = ? AND token_hash <> ?', claimed.user_id, hash),
   ])
+  await dispatchAuthEmailVerified({
+    db,
+    env: env as unknown as Record<string, unknown>,
+    userId: claimed.user_id,
+    nowEpoch: now(),
+  })
 }
 
 export async function changePassword(

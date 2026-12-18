@@ -1,6 +1,6 @@
 # AGENTS.md — Engineering Rules for This A7s Builder Project
 
-This project was generated with **A7s Builder v1.1.4** (MIT, by A7s.ai, `https://github.com/A7s-AI/a7s-builder`). Follow these rules whenever you extend, test, or deploy it with **Codex**, **Orca**, **Claude Code**, **Antigravity**, or any other coding agent.
+This project was generated with **A7s Builder v1.2.0** (MIT, by A7s.ai, `https://github.com/A7s-AI/a7s-builder`). Follow these rules whenever you extend, test, or deploy it with **Codex**, **Orca**, **Claude Code**, **Antigravity**, or any other coding agent.
 
 ## 1. Non-Negotiable Ground Rules
 
@@ -29,30 +29,65 @@ Keep domain orchestration decoupled from external vendors by using the built-in 
   - Default text provider: **BF16.ai** (`BF16_API_KEY`, default `deepseek/deepseek-v4.1-flash-uncensored`); built-in alternative: **OpenRouter** (`media.textProvider: "openrouter"`, `media.openrouterModel`, `OPENROUTER_API_KEY` for standard Commerce live media).
   - Default image / video / TTS provider: **EvoLink** (`EVOLINK_API_KEY`).
   - Override or plug in custom providers (such as **fal.ai**) via `ProviderRegistry` and `MEDIA_{TEXT,IMAGE,VIDEO,TTS}_PROVIDER` without editing task orchestration.
-- **Payment Providers & Billing Policies (`src/commerce/providers/`)**:
-  - Built-in full-loop support for **Waffo Pancake**, **Dodo Payments**, and **Stripe** across subscriptions, credit packs, and one-time unlocks.
-  - Add new gateways via `registerPaymentProvider()` and `registerProviderPolicy()` without altering the D1 ledger state machine or numbered SQL migrations (`commerce/migrations/0001..0008`).
+- **Payment Providers, Billing Modules & Lifecycle Hooks (`src/commerce/billing/`, `src/commerce/providers/`)**:
+  - Built-in full-loop support for **Waffo Pancake**, **Dodo Payments**, and **Stripe** across subscriptions, credit packs, one-time unlocks, lazy external receipt URL backfill (`starter_charge_invoices`), and optional toggleable redeem codes (`STARTER_COMMERCE_REDEEM=true` / `COMMERCE_REDEEM_ENABLED=true`, migrations `0009..0011`).
+  - `src/commerce/billing/` splits catalog, checkout, period reconciliation, webhook settlement, entitlements, refund handling, and OCP `PaymentLifecycleHooks` (`onChargeSettled`, `onChargeRefunded`, `onReviewCreated`) while keeping `src/commerce/billing.ts` as a backward-compatible facade.
+  - Add new gateways via `registerPaymentProvider()` and `registerProviderPolicy()` without altering the D1 ledger state machine or numbered SQL migrations (`commerce/migrations/0001..0011`).
+- **Auth Lifecycle Hooks, OIDC Foundation & Split Routes (`src/kernel/auth-hooks.ts`, `src/commerce/oidc.ts`)**:
+  - Business modules subscribe to `onUserCreated`, `onSessionIssued`, `onEmailVerified`, and `onAccountDeleted` via DIP `registerAuthLifecycleHooks()` without core auth importing downstream modules. Never auto-elevate the first registered user to an admin role.
+  - Auth flows live on dedicated routes (`/sign-in`, `/sign-up`, `/forgot-password`, `/reset-password`, `/verify-email` with 60s persistent cooldown and cross-tab auto-wakeup) and the customer console runs on a shared `AppShell` across 9 `/account/*` sub-routes (`overview`, `profile` with private R2 avatars, `security`, `billing`, `credits`, `team`, `files`, `apikeys`, `redeem`).
+- **Admin Console & AI Agent Control Plane (`src/routes/admin/`, `src/admin/`)**:
+  - Full-stack RBAC-protected bilingual (English / Chinese via `a7s_admin_locale` cookie and `?lang=`) `/admin/*` console (overview, analytics, users 360 with ban duration `expiresAt` selector and role/pageSize filters, roles, permissions, orders, subscriptions, credits, redeem codes, billing reviews, D1 blog CMS, categories, waitlist, support tickets, media jobs, AI agent control plane & approvals, immutable audit log, 11-group encrypted runtime settings, and GitHub Releases updates check).
+  - External Admin Agents connect over Streamable HTTP MCP at `POST /api/owner/agent/mcp` (plus REST `/api/owner/agent/execute`, `/api/owner/agent/operations`, `/api/owner/agent/openapi`) using `Authorization: Bearer a7s_adm_*` keys issued in `/admin/agents`. Service accounts are soft-revoked only; writes require idempotency keys and write immutable audit; `human_only` capabilities and `AGENT_FORBIDDEN_SETTING_KEYS` stay browser-only.
+  - Runtime settings persist encrypted in D1 (`starter_runtime_config`) and overlay onto request-scoped `effectiveEnv` via `resolveEffectiveRuntimeEnv` (`src/admin/runtime-env.ts`) without overriding `OFFICIAL_DEMO`, non-string bindings, or protected infrastructure keys. Private React Query caches always cancel in-flight requests (`cancelQueries()`) before `removeQueries()` on principal or account space switches and cross-tab logout, with `actorId` / `viewKey(space)` scoping.
+  - Operator tooling: `a7s-site-admin` skill (`node .agents/skills/a7s-site-admin/scripts/admin-client.mjs` and concurrent `mcp-stdio-bridge.mjs`); never commit agent keys.
 - **Customer sign-in choice** (only when setting up Commerce accounts):
   - Ask the site owner once in their language unless they already chose a method or have sign-in configured. Explain both options before asking. Cloudflare email links need only a configured sending domain and sender on Cloudflare. Visitors open a link in their inbox. Adding Google One Tap lets visitors authorize a Google account without a password or inbox visit, but requires Google Cloud consent settings, a Web client ID and authorized HTTPS JavaScript origins.
   - Keep email available. Leave One Tap off unless expressly chosen. Preserve existing choices on upgrades.
   - On opt-in, walk the owner through `commerce/google-one-tap.md` or `commerce/google-one-tap.zh-CN.md` in their language. Give them the [Clients page](https://console.cloud.google.com/auth/clients) and the exact HTTPS origin from the site configuration to paste into **Authorized JavaScript origins**. Resolve any missing origin first. Explain one screen and its success check at a time, skipping completed steps.
   - Set `STARTER_COMMERCE_GOOGLE_ONE_TAP=true` at build time and bind the Web client ID as `COMMERCE_GOOGLE_ID` through the existing deployment file. One Tap alone needs no client secret or redirect URI. Never ask for that file in chat. Verify Google and email sign-in after an approved deployment.
-- **Transactional Mail (`src/commerce/mail/`)**:
-  - Default channel: **Cloudflare Email Service** (`STARTER_COMMERCE_EMAIL=true` or `STARTER_COMMERCE_MAIL_PROVIDER=cloudflare` + `COMMERCE_EMAIL_FROM`).
-  - Swappable to Resend (`STARTER_COMMERCE_RESEND=true`) or HTTPS SMTP Relay (`STARTER_COMMERCE_SMTP_RELAY=true`) via the `MailProvider` strategy.
+- **Transactional Mail, White-Label Public Config & Marketing Blocks (`src/commerce/mail/`, `src/kernel/public-config.ts`, `src/blocks/`, `src/components/site/`)**:
+  - Default mail channel: **Cloudflare Email Service** (`STARTER_COMMERCE_EMAIL=true` or `STARTER_COMMERCE_MAIL_PROVIDER=cloudflare` + `COMMERCE_EMAIL_FROM`), swappable to Resend or HTTPS SMTP Relay via `MailProvider`. `sendMailWithFallback` retries the primary channel with 200 ms backoff (up to 2 retries) and fails over to configured backup mail channels; on final failure password-reset and login-link paths log a redacted structured warning (no recipient email or token plaintext) and return the exact same success response as unknown addresses to prevent account enumeration (undelivered token hashes are deleted). All templates are 100% white-labeled from `BRAND_NAME` / `BRAND_LOGO_URL` (auto-filtering `.svg`) / `SUPPORT_EMAIL`.
+  - Durable site chrome (`SiteHeader`, `SiteFooter`, optional `SupportChatWidget` for Crisp / Tawk.to guarded by `safeEmbedSetting`) consumes `PublicSiteConfig` hydrated zero-FOUC from SSR HTML. Marketing pages compose swappable blocks (`src/blocks/{hero,features,workflow,pricing,faq,cta}.tsx`), live catalog pricing, and dual-source GFM Markdown + D1 blog (`starter_blog_posts`).
+  - Core UI i18n lives in keyed per-locale modules (`src/i18n/{en,zh,ja,ko,de,fr,es,pt}.ts`) with typed interpolation (`formatMessage`).
 - **Serverless Compute & Containers**:
   - Video composition runs server-side inside **Cloudflare Containers** (`MEDIA_RENDERER`, SQLite-backed Durable Object pool, default `rendererPoolSize: 4`, max `32`).
   - For dynamic Python / Shell / code-interpreter workloads, extend on the same Workers + Containers stack with `@cloudflare/sandbox`.
 
-## 3. Design System (`--a7s-*` Tokens)
+### Platform Security & SEO Baselines
 
-Preserve visual consistency across light and dark modes by using `--a7s-*` CSS custom properties exclusively:
+- **Baseline Security Headers**: `src/server.ts` wraps the outermost response (including early redirects) with `withBaselineSecurityHeaders` (`src/kernel/security-headers.ts`) — it fills only missing `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: SAMEORIGIN`, and `Content-Security-Policy: frame-ancestors 'self'` without overriding `/admin` `DENY`, immutable asset caching, or streaming bodies.
+- **Streaming Body Limits & Safe R2 Disposition**: Use `withRequestBodyLimit` (`src/request.ts`) for body uploads so oversized multipart bodies abort via stream cancellation with HTTP `413` instead of buffering. Serve R2 objects with `safeStoredObjectHeaders` / `contentDispositionForMime` (inline only safe raster images/PDF or passive first-party media; force SVG/HTML/XML to `attachment` + `nosniff`). `compatibilityFlags` include `global_fetch_strictly_public`.
+- **Import Hygiene (`noRestrictedImports`)**: Biome enforces `style.noRestrictedImports` on `src/**` — never import `node:fs`, `fs`, `node:child_process`, `child_process`, `node:net`, `node:tls`, or `node:os` in browser/Worker `src` modules (exempt: `src/kernel/request-env.ts` and `skill-assets/`). Put Node scripts in `scripts/`.
+- **Search & Notification Hardening**: Use `escapeSqlLike` + `ESCAPE '\'` for SQL `LIKE` search patterns. Ops notifications support Telegram, Feishu, WeCom, Discord embeds (`OPS_NOTIFY_DISCORD_WEBHOOK_URL`), and generic webhooks with SSRF `assertSafeOutboundUrl` checks, non-zero business code detection (`code`/`StatusCode`/`errcode`), and redacted failure logs.
+- **SEO & Indexing**: Public pages fall back to safe request origin for absolute canonical and `og:image` when `siteUrl` is unset, emit `Organization` + `WebSite` JSON-LD `@graph` on the home page, and avoid fake hreflang on single-language pages. Auth and `/account/*` routes emit `noindex, nofollow`. `/sitemap.xml` emits `xmlns:xhtml` `<xhtml:link>` alternates (including dual-source blog locale variants and `x-default`), `/robots.txt` blocks non-default locale private prefixes, and `/llms.txt` serves a native site/blog directory (returns 404 under `officialDemo`/`testProtection`).
 
-- **Light (Warm Rice Paper)**: surface `#FAF8F3`, subtle panel `#F2EFE7`, primary ink `#1D1C1A`, vermilion seal accent `#8F2429`.
-- **Dark (Obsidian Inkstone)**: surface `#141311`, elevated panel `#1D1B18`, primary ink `#F2EFE9`, seal accent `#C94A4E`.
-- Respect system color scheme, maintain clear typographic hierarchy (editorial serif headlines + clean sans UI + tabular numerals for balances and metrics), and keep all 8 locales (`en`, `zh`, `ja`, `ko`, `de`, `fr`, `es`, `pt`) cleanly wired when adding UI copy.
+## 3. Design System & Theme Presets
 
-## 4. Adding Modules Incrementally (`--add`)
+This template ships with a modern **Tailwind v4 + OKLCH semantic token + 16 Structural Personality Token** foundation (`src/styles/tokens.css`, `src/styles/presets.css`, `src/styles/design-tokens.css`, `src/styles/globals.css`), a zero-dependency `DESIGN.md` compiler (`pnpm run design:use`, `pnpm run design:compile`), and reusable `@base-ui/react` primitives under `src/components/ui/` + shared `src/components/shell/AppShell.tsx`:
+
+- **Free Brand Customization (Zero Purple Default)**: You are **not** locked to any fixed palette. Configure `theme.preset`, `theme.designSlug`, and `theme.mode` (`system | light | dark`) in `site.config.json`, switch live in `/admin/settings` (Appearance), or run `pnpm run design:use -- <slug>` across the **82-entry pure-MIT `DESIGN.md` catalog** (`scripts/design-catalog.json`).
+- **10 Offline Zero-Purple Pure-MIT Curated Presets**: `vercel` (default — crisp monochrome precision), `apple`, `claude`, `airbnb`, `supabase`, `wise`, `ibm`, `clickhouse`, `posthog`, and `resend`, plus `editorial-paper` (automatically locked when `officialDemo: true`). Legacy preset slugs remain mapped via `LEGACY_PRESET_ALIASES`.
+- **Decoupled Semantics**: Keep brand primary (`--primary`) strictly separate from semantic status tokens (`--destructive`, `--success`, `--warning`). Backward-compatible `--a7s-*` aliases map onto the active preset automatically.
+- **Apple HIG & Accessibility**: Preserve dual light/dark support (`prefers-color-scheme` + `[data-theme]`), 44px mobile touch targets, 16px mobile inputs, `tabular-nums` for balances/metrics, and all 8 locales (`en`, `zh`, `ja`, `ko`, `de`, `fr`, `es`, `pt`). Fonts are self-hosted OFL Latin WOFF2 binaries under `src/assets/fonts/` (licenses in `src/assets/fonts/LICENSES/`, wired in `src/styles/fonts.css`) with zero external font CDN requests; when upgrading, copy `.woff2` binaries byte-for-byte via `cp` or `copyFileSync`.
+
+## 4. Project Skills Index (Day 2+ Modular Workflows)
+
+Modular project skills live under `.agents/skills/` (auto-discovered by **Codex**, **Orca**, and **Antigravity**) with thin pointer stubs in `.claude/skills/` (for **Claude Code**). Load a skill when its trigger applies:
+
+| Skill | Source Path | When to Use |
+| --- | --- | --- |
+| `design-theme` | `.agents/skills/design-theme/SKILL.md` | Customize brand palette, typography, presets, or eliminate template-look |
+| `generate-asset` | `.agents/skills/generate-asset/SKILL.md` | Generate static brand/hero/OG imagery (EvoLink MCP / API) |
+| `security-scan` | `.agents/skills/security-scan/SKILL.md` | Run deterministic + semantic pre-ship security & hygiene checks |
+| `launch-audit` | `.agents/skills/launch-audit/SKILL.md` | Five-dimension launch check (responsive, theme, SEO, perf, security) |
+| `upgrade-a7s` | `.agents/skills/upgrade-a7s/SKILL.md` | Plan and apply upstream A7s Builder template upgrades cleanly |
+| `add-feature` | `.agents/skills/add-feature/SKILL.md` | Add a vertical feature slice (`app_*` D1 tables, API, UI, 8-locale i18n) |
+| `deploy-cf` | `.agents/skills/deploy-cf/SKILL.md` | Interactive wrapper around deterministic `scripts/deploy.mjs` & `cf` CLI |
+| `growth-loop` | `.agents/skills/growth-loop/SKILL.md` | Close the A7s Analytics MCP + `pnpm growth` evidence-driven iteration loop |
+| `a7s-site-admin` | `.agents/skills/a7s-site-admin/SKILL.md` | Operate site admin tasks safely via Site Admin Control Plane CLI & stdio MCP bridge |
+
+## 5. Adding Modules Incrementally (`--add`)
 
 To add optional modules later without overwriting your customized `src/routes/index.tsx`, run the generator from your `a7s-builder` checkout pointing back at this directory:
 
@@ -66,7 +101,7 @@ pnpm install --frozen-lockfile
 
 Available modules: `launch-assistant`, `image`, `video`, `tts`, `agent-api`, `media`, `sandbox`, `marketing`, `a7s`, `commerce` (alias: `credit-packs`). Always review `--plan` first and verify `conflicts` is empty before applying.
 
-## 5. Verification, Deployment, Growth & Upstream Issue Reporting
+## 6. Verification, Deployment, Growth & Upstream Issue Reporting
 
 Run these inside this project directory:
 
@@ -74,6 +109,7 @@ Run these inside this project directory:
 pnpm run lint                       # Biome check
 pnpm run typecheck                  # Route generation + tsc --noEmit
 pnpm run build                      # Official cf build
+pnpm run budget:check               # Prebuilt server gzip + client home static closure budgets
 pnpm run test:core                  # Core runtime hardening & Turnstile tests
 pnpm run test:media                 # Media contracts (when media installed)
 pnpm run test:commerce              # Commerce ledger & payment tests (when commerce installed)

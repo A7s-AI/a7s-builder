@@ -63,6 +63,9 @@ export interface MarketingCopy {
     yearly: string
     saveBadge: string
     perMonth: string
+    perWeek: string
+    perQuarter: string
+    perYear: string
     billedYearly: string
     oneTime: string
     creditsLabel: string

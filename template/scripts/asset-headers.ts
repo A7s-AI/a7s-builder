@@ -17,10 +17,17 @@ export const assetHeaders = {
     // Cloudflare joins overlapping header values. Give a project's own policy full control.
     if (config.publicDir && existsSync(join(config.publicDir, '_headers'))) return
 
+    // Code-unit sort keeps deterministic output; prioritize executable/style chunks over
+    // fonts so font additions can never push JS route chunks out of the 100-rule budget.
     const files = Object.values(bundle)
       .filter(file => file.immutable && clientAsset.test(file.fileName))
       .map(file => file.fileName)
-      .sort()
+      .sort((a, b) => {
+        const aFont = /\.woff2?$/.test(a) ? 1 : 0
+        const bFont = /\.woff2?$/.test(b) ? 1 : 0
+        if (aFont !== bFont) return aFont - bFont
+        return a < b ? -1 : a > b ? 1 : 0
+      })
     if (!files.length) return
     const source = files.slice(0, maxRules)
       .map(file => '/' + file + '\n  Cache-Control: public, max-age=31536000, immutable\n')

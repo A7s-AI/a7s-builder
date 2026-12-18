@@ -26,10 +26,11 @@ function stripCommerceRootWrapper(text) {
  * can safely upgrade that shared base file while strictly preserving customized user files
  * (such as `src/routes/index.tsx`).
  */
-const KNOWN_LEGACY_HASHES = {
+export const KNOWN_LEGACY_HASHES = {
   'cloudflare.config.ts': new Set([
     '73c5993429d4f3c364daeac60b4d3ec1e72146fd9b37b406e0f5359e938e728d',
     '3b600b606f0b8bf0c923dc2ed0c209bba7e5d1a441f0766d7e5423218b66a3dc',
+    '63fd3e301457588a5e3600724bd1b79201ce8118297199ff7897dcc1aa532eac',
   ]),
   'src/analytics.ts': new Set([
     'fb98f11c87f77fe431565e71048c65df918188680611dedd0cb4c0954ff2fa86',
@@ -59,6 +60,7 @@ const KNOWN_LEGACY_HASHES = {
     '16e8ee8cefe628fc365aebef90fac473bdcaa7fc9eb71f3b93b1eb37da8c8f3b',
     '6f90c5d09c5a4046389b685e376cf56f5083c7aefaeee43a778cf9202ba305f',
     '3acf1a85be64988ca1e520af123967c09a8c3e8cfa73c586d8f8d8d16feebbff',
+    'a9838804a8d04b1c29541714c8b8065fdfdd60709247a8105d73015e465fcb0a',
   ]),
   // v1.1.0–v1.1.2. Upgrade only the stock router and URL rewriting code.
   'src/router.tsx': new Set([
@@ -73,6 +75,7 @@ const KNOWN_LEGACY_HASHES = {
     'f4a843c61899ede2abbc4a7153e6a00557765f737b724b152463c533c4e0ddb0',
   ]),
   'src/server.ts': new Set([
+    '6f9c43bd73304ad79d47fe6d554762368b416145a648543463eade965da2d837',
     '4f06345ce880a7fd9acbf86a702b930ce083ab3f1ff8e3220a1c9ace8fb7709c',
     '58123dcc1ee8534b09d61d9a3b43abec57787bf0b1bd57fb6dba661230a83cf5',
     'a9e8e5f5ea1fafec264339b759bba460dcb8cd391e9bedd85f9f035a5810c8f0',
@@ -87,6 +90,7 @@ const KNOWN_LEGACY_HASHES = {
     '1e020c1c4396e929cc0071394598f34a0fb3221d801ffd7b87410be389ec2597',
     'c06614ef1976eecb5bbebd22008c94deb79ae7470110316dddb63a7c44a7ee78',
     '06e6162e96df391d4813e147c10a43afbaa4c67af4058979be53ce54ab481e72',
+    'bbcb4588f1738221ca060ea77c794a4228da54c0f6d1b5b218484a5aaf953077',
   ]),
 }
 
@@ -427,41 +431,69 @@ export async function planSharedBaseUpgrades({
     if (currentBytes.equals(nextBytes)) continue
 
     const currentText = currentBytes.toString('utf8')
+    let inspectedText = currentText
+    let spanUpgraded = false
     if (worker) {
       const before = "compatibilityFlags: ['nodejs_compat']"
       const after = "compatibilityFlags: ['nodejs_compat', 'fetch_redirect_error']"
+      const nextFlagLine = "compatibilityFlags: ['nodejs_compat', 'fetch_redirect_error', 'global_fetch_strictly_public']"
       if (REDIRECT_CONFIG_HASHES.has(sha256(currentBytes))) {
-        outputs.set(contract.path, Buffer.from(currentText.replace(before, after)))
+        outputs.set(contract.path, Buffer.from(currentText.replace(before, nextFlagLine)))
         replacements.set(contract.path, currentBytes)
         upgrades.push(contract.path)
         continue
       }
-      // Recognize the four already upgraded forms only to suppress the manual check.
-      const upgraded = REDIRECT_CONFIG_HASHES.has(sha256(currentText.replace(after, before)))
-      if (!upgraded && !(required && isKnownLegacyBase(contract.path, currentBytes))) {
+      const flagListPattern = /compatibilityFlags:\s*\[\s*(?:'[^']*'|"[^"]*")(?:\s*,\s*(?:'[^']*'|"[^"]*"))*\s*\]/g
+      const matches = [...currentText.matchAll(flagListPattern)]
+      const nextTextForSpan = nextBytes.toString('utf8')
+      const allowedFlagTokens = new Set(['nodejs_compat', 'fetch_redirect_error', 'global_fetch_strictly_public'])
+      const flagTokens = matches.length === 1
+        ? [...matches[0][0].matchAll(/'([^']*)'|"([^"]*)"/g)].map(token => token[1] ?? token[2])
+        : []
+      const stockSpanUpgrade =
+        !currentText.includes('\r') &&
+        !/\/\/|\/\*/.test(currentText) &&
+        (currentText.match(/compatibilityFlags\s*:/g) ?? []).length === 1 &&
+        matches.length === 1 &&
+        matches[0][0] !== nextFlagLine &&
+        flagTokens[0] === 'nodejs_compat' &&
+        flagTokens.every(flag => allowedFlagTokens.has(flag)) &&
+        nextTextForSpan.includes(nextFlagLine)
+      if (stockSpanUpgrade) {
+        inspectedText = currentText.replace(flagListPattern, nextFlagLine)
+        outputs.set(contract.path, Buffer.from(inspectedText, 'utf8'))
+        replacements.set(contract.path, currentBytes)
+        upgrades.push(contract.path)
+        spanUpgraded = true
+      }
+      const upgradedCurrent =
+        spanUpgraded ||
+        currentText.includes(nextFlagLine) ||
+        REDIRECT_CONFIG_HASHES.has(sha256(currentText.replace(after, before)))
+      if (!upgradedCurrent && !(required && isKnownLegacyBase(contract.path, currentBytes))) {
         notes.push('Check cloudflare.config.ts manually. Review no_fetch_redirect_error and add fetch_redirect_error ' +
           'to worker.compatibilityFlags if needed, preserving other flags. See guides/worker-redirect.md.')
       }
       if (!required) continue
     }
-    const codeText = stripJsCommentsAndStrings(currentText)
-    const runtimeExports = extractTopLevelRuntimeExports(currentText)
+    const codeText = stripJsCommentsAndStrings(inspectedText)
+    const runtimeExports = extractTopLevelRuntimeExports(inspectedText)
     const missing = contract.checks
       .filter(check => {
-        if (typeof check.test === 'function') return !check.test(currentText, codeText)
+        if (typeof check.test === 'function') return !check.test(inspectedText, codeText)
         if (check.exportName) return !runtimeExports.has(check.exportName)
         return !check.pattern.test(codeText)
       })
       .map(check => check.label)
 
-    if (isKnownLegacyBase(contract.path, currentBytes)) {
+    if (!spanUpgraded && isKnownLegacyBase(contract.path, currentBytes)) {
       replacements.set(contract.path, currentBytes)
       upgrades.push(contract.path)
       continue
     }
 
     if (missing.length > 0 && typeof contract.transform === 'function') {
-      const transformed = contract.transform(currentText)
+      const transformed = contract.transform(inspectedText)
       if (transformed.status === 'upgraded') {
         outputs.set(contract.path, Buffer.from(transformed.content, 'utf8'))
         replacements.set(contract.path, currentBytes)
@@ -479,7 +511,7 @@ export async function planSharedBaseUpgrades({
     }
   }
 
-  return { upgrades, conflicts, notes }
+  return { upgrades: [...new Set(upgrades)], conflicts, notes }
 }
 
 function normalizeLineEndings(source) {
@@ -494,6 +526,48 @@ const COMMERCE_PAIRING_TRIAD = [
   'src/commerce/billing.ts',
   'commerce/migrations/0007_integrity_and_verification.sql',
   'commerce/migrations/0008_consistency_and_hardening.sql',
+]
+
+/**
+ * Complete official historical Commerce triad sets from prior releases.
+ * Used ONLY by read-only `upgrade:starter --plan` (`allowHistoricalReleaseSet: true`) so an
+ * unmodified prior release (e.g. v1.0.8–v1.1.3) is classified for atomic joint upgrade instead
+ * of failing with a false-positive SHA-256 conflict, while customized or partial/mixed triads
+ * still fail closed.
+ */
+const HISTORICAL_COMMERCE_TRIAD_RELEASES = [
+  {
+    label: 'v1.0.8–v1.1.3',
+    digests: {
+      'src/commerce/billing.ts': '104e5ea9e5c3ad45ffa7b007178bc4b3e6fa0e869b0f6afed8643ccf528d3ddc',
+      'commerce/migrations/0007_integrity_and_verification.sql': '9e578b07d4072b31772ace181ba9259e10f541a9d51e1ca82f178a7f1e502e61',
+      'commerce/migrations/0008_consistency_and_hardening.sql': 'bf8753f44d188daa1aeb4af6184ea933f2203ff67b45ac9fb04e30c1cc742c31',
+    },
+  },
+  {
+    label: 'v1.1.3-hardened',
+    digests: {
+      'src/commerce/billing.ts': 'e1a1a52e158b90a300ac95088284f2ff1900db1dcdb3fcb1a08d615460892c83',
+      'commerce/migrations/0007_integrity_and_verification.sql': '9e578b07d4072b31772ace181ba9259e10f541a9d51e1ca82f178a7f1e502e61',
+      'commerce/migrations/0008_consistency_and_hardening.sql': 'bf8753f44d188daa1aeb4af6184ea933f2203ff67b45ac9fb04e30c1cc742c31',
+    },
+  },
+]
+
+const REQUIRED_RUNTIME_DEPENDENCIES = [
+  '@base-ui/react',
+  '@tanstack/react-query',
+  '@tanstack/react-table',
+  'class-variance-authority',
+  'clsx',
+  'lucide-react',
+  'sonner',
+  'tailwind-merge',
+]
+
+const REQUIRED_RUNTIME_DEV_DEPENDENCIES = [
+  '@tailwindcss/vite',
+  'tailwindcss',
 ]
 
 const COMMERCE_TRACE_PATHS = [
@@ -518,17 +592,87 @@ async function safeLstat(fullPath) {
 }
 
 /**
+ * Verifies that an existing generated project has already upgraded its base runtime dependencies
+ * (`package.json`) and Vite Tailwind v4 plugin contract (`vite.config.ts`) before `create.mjs --add`
+ * injects current-release template and module files.
+ * Fails closed on cross-minor/major projects (e.g. v1.1.3) so `--add` never writes unbuildable files.
+ */
+export async function checkBaseRuntimeCompatibility({ target, checkPath }) {
+  const conflicts = []
+
+  await checkPath(target, 'package.json')
+  const pkgStat = await safeLstat(join(target, 'package.json'))
+  if (pkgStat?.isFile()) {
+    try {
+      const pkg = JSON.parse(await readFile(join(target, 'package.json'), 'utf8'))
+      const deps = {
+        ...(pkg?.dependencies && typeof pkg.dependencies === 'object' ? pkg.dependencies : {}),
+        ...(pkg?.devDependencies && typeof pkg.devDependencies === 'object' ? pkg.devDependencies : {}),
+      }
+      const missingDeps = [
+        ...REQUIRED_RUNTIME_DEPENDENCIES.filter(name => !Object.hasOwn(deps, name)),
+        ...REQUIRED_RUNTIME_DEV_DEPENDENCIES.filter(name => !Object.hasOwn(deps, name)),
+      ]
+      if (missingDeps.length > 0) {
+        conflicts.push({
+          path: 'package.json',
+          missing: missingDeps.map(dep => `dependency "${dep}"`),
+          guidance:
+            'Target project uses an older starter base missing current UI/runtime dependencies. ' +
+            'Run `upgrade:starter --target <dir> --plan` (or invoke the `upgrade-a7s` skill) to upgrade the base starter before running `--add`.',
+        })
+      }
+    } catch {
+      conflicts.push({
+        path: 'package.json',
+        missing: ['valid JSON manifest'],
+        guidance: 'Fix invalid JSON in package.json and run `upgrade:starter` before running `--add`.',
+      })
+    }
+  }
+
+  await checkPath(target, 'vite.config.ts')
+  const viteStat = await safeLstat(join(target, 'vite.config.ts'))
+  if (viteStat?.isFile()) {
+    const viteSrc = await readFile(join(target, 'vite.config.ts'), 'utf8')
+    const missingVite = []
+    if (!/@tailwindcss\/vite/.test(viteSrc)) {
+      missingVite.push('@tailwindcss/vite plugin')
+    }
+    if (!/\b__SITE_THEME__\b/.test(viteSrc)) {
+      missingVite.push('__SITE_THEME__ Vite define')
+    }
+    if (missingVite.length > 0) {
+      conflicts.push({
+        path: 'vite.config.ts',
+        missing: missingVite,
+        guidance:
+          'Target project vite.config.ts is missing the Tailwind v4 plugin or __SITE_THEME__ contract. ' +
+          'Upgrade the starter base first via `upgrade:starter --target <dir> --plan` (or `upgrade-a7s` skill) before running `--add`.',
+      })
+    }
+  }
+
+  return conflicts
+}
+
+/**
  * Ensures the final effective Commerce triad (billing.ts + 0007 + 0008) after additive install
  * matches the exact current official release SHA-256 digests as a complete set (R7-2).
  * Rejects BOTH forward and reverse partial upgrades (e.g. old billing + new 0008, missing billing + old 0008,
  * or manually replaced new billing + old 0008) before writing any files, while allowing fresh Commerce
  * installs on non-Commerce legacy projects and same-version additive re-runs.
+ *
+ * When `allowHistoricalReleaseSet` is true (read-only `upgrade:starter --plan`), an intact unmodified
+ * official historical triad (e.g. v1.0.8–v1.1.3) is also accepted so cross-version upgrade planning
+ * succeeds and groups migrations with `src/commerce/billing.ts`.
  */
 export async function checkCommerceMigrationPairing({
   target,
   outputs,
   replacements = new Map(),
   checkPath,
+  allowHistoricalReleaseSet = false,
 }) {
   const conflicts = []
   const tracksCommerceTriad = COMMERCE_PAIRING_TRIAD.some(path => outputs.has(path))
@@ -545,6 +689,10 @@ export async function checkCommerceMigrationPairing({
   if (!hasCommerceTrace) return conflicts
 
   let anyExistingTriadFile = false
+  let allTriadRegularFilesOnDisk = true
+  const effectiveDigests = {}
+  const pendingConflicts = []
+
   for (const filePath of COMMERCE_PAIRING_TRIAD) {
     await checkPath(target, filePath)
     const stat = await safeLstat(join(target, filePath))
@@ -556,7 +704,8 @@ export async function checkCommerceMigrationPairing({
     if (stat) {
       anyExistingTriadFile = true
       if (!stat.isFile()) {
-        conflicts.push({
+        allTriadRegularFilesOnDisk = false
+        pendingConflicts.push({
           path: filePath,
           missing: [
             `regular file matching current official ${filePath} SHA-256 (expected ${expectedDigest})`,
@@ -571,16 +720,20 @@ export async function checkCommerceMigrationPairing({
       } else {
         effectiveText = (await readFile(join(target, filePath))).toString('utf8')
       }
-    } else if (expectedText !== null) {
-      effectiveText = expectedText
+    } else {
+      allTriadRegularFilesOnDisk = false
+      if (expectedText !== null) {
+        effectiveText = expectedText
+      }
     }
 
     const actualDigest = effectiveText !== null ? sha256Normalized(effectiveText) : 'missing'
+    effectiveDigests[filePath] = actualDigest
     if (expectedText !== null && actualDigest === expectedDigest) {
       continue
     }
 
-    conflicts.push({
+    pendingConflicts.push({
       path: filePath,
       missing: [
         `exact SHA-256 match for current official ${filePath} (actual ${actualDigest}, expected ${expectedDigest})`,
@@ -590,6 +743,17 @@ export async function checkCommerceMigrationPairing({
         'Upgrade src/commerce/* runtime files and commerce/migrations/* together as a matched release set (or merge manually) before adding Commerce modules.',
     })
   }
+
+  if (allowHistoricalReleaseSet && allTriadRegularFilesOnDisk && pendingConflicts.length > 0) {
+    const matchedHistorical = HISTORICAL_COMMERCE_TRIAD_RELEASES.find(release =>
+      COMMERCE_PAIRING_TRIAD.every(filePath => effectiveDigests[filePath] === release.digests[filePath]),
+    )
+    if (matchedHistorical) {
+      return []
+    }
+  }
+
+  conflicts.push(...pendingConflicts)
 
   // Catch degenerate partial legacy projects where Commerce traces (e.g. entry.ts or 0001..0006)
   // exist on disk while ALL three triad files were removed/absent.

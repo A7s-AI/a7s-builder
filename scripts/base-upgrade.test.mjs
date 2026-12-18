@@ -16,6 +16,26 @@ const root = process.cwd()
 const offlineFixture = join(root, 'scripts', 'fixtures', 'legacy-base-v1')
 const sha256 = value => createHash('sha256').update(value).digest('hex')
 
+/**
+ * Simulates a legacy project whose runtime dependencies (`package.json`) and Tailwind v4 Vite config
+ * (`vite.config.ts`) were already upgraded via `upgrade:starter`, while shared source files
+ * (`src/analytics.ts`, `src/seo.ts`, `src/commerce/*`) remain at legacy versions for contract testing.
+ */
+function copyUpgradedRuntimeFixture(dest) {
+  cpSync(offlineFixture, dest, { recursive: true })
+  syncUpgradedRuntimeBase(dest)
+}
+
+function syncUpgradedRuntimeBase(dest) {
+  const currentPkg = JSON.parse(readFileSync(join(root, 'template', 'package.json'), 'utf8'))
+  const targetPkgPath = join(dest, 'package.json')
+  const targetPkg = JSON.parse(readFileSync(targetPkgPath, 'utf8'))
+  targetPkg.dependencies = { ...currentPkg.dependencies, ...(targetPkg.dependencies ?? {}) }
+  targetPkg.devDependencies = { ...currentPkg.devDependencies, ...(targetPkg.devDependencies ?? {}) }
+  writeFileSync(targetPkgPath, JSON.stringify(targetPkg, null, 2) + '\n', 'utf8')
+  writeFileSync(join(dest, 'vite.config.ts'), readFileSync(join(root, 'template', 'vite.config.ts')))
+}
+
 test('NI1 offline: upgrades unmodified legacy base files, preserves custom home, rejects commented-out fake exports, and preserves CommerceNavigation on --add a7s', t => {
   const work = mkdtempSync(join(tmpdir(), 'a7s-base-upgrade-'))
   t.after(() => rmSync(work, { recursive: true, force: true }))
@@ -63,9 +83,29 @@ test('NI1 offline: upgrades unmodified legacy base files, preserves custom home,
   assert.equal(hasTopLevelRuntimeExport('const pat = /=;export async function initAnalytics()/\n', 'initAnalytics'), false)
   assert.equal(hasTopLevelRuntimeExport('export type initAnalytics = () => void;\n', 'initAnalytics'), false)
 
-  // Case A: Offline legacy fixture -> customize homepage -> --add marketing,credit-packs upgrades base & keeps home exact.
+  // Case A0 (P0-U2): Un-upgraded legacy base missing Tailwind v4 / Base UI / React Query runtime dependencies
+  // MUST fail closed on `create.mjs --add marketing` (--plan AND apply) with exit 1 and 0 file writes!
+  {
+    const appUnupgraded = join(work, 'legacy-unupgraded-p0-u2')
+    cpSync(offlineFixture, appUnupgraded, { recursive: true })
+    writeFileSync(join(appUnupgraded, 'vite.config.ts'), "import { defineConfig } from 'vite'\nexport default defineConfig({})\n", 'utf8')
+    const pRun = spawnSync('node', [
+      join(root, 'scripts', 'create.mjs'), '--target', appUnupgraded, '--add', 'marketing', '--plan',
+    ], { encoding: 'utf8' })
+    assert.equal(pRun.status, 1, 'P0-U2: un-upgraded legacy base --plan must exit 1')
+    const pJson = JSON.parse(pRun.stdout)
+    assert.ok(pJson.conflicts?.some(item => item.path === 'package.json' && item.missing.some(m => m.includes('@tailwindcss/vite'))))
+    assert.ok(pJson.conflicts?.some(item => item.path === 'vite.config.ts'))
+    const aRun = spawnSync('node', [
+      join(root, 'scripts', 'create.mjs'), '--target', appUnupgraded, '--add', 'marketing',
+    ], { encoding: 'utf8' })
+    assert.equal(aRun.status, 1, 'P0-U2: un-upgraded legacy base apply must exit 1')
+    assert.equal(existsSync(join(appUnupgraded, 'src', 'routes', 'pricing.tsx')), false, 'P0-U2: must write 0 files')
+  }
+
+  // Case A: Offline legacy fixture (with upgraded runtime base) -> customize homepage -> --add marketing,credit-packs upgrades base & keeps home exact.
   const appA = join(work, 'legacy-app-a')
-  cpSync(offlineFixture, appA, { recursive: true })
+  copyUpgradedRuntimeFixture(appA)
   const homePath = join(appA, 'src', 'routes', 'index.tsx')
   writeFileSync(homePath, readFileSync(homePath, 'utf8') + '\n// custom-homepage-marker-ni1\n', 'utf8')
   const homeHashBefore = sha256(readFileSync(homePath))
@@ -89,7 +129,7 @@ test('NI1 offline: upgrades unmodified legacy base files, preserves custom home,
 
   // Case B: Customized src/analytics.ts with commented-out export must NOT fool conflict detection and must write 0 marketing routes.
   const appB = join(work, 'legacy-app-b')
-  cpSync(offlineFixture, appB, { recursive: true })
+  copyUpgradedRuntimeFixture(appB)
   const analyticsB = join(appB, 'src', 'analytics.ts')
   writeFileSync(
     analyticsB,
@@ -118,7 +158,7 @@ test('NI1 offline: upgrades unmodified legacy base files, preserves custom home,
 
   // Case B2: Regex literal fake export (`const pat = /export async function initAnalytics()/`) must ALSO fail --plan (exit 1) & apply (exit 1) without writing pricing.tsx!
   const appRegex = join(work, 'legacy-app-regex')
-  cpSync(offlineFixture, appRegex, { recursive: true })
+  copyUpgradedRuntimeFixture(appRegex)
   const analyticsRegex = join(appRegex, 'src', 'analytics.ts')
   writeFileSync(
     analyticsRegex,
@@ -148,7 +188,7 @@ test('NI1 offline: upgrades unmodified legacy base files, preserves custom home,
     ['type-only', '\nexport type initAnalytics = () => void;\n'],
   ]) {
     const appCase = join(work, `legacy-app-${label}`)
-    cpSync(offlineFixture, appCase, { recursive: true })
+    copyUpgradedRuntimeFixture(appCase)
     const analyticsFile = join(appCase, 'src', 'analytics.ts')
     writeFileSync(analyticsFile, readFileSync(analyticsFile, 'utf8') + snippet, 'utf8')
     const pRun = spawnSync('node', [
@@ -165,7 +205,7 @@ test('NI1 offline: upgrades unmodified legacy base files, preserves custom home,
   }
   {
     const appDivAssign = join(work, 'legacy-app-div-assign-ok')
-    cpSync(offlineFixture, appDivAssign, { recursive: true })
+    copyUpgradedRuntimeFixture(appDivAssign)
     const analyticsFile = join(appDivAssign, 'src', 'analytics.ts')
     writeFileSync(
       analyticsFile,
@@ -200,7 +240,7 @@ test('NI1 offline: upgrades unmodified legacy base files, preserves custom home,
     ['import-type-export-list', "\nimport type { initAnalytics } from './other';\nexport { initAnalytics }\n"],
   ]) {
     const appCase = join(work, `legacy-app-r6-6-${label}`)
-    cpSync(offlineFixture, appCase, { recursive: true })
+    copyUpgradedRuntimeFixture(appCase)
     const analyticsFile = join(appCase, 'src', 'analytics.ts')
     writeFileSync(analyticsFile, readFileSync(analyticsFile, 'utf8') + snippet, 'utf8')
     const pRun = spawnSync('node', [
@@ -217,7 +257,7 @@ test('NI1 offline: upgrades unmodified legacy base files, preserves custom home,
   }
   {
     const appMerged = join(work, 'legacy-app-r6-6-decl-merge-ok')
-    cpSync(offlineFixture, appMerged, { recursive: true })
+    copyUpgradedRuntimeFixture(appMerged)
     const analyticsFile = join(appMerged, 'src', 'analytics.ts')
     writeFileSync(
       analyticsFile,
@@ -277,7 +317,7 @@ test('NI1 offline: upgrades unmodified legacy base files, preserves custom home,
     ['fn-generic-as-record', '\ntype initAnalytics = () => void; const x = fn<string, initAnalytics>() as Record<string, initAnalytics>, y = 1;\nexport { initAnalytics }\n'],
   ]) {
     const appCase = join(work, `legacy-app-r7-3-${label}`)
-    cpSync(offlineFixture, appCase, { recursive: true })
+    copyUpgradedRuntimeFixture(appCase)
     const analyticsFile = join(appCase, 'src', 'analytics.ts')
     writeFileSync(analyticsFile, readFileSync(analyticsFile, 'utf8') + snippet, 'utf8')
     const pRun = spawnSync('node', [
@@ -298,7 +338,7 @@ test('NI1 offline: upgrades unmodified legacy base files, preserves custom home,
     ['decl-merge-inline', '\ntype initAnalytics = () => void; async function initAnalytics() {}\nexport { initAnalytics }\n'],
   ]) {
     const appOk = join(work, `legacy-app-r7-3-ok-${label}`)
-    cpSync(offlineFixture, appOk, { recursive: true })
+    copyUpgradedRuntimeFixture(appOk)
     const analyticsFile = join(appOk, 'src', 'analytics.ts')
     writeFileSync(analyticsFile, readFileSync(analyticsFile, 'utf8') + snippet, 'utf8')
     const pRun = spawnSync('node', [
@@ -323,7 +363,7 @@ test('NI1 offline: upgrades unmodified legacy base files, preserves custom home,
     assert.equal(hasTopLevelRuntimeExport(snippet, 'initAnalytics'), false, `R8-3 primary ${label}`)
     assert.equal(extractTopLevelRuntimeExportsFallback(snippet).has('initAnalytics'), false, `R8-3 fallback ${label}`)
     const appCase = join(work, `legacy-app-r8-3-${label}`)
-    cpSync(offlineFixture, appCase, { recursive: true })
+    copyUpgradedRuntimeFixture(appCase)
     const analyticsFile = join(appCase, 'src', 'analytics.ts')
     writeFileSync(analyticsFile, readFileSync(analyticsFile, 'utf8') + '\n' + snippet, 'utf8')
     const pRun = spawnSync('node', [
@@ -342,7 +382,7 @@ test('NI1 offline: upgrades unmodified legacy base files, preserves custom home,
     assert.equal(hasTopLevelRuntimeExport(snippet, 'initAnalytics'), true, `R8-4 primary ${label}`)
     assert.equal(extractTopLevelRuntimeExportsFallback(snippet).has('initAnalytics'), true, `R8-4 fallback ${label}`)
     const appOk = join(work, `legacy-app-r8-4-${label}`)
-    cpSync(offlineFixture, appOk, { recursive: true })
+    copyUpgradedRuntimeFixture(appOk)
     const analyticsFile = join(appOk, 'src', 'analytics.ts')
     writeFileSync(analyticsFile, readFileSync(analyticsFile, 'utf8') + '\n' + snippet, 'utf8')
     const pRun = spawnSync('node', [
@@ -371,7 +411,7 @@ test('NI1 offline: upgrades unmodified legacy base files, preserves custom home,
     assert.equal(hasTopLevelRuntimeExport(snippet, 'initAnalytics'), true, `R9-3 primary ${label}`)
     assert.equal(extractTopLevelRuntimeExportsFallback(snippet).has('initAnalytics'), true, `R9-3 fallback ${label}`)
     const appOk = join(work, `legacy-app-r9-3-${label}`)
-    cpSync(offlineFixture, appOk, { recursive: true })
+    copyUpgradedRuntimeFixture(appOk)
     const analyticsFile = join(appOk, 'src', 'analytics.ts')
     writeFileSync(analyticsFile, readFileSync(analyticsFile, 'utf8') + '\n' + snippet, 'utf8')
     const pRun = spawnSync('node', [
@@ -393,7 +433,7 @@ test('NI1 offline: upgrades unmodified legacy base files, preserves custom home,
   // Case B3: Legacy Commerce project (0001..0006 + legacy billing.ts) receiving `--add marketing` MUST NOT receive dangling 0008 migration;
   // explicit `--add credit-packs` on legacy billing.ts (even with spoofed TODO comments OR spoofed SQL string constants!) must report a SHA-256 pairing conflict before writing 0007/0008.
   const appLegacyComm = join(work, 'legacy-commerce-app')
-  cpSync(offlineFixture, appLegacyComm, { recursive: true })
+  copyUpgradedRuntimeFixture(appLegacyComm)
   mkdirSync(join(appLegacyComm, 'src', 'commerce'), { recursive: true })
   mkdirSync(join(appLegacyComm, 'commerce', 'migrations'), { recursive: true })
   writeFileSync(join(appLegacyComm, 'src', 'commerce', 'entry.ts'), 'export default {}\n', 'utf8')
@@ -533,15 +573,17 @@ test('NI1 offline: upgrades unmodified legacy base files, preserves custom home,
 
     const appGit = join(work, 'legacy-git-app')
     execFileSync('node', [join(legacySrc, 'scripts', 'create.mjs'), '--target', appGit, '--modules', 'image'], { stdio: 'pipe' })
+    syncUpgradedRuntimeBase(appGit)
     const gitHome = join(appGit, 'src', 'routes', 'index.tsx')
     writeFileSync(gitHome, readFileSync(gitHome, 'utf8') + '\n// git-history-custom-home\n', 'utf8')
     const gitHomeHash = sha256(readFileSync(gitHome))
     execFileSync('node', [join(root, 'scripts', 'create.mjs'), '--target', appGit, '--add', 'marketing,credit-packs'], { stdio: 'pipe' })
     assert.equal(sha256(readFileSync(gitHome)), gitHomeHash)
 
-    // Real 748c0d2 image,credit-packs + `--add marketing` alone MUST pass 0/0 and keep original 6 migrations.
+    // Real 748c0d2 image,credit-packs (after runtime base upgrade) + `--add marketing` alone MUST pass 0/0 and keep original 6 migrations.
     const app748Mkt = join(work, 'legacy-748-mkt-only')
     execFileSync('node', [join(legacySrc, 'scripts', 'create.mjs'), '--target', app748Mkt, '--modules', 'image,credit-packs'], { stdio: 'pipe' })
+    syncUpgradedRuntimeBase(app748Mkt)
     const mktPlan = spawnSync('node', [join(root, 'scripts', 'create.mjs'), '--target', app748Mkt, '--add', 'marketing', '--plan'], { encoding: 'utf8' })
     assert.equal(mktPlan.status, 0, mktPlan.stderr)
     const mktApply = spawnSync('node', [join(root, 'scripts', 'create.mjs'), '--target', app748Mkt, '--add', 'marketing'], { encoding: 'utf8' })
@@ -560,6 +602,7 @@ test('NI1 offline: upgrades unmodified legacy base files, preserves custom home,
     ]) {
       const app748Neg = join(work, `legacy-748-neg-${label}`)
       execFileSync('node', [join(legacySrc, 'scripts', 'create.mjs'), '--target', app748Neg, '--modules', 'image'], { stdio: 'pipe' })
+      syncUpgradedRuntimeBase(app748Neg)
       const analyticsFile = join(app748Neg, 'src', 'analytics.ts')
       writeFileSync(analyticsFile, readFileSync(analyticsFile, 'utf8') + snippet, 'utf8')
       const pRun = spawnSync('node', [join(root, 'scripts', 'create.mjs'), '--target', app748Neg, '--add', 'marketing', '--plan'], { encoding: 'utf8' })
@@ -578,6 +621,7 @@ test('NI1 offline: upgrades unmodified legacy base files, preserves custom home,
     ]) {
       const app748Pos = join(work, `legacy-748-pos-${label}`)
       execFileSync('node', [join(legacySrc, 'scripts', 'create.mjs'), '--target', app748Pos, '--modules', 'image'], { stdio: 'pipe' })
+      syncUpgradedRuntimeBase(app748Pos)
       const analyticsFile = join(app748Pos, 'src', 'analytics.ts')
       writeFileSync(analyticsFile, readFileSync(analyticsFile, 'utf8') + snippet, 'utf8')
       const pRun = spawnSync('node', [join(root, 'scripts', 'create.mjs'), '--target', app748Pos, '--add', 'marketing', '--plan'], { encoding: 'utf8' })
@@ -586,6 +630,34 @@ test('NI1 offline: upgrades unmodified legacy base files, preserves custom home,
       assert.equal(aRun.status, 0, `Real 748c0d2 ${label} apply must exit 0: ${aRun.stderr}`)
       assert.equal(existsSync(join(app748Pos, 'src', 'routes', 'pricing.tsx')), true)
     }
+  }
+
+  // Real v1.1.3 (a4aa4dc) P0-U2 regression: running `create.mjs --add marketing` directly on an un-upgraded
+  // v1.1.3 Commerce project MUST fail closed (exit 1, 0 file writes, zero silent overwrites).
+  const v113Rev = 'a4aa4dc'
+  const hasV113Commit = spawnSync('git', ['-C', root, 'cat-file', '-e', `${v113Rev}^{commit}`], { stdio: 'ignore' }).status === 0
+  if (hasV113Commit) {
+    const v113Tar = join(work, 'legacy-v113.tar')
+    const v113Src = join(work, 'legacy-v113-src')
+    mkdirSync(v113Src, { recursive: true })
+    assert.equal(spawnSync('git', ['-C', root, 'archive', '-o', v113Tar, v113Rev], { encoding: 'utf8' }).status, 0)
+    assert.equal(spawnSync('tar', ['-xf', v113Tar, '-C', v113Src], { encoding: 'utf8' }).status, 0)
+
+    const appV113Comm = join(work, 'real-v113-commerce')
+    execFileSync('node', [join(v113Src, 'scripts', 'create.mjs'), '--target', appV113Comm, '--add', 'commerce'], { stdio: 'pipe' })
+    const serverBeforeHash = sha256(readFileSync(join(appV113Comm, 'src', 'server.ts')))
+
+    const v113Plan = spawnSync('node', [join(root, 'scripts', 'create.mjs'), '--target', appV113Comm, '--add', 'marketing', '--plan'], { encoding: 'utf8' })
+    assert.equal(v113Plan.status, 1, 'P0-U2: real v1.1.3 Commerce --add marketing --plan must exit 1')
+    const v113PlanJson = JSON.parse(v113Plan.stdout)
+    assert.ok(v113PlanJson.conflicts?.some(c => c.path === 'package.json'))
+    assert.ok(v113PlanJson.conflicts?.some(c => c.path === 'vite.config.ts'))
+
+    const v113Apply = spawnSync('node', [join(root, 'scripts', 'create.mjs'), '--target', appV113Comm, '--add', 'marketing'], { encoding: 'utf8' })
+    assert.equal(v113Apply.status, 1, 'P0-U2: real v1.1.3 Commerce --add marketing apply must exit 1')
+    assert.equal(existsSync(join(appV113Comm, 'src', 'routes', 'pricing.tsx')), false, 'P0-U2: must write 0 marketing routes')
+    assert.equal(existsSync(join(appV113Comm, 'src', 'routes', 'admin', 'route.tsx')), false, 'P0-U2: must write 0 v1.2 admin routes')
+    assert.equal(sha256(readFileSync(join(appV113Comm, 'src', 'server.ts'))), serverBeforeHash, 'P0-U2: must not overwrite src/server.ts')
   }
 
   const r4Rev = '4c3f313'
@@ -663,7 +735,7 @@ test('redirect flag upgrades only stock Worker configurations and composes with 
   const app = join(work, 'base')
   const path = join(app, config)
   const old = readFileSync(path, 'utf8').replace(flag, '')
-  const field = "compatibilityFlags: ['nodejs_compat'],"
+  const field = old.match(/compatibilityFlags:\s*\[[^\]]*\],/)?.[0] ?? "compatibilityFlags: ['nodejs_compat'],"
   for (const custom of [
     ...['\r', '\u2028', '\u2029', '\n'].map(eol => old.replace(field, field + ' // note' + eol + ' compatibilityFlags: [],')),
     old.replace(field, "compatibilityFlags: ['nodejs_compat'),"),

@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { locales, messages } from '../src/commerce/messages.ts'
 import { settingsCopy } from '../src/commerce/settings-copy.ts'
+import { getAuthCopy } from '../src/commerce/auth/auth-copy.ts'
 import { test } from './fixtures'
 import site from '../site.config.json' with { type: 'json' }
 
@@ -19,14 +20,16 @@ const gis = `
   window.google = { accounts: { id: {
     initialize(config) {
       const log = document.documentElement.dataset
-      log.initializations = String(Number(log.initializations || 0) + 1)
+      log.initializations = String(Number(sessionStorage.getItem('gis-initializations') || '0') + 1)
+      sessionStorage.setItem('gis-initializations', log.initializations)
       options = config
     },
     prompt() {
       const log = document.documentElement.dataset
-      log.prompts = String(Number(log.prompts || 0) + 1)
+      log.prompts = String(Number(sessionStorage.getItem('gis-prompts') || '0') + 1)
       log.config = [options.client_id, options.nonce, !!options.auto_select].join(',')
-      // Even duplicate delivery must consume a single nonce only once.
+      sessionStorage.setItem('gis-prompts', log.prompts)
+      sessionStorage.setItem('gis-config', log.config)
       button(panel, 'Accept One Tap', () => { accept(); accept() })
       button(panel, 'Dismiss One Tap', () => panel.remove())
       document.body.prepend(panel)
@@ -36,12 +39,14 @@ const gis = `
   } } }
 `
 
-async function openLogin(page: Page, mode: 'enabled' | 'disabled' | 'blocked' | 'authenticated' | 'reject-once' | 'oauth' | 'turnstile', returnTo = '/account#orders') {
+async function openLogin(page: Page, mode: 'enabled' | 'disabled' | 'blocked' | 'authenticated' | 'reject-once' | 'oauth' | 'turnstile', returnTo = '/account/billing') {
+  await page.setViewportSize({ width: 1280, height: 860 })
   const calls = { scripts: 0, starts: 0, credentials: [] as unknown[] }
-  const turnstileSiteKey = mode === 'turnstile' ? 'test' : undefined
+  const turnstileSiteKey = mode === 'turnstile' ? '0x4AAAAAA_test_key' : undefined
   const googleOneTapClientId = mode === 'disabled' ? undefined : 'client.apps.googleusercontent.com'
   const space = { id: 'personal', kind: 'personal', role: 'owner' }
   let signedIn = mode === 'authenticated'
+  await page.route('https://a7s.ai/**', route => route.fulfill({ status: 200, contentType: 'application/javascript', body: '' }))
   await page.route('https://accounts.google.com/gsi/client*', route => {
     calls.scripts++
     return mode === 'blocked' ? route.abort() : route.fulfill({ contentType: 'application/javascript', body: gis })
@@ -50,12 +55,23 @@ async function openLogin(page: Page, mode: 'enabled' | 'disabled' | 'blocked' | 
     const request = route.request()
     const reply = (json: object, status = 200) => route.fulfill({ json, status })
     switch (new URL(request.url()).pathname.slice('/api/commerce/'.length)) {
-      case 'status': return reply({ status: 'ready', canEmail: true, canGoogle: mode === 'oauth', googleOneTapClientId, turnstileSiteKey })
+      case 'status': {
+        const includeSession = new URL(request.url()).searchParams.get('session') === '1'
+        return reply({
+          status: 'ready', canEmail: true, canGoogle: mode === 'oauth', googleOneTapClientId, turnstileSiteKey,
+          ...(includeSession ? { signedIn } : {}),
+        })
+      }
       case 'account': return signedIn
-        ? reply({ ...space, accountId: space.id, scopeVersion: 1, accounts: [space] })
+        ? reply({
+            accountId: space.id, kind: space.kind, role: space.role, scopeVersion: 1, session: 'sess-google',
+            accounts: [space], teams: false, agent: false,
+            settings: { profile: { name: '', lowBalance: false, revision: 0 }, method: 'email', emailVerified: true, sessions: [] },
+          })
         : reply({ error: 'sign_in_required' }, 401)
       case 'entitlements': return reply({ units: 0, features: [], subscriptions: [] })
       case 'billing': return reply({ products: [], orders: [] })
+      case 'tickets': return reply({ items: [] })
       case 'google/one-tap/start':
         calls.starts++
         expect(request.postDataJSON()).toEqual({})
@@ -69,15 +85,18 @@ async function openLogin(page: Page, mode: 'enabled' | 'disabled' | 'blocked' | 
       default: return route.abort()
     }
   })
-  await page.goto('/account?lang=en&returnTo=' + encodeURIComponent(returnTo))
+  await page.goto('/sign-in?lang=en&returnTo=' + encodeURIComponent(returnTo))
   return calls
 }
 
 const retry = (page: Page) => page.getByRole('button', { name: settingsCopy.en.google + ' · ' + settingsCopy.en.again })
+const signedInShellReady = async (page: Page) => {
+  await expect.poll(() => new URL(page.url()).pathname, { timeout: 20_000 }).toBe('/account/billing')
+  await expect(page.locator('main h1')).toHaveText(getAuthCopy('en').navBilling)
+}
 
 test('successful One Tap never offers a retry while home navigation is delayed', async ({ page }) => {
   const calls = await openLogin(page, 'enabled', '/')
-  // A final URL assertion alone would miss a retry button that flashes before navigation.
   await page.evaluate(label => {
     new MutationObserver(records => {
       if (records.some(record => [...record.addedNodes].some(node => node.textContent === label))) {
@@ -85,7 +104,7 @@ test('successful One Tap never offers a retry while home navigation is delayed',
       }
     }).observe(document.body, { childList: true, subtree: true })
   }, settingsCopy.en.google + ' · ' + settingsCopy.en.again)
-  await page.route('/', async route => {
+  await page.route(url => url.pathname === '/', async route => {
     await new Promise(resolve => setTimeout(resolve, 250))
     await route.fulfill({ contentType: 'text/html', body: '<h1>Home</h1>' })
   })
@@ -95,15 +114,15 @@ test('successful One Tap never offers a retry while home navigation is delayed',
   expect(calls.credentials).toHaveLength(1)
 })
 
-test('a failed exchange retries with a new nonce and returns to orders', async ({ page }) => {
-  const calls = await openLogin(page, 'reject-once')
+test('a failed exchange retries with a new nonce and returns to legacy orders hash target', async ({ page }) => {
+  const calls = await openLogin(page, 'reject-once', '/account#orders')
   await page.getByRole('button', { name: 'Accept One Tap' }).click()
-  await expect(page.getByRole('status')).toContainText(messages.en.error)
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(retry(page)).toBeVisible()
   await retry(page).click()
   await page.getByRole('button', { name: 'Google sign-in' }).click()
-  await expect(page.getByRole('button', { name: messages.en.signOut })).toBeVisible()
-  await expect(page).toHaveURL(/#orders$/)
-  await expect(page.locator('html')).toHaveAttribute('data-prompts', '1')
+  await expect.poll(() => new URL(page.url()).pathname, { timeout: 20_000 }).toBe('/account/billing')
+  expect(await page.evaluate(() => sessionStorage.getItem('gis-prompts'))).toBe('1')
   expect(calls.starts).toBe(2)
   expect(calls.credentials).toEqual(['server-nonce', 'retry-nonce'].map(nonce => ({ credential: 'signed-credential', nonce })))
 })
@@ -115,7 +134,7 @@ test('a blocked Google script can load on retry', async ({ page }) => {
   await page.route('https://accounts.google.com/gsi/client*', route => route.fulfill({ contentType: 'application/javascript', body: gis }))
   await retry(page).click()
   await page.getByRole('button', { name: 'Google sign-in' }).click()
-  await expect(page.getByRole('button', { name: messages.en.signOut })).toBeVisible()
+  await signedInShellReady(page)
   expect(calls.starts).toBe(1)
 })
 
@@ -126,8 +145,9 @@ for (const mode of ['enabled', 'oauth'] as const) {
     await expect(page.getByRole('button', { name: 'Google sign-in' })).toHaveCount(mode === 'oauth' ? 0 : 1)
     for (const language of locales) {
       const words = settingsCopy[language]
-      await page.getByRole('combobox').selectOption(language)
-      await expect(page.locator('.commerce-login .commerce-footnote')).toHaveText(
+      await page.locator('header select').selectOption(language)
+      const footnote = page.locator('main p').filter({ hasText: words.separate }).first()
+      await expect(footnote).toHaveText(
         mode === 'oauth' ? words.separate + ' ' + words.linkHint : words.separate,
       )
       if (mode === 'oauth') await expect(page.getByRole('button', { name: words.google })).toBeVisible()
@@ -136,35 +156,34 @@ for (const mode of ['enabled', 'oauth'] as const) {
   })
 }
 
-test('One Tap prompts once and returns the signed-in user to their orders', async ({ page }) => {
+test('One Tap prompts once and returns the signed-in user to their billing page', async ({ page }) => {
   const calls = await openLogin(page, 'enabled')
   await expect(page.getByRole('button', { name: 'Google sign-in' })).toBeVisible()
   await page.getByRole('button', { name: 'Accept One Tap' }).click()
-  await expect(page.getByRole('button', { name: messages.en.signOut })).toBeVisible()
+  await signedInShellReady(page)
   await expect(page.getByRole('button', { name: 'Accept One Tap' })).toHaveCount(0)
-  await expect(page).toHaveURL(/#orders$/)
-  await expect(page.locator('html')).toHaveAttribute('data-config', 'client.apps.googleusercontent.com,server-nonce,false')
-  await expect(page.locator('html')).toHaveAttribute('data-prompts', '1')
+  expect(await page.evaluate(() => sessionStorage.getItem('gis-config'))).toBe('client.apps.googleusercontent.com,server-nonce,false')
+  expect(await page.evaluate(() => sessionStorage.getItem('gis-prompts'))).toBe('1')
   expect(calls).toEqual({ scripts: 1, starts: 1, credentials: [{ credential: 'signed-credential', nonce: 'server-nonce' }] })
 })
 
 test('One Tap and Turnstile stay closed on the email receipt and recover on edit', async ({ page }) => {
   await page.addInitScript(() => {
     let renders = 0
-    window.turnstile = {
-      render(_element, options) {
+    ;(window as unknown as { turnstile: unknown }).turnstile = {
+      render(_element: HTMLElement, options: { action: string; callback: (token: string) => void }) {
         const id = options.action + '-' + ++renders
         document.documentElement.dataset.challenge = id
         queueMicrotask(() => options.callback(id))
         return id
       },
       reset() { document.documentElement.dataset.reset = 'yes' },
-      remove(id) { document.documentElement.dataset.removed = id },
+      remove(id: string) { document.documentElement.dataset.removed = id },
     }
   })
   const calls = await openLogin(page, 'turnstile')
   const html = page.locator('html')
-  const email = page.getByLabel(messages.en.email)
+  const email = page.locator('main form input[type="email"]')
   const send = page.getByRole('button', { name: messages.en.send })
   const google = page.getByRole('button', { name: 'Google sign-in' })
   const prompt = page.getByRole('button', { name: 'Accept One Tap' })
@@ -180,10 +199,10 @@ test('One Tap and Turnstile stay closed on the email receipt and recover on edit
   const receipt = page.getByRole('status')
   await expect(receipt).toHaveText(messages.en.sent)
   await expect(html).toHaveAttribute('data-removed', challenge)
-  // Coming back from the inbox checks the session without restarting either prompt.
-  const checked = page.waitForResponse('**/api/commerce/account*')
+
+  const checked = page.waitForResponse('**/api/commerce/status*')
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
-  expect((await checked).status()).toBe(401)
+  expect(await (await checked).json()).toMatchObject({ signedIn: false })
   await expect(receipt).toHaveText(messages.en.sent)
   await expect(page.locator('.cf-turnstile')).toHaveCount(0)
   await expect(html).toHaveAttribute('data-challenge', challenge)
@@ -203,27 +222,31 @@ test('One Tap and Turnstile stay closed on the email receipt and recover on edit
   await expect(html).toHaveAttribute('data-prompts', '1')
   await expect(prompt).toHaveCount(0)
   await google.click()
-  await expect(page.getByRole('button', { name: messages.en.signOut })).toBeVisible()
-  await expect(page).toHaveURL(/#orders$/)
+  await signedInShellReady(page)
   expect(calls).toEqual({ scripts: 1, starts: 2, credentials: [{ credential: 'signed-credential', nonce: 'retry-nonce' }] })
 })
 
 test('returning to a signed-out tab keeps the original button, nonce and callback', async ({ page }) => {
   const calls = await openLogin(page, 'enabled')
   await page.getByRole('button', { name: 'Dismiss One Tap' }).click()
-  const check = page.waitForResponse('**/api/commerce/account*')
+  const check = page.waitForResponse('**/api/commerce/status*')
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   await check
   await page.getByRole('button', { name: 'Google sign-in' }).click()
-  await expect(page.getByRole('button', { name: messages.en.signOut })).toBeVisible()
-  await expect(page.locator('html')).toHaveAttribute('data-initializations', '1')
+  await signedInShellReady(page)
+  expect(await page.evaluate(() => sessionStorage.getItem('gis-initializations'))).toBe('1')
   expect(calls.starts).toBe(1)
 })
 
 for (const mode of ['disabled', 'authenticated'] as const) {
   test('One Tap never loads when ' + mode, async ({ page }) => {
     const calls = await openLogin(page, mode)
-    await expect(page.getByRole('button', { name: mode === 'disabled' ? messages.en.send : messages.en.signOut })).toBeVisible()
+    if (mode === 'disabled') {
+      await expect(page.getByRole('button', { name: messages.en.send })).toBeVisible()
+      await expect(page.locator('script[src*="accounts.google.com"]')).toHaveCount(0)
+    } else {
+      await expect.poll(() => new URL(page.url()).pathname, { timeout: 20_000 }).toBe('/account/billing')
+    }
     expect(calls).toEqual({ scripts: 0, starts: 0, credentials: [] })
   })
 }
@@ -233,9 +256,9 @@ for (const mode of ['enabled', 'blocked'] as const) {
     const calls = await openLogin(page, mode)
     if (mode === 'enabled') await page.getByRole('button', { name: 'Dismiss One Tap' }).click()
     else await expect.poll(() => calls.scripts).toBe(1)
-    await page.getByLabel(messages.en.email).fill('person@example.test')
+    await page.locator('main form input[type="email"]').fill('person@example.test')
     await page.getByRole('button', { name: messages.en.send }).click()
-    await expect(page.getByText(messages.en.sent)).toBeVisible()
+    await expect(page.getByRole('status')).toHaveText(messages.en.sent)
     expect(calls.credentials).toEqual([])
   })
 }

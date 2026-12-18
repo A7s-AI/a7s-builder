@@ -11,6 +11,21 @@ const resources = readFileSync(new URL('../migrations/0005_resources.sql', impor
 const authAndAudit = readFileSync(new URL('../migrations/0006_auth_and_audit.sql', import.meta.url), 'utf8')
 const integrityAndVerification = readFileSync(new URL('../migrations/0007_integrity_and_verification.sql', import.meta.url), 'utf8')
 const consistencyAndHardening = readFileSync(new URL('../migrations/0008_consistency_and_hardening.sql', import.meta.url), 'utf8')
+const adminPlatform = readFileSync(new URL('../migrations/0009_admin_platform.sql', import.meta.url), 'utf8')
+const adminAgentControlPlane = readFileSync(new URL('../migrations/0010_admin_agent_control_plane.sql', import.meta.url), 'utf8')
+const redeemAndInvoices = readFileSync(new URL('../migrations/0011_redeem_and_invoices.sql', import.meta.url), 'utf8')
+
+const BATCH_QUERY_KIND = Symbol('batchQueryKind')
+
+function returnsRowsSql(query: string): boolean {
+  const normalized = query.trimStart().toUpperCase()
+  return (
+    normalized.startsWith('SELECT') ||
+    normalized.startsWith('WITH') ||
+    normalized.startsWith('PRAGMA') ||
+    /\bRETURNING\b/.test(normalized)
+  )
+}
 
 export function fixture({ beforeResources = false } = {}) {
   const sqlite = new DatabaseSync(':memory:')
@@ -21,20 +36,26 @@ export function fixture({ beforeResources = false } = {}) {
   if (!beforeResources) {
     sqlite.exec(integrityAndVerification)
     sqlite.exec(consistencyAndHardening)
+    sqlite.exec(adminPlatform)
+    sqlite.exec(adminAgentControlPlane)
+    sqlite.exec(redeemAndInvoices)
   }
   sqlite.prepare("INSERT INTO starter_environment VALUES (1, ?, 'test')").run(origin)
   let transaction = Promise.resolve()
   const db: Database = {
     prepare(query) {
+      const isRead = returnsRowsSql(query)
       return {
         bind(...values: SqlValue[]) {
           const statement = sqlite.prepare(query)
-          return {
+          const bound = {
             bind: () => { throw new Error('already_bound') },
             first: async <T>() => (statement.get(...values) ?? null) as T | null,
             all: async <T>() => ({ results: statement.all(...values) as T[] }),
             run: async () => ({ meta: { changes: Number(statement.run(...values).changes) } }),
+            [BATCH_QUERY_KIND]: isRead ? 'read' : 'write',
           }
+          return bound
         },
         first: async () => { throw new Error('not_bound') },
         all: async () => { throw new Error('not_bound') },
@@ -46,7 +67,16 @@ export function fixture({ beforeResources = false } = {}) {
         sqlite.exec('BEGIN')
         try {
           const results = []
-          for (const statement of statements) results.push(await statement.run())
+          for (const statement of statements) {
+            const kind = (statement as unknown as Record<symbol, unknown>)[BATCH_QUERY_KIND]
+            if (kind === 'read') {
+              const allRes = await statement.all()
+              results.push({ results: allRes.results, meta: { changes: 0 } })
+            } else {
+              const runRes = await statement.run()
+              results.push({ results: [], meta: runRes.meta })
+            }
+          }
           sqlite.exec('COMMIT')
           return results
         } catch (error) {

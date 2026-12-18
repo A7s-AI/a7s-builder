@@ -1,9 +1,60 @@
+import {
+  dispatchAuthAccountDeleted,
+  dispatchAuthEmailVerified,
+  dispatchAuthSessionIssued,
+  dispatchAuthUserCreated,
+} from './auth-lifecycle-dispatch.ts'
+import { candidateSessionCookieNames, sessionCookieName, type CookiePrefixEnv } from './cookie-name.ts'
 import { bytes, CommerceError, digest, hex, mac, now, same, sql, token, validToken, type Database } from './db.ts'
-import { renderMailTemplate, resolveMailProvider, type MailEnv } from './mail/index.ts'
+
+export interface AccountCreatedEvent {
+  readonly db: Database
+  readonly env: IdentityEnv
+  readonly userId: string
+  readonly accountId: string
+  readonly method: 'magic_link' | 'password' | 'google'
+  readonly request?: Request
+}
+
+export type AccountCreatedHook = (event: AccountCreatedEvent) => Promise<void> | void
+const accountCreatedHooks = new Set<AccountCreatedHook>()
+
+export function registerAccountCreatedHook(hook: AccountCreatedHook): () => void {
+  accountCreatedHooks.add(hook)
+  return () => {
+    accountCreatedHooks.delete(hook)
+  }
+}
+
+export async function emitAccountCreated(event: AccountCreatedEvent): Promise<void> {
+  await dispatchAuthUserCreated({
+    db: event.db,
+    env: event.env as unknown as Record<string, unknown>,
+    userId: event.userId,
+    accountId: event.accountId,
+    provider: event.method,
+    request: event.request,
+    nowEpoch: now(),
+  })
+  for (const hook of accountCreatedHooks) {
+    try {
+      await hook(event)
+    } catch {
+      // Account lifecycle hooks must never block sign-up or session issuance.
+    }
+  }
+}
+import {
+  renderMailTemplate,
+  resolveMailBrand,
+  resolveMailProvider,
+  sendMailWithFallback,
+  type MailEnv,
+} from './mail/index.ts'
 import { locale } from './messages.ts'
 import { destination } from './return.ts'
 
-export interface IdentityEnv extends MailEnv {
+export interface IdentityEnv extends MailEnv, CookiePrefixEnv {
   COMMERCE_DB?: Database
   COMMERCE_AUTH_SECRET?: string
   COMMERCE_ORIGIN?: string
@@ -13,6 +64,9 @@ export interface IdentityEnv extends MailEnv {
   COMMERCE_TEAMS?: string
   COMMERCE_AGENT?: string
   COMMERCE_PASSWORD_AUTH?: string
+  BRAND_NAME?: string
+  BRAND_LOGO_URL?: string
+  SUPPORT_EMAIL?: string
 }
 
 export interface AccountContext {
@@ -27,7 +81,6 @@ export interface AccountContext {
 }
 
 type AccountRow = Omit<AccountContext, 'credential' | 'source'>
-const browserSession = 'starter_account'
 const sessionAge = 60 * 60 * 24 * 14
 const membership = `EXISTS (SELECT 1 FROM starter_members
   WHERE account_id = ? AND user_id = ?)`
@@ -116,10 +169,21 @@ export async function resolveAccount(request: Request, env: IdentityEnv): Promis
   const db = env.COMMERCE_DB
   if (!db) throw new CommerceError('commerce_unavailable', 503)
   const authorization = request.headers.get('Authorization')
-  const candidate = authorization
-    ? /^Bearer ([a-f0-9]{64})$/.exec(authorization)?.[1]
-    : request.headers.get('Cookie')?.split(';').map(cookie => cookie.trim())
-      .find(cookie => cookie.startsWith(browserSession + '='))?.slice(browserSession.length + 1)
+  let candidate: string | undefined
+  if (authorization) {
+    candidate = /^Bearer ([a-f0-9]{64})$/.exec(authorization)?.[1]
+  } else {
+    let reqUrl: URL | null = null
+    try { reqUrl = new URL(request.url) } catch { /* ignore invalid test url */ }
+    const cookieParts = request.headers.get('Cookie')?.split(';').map(cookie => cookie.trim()) ?? []
+    for (const name of candidateSessionCookieNames(env, reqUrl)) {
+      const value = cookieParts.find(cookie => cookie.startsWith(name + '='))?.slice(name.length + 1)
+      if (value) {
+        candidate = value
+        break
+      }
+    }
+  }
   if (!validToken(candidate) || (authorization && env.COMMERCE_AGENT !== 'true')) {
     throw new CommerceError('sign_in_required', 401)
   }
@@ -189,11 +253,12 @@ export function browserLabel(request?: Request): string | null {
     : /Chrome\//.test(agent) ? 'Chrome' : /Safari\//.test(agent) ? 'Safari' : null
 }
 
-export function sessionCookie(value: string, url: URL) {
-  return `${browserSession}=${value}; Path=/; Max-Age=${value ? sessionAge : 0}; HttpOnly; SameSite=Strict${url.protocol === 'https:' ? '; Secure' : ''}`
+export function sessionCookie(value: string, url: URL, env?: IdentityEnv) {
+  const name = sessionCookieName(env, url)
+  return `${name}=${value}; Path=/; Max-Age=${value ? sessionAge : 0}; HttpOnly; SameSite=Strict${url.protocol === 'https:' ? '; Secure' : ''}`
 }
 
-export async function issueSessionForUser(db: Database, userId: string, url: URL, request?: Request) {
+export async function issueSessionForUser(db: Database, userId: string, url: URL, request?: Request, env?: IdentityEnv) {
   await assertUserActive(db, userId)
   const session = token()
   const claim = await digest(session)
@@ -213,7 +278,14 @@ export async function issueSessionForUser(db: Database, userId: string, url: URL
   if (!await sql(db, 'SELECT 1 FROM starter_sessions WHERE token_hash = ?', claim).first()) {
     throw new CommerceError('sign_in_required', 401)
   }
-  return sessionCookie(session, url)
+  await dispatchAuthSessionIssued({
+    db,
+    env: (env ?? {}) as unknown as Record<string, unknown>,
+    userId,
+    request,
+    nowEpoch: now(),
+  })
+  return sessionCookie(session, url, env)
 }
 
 export async function sendLogin(db: Database, env: IdentityEnv, request: Request, email: unknown, language: unknown, returnTo?: unknown) {
@@ -241,26 +313,30 @@ export async function sendLogin(db: Database, env: IdentityEnv, request: Request
   if (!limits[2].meta.changes || !limits[3].meta.changes) return
   await sql(db, 'INSERT INTO starter_login_links VALUES (?, ?, ?, NULL)', hash, key, when + 900).run()
   const languageKey = locale(language)
-  const link = new URL('/account', env.COMMERCE_ORIGIN)
+  const link = new URL('/sign-in', env.COMMERCE_ORIGIN)
   link.searchParams.set('lang', languageKey)
   if (destination(returnTo) !== '/account') link.searchParams.set('returnTo', destination(returnTo))
   link.hash = 'login=' + raw
-  const rendered = renderMailTemplate('login', languageKey, { actionUrl: link.href })
-  try {
-    await provider.send({
-      from: env.COMMERCE_EMAIL_FROM,
-      to: address,
-      subject: rendered.subject,
-      text: rendered.text,
-      html: rendered.html,
-    })
-  } catch {
+  const brand = await resolveMailBrand(env as unknown as Record<string, unknown>, db)
+  const rendered = renderMailTemplate('login', languageKey, { actionUrl: link.href, ...brand })
+  const delivery = await sendMailWithFallback(env, {
+    from: env.COMMERCE_EMAIL_FROM,
+    to: address,
+    subject: rendered.subject,
+    text: rendered.text,
+    html: rendered.html,
+  })
+  if (!delivery.delivered) {
     await sql(db, 'DELETE FROM starter_login_links WHERE token_hash = ?', hash).run()
-    throw new CommerceError('mail_unavailable', 503)
+    console.warn(JSON.stringify({
+      event: 'login_link_mail_delivery_failed',
+      channel: delivery.channel ?? 'unknown',
+      attempts: delivery.attempts,
+    }))
   }
 }
 
-export async function redeemLogin(db: Database, login: unknown, url: URL, request?: Request) {
+export async function redeemLogin(db: Database, login: unknown, url: URL, request?: Request, env?: IdentityEnv) {
   if (!validToken(login)) throw new CommerceError('invalid_link', 401)
   const hash = await digest(login)
   const existing = await sql(db, `SELECT u.id FROM starter_login_links l
@@ -291,14 +367,35 @@ export async function redeemLogin(db: Database, login: unknown, url: URL, reques
     sql(db, 'UPDATE starter_session_details SET browser = ? WHERE token_hash = ?', browser, claim),
     sql(db, 'DELETE FROM starter_sessions WHERE expires <= unixepoch()'),
   ])
-  if (!await sql(db, 'SELECT 1 FROM starter_sessions WHERE token_hash = ?', claim).first()) throw new CommerceError('invalid_link', 401)
-  return sessionCookie(session, url)
+  const createdSession = await sql(db, 'SELECT user_id AS userId, account_id AS accountId FROM starter_sessions WHERE token_hash = ?', claim)
+    .first<{ userId: string; accountId: string }>()
+  if (!createdSession) throw new CommerceError('invalid_link', 401)
+  if (!existing && createdSession.userId === user) {
+    const loginMethod = await sql(db, 'SELECT login_hash FROM starter_users WHERE id = ?', createdSession.userId)
+      .first<{ login_hash: string }>()
+    await emitAccountCreated({
+      db,
+      env: env ?? {},
+      userId: createdSession.userId,
+      accountId: createdSession.accountId,
+      method: loginMethod?.login_hash.startsWith('google:') ? 'google' : 'magic_link',
+      request,
+    })
+  }
+  await dispatchAuthSessionIssued({
+    db,
+    env: (env ?? {}) as unknown as Record<string, unknown>,
+    userId: createdSession.userId,
+    request,
+    nowEpoch: now(),
+  })
+  return sessionCookie(session, url, env)
 }
 
-export async function logout(db: Database, context: AccountContext, url: URL) {
+export async function logout(db: Database, context: AccountContext, url: URL, env?: IdentityEnv) {
   if (context.source !== 'session') throw new CommerceError('forbidden', 403)
   await sql(db, 'DELETE FROM starter_sessions WHERE token_hash = ?', context.credential).run()
-  return sessionCookie('', url)
+  return sessionCookie('', url, env)
 }
 
 export function listAccounts(db: Database, context: AccountContext, teams: boolean) {
@@ -352,12 +449,14 @@ export async function inviteMemberWithDelivery(
     const provider = resolveMailProvider(env)
     if (provider && env.COMMERCE_EMAIL_FROM && env.COMMERCE_ORIGIN) {
       const lang = locale(language)
-      const inviteLink = new URL('/account', env.COMMERCE_ORIGIN)
+      const inviteLink = new URL('/account/team', env.COMMERCE_ORIGIN)
       inviteLink.searchParams.set('lang', lang)
       inviteLink.hash = 'invite=' + invite
+      const brand = await resolveMailBrand(env as unknown as Record<string, unknown>, db)
       const rendered = renderMailTemplate('team_invite', lang, {
         actionUrl: inviteLink.href,
         code: invite,
+        ...brand,
       })
       await provider.send({
         from: env.COMMERCE_EMAIL_FROM,
@@ -380,7 +479,11 @@ export async function inviteMember(db: Database, env: IdentityEnv, context: Acco
   return invite
 }
 
-export async function acceptInvite(db: Database, context: AccountContext, invite: unknown) {
+export async function acceptInvite(
+  db: Database,
+  context: AccountContext,
+  invite: unknown,
+): Promise<{ accountId: string }> {
   if (context.source !== 'session' || !validToken(invite)) throw new CommerceError('invalid_link', 401)
   const guard = scopeGuard(context)
   const userState = await sql(db, `SELECT email_verified FROM starter_users WHERE id = ? AND ${guard.condition}`,
@@ -389,16 +492,37 @@ export async function acceptInvite(db: Database, context: AccountContext, invite
   if (userState.email_verified !== 1) throw new CommerceError('email_unverified', 403)
   const hash = await digest(invite)
   const claim = token()
+
+  const inviteRow = await sql(db, 'SELECT account_id, login_hash, expires, consumed_by FROM starter_team_invites WHERE token_hash = ?', hash)
+    .first<{ account_id: string; login_hash: string; expires: number; consumed_by: string | null }>()
+  if (!inviteRow || inviteRow.consumed_by || inviteRow.expires <= now()) throw new CommerceError('invalid_link', 401)
+
+  const ownUser = await sql(db, 'SELECT login_hash FROM starter_users WHERE id = ?', context.userId)
+    .first<{ login_hash: string }>()
+  let identityMatch = false
+  if (ownUser?.login_hash !== inviteRow.login_hash) {
+    try {
+      const linked = await sql(db, 'SELECT 1 AS found FROM starter_identities WHERE user_id = ? AND email_hash = ? LIMIT 1',
+        context.userId, inviteRow.login_hash).first<{ found: number }>()
+      identityMatch = Boolean(linked)
+    } catch (error) {
+      if (!(error instanceof Error && /no such table:\s*(?:main\.)?starter_identities/.test(error.message))) throw error
+    }
+  }
+  if (ownUser?.login_hash !== inviteRow.login_hash && !identityMatch) {
+    throw new CommerceError('invite_account_mismatch', 403)
+  }
+
   const results = await db.batch([
     sql(db, `UPDATE starter_team_invites SET consumed_by = ?
-      WHERE token_hash = ? AND expires > unixepoch() AND consumed_by IS NULL AND ${guard.condition}
-        AND login_hash = (SELECT login_hash FROM starter_users WHERE id = ? AND email_verified = 1)`,
-    claim, hash, ...guard.values, context.userId),
+      WHERE token_hash = ? AND expires > unixepoch() AND consumed_by IS NULL AND ${guard.condition}`,
+    claim, hash, ...guard.values),
     sql(db, `INSERT OR IGNORE INTO starter_members(account_id, user_id, role)
       SELECT account_id, ?, 'member' FROM starter_team_invites WHERE token_hash = ? AND consumed_by = ?`,
     context.userId, hash, claim),
   ]) as Array<{ meta: { changes: number } }>
   if (!results[0].meta.changes) throw new CommerceError('invalid_link', 401)
+  return { accountId: inviteRow.account_id }
 }
 
 export async function removeMember(db: Database, context: AccountContext, member: unknown = context.userId) {
@@ -504,8 +628,12 @@ export async function revokeAgentTokens(db: Database, context: AccountContext) {
 export async function listMembers(db: Database, context: AccountContext) {
   owner(context)
   const guard = scopeGuard(context)
-  return sql(db, `SELECT user_id AS id, role FROM starter_members WHERE account_id = ? AND ${guard.condition}`,
-    context.accountId, ...guard.values).all<{ id: string; role: string }>()
+  return sql(db, `SELECT m.user_id AS id, m.role, COALESCE(p.display_name, '') AS name
+    FROM starter_members m
+    LEFT JOIN starter_preferences p ON p.user_id = m.user_id
+    WHERE m.account_id = ? AND ${guard.condition}
+    ORDER BY m.role DESC, m.user_id ASC`,
+    context.accountId, ...guard.values).all<{ id: string; role: string; name: string }>()
 }
 
 export async function reviewAuthorized(db: Database, env: IdentityEnv, context: AccountContext, reviewer?: string) {
@@ -538,23 +666,26 @@ export async function sendVerificationEmailForUser(
       VALUES (?, ?, ?, ?, ?, NULL)`, hash, userId, emailHash, purpose, when + 900),
   ])
   const lang = locale(language)
-  const verifyLink = new URL('/account', env.COMMERCE_ORIGIN)
+  const verifyLink = new URL('/verify-email', env.COMMERCE_ORIGIN)
   verifyLink.searchParams.set('lang', lang)
   verifyLink.hash = `verify-email=${raw}`
-  const rendered = renderMailTemplate('email_verify', lang, { actionUrl: verifyLink.href })
-  try {
-    await provider.send({
-      from: env.COMMERCE_EMAIL_FROM,
-      to: address,
-      subject: rendered.subject,
-      text: rendered.text,
-      html: rendered.html,
-    })
-    return { sent: true, mailConfigured: true }
-  } catch {
-    await sql(db, 'DELETE FROM starter_email_verifications WHERE token_hash = ?', hash).run()
-    return { sent: false, mailConfigured: true }
-  }
+  const brand = await resolveMailBrand(env as unknown as Record<string, unknown>, db)
+  const rendered = renderMailTemplate('email_verify', lang, { actionUrl: verifyLink.href, ...brand })
+  const delivery = await sendMailWithFallback(env, {
+    from: env.COMMERCE_EMAIL_FROM,
+    to: address,
+    subject: rendered.subject,
+    text: rendered.text,
+    html: rendered.html,
+  })
+  if (delivery.delivered) return { sent: true, mailConfigured: true }
+  await sql(db, 'DELETE FROM starter_email_verifications WHERE token_hash = ?', hash).run()
+  console.warn(JSON.stringify({
+    event: 'verification_mail_delivery_failed',
+    channel: delivery.channel ?? 'unknown',
+    attempts: delivery.attempts,
+  }))
+  return { sent: false, mailConfigured: true }
 }
 
 export async function requestEmailVerification(
@@ -599,10 +730,11 @@ export async function requestEmailVerification(
   if (!results[1].meta.changes) throw new CommerceError('scope_changed', 409)
 
   const lang = locale(language)
-  const verifyLink = new URL('/account', env.COMMERCE_ORIGIN)
+  const verifyLink = new URL('/verify-email', env.COMMERCE_ORIGIN)
   verifyLink.searchParams.set('lang', lang)
   verifyLink.hash = `verify-email=${raw}`
-  const rendered = renderMailTemplate('email_verify', lang, { actionUrl: verifyLink.href })
+  const brand = await resolveMailBrand(env as unknown as Record<string, unknown>, db)
+  const rendered = renderMailTemplate('email_verify', lang, { actionUrl: verifyLink.href, ...brand })
   try {
     await provider.send({
       from: env.COMMERCE_EMAIL_FROM,
@@ -618,7 +750,7 @@ export async function requestEmailVerification(
   return { sent: true }
 }
 
-export async function confirmEmailVerification(db: Database, context: AccountContext, verificationToken: unknown) {
+export async function confirmEmailVerification(db: Database, context: AccountContext, verificationToken: unknown, env?: IdentityEnv) {
   if (context.source !== 'session' || !validToken(verificationToken)) throw new CommerceError('invalid_link', 401)
   const guard = scopeGuard(context)
   const hash = await digest(verificationToken)
@@ -647,6 +779,12 @@ export async function confirmEmailVerification(db: Database, context: AccountCon
     }
     await sql(db, 'UPDATE starter_users SET email_verified = 1 WHERE id = ?', context.userId).run()
   }
+  await dispatchAuthEmailVerified({
+    db,
+    env: (env ?? {}) as unknown as Record<string, unknown>,
+    userId: context.userId,
+    nowEpoch: now(),
+  })
   return { verified: true, emailVerified: true, purpose: row.purpose }
 }
 
@@ -666,6 +804,7 @@ export async function deleteSelfAccount(
   url: URL,
   confirm: unknown,
   bucket?: MediaPurgeBucket,
+  env?: IdentityEnv,
 ): Promise<string> {
   if (context.source !== 'session') throw new CommerceError('forbidden', 403)
   if (confirm !== 'DELETE') throw new CommerceError('confirmation_required', 400)
@@ -690,15 +829,37 @@ export async function deleteSelfAccount(
   if (!currentUser) throw new CommerceError('sign_in_required', 401)
 
   let hasMediaJobs = false
+  let hasUserAvatars = false
   try {
-    const mediaTable = await sql(db, "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'starter_media_jobs'").first()
-    hasMediaJobs = Boolean(mediaTable)
+    const tables = await sql(
+      db,
+      "SELECT name FROM sqlite_schema WHERE type = 'table' AND name IN ('starter_media_jobs', 'starter_user_avatars')",
+    ).all<{ name: string }>()
+    for (const row of tables.results) {
+      if (row.name === 'starter_media_jobs') hasMediaJobs = true
+      if (row.name === 'starter_user_avatars') hasUserAvatars = true
+    }
   } catch {
     hasMediaJobs = false
+    hasUserAvatars = false
   }
 
   const tombstone = `deleted:${crypto.randomUUID()}`
   const deletedAt = now()
+  const avatarPurgeStatements = hasUserAvatars
+    ? [
+        sql(
+          db,
+          `INSERT OR IGNORE INTO starter_file_purges(account_id, task_id, asset, object_key)
+           SELECT ?, 'avatar:' || user_id, 'avatar', object_key
+             FROM starter_user_avatars
+            WHERE user_id = ?`,
+          personalAccount.id,
+          context.userId,
+        ),
+        sql(db, 'DELETE FROM starter_user_avatars WHERE user_id = ?', context.userId),
+      ]
+    : []
   const mediaPurgeStatements = hasMediaJobs
     ? [
         sql(db, `INSERT OR IGNORE INTO starter_file_purges(account_id, task_id, asset, object_key)
@@ -735,14 +896,11 @@ export async function deleteSelfAccount(
     : []
 
   try {
-    // Write starter_user_status.deleted_at FIRST inside the atomic batch so DB-level triggers
-    // (starter_guard_user_delete_insert / starter_guard_user_delete_update) re-verify active subscriptions
-    // and team membership atomically in the write transaction and ABORT/ROLLBACK before any identity data is touched.
-    // Increment starter_orders.revision for personal orders in the same batch so any concurrent webhook CAS aborts & reloads.
     await db.batch([
       sql(db, `INSERT INTO starter_user_status(user_id, deleted_at) VALUES (?, ?)
         ON CONFLICT(user_id) DO UPDATE SET deleted_at = excluded.deleted_at`, context.userId, deletedAt),
       sql(db, 'UPDATE starter_orders SET revision = revision + 1 WHERE account_id = ?', personalAccount.id),
+      ...avatarPurgeStatements,
       ...mediaPurgeStatements,
       sql(db, 'DELETE FROM starter_sessions WHERE user_id = ?', context.userId),
       sql(db, 'DELETE FROM starter_agent_tokens WHERE user_id = ?', context.userId),
@@ -764,8 +922,7 @@ export async function deleteSelfAccount(
     throw error
   }
 
-  // Best-effort immediate object removal; any failure keeps rows durable in starter_file_purges for retry.
-  if (bucket && hasMediaJobs) {
+  if (bucket && (hasMediaJobs || hasUserAvatars)) {
     try {
       const pending = await sql(db, `SELECT task_id AS taskId, asset, object_key AS objectKey
         FROM starter_file_purges WHERE account_id = ?`, personalAccount.id)
@@ -780,5 +937,14 @@ export async function deleteSelfAccount(
       // Leave rows in starter_file_purges for durable out-of-band retry.
     }
   }
-  return sessionCookie('', url)
+
+  await dispatchAuthAccountDeleted({
+    db,
+    env: (env ?? {}) as unknown as Record<string, unknown>,
+    userId: context.userId,
+    personalAccountId: personalAccount.id,
+    nowEpoch: deletedAt,
+  })
+
+  return sessionCookie('', url, env)
 }

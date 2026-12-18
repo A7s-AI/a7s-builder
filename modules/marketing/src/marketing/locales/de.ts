@@ -1,173 +1,175 @@
 import type { MarketingCopy } from '../types'
 
 export const de: MarketingCopy = {
-  nav: {
-    landing: 'Überblick',
-    pricing: 'Preise',
-    blog: 'Blog',
-    changelog: 'Changelog',
-    waitlist: 'Warteliste',
-    studio: 'Studio öffnen',
-    account: 'Konto',
+  "nav": {
+    "landing": "Überblick",
+    "pricing": "Preise",
+    "blog": "Blog",
+    "changelog": "Changelog",
+    "waitlist": "Warteliste",
+    "studio": "Studio öffnen",
+    "account": "Konto"
   },
-  hero: {
-    eyebrow: 'Edge-natives KI-Produkt-Framework',
-    title: 'Eine ruhige, überzeugende Website für dein KI-Produkt',
-    subtitle:
-      'Kombiniere dein interaktives Studio mit einer schnellen Landingpage, klaren Preisen, Markdown-Blog und einer geschützten Warteliste auf Cloudflare Workers.',
-    primaryCta: 'Studio starten',
-    secondaryCta: 'Preise ansehen',
+  "hero": {
+    "eyebrow": "KI-Launch-Kreativstudio",
+    "title": "Aus einem Satz wird eine veröffentlichungsreife Launch-Kampagne",
+    "subtitle": "Erstelle in wenigen Minuten ein Produktposter, einen vertonten 15-Sekunden-Film, Untertitel und ein komplettes Launch-Paket.",
+    "primaryCta": "Studio öffnen",
+    "secondaryCta": "Preise ansehen"
   },
-  featuresTitle: 'Alles für Präsentation, Konversion und Wachstum',
-  featuresSubtitle: 'Modulare Seiten ohne schweres CMS – jede Datei und jeder Text bleibt direkt in deinem Repository.',
-  features: [
+  "featuresTitle": "Gemacht für Klarheit, Tempo und konsistente Ergebnisse",
+  "featuresSubtitle": "Alles an einem ruhigen Ort — von der ersten Produktidee bis zu fertigen Bild- und Videodateien.",
+  "features": [
     {
-      title: 'Standardmäßig mehrsprachig',
-      description: 'Native 8-Sprachen-Umschaltung, synchronisiert mit Studio und Rechtstexten.',
+      "title": "Weltweit bereit in 8 Sprachen",
+      "description": "Wechsle nahtlos zwischen acht Sprachen, damit deine Produktgeschichte international überzeugt."
     },
     {
-      title: 'Flexible Monetarisierung',
-      description: 'Stelle Abonnements, Guthabenpakete und einmalige Freischaltungen nebeneinander dar.',
+      "title": "Flexible Pläne & Guthaben",
+      "description": "Wähle zwischen monatlichem Guthaben, unbefristeten Paketen oder einer einmaligen Freischaltung."
     },
     {
-      title: 'Lokales Markdown-Publishing',
-      description: 'Verfasse Blogbeiträge und Release Notes als Markdown-Dateien direkt am Edge.',
+      "title": "Abgestimmte Medien-Erstellung",
+      "description": "Erzeuge Poster, Sprecherstimme, präzise Untertitel und 15-Sekunden-Clips aus einer kurzen Beschreibung."
     },
     {
-      title: 'Datenschutzfreundliche Warteliste',
-      description: 'Eingebaute API mit Herkunftsprüfung, strenger E-Mail-Prüfung, Ratenlimit und D1-Speicherung.',
-    },
+      "title": "Privat & transparent",
+      "description": "Deine Entwürfe und Downloads bleiben geschützt in deinem Konto, mit klaren Belegen und voller Kostenkontrolle."
+    }
   ],
-  workflowTitle: 'In drei Schritten von der Vorschau zu echten Kunden',
-  workflowSubtitle: 'Dein Studio bleibt dauerhaft unter /studio erreichbar, während die Website schrittweise wächst.',
-  workflow: [
+  "workflowTitle": "In drei Schritten vom Entwurf zum Launch-Paket",
+  "workflowSubtitle": "Konzentriere dich auf deine Botschaft — Layout, Vertonung und Export übernimmt das Studio.",
+  "workflow": [
     {
-      step: '01',
-      title: 'Texte & Angebotskonfiguration anpassen',
-      description: 'Bearbeite Übersetzungen, Preis-Konfiguration und Markdown-Beiträge direkt im Repository.',
+      "step": "01",
+      "title": "Produkt kurz beschreiben",
+      "description": "Formuliere einen klaren Satz zu deinem Produkt oder importiere ein kurzes Briefing."
     },
     {
-      step: '02',
-      title: 'Zahlungen bei Bedarf aktivieren',
-      description: 'Konfiguriere COMMERCE_CATALOG und setze catalogConfigured auf true, um SKUs direkt mit /account zu verbinden.',
+      "step": "02",
+      "title": "Alle Dateien prüfen",
+      "description": "Sieh dir Poster, 15-Sekunden-Film, Untertitel und Launch-Text direkt in der Vorschau an."
     },
     {
-      step: '03',
-      title: 'Global auf Cloudflare bereitstellen',
-      description: 'Liefere SSR-Marketingseiten, dynamische Sitemaps und geschützte APIs aus einem einzigen Worker aus.',
-    },
+      "step": "03",
+      "title": "Herunterladen & starten",
+      "description": "Exportiere einzelne Assets oder lade das komplette Launch-Paket mit einem Klick herunter."
+    }
   ],
-  faqTitle: 'Häufig gestellte Fragen',
-  faq: [
+  "faqTitle": "Häufig gestellte Fragen",
+  "faq": [
     {
-      q: 'Kann ich die Landingpage als Startseite nutzen, ohne den Studio-Zugang zu verlieren?',
-      a: 'Ja. Das interaktive Studio bleibt jederzeit unter /studio verfügbar. Wenn src/routes/index.tsx LandingView rendert, verlinken alle Studio-Buttons direkt auf /studio.',
+      "q": "Kann ich das Studio vor dem Kauf ausprobieren?",
+      "a": "Ja. Öffne das interaktive Studio, teste den Ablauf und prüfe Beispielergebnisse, bevor du ein Paket oder Abo wählst."
     },
     {
-      q: 'Benötigt der Blog ein externes CMS oder eine Datenbank?',
-      a: 'Nein. Alle Artikel liegen als Markdown-Dateien mit Frontmatter unter src/marketing/content/blog/ und werden direkt in den Worker gebündelt.',
+      "q": "Was passiert mit Guthaben bei einem fehlgeschlagenen Auftrag?",
+      "a": "Guthaben wird nur während der Ausführung reserviert und bei Fehlern oder Abbruch automatisch vollständig zurückgebucht."
     },
     {
-      q: 'Wie schützt die Warteliste vor Spam und speichert Einträge zuverlässig?',
-      a: 'POST /api/marketing/waitlist prüft Same-Origin, validiert E-Mail-Adressen streng, dedupliziert per SHA-256, begrenzt Anfragen atomar und schreibt produktiv verbindlich in D1.',
-    },
+      "q": "Kann ich mein Abo jederzeit kündigen und Belege abrufen?",
+      "a": "Ja. In deinem Konto verwaltest du aktive Abos, lädst Rechnungsbelege herunter und prüfst jede Guthabenbuchung."
+    }
   ],
-  ctaBanner: {
-    title: 'Bereit, dein Produkt der Welt vorzustellen?',
-    subtitle: 'Trag dich auf der Warteliste ein oder probiere das interaktive Studio direkt aus.',
-    primary: 'Auf die Warteliste',
-    secondary: 'Studio testen',
+  "ctaBanner": {
+    "title": "Bereit, dein Produkt der Welt vorzustellen?",
+    "subtitle": "Trag dich auf der Warteliste ein oder probiere das interaktive Studio direkt aus.",
+    "primary": "Auf die Warteliste",
+    "secondary": "Studio testen"
   },
-  pricing: {
-    title: 'Klare, transparente Preise',
-    subtitle: 'Wähle ein laufendes Guthaben-Abo, flexible Guthabenpakete oder eine einmalige Freischaltung.',
-    subtitleVariants: {
-      subscriptionAndCredits: 'Wähle ein laufendes Guthaben-Abo oder flexible Guthabenpakete.',
-      subscriptionAndFeature: 'Wähle ein laufendes Guthaben-Abo oder eine einmalige Freischaltung.',
-      creditsAndFeature: 'Wähle flexible Guthabenpakete oder eine einmalige Freischaltung.',
-      subscriptionOnly: 'Wähle ein planbares, laufendes Guthaben-Abo.',
-      creditsOnly: 'Wähle flexible Guthabenpakete ohne laufende Bindung.',
-      featureOnly: 'Dauerhafter Zugang mit einer einmaligen Zahlung.',
-      empty: 'Derzeit sind keine aktiven Tarife verfügbar. Schau bald wieder vorbei oder kontaktiere den Seitenbetreiber.',
+  "pricing": {
+    "title": "Klare, transparente Preise",
+    "subtitle": "Wähle ein laufendes Guthaben-Abo, flexible Guthabenpakete oder eine einmalige Freischaltung.",
+    "subtitleVariants": {
+      "subscriptionAndCredits": "Wähle ein laufendes Guthaben-Abo oder flexible Guthabenpakete.",
+      "subscriptionAndFeature": "Wähle ein laufendes Guthaben-Abo oder eine einmalige Freischaltung.",
+      "creditsAndFeature": "Wähle flexible Guthabenpakete oder eine einmalige Freischaltung.",
+      "subscriptionOnly": "Wähle ein planbares, laufendes Guthaben-Abo.",
+      "creditsOnly": "Wähle flexible Guthabenpakete ohne laufende Bindung.",
+      "featureOnly": "Dauerhafter Zugang mit einer einmaligen Zahlung.",
+      "empty": "Derzeit sind keine aktiven Tarife verfügbar. Schau bald wieder vorbei oder kontaktiere den Seitenbetreiber."
     },
-    sampleBadge: 'Beispielpreise',
-    sampleNotice: 'Beispielhafte Katalogpreise passend zu commerce/setup.md. Konfiguriere COMMERCE_CATALOG und setze catalogConfigured: true in src/marketing/pricing-config.ts für den Live-Checkout.',
-    monthly: 'Monatlich',
-    yearly: 'Jährlich',
-    saveBadge: '{percent} % sparen',
-    perMonth: '/ Monat',
-    billedYearly: 'jährlich abgerechnet',
-    oneTime: 'einmalig',
-    creditsLabel: '{units} Guthaben · ohne Ablauf',
-    commerceReadyNote: 'Katalog aktiv: Ein Klick übergibt die passende SKU direkt an /account zur Bestätigung.',
-    commercePendingNote: 'Beispielpreis-Modus: Der Live-Checkout ist noch nicht aktiv. Nutze die Warteliste oder konfiguriere deinen Produktkatalog.',
-    subscriptionName: 'Pro-Abo',
-    subscriptionTag: 'Abonnement',
-    subscriptionDesc: 'Planbares monatliches Guthaben für aktive Kreative und regelmäßige Projekte.',
-    subscriptionFeatures: [
-      '{units} wiederkehrende Guthaben pro Abrechnungszeitraum',
-      'Widerrufbare Agent-API-Tokens für REST-API und MCP',
-      'Gemeinsamer Team-Arbeitsbereich mit Rollenverwaltung',
-      'Jederzeit in /account verwalten oder kündigen',
+    "sampleBadge": "Beispielpreise",
+    "sampleNotice": "Beispielhafte Vorschau-Preise. Der direkte Kauf wird freigeschaltet, sobald die Zahlungsabwicklung aktiv ist.",
+    "monthly": "Monatlich",
+    "yearly": "Jährlich",
+    "saveBadge": "{percent} % sparen",
+    "perMonth": "/ Monat",
+    "perWeek": "/ Wo.",
+    "perQuarter": "/ Quartal",
+    "perYear": "/ Jahr",
+    "billedYearly": "jährlich abgerechnet",
+    "oneTime": "einmalig",
+    "creditsLabel": "{units} Guthaben · ohne Ablauf",
+    "commerceReadyNote": "Sicherer Checkout: Wähle deinen Tarif, um Details zu prüfen und die Zahlung im Konto abzuschließen.",
+    "commercePendingNote": "Vorschau-Preismodus: Der direkte Kauf startet in Kürze. Trage dich auf die Warteliste ein.",
+    "subscriptionName": "Pro-Abo",
+    "subscriptionTag": "Abonnement",
+    "subscriptionDesc": "Planbares monatliches Guthaben für aktive Kreative und regelmäßige Projekte.",
+    "subscriptionFeatures": [
+      "{units} wiederkehrende Guthaben pro Abrechnungszeitraum",
+      "Widerrufbare Agent-API-Tokens für REST-API und MCP",
+      "Gemeinsamer Team-Arbeitsbereich mit Rollenverwaltung",
+      "Jederzeit in /account verwalten oder kündigen"
     ],
-    subscriptionCta: 'Mit Pro fortfahren',
-    creditsName: '{units}-Guthabenpaket',
-    creditsTag: 'Nach Bedarf',
-    creditsDesc: 'Lade Guthaben nur dann auf, wenn du es wirklich brauchst – ganz ohne laufende Bindung.',
-    creditsFeatures: [
-      '{units} vielseitige Guthaben ohne Verfallsdatum',
-      'Automatische Freigabe bei fehlgeschlagenen oder abgebrochenen Aufgaben',
-      'Gilt für Web-Studio, REST-API und MCP',
-      'Sofortige Übersicht von Stand und Buchungen in /account',
+    "subscriptionCta": "Mit Pro fortfahren",
+    "creditsName": "{units}-Guthabenpaket",
+    "creditsTag": "Nach Bedarf",
+    "creditsDesc": "Lade Guthaben nur dann auf, wenn du es wirklich brauchst – ganz ohne laufende Bindung.",
+    "creditsFeatures": [
+      "{units} vielseitige Guthaben ohne Verfallsdatum",
+      "Automatische Freigabe bei fehlgeschlagenen oder abgebrochenen Aufgaben",
+      "Gilt für Web-Studio, REST-API und MCP",
+      "Sofortige Übersicht von Stand und Buchungen in /account"
     ],
-    creditsCta: 'Guthabenpaket wählen',
-    featureName: 'Wasserzeichen entfernen',
-    featureTag: 'Einmalige Freischaltung',
-    featureDesc: 'Dauerhafte Export-Freischaltung für Kreative mit Bedarf an neutralen Ergebnissen.',
-    featureFeatures: [
-      'Einmalige Zahlung ohne laufende Plattformgebühr',
-      'Direkt an dein Konto gebunden',
-      'Nachvollziehbarer Bestellbeleg in /account',
-      'Mehrsprachige Rechts- und Rückerstattungshinweise enthalten',
+    "creditsCta": "Guthabenpaket wählen",
+    "featureName": "Wasserzeichen entfernen",
+    "featureTag": "Einmalige Freischaltung",
+    "featureDesc": "Dauerhafte Export-Freischaltung für Kreative mit Bedarf an neutralen Ergebnissen.",
+    "featureFeatures": [
+      "Einmalige Zahlung ohne laufende Plattformgebühr",
+      "Direkt an dein Konto gebunden",
+      "Nachvollziehbarer Bestellbeleg in /account",
+      "Mehrsprachige Rechts- und Rückerstattungshinweise enthalten"
     ],
-    featureCta: 'Freischaltung wählen',
-    sampleWaitlistCta: 'Warteliste beitreten (Beispiel)',
+    "featureCta": "Freischaltung wählen",
+    "sampleWaitlistCta": "Warteliste beitreten (Beispiel)"
   },
-  blog: {
-    title: 'Blog',
-    subtitle: 'Notizen zu KI-Produkten, Edge-Architektur und nachhaltiger Monetarisierung.',
-    readMore: 'Artikel lesen',
-    backToList: 'Alle Artikel',
-    notFound: 'Artikel nicht gefunden.',
-    languageLabel: 'Artikelsprache',
-    sampleLanguageHint: 'Beispielartikel wird in der Originalsprache angezeigt.',
+  "blog": {
+    "title": "Blog",
+    "subtitle": "Notizen zu KI-Produkten, Edge-Architektur und nachhaltiger Monetarisierung.",
+    "readMore": "Artikel lesen",
+    "backToList": "Alle Artikel",
+    "notFound": "Artikel nicht gefunden.",
+    "languageLabel": "Artikelsprache",
+    "sampleLanguageHint": "Einige Artikel werden in ihrer Originalsprache angezeigt."
   },
-  changelog: {
-    title: 'Changelog',
-    subtitle: 'Produkt-Updates, Verbesserungen und wichtige Meilensteine.',
+  "changelog": {
+    "title": "Changelog",
+    "subtitle": "Produkt-Updates, Verbesserungen und wichtige Meilensteine."
   },
-  waitlist: {
-    title: 'Warteliste & Produkt-Updates',
-    subtitle: 'Erhalte Release Notes, frühe Einladungen und praxisnahe Launch-Leitfäden. Kein Spam.',
-    emailLabel: 'Geschäftliche oder private E-Mail',
-    emailPlaceholder: 'du@beispiel.de',
-    submit: 'Eintragen',
-    submitting: 'Wird gesendet…',
-    success: 'Du stehst auf der Liste. Vielen Dank für deine Anmeldung.',
-    memoryPreviewNotice: 'Lokale Vorschau: Nur im flüchtigen Prozessspeicher abgelegt. Binde WAITLIST_DB (D1) für dauerhafte Speicherung.',
-    duplicate: 'Diese E-Mail-Adresse ist bereits eingetragen.',
-    invalidEmail: 'Bitte gib eine gültige E-Mail-Adresse ein.',
-    rateLimited: 'Zu viele Anfragen. Bitte warte einen Moment und versuche es erneut.',
-    storageUnconfigured: 'Für diese Bereitstellung ist noch keine Wartelisten-Datenbank konfiguriert.',
-    storageUnavailable: 'Der Wartelisten-Speicher ist vorübergehend nicht erreichbar. Bitte versuche es gleich erneut.',
-    genericError: 'Deine Anfrage konnte gerade nicht gespeichert werden. Bitte versuche es erneut.',
-    privacyLead: 'Wir respektieren dein Postfach und verkaufen niemals E-Mail-Adressen. Mehr in der ',
-    privacyLink: 'Datenschutzerklärung',
+  "waitlist": {
+    "title": "Warteliste & Produkt-Updates",
+    "subtitle": "Erhalte Release Notes, frühe Einladungen und praxisnahe Launch-Leitfäden. Kein Spam.",
+    "emailLabel": "Geschäftliche oder private E-Mail",
+    "emailPlaceholder": "du@beispiel.de",
+    "submit": "Eintragen",
+    "submitting": "Wird gesendet…",
+    "success": "Du stehst auf der Liste. Vielen Dank für deine Anmeldung.",
+    "memoryPreviewNotice": "Vorschaumodus aktiv: Deine E-Mail wurde für diese Vorschau vorgemerkt.",
+    "duplicate": "Diese E-Mail-Adresse ist bereits eingetragen.",
+    "invalidEmail": "Bitte gib eine gültige E-Mail-Adresse ein.",
+    "rateLimited": "Zu viele Anfragen. Bitte warte einen Moment und versuche es erneut.",
+    "storageUnconfigured": "Für diese Bereitstellung ist noch keine Wartelisten-Datenbank konfiguriert.",
+    "storageUnavailable": "Der Wartelisten-Speicher ist vorübergehend nicht erreichbar. Bitte versuche es gleich erneut.",
+    "genericError": "Deine Anfrage konnte gerade nicht gespeichert werden. Bitte versuche es erneut.",
+    "privacyLead": "Wir respektieren dein Postfach und verkaufen niemals E-Mail-Adressen. Mehr in der ",
+    "privacyLink": "Datenschutzerklärung"
   },
-  footer: {
-    tagline: 'Entwickelt für unabhängige Builder und Produktteams auf Cloudflare Workers.',
-    privacy: 'Datenschutz',
-    terms: 'AGB',
-    refund: 'Rückerstattung',
-  },
+  "footer": {
+    "tagline": "Ein Satz genügt: Produktposter, vertonter Kurzfilm und Launch-Paket.",
+    "privacy": "Datenschutz",
+    "terms": "AGB",
+    "refund": "Rückerstattung"
+  }
 }

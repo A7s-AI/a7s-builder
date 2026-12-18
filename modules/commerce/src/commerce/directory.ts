@@ -8,6 +8,7 @@ import {
   resolvePeriodConflict,
   type BillingEnv,
 } from './billing.ts'
+import { AVAILABLE_CREDIT_BATCH_PREDICATES } from './credit-balance.ts'
 import { bytes, CommerceError, hex, mac, now, same, sql, type Database } from './db.ts'
 import { locale, messages, statusLabel } from './messages.ts'
 import { enforceRateLimit, RATE_LIMITS } from './rate-limit.ts'
@@ -32,10 +33,7 @@ const views = {
     st.banned_at AS bannedAt, st.banned_until AS bannedUntil, st.ban_reason AS banReason, st.deleted_at AS deletedAt,
     COALESCE((SELECT SUM(b.available) FROM starter_batch_balance b
       JOIN starter_charges c ON c.id = b.id JOIN starter_orders o ON o.id = c.order_id
-      WHERE b.account_id = a.id AND o.environment = ? AND b.revoked = 0 AND b.starts <= unixepoch()
-        AND (b.expires IS NULL OR b.expires > unixepoch())
-        AND COALESCE(o.subscription_status,'active') NOT IN ('paused','ended')
-        AND (o.kind <> 'subscription' OR c.subscription_ref = o.subscription_ref)),0) AS balance
+      WHERE b.account_id = a.id AND o.environment = ? AND ${AVAILABLE_CREDIT_BATCH_PREDICATES}),0) AS balance
     FROM starter_users u JOIN starter_members m ON m.user_id = u.id JOIN starter_accounts a ON a.id = m.account_id
     LEFT JOIN starter_preferences p ON p.user_id = u.id
     LEFT JOIN starter_user_status st ON st.user_id = u.id`,
@@ -114,14 +112,14 @@ async function resolveOwnerActor(request: Request, env: AdminEnv & BillingEnv): 
   return { actor: 'owner:access' }
 }
 
-async function ownerConfirmToken(env: BillingEnv, actor: string, bucket = Math.floor(now() / 1800)): Promise<string> {
+export async function ownerConfirmToken(env: BillingEnv, actor: string, bucket = Math.floor(now() / 1800)): Promise<string> {
   const secret = env.COMMERCE_AUTH_SECRET
   if (!secret || secret.length < 32) throw new CommerceError('commerce_unavailable', 503)
   return hex(await mac(bytes(secret), `owner-confirm:${actor}:${bucket}`))
 }
 
 async function verifyConfirmToken(env: BillingEnv, actor: string, provided: string | null): Promise<boolean> {
-  if (!provided) return true
+  if (!provided) return false
   const currentBucket = Math.floor(now() / 1800)
   const expectedCurrent = await ownerConfirmToken(env, actor, currentBucket)
   if (same(provided, expectedCurrent)) return true
@@ -140,10 +138,7 @@ function cleanNote(input: unknown, max = MAX_NOTE_LENGTH): string {
 
 const availableBalanceSubquery = `SELECT COALESCE(SUM(b.available), 0) AS units FROM starter_batch_balance b
   JOIN starter_charges c ON c.id = b.id JOIN starter_orders o ON o.id = c.order_id
-  WHERE b.account_id = ? AND o.environment = ? AND b.revoked = 0 AND b.starts <= unixepoch()
-    AND (b.expires IS NULL OR b.expires > unixepoch())
-    AND COALESCE(o.subscription_status, 'active') NOT IN ('paused', 'ended')
-    AND (o.kind <> 'subscription' OR c.subscription_ref = o.subscription_ref)`
+  WHERE b.account_id = ? AND o.environment = ? AND ${AVAILABLE_CREDIT_BATCH_PREDICATES}`
 
 async function handleBan(
   db: Database,

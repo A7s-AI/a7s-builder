@@ -8,6 +8,8 @@ import {
   DEFAULT_REPO_URL,
   getLatestChangelogVersion,
   prependReleaseToChangelog,
+  prependReleaseToUpgrading,
+  renderUpgradingSection,
   renderVersionSection,
 } from './changelog.mjs'
 import { compareCoreSemver, compareSemver, parseSemver } from './semver.mjs'
@@ -20,7 +22,7 @@ import {
 } from './versions.mjs'
 
 const DEFAULT_ROOT = fileURLToPath(new URL('../../', import.meta.url))
-const GUARDED_GIT_PATHS = Object.freeze(['CHANGELOG.md', ...VERSION_FILES, '.changesets'])
+const GUARDED_GIT_PATHS = Object.freeze(['CHANGELOG.md', 'UPGRADING.md', ...VERSION_FILES, '.changesets'])
 
 function utcToday() {
   return new Date().toISOString().slice(0, 10)
@@ -189,6 +191,22 @@ export async function prepareRelease({
     repoUrl,
   })
   const updatedChangelog = prependReleaseToChangelog(changelogState.content, section, nextVersion)
+  const upgradingPath = join(rootDir, 'UPGRADING.md')
+  const upgradingSection = renderUpgradingSection({ version: nextVersion, date, changesets })
+  const upgradingWrite = []
+  if (upgradingSection) {
+    const upgradingState = await readOptionalFile(upgradingPath)
+    const updatedUpgrading = prependReleaseToUpgrading(upgradingState.content, upgradingSection, nextVersion)
+    upgradingWrite.push(
+      Object.freeze({
+        relativePath: 'UPGRADING.md',
+        absolutePath: upgradingPath,
+        existed: upgradingState.existed,
+        original: upgradingState.content,
+        nextContent: updatedUpgrading,
+      }),
+    )
+  }
   const versionWritePlan = await planVersionTargetWrites(rootDir, nextVersion)
 
   const writes = [
@@ -199,6 +217,7 @@ export async function prepareRelease({
       original: changelogState.content,
       nextContent: updatedChangelog,
     }),
+    ...upgradingWrite,
     ...versionWritePlan.operations,
   ]
   const deletes = changesets.map(card => Object.freeze({
@@ -229,6 +248,7 @@ export async function prepareRelease({
     tag: `v${nextVersion}`,
     date,
     section,
+    ...(upgradingSection ? { upgradingSection } : {}),
     consumedFiles: changesets.map(card => card.id),
     updatedVersionFiles: [...VERSION_FILES],
     warnings,

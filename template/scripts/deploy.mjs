@@ -7,13 +7,14 @@ import { client, verifyProfile, activeVersion, discoverOrigin, secretNames, read
 import { inspectBuild, json, output, readSecrets, targetOrigin, validateSecrets } from './deployment.mjs'
 import { createDatabase, findDatabase, histories, migrate, ensureMedia, mediaStatus, registryImage } from './resources.mjs'
 import { checkRuntime } from './runtime.ts'
+import { assertBundleBudgets, SERVER_GZIP_BUDGET_BYTES } from './bundle-budget.mjs'
 
 const flag = { type: 'boolean' }
 const { values } = parseArgs({ options: {
   profile: { type: 'string', default: 'default' }, url: { type: 'string' }, 'secrets-file': { type: 'string' },
   'dry-run': flag, 'local-db': flag, 'remote-check': flag, 'create-missing': flag, 'init-empty': flag,
   'apply-migrations': flag, 'reuse-media': flag, 'repair-triggers': flag, 'discover-url': flag,
-  'resume-image-tag': { type: 'string' },
+  'resume-image-tag': { type: 'string' }, prebuilt: flag,
 } })
 const dry = values['dry-run']
 const check = values['remote-check']
@@ -24,11 +25,15 @@ const resumeImage = values['resume-image-tag']
 const receiptPath = '.cloudflare/starter-resources.json'
 const fingerprint = value => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 
-async function build(cf) {
-  cf(['build'], { text: true })
+async function build(cf, { prebuilt = false } = {}) {
+  if (!prebuilt) cf(['build'], { text: true })
   const plan = await inspectBuild()
   if (plan.db) await histories(plan)
+  assertBundleBudgets(process.cwd(), { skipServerCheck: true })
   const stats = cf(['workers', 'check', '--prebuilt', '--outfile', '.cloudflare/starter-startup.cpuprofile'])
+  if (stats.bundle.gzipSizeBytes > SERVER_GZIP_BUDGET_BYTES) {
+    throw new Error('Local Worker gzip exceeds budget: ' + stats.bundle.gzipSizeBytes + ' > ' + SERVER_GZIP_BUDGET_BYTES)
+  }
   console.log('Local Worker gzip: ' + stats.bundle.gzipSizeBytes + ' bytes. Bindings require: ' + plan.secrets.join(', '))
   cf(['deploy', '--prebuilt', '--no-provision', '--tag', plan.tag, '--dry-run'], { text: true })
   console.log('Build and cf deploy --dry-run passed · ' + plan.tag)
@@ -69,7 +74,7 @@ async function deploy() {
   const explicit = process.env[dbKey]
   let db = database && !dry ? findDatabase(cf, databaseName, explicit) : explicit
   if (database) process.env[dbKey] = db || randomUUID()
-  let plan = await build(cf)
+  let plan = await build(cf, { prebuilt: values.prebuilt === true })
   if (dry) {
     if (file) validateSecrets(plan, secrets)
     else console.log('Secret names only. No values or remote readiness verified.')
@@ -138,7 +143,7 @@ async function deploy() {
       db = await createDatabase(cf, databaseName)
       await record({ db, initializing: true })
       process.env[dbKey] = db
-      plan = await build(cf)
+      plan = await build(cf, { prebuilt: values.prebuilt === true })
     }
     await migrate(cf, plan, { apply, initialize: values['init-empty'] || receipt.initializing })
     if (!check) await record({ db, initializing: false })

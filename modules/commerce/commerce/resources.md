@@ -36,7 +36,7 @@ With the A7s Analytics module and verified site-owner authentication enabled, op
 
 Search by exact display name, email or an ID prefix. For accounts created through Google without a verified email link, use the name or ID. The email is matched using the login fingerprint. Each membership shows that account's current balance.
 
-Verified owners can execute three audited write operations with same-origin enforcement, rate limiting, and explicit confirmation:
+Verified owners can execute three audited write operations with same-origin enforcement, a mandatory time-windowed HMAC `X-Owner-Confirm-Token` header issued by `/owner/directory`, rate limiting, and explicit confirmation:
 
 - **Suspend / restore users** (`POST /api/owner/directory/ban`): records the reason and optional expiry timestamp, immediately revokes all active browser sessions and Agent keys, and blocks subsequent sign-ins and API/MCP requests.
 - **Manual credit adjustment** (`POST /api/owner/directory/credits`): grants or deducts credits strictly through traceable `admin_adjust` ledger entries in expiration order (soonest expiry first, then start time and ID), computing atomic balance snapshots with `request_id` idempotency and preventing negative balances. Passing the same `requestId` deduplicates retries (including concurrent balance-exhausting deductions); omitting `requestId` treats every call as a distinct adjustment without automatic deduplication.

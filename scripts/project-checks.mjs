@@ -14,6 +14,7 @@ export function configureProjectChecks(content, { commerce, media, marketing, sa
   const before = JSON.stringify(manifest)
   manifest.scripts ??= {}
   manifest.scripts.test ??= 'node scripts/test.mjs'
+  manifest.scripts['budget:check'] ??= 'node scripts/bundle-budget.mjs'
   if (manifest.scripts.typecheck === 'tsc --noEmit') {
     manifest.scripts.typecheck = 'node scripts/generate-routes.mjs && tsc --noEmit'
     manifest.devDependencies ??= {}

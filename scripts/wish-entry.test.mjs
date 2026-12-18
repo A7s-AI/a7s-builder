@@ -305,7 +305,7 @@ test('Builder and Analytics names stay distinct from machine identifiers and gen
       assert.doesNotMatch(text, /Supastarter|MakerKit|TurboStarter|ShipAny|ShipFast/i, path)
     }
   }
-  for (const path of ['template/src/admin/copy.ts', 'template/src/server.ts', 'template/src/i18n.ts', 'scripts/growth/tags.mjs']) {
+  for (const path of ['template/src/admin/copy.ts', 'template/src/server.ts', 'template/src/i18n/en.ts', 'scripts/growth/tags.mjs']) {
     assert.ok((await read(path)).includes('A7s Analytics'), path)
   }
   assert.equal(JSON.parse(await read('package.json')).name, '@a7s-ai/a7s-builder')

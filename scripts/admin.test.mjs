@@ -214,3 +214,49 @@ test('malformed, incomplete, quota, expired, mismatched and daily reports fail c
     }
   }
 })
+
+test('admin HTML rejects admin_agent principals and /api/events/track enforces rate limits', async t => {
+  const { registerAdminAgentAuthenticator } = await import('../template/src/admin/auth.ts')
+  t.after(() => registerAdminAgentAuthenticator(null))
+
+  registerAdminAgentAuthenticator(async () => ({
+    kind: 'admin_agent',
+    actorId: 'agent:bot1',
+    agentId: 'bot1',
+    keyId: 'k1',
+    capabilities: new Set(['admin.access', 'admin.analytics.read']),
+    policy: {
+      maxCreditsPerAdjust: 10,
+      maxCreditsPerDay: 50,
+      maxBansPerHour: 0,
+      readRateLimitPerMin: 60,
+      writeRateLimitPerMin: 5,
+      requireApprovalFor: [],
+      approvalTtlSeconds: 3600,
+      readOnlyMode: true,
+    },
+  }))
+
+  const env = { ...environment(), DEMO_MODE: 'false', RATE_LIMIT_MEDIA_API_MAX: '1', RATE_LIMIT_MEDIA_API_WINDOW: '60' }
+  const htmlRes = await worker.fetch(
+    new Request('https://' + host + '/admin', { headers: { Authorization: 'Bearer a7s_adm_bot1' } }),
+    env,
+  )
+  assert.equal(htmlRes.status, 403)
+
+  const makeTrackReq = () =>
+    new Request('https://' + host + '/api/events/track', {
+      method: 'POST',
+      headers: {
+        Origin: 'https://' + host,
+        'CF-Connecting-IP': '198.51.100.77',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ event: 'pricing_viewed' }),
+    })
+  const first = await worker.fetch(makeTrackReq(), env)
+  assert.notEqual(first.status, 429)
+  const second = await worker.fetch(makeTrackReq(), env)
+  assert.equal(second.status, 429)
+  assert.ok(second.headers.get('Retry-After'))
+})

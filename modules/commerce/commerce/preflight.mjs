@@ -201,6 +201,18 @@ export const REQUIRED_0008_SCHEMA_CONTRACT = {
   triggerSources: REQUIRED_TRIGGER_SOURCES,
 }
 
+export const REQUIRED_0011_SCHEMA_CONTRACT = {
+  migration: '0011_redeem_and_invoices.sql',
+  tables: [
+    'starter_redeem_batches',
+    'starter_redeem_codes',
+    'starter_redeem_records',
+    'starter_charge_invoices',
+    'starter_user_avatars',
+  ],
+  triggers: ['starter_guard_redeem_record_insert'],
+}
+
 function groupMissingObjectsByMigration(report) {
   const grouped = new Map()
   const add = (migration, objectName) => {

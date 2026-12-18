@@ -39,7 +39,8 @@ A7s Builder 严格区分 **构建期配置**（由 `site.config.json` 与 Shell 
 | `STARTER_COMMERCE_ORIGIN` | Commerce | 未设 | 精确站点 Origin（生产必须 `https://...`，本地 `test` 支持 `http://127.0.0.1:<port>`） |
 | `STARTER_COMMERCE_MODE` | Commerce | 未设 | Commerce 激活时必填 `'test'` 或 `'live'` |
 | `STARTER_COMMERCE_TEAMS` | Commerce | `'false'` | 开启可选团队空间与成员邀请 |
-| `STARTER_COMMERCE_AGENT` | Commerce | `'false'` | 开启 `/account#keys` 用户级 Agent API 密钥 |
+| `STARTER_COMMERCE_AGENT` | Commerce | `'false'` | 开启 `/account/apikeys` 用户级 Agent API 密钥（`/account#keys` 等旧版哈希路径会自动重定向） |
+| `STARTER_COMMERCE_REDEEM` | Commerce | 未设 | 设为 `'true'` 在构建期编译 `COMMERCE_REDEEM_ENABLED=true`，开启前台兑换码核销 |
 | `STARTER_COMMERCE_PASSWORD` | Commerce | 未设 | 设为 `'true'` 开启 PBKDF2-SHA256 邮箱密码登录/找回/改密 |
 | `STARTER_COMMERCE_GOOGLE_ONE_TAP` | Commerce | 未设 | 设为 `'true'` 在 HTTPS 登录页启用 Google One Tap，独立于跳转登录。[Google Cloud 配置与登录验收](../modules/commerce/commerce/google-one-tap.zh-CN.md) |
 | `STARTER_COMMERCE_GOOGLE` | Commerce | 未设 | 设为 `'true'`（仅 HTTPS）开启 Google OpenID Connect |
@@ -90,7 +91,7 @@ A7s Builder 严格区分 **构建期配置**（由 `site.config.json` 与 Shell 
 | `SITE_URL` | `site.config.json`（`seo.siteUrl`） | 编译为文本绑定，用于 `/robots.txt` 与 `/sitemap.xml` |
 | `TURNSTILE_SITE_KEY` / `TURNSTILE_HOSTNAMES` | 构建期 `STARTER_TURNSTILE_*` | 编译为文本绑定（`officialDemo: true` 时自动省略） |
 | `publicAgentGuide`（`site.config.json`） | 默认 `false` | 控制是否匿名公开 `/agent.md` 能力发现文档 |
-| `media.external`（`site.config.json`） | 默认 `false` | 开启 **`POST /api/v1/media/tasks`**（前缀 `/api/v1/media/*`）与 Streamable HTTP `POST /mcp`（需安装 `media` + `agent-api`、激活 Commerce 及对应权限的 `/account#keys`） |
+| `media.external`（`site.config.json`） | 默认 `false` | 开启 **`POST /api/v1/media/tasks`**（前缀 `/api/v1/media/*`）与 Streamable HTTP `POST /mcp`（需安装 `media` + `agent-api`、激活 Commerce 及对应权限的 `/account/apikeys`，旧版 `/account#keys` 自动重定向） |
 | `media.rendererPoolSize`（`site.config.json`） | 默认 `4`（上限 `32`） | Cloudflare Containers `MEDIA_RENDERER` 并发渲染容器池大小 |
 
 ### 3.3 Cloudflare 资源绑定（在 `cloudflare.config.ts` 声明）
@@ -116,3 +117,10 @@ A7s Builder 严格区分 **构建期配置**（由 `site.config.json` 与 Shell 
 | `RATE_LIMIT_{SESSION,OWNER_SESSION,MEDIA_API,MCP,WAITLIST}_{MAX,WINDOW}` | `20/60`, `10/60`, `60/60`, `60/60`, `5/60` | 各接口桶滑动窗口限流覆盖值 |
 | `WAITLIST_ALLOW_MEMORY_PREVIEW` | 仅回环地址 | 无 D1 时的本地预览回退开关 |
 | `SANDBOX_IMAGE` / `SANDBOX_SESSION_ID` / `SANDBOX_RUNNER_TOKEN` / `SANDBOX_CONTAINER` | `docker.io/cloudflare/sandbox:latest` / `default` / dry-run | 可选 `--add sandbox` 调用侧绑定；生产真实隔离执行须配套部署 `@cloudflare/sandbox` Durable Object Runner（见 `sandbox/runner-do.example.ts`） |
+| `RUNTIME_CONFIG_MASTER_KEY` | 未设 | 可选 `v1.2.0` 主密钥（≥32 字符 / 32 字节十六进制），用于 AES-256-GCM 加密 D1 动态配置与敏感字段 |
+| `ADMIN_AGENT_ENABLED` | `'true'` | 可选 `v1.2.0` 控制面开关（设为 `'false'` 关闭 `/api/owner/agent/mcp` 与 Admin Agent；构建期可设 `STARTER_ADMIN_AGENT_ENABLED=false`） |
+| `COMMERCE_REDEEM_ENABLED` | `'false'` | 可选 `v1.2.0` 前台兑换码核销开关（构建期可设 `STARTER_COMMERCE_REDEEM=true`，也可在管理后台动态设置中切换） |
+| `COMMERCE_COOKIE_PREFIX` | 自动推导 | 可选 `v1.2.0` 白标会话 Cookie 前缀覆盖（自动保留 `starter_account` 旧前缀兼容读取） |
+| `BRAND_NAME` / `BRAND_LOGO_URL` / `SUPPORT_EMAIL` | 未设 | 可选 `v1.2.0` 白标品牌名、Logo 地址（仅支持 PNG/WebP）与客服邮箱 |
+| `SUPPORT_CHAT_PROVIDER` / `CRISP_WEBSITE_ID` / `TAWK_PROPERTY_ID` | `'none'` / 未设 | 可选 `v1.2.0` 在线客服插件提供方（`none` \| `crisp` \| `tawk`）及对应站点/属性 ID |
+| `OPS_NOTIFY_DISCORD_WEBHOOK_URL` | 未设 | 可选 `v1.2.0` Discord 频道 Webhook 地址，以嵌入卡片发送运营告警（亦可在后台动态设置中加密保存） |

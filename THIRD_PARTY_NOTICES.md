@@ -12,12 +12,24 @@ This repository and its generated projects include or reference the following th
 
 - **Inter** — Designed by Rasmus Andersson. Licensed under the [SIL Open Font License 1.1](https://scripts.sil.org/OFL).
 - **Newsreader** — Designed by Production Type. Licensed under the [SIL Open Font License 1.1](https://scripts.sil.org/OFL).
+- **Geist & Geist Mono** — Copyright 2024 The Geist Project Authors (`https://github.com/vercel/geist-font`). Licensed under the [SIL Open Font License 1.1](https://scripts.sil.org/OFL).
+- **Plus Jakarta Sans** — Copyright 2020 The Plus Jakarta Sans Project Authors (`https://github.com/tokotype/PlusJakartaSans`). Licensed under the [SIL Open Font License 1.1](https://scripts.sil.org/OFL).
+- **IBM Plex Sans** — Copyright 2019 IBM Corp. All rights reserved. Licensed under the [SIL Open Font License 1.1](https://scripts.sil.org/OFL).
+- **IBM Plex Mono** — Copyright 2017 IBM Corp. All rights reserved. Licensed under the [SIL Open Font License 1.1](https://scripts.sil.org/OFL).
+- **JetBrains Mono** — Copyright 2020 The JetBrains Mono Project Authors (`https://github.com/JetBrains/JetBrainsMono`). Licensed under the [SIL Open Font License 1.1](https://scripts.sil.org/OFL).
+- **Bundled WOFF2 Redistribution Notice**: Latin-subset WOFF2 binaries (obtained from pinned Fontsource OFL-1.1 distributions) and their complete license texts are redistributed under `template/src/assets/fonts/` and `template/src/assets/fonts/LICENSES/` and are copied into generated applications under the same SIL Open Font License 1.1 terms. Every WOFF2 file is redistributed verbatim from the official Fontsource distribution alongside its corresponding original Fontsource OFL license text, with no font binary modifications made by this project.
 - **Liberation Fonts (`fonts-liberation`)** & **Noto CJK Fonts (`fonts-noto-cjk`)** — Licensed under the [SIL Open Font License 1.1](https://scripts.sil.org/OFL). Installed inside the optional Cloudflare Containers video renderer image (`template/media/Dockerfile`) at container build time from Debian repositories; no font binaries are redistributed in this source repository.
 - Note: Offline sample rendering (`scripts/render-sample.py`) is a maintainer-only script that rasterizes sample frames locally using Python **Pillow** (MIT-CMU License) and open-source system fonts (Inter / Liberation / DejaVu / Newsreader / **Noto Sans** under SIL OFL-1.1) without bundling or redistributing font binaries inside generated projects.
 
 ## Icons (ISC License)
 
 - **Lucide** — Open-source icon set licensed under the [ISC License](https://github.com/lucide-icons/lucide/blob/main/LICENSE).
+
+## Design System Catalog & Reference Specifications (MIT License)
+
+- **VoltAgent `awesome-design-md`** (`https://github.com/VoltAgent/awesome-design-md`, MIT License, `Copyright (c) 2026 VoltAgent`) — A7s Builder includes a cleaned 82-entry pure-MIT metadata index (`template/scripts/design-catalog.json`) and 10 offline-bundled, MIT-licensed `DESIGN.md` design system analysis documents under `template/scripts/design-curated/` (`airbnb`, `apple`, `claude`, `clickhouse`, `ibm`, `posthog`, `resend`, `supabase`, `vercel`, `wise`).
+- **On-Demand Remote Entries**: Additional MIT-licensed catalog entries fetched directly by end users via `pnpm design:use <slug>` are not redistributed inside this repository; non-MIT entries with redistribution restrictions are excluded from `design-catalog.json`.
+- **Trademark & Original Branding Notice**: All third-party brand names, trademarks, logos, and proprietary font names referenced in `DESIGN.md` analyses belong exclusively to their respective owners; A7s Builder is not affiliated with, endorsed by, or sponsored by any analyzed brand. These documents provide visual design tokens and layout guidelines only — developers must replace **100%** of brand names, logos, domains, and copy with their own original brand identity.
 
 ## Brand Visuals, QR Assets, Website Showcase Media & Sample Data
 

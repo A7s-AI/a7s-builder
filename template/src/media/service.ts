@@ -25,6 +25,7 @@ import {
   steps,
   type ProvidersOptions,
 } from './providers'
+import { contentDispositionForMime } from '../kernel/security-headers'
 import { MediaStore, type Job, type Work } from './store'
 
 const retryDelay = 20
@@ -255,8 +256,13 @@ export class MediaService {
     const info = key && await this.env.MEDIA_BUCKET!.head(key)
     if (!info) throw new MediaError('not_found', 404)
     const file = format(asset as MediaAsset, key)
+    const disposition = contentDispositionForMime(file.type, file.name, {
+      allowPassiveMedia: true,
+      download: new URL(request.url).searchParams.has('download'),
+    })
     const mediaHeaders = new Headers({ ...headers, 'Accept-Ranges': 'bytes', 'Content-Type': file.type,
-      'Content-Disposition': `${new URL(request.url).searchParams.has('download') ? 'attachment' : 'inline'}; filename="${file.name}"`,
+      'Content-Disposition': disposition,
+      'X-Content-Type-Options': 'nosniff',
       'Content-Length': String(info.size),
     })
     let range: { offset: number; length: number } | undefined

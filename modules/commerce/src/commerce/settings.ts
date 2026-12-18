@@ -1,4 +1,5 @@
 import { listBlockingSubscriptions, scopeGuard, type AccountContext } from './accounts.ts'
+import { getUserAvatarMeta } from './avatar.ts'
 import { getProviderPolicy, type Adapters, type BillingEnv, type Mode, type Order } from './billing.ts'
 import { CommerceError, sql, type Database } from './db.ts'
 
@@ -19,6 +20,7 @@ export interface Settings {
   emailVerified: boolean
   hasPassword?: boolean
   linkedGoogle?: boolean
+  avatarUrl?: string
   blockingSubscriptions: BlockingSubscriptionSummary[]
 }
 
@@ -117,6 +119,10 @@ export async function readSettings(
     if (!isMissingTable(error, 'starter_orders')) throw error
   }
 
+  const avatarMeta = (options?.env as { MEDIA_BUCKET?: unknown } | undefined)?.MEDIA_BUCKET
+    ? await getUserAvatarMeta(db, context.userId)
+    : { hasAvatar: false, updatedAt: null }
+
   return {
     method: row.method,
     profile: { name: row.name, lowBalance: Boolean(row.lowBalance), revision: row.revision },
@@ -124,6 +130,7 @@ export async function readSettings(
     emailVerified: Boolean(row.emailVerified),
     ...(hasPassword ? { hasPassword: true } : {}),
     ...(linkedGoogle ? { linkedGoogle: true } : {}),
+    ...(avatarMeta.hasAvatar && avatarMeta.updatedAt ? { avatarUrl: `/api/commerce/profile/avatar?v=${avatarMeta.updatedAt}` } : {}),
     blockingSubscriptions,
   }
 }

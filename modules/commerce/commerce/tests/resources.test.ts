@@ -2,11 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createAgentToken, createTeam, emailFingerprint, removeMember, resolveAccount, switchAccount } from '../../src/commerce/accounts.ts'
+import { entitlements } from '../../src/commerce/billing.ts'
 import { digest, now, token } from '../../src/commerce/db.ts'
 import { commerce } from '../../src/commerce/worker.ts'
-import { directory } from '../../src/commerce/directory.ts'
+import { directory, ownerConfirmToken } from '../../src/commerce/directory.ts'
 import { locales } from '../../src/commerce/messages.ts'
 import { resourceCopy } from '../../src/commerce/resource-copy.ts'
+import { availableCredits } from '../../src/commerce/tasks.ts'
 import { fixture, origin, request, seedIdentity } from './fixture.ts'
 
 const migration = readFileSync(new URL('../migrations/0005_resources.sql', import.meta.url), 'utf8')
@@ -223,19 +225,30 @@ test('only the site owner can use /owner/directory for read queries and audited 
   assert.equal(sqlite.prepare('SELECT total_changes() AS n').get()?.n, before)
 
   // --- Owner audited write operations ---
+  const confirmHeader = { 'X-Owner-Confirm-Token': await ownerConfirmToken(settings, 'owner:' + admin.context.userId) }
+  // Missing or forged X-Owner-Confirm-Token must be rejected with 403 on every write endpoint.
+  for (const [writePath, body] of [
+    ['/api/owner/directory/credits', { accountId: buyer.context.accountId, delta: 10, reason: 'No token', confirm: 'ADJUST_CREDITS' }],
+    ['/api/owner/directory/ban', { userId: buyer.context.userId, action: 'ban', reason: 'No token', confirm: 'BAN' }],
+    ['/api/owner/directory/reviews/resolve', { kind: 'exception', provider: 'stripe', ref: 'private-event', note: 'No token', confirm: 'RESOLVE_REVIEW' }],
+  ] as const) {
+    assert.equal((await call(admin.cookie, writePath, {}, {}, 'POST', body)).status, 403)
+    assert.equal((await call(admin.cookie, writePath, {}, { 'X-Owner-Confirm-Token': '0'.repeat(64) }, 'POST', body)).status, 403)
+  }
+
   // 1) Manual credit adjustment (+50, then -20, reject negative -50).
-  assert.equal((await call(admin.cookie, '/api/owner/directory/credits', {}, {}, 'POST', {
+  assert.equal((await call(admin.cookie, '/api/owner/directory/credits', {}, confirmHeader, 'POST', {
     accountId: buyer.context.accountId, delta: 50, reason: 'Compensation', confirm: 'WRONG',
   })).status, 400)
-  const grantRes = await call(admin.cookie, '/api/owner/directory/credits', {}, {}, 'POST', {
+  const grantRes = await call(admin.cookie, '/api/owner/directory/credits', {}, confirmHeader, 'POST', {
     accountId: buyer.context.accountId, delta: 50, reason: 'Service outage compensation', confirm: 'ADJUST_CREDITS',
   })
   assert.equal(grantRes.status, 200)
   assert.equal((await grantRes.json()).balanceAfter, 50)
-  assert.equal((await call(admin.cookie, '/api/owner/directory/credits', {}, {}, 'POST', {
+  assert.equal((await call(admin.cookie, '/api/owner/directory/credits', {}, confirmHeader, 'POST', {
     accountId: buyer.context.accountId, delta: -60, reason: 'Over-deduct attempt', confirm: 'ADJUST_CREDITS',
   })).status, 409)
-  const deductRes = await call(admin.cookie, '/api/owner/directory/credits', {}, {}, 'POST', {
+  const deductRes = await call(admin.cookie, '/api/owner/directory/credits', {}, confirmHeader, 'POST', {
     accountId: buyer.context.accountId, delta: -20, reason: 'Correction', confirm: 'ADJUST_CREDITS',
   })
   assert.equal(deductRes.status, 200)
@@ -246,7 +259,7 @@ test('only the site owner can use /owner/directory for read queries and audited 
   )
 
   // 2) Resolve billing review item.
-  const resolveRes = await call(admin.cookie, '/api/owner/directory/reviews/resolve', {}, {}, 'POST', {
+  const resolveRes = await call(admin.cookie, '/api/owner/directory/reviews/resolve', {}, confirmHeader, 'POST', {
     kind: 'exception', provider: 'stripe', ref: 'private-event', note: 'Verified with merchant', confirm: 'RESOLVE_REVIEW',
   })
   assert.equal(resolveRes.status, 200)
@@ -255,12 +268,12 @@ test('only the site owner can use /owner/directory for read queries and audited 
     item.ref === 'private-event' && item.resolutionNote === 'Verified with merchant'))
 
   // 3) Ban / unban user: cannot ban self; banning immediately revokes sessions & agent keys and blocks API.
-  assert.equal((await call(admin.cookie, '/api/owner/directory/ban', {}, {}, 'POST', {
+  assert.equal((await call(admin.cookie, '/api/owner/directory/ban', {}, confirmHeader, 'POST', {
     userId: admin.context.userId, action: 'ban', reason: 'Self ban test', confirm: 'BAN',
   })).status, 400)
   const buyerKey = await createAgentToken(db, buyer.context)
   assert.equal((await commerce(agent(buyerKey), settings)).status, 200)
-  const banRes = await call(admin.cookie, '/api/owner/directory/ban', {}, {}, 'POST', {
+  const banRes = await call(admin.cookie, '/api/owner/directory/ban', {}, confirmHeader, 'POST', {
     userId: buyer.context.userId, action: 'ban', reason: 'Abuse detected', confirm: 'BAN',
   })
   assert.equal(banRes.status, 200)
@@ -272,7 +285,7 @@ test('only the site owner can use /owner/directory for read queries and audited 
   sqlite.prepare('INSERT INTO starter_login_links VALUES (?, ?, unixepoch() + 60, NULL)').run(await digest(freshLogin), buyerHash)
   assert.equal((await commerce(request('redeem', { token: freshLogin }), settings)).status, 403)
   // Unban restores ability to sign in.
-  assert.equal((await call(admin.cookie, '/api/owner/directory/ban', {}, {}, 'POST', {
+  assert.equal((await call(admin.cookie, '/api/owner/directory/ban', {}, confirmHeader, 'POST', {
     userId: buyer.context.userId, action: 'unban', reason: 'Appeal approved', confirm: 'UNBAN',
   })).status, 200)
   assert.equal((await commerce(request('redeem', { token: freshLogin }), settings)).status, 200)
@@ -290,4 +303,90 @@ test('only the site owner can use /owner/directory for read queries and audited 
   const team = await createTeam(db, admin.context, token())
   await switchAccount(db, admin.context, team, true)
   assert.equal((await call(admin.cookie)).status, 403)
+})
+
+test('owner directory balance projection and adjustment snapshots exclude disputed windows and conflicted periods', async () => {
+  const { sqlite, db, env } = fixture()
+  const admin = await seedIdentity(sqlite, 'freeze-owner')
+  const buyer = await seedIdentity(sqlite, 'freeze-buyer')
+  const ownerEmail = 'freeze-owner@example.test'
+  const buyerEmail = 'freeze-buyer@example.test'
+  const settings = { ...env, A7S_ADMIN_AUTH: 'account', A7S_DOMAIN: new URL(origin).host, A7S_OWNER_EMAIL: ownerEmail }
+  sqlite.prepare('UPDATE starter_users SET login_hash = ? WHERE id = ?').run((await emailFingerprint(env, ownerEmail))!, admin.context.userId)
+  sqlite.prepare('UPDATE starter_users SET login_hash = ? WHERE id = ?').run((await emailFingerprint(env, buyerEmail))!, buyer.context.userId)
+
+  const tNow = now()
+  // 1) Active spendable pack batch (+40)
+  sqlite.prepare(`INSERT INTO starter_orders
+    (id,account_id,buyer_id,request_key,provider,environment,sku,product_ref,kind,units,minor_amount,currency,created,status)
+    VALUES ('ord-ok',?,?,'rk-ok','stripe','test','pack40','prod-ok','pack',40,400,'USD',?,'paid')`)
+    .run(buyer.context.accountId, buyer.context.userId, tNow - 120)
+  sqlite.prepare(`INSERT INTO starter_charges (id,order_id,provider,environment,payment_ref,cycle_ref,minor_amount,currency,units)
+    VALUES ('chg-ok','ord-ok','stripe','test','pay-ok','one',400,'USD',40)`).run()
+  sqlite.prepare(`INSERT INTO starter_credit_batches (id,account_id,units,starts)
+    VALUES ('chg-ok',?,40,?)`).run(buyer.context.accountId, tNow - 120)
+
+  // 2) Subscription batch (+100) frozen by disputed service window
+  sqlite.prepare(`INSERT INTO starter_orders
+    (id,account_id,buyer_id,request_key,provider,environment,sku,product_ref,kind,units,minor_amount,currency,created,status,subscription_ref,subscription_status)
+    VALUES ('ord-disp',?,?,'rk-disp','stripe','test','sub100','prod-sub','subscription',100,1000,'USD',?,'paid','sub-disp','active')`)
+    .run(buyer.context.accountId, buyer.context.userId, tNow - 100)
+  sqlite.prepare(`INSERT INTO starter_charges (id,order_id,provider,environment,payment_ref,subscription_ref,cycle_ref,minor_amount,currency,units)
+    VALUES ('chg-disp','ord-disp','stripe','test','pay-disp','sub-disp','cyc-1',1000,'USD',100)`).run()
+  sqlite.prepare(`INSERT INTO starter_credit_batches (id,account_id,units,starts,expires)
+    VALUES ('chg-disp',?,100,?,?)`).run(buyer.context.accountId, tNow - 100, tNow + 86400)
+  sqlite.prepare(`INSERT INTO starter_active_service_windows (id,order_id,charge_id,cycle_ref,starts_at,expires_at,status,created_at)
+    VALUES ('win-disp','ord-disp','chg-disp','cyc-1',?,?,'disputed',?)`)
+    .run(tNow - 100, tNow + 86400, tNow)
+
+  // 3) Subscription batch (+200) frozen by unresolved same-millisecond period conflict
+  sqlite.prepare(`INSERT INTO starter_orders
+    (id,account_id,buyer_id,request_key,provider,environment,sku,product_ref,kind,units,minor_amount,currency,created,status,subscription_ref,subscription_status)
+    VALUES ('ord-conf',?,?,'rk-conf','stripe','test','sub200','prod-sub2','subscription',200,2000,'USD',?,'paid','sub-conf','active')`)
+    .run(buyer.context.accountId, buyer.context.userId, tNow - 80)
+  sqlite.prepare(`INSERT INTO starter_charges (id,order_id,provider,environment,payment_ref,subscription_ref,cycle_ref,minor_amount,currency,units)
+    VALUES ('chg-conf','ord-conf','stripe','test','pay-conf','sub-conf','cyc-1',2000,'USD',200)`).run()
+  sqlite.prepare(`INSERT INTO starter_credit_batches (id,account_id,units,starts,expires)
+    VALUES ('chg-conf',?,200,?,?)`).run(buyer.context.accountId, tNow - 80, tNow + 86400)
+  sqlite.prepare(`INSERT INTO starter_subscription_periods (order_id,subscription_ref,cycle_ref,starts,expires,observed_at,source_event_ref,conflict_event_ref)
+    VALUES ('ord-conf','sub-conf','cyc-1',?,?,?,?,?)`)
+    .run(tNow - 80, tNow + 86400, tNow, 'evt-1', 'evt-conflict')
+
+  // Ground truth: availableCredits & entitlements must report exactly 40
+  assert.equal((await availableCredits(db, buyer.context))?.units, 40)
+  assert.equal((await entitlements(db, buyer.context)).units, 40)
+
+  // Directory views.users must report the exact same 40 balance
+  const usersRes = await directory(new Request(origin + '/api/owner/directory?view=users', {
+    headers: { Cookie: admin.cookie, 'X-Directory-Search': encodeURIComponent(buyerEmail) },
+  }), settings, '', '')
+  assert.equal(usersRes.status, 200)
+  const usersJson = await usersRes.json() as { items: { balance: number }[] }
+  assert.equal(usersJson.items.length, 1)
+  assert.equal(usersJson.items[0].balance, 40)
+
+  // Atomic credit adjustment (+15) must compute balanceBefore=40, balanceAfter=55 (ignoring 300 frozen units)
+  const confirm = await ownerConfirmToken(settings, 'owner:' + admin.context.userId)
+  const adjustRes = await directory(new Request(origin + '/api/owner/directory/credits', {
+    method: 'POST',
+    headers: {
+      Cookie: admin.cookie,
+      Origin: origin,
+      'Content-Type': 'application/json',
+      'X-Owner-Confirm-Token': confirm,
+    },
+    body: JSON.stringify({
+      accountId: buyer.context.accountId,
+      delta: 15,
+      reason: 'Verify frozen exclusion snapshot',
+      confirm: 'ADJUST_CREDITS',
+      requestId: 'freeze-snapshot-001',
+    }),
+  }), settings, '', '')
+  assert.equal(adjustRes.status, 200)
+  const adjusted = await adjustRes.json() as { balanceBefore: number; balanceAfter: number }
+  assert.equal(adjusted.balanceBefore, 40)
+  assert.equal(adjusted.balanceAfter, 55)
+  assert.equal((await availableCredits(db, buyer.context))?.units, 55)
+  assert.equal((await entitlements(db, buyer.context)).units, 55)
 })

@@ -106,12 +106,22 @@ A7s Builder 推荐四家官方赞助商。AI 模型默认用 **BF16.ai** 和 **E
   - 个人账户与团队空间在余额、订单、文件、API Key 上严格隔离。
   - 站主可在 `/owner/directory` 一站式完成用户检索、封禁、人工调分、异常订单复核结案，每一步写入不可变审计日志。
 - **天生面向外部 Agent 开放（REST API + Streamable HTTP `/mcp` + `/agent.md`）**：
-  - 打开开关即可把你的产品同时变成外部 Agent 可调用的服务：公开 `/agent.md` 发现文档、`POST /api/v1/media/tasks` REST 接口（路由前缀 `/api/v1/media/*`，需安装 `media` + `agent-api`、激活 Commerce、开启 `media.external` 并具备对应令牌权限）与标准 Streamable HTTP `POST /mcp`，复用 `/account#keys` 用户级密钥、REST 与 MCP 分别限流，按账户和 `taskKey` 对相同请求去重。
+  - 打开开关即可把你的产品同时变成外部 Agent 可调用的服务：公开 `/agent.md` 发现文档、`POST /api/v1/media/tasks` REST 接口（路由前缀 `/api/v1/media/*`，需安装 `media` + `agent-api`、激活 Commerce、开启 `media.external` 并具备对应令牌权限）与标准 Streamable HTTP `POST /mcp`，复用 `/account/apikeys` 用户级密钥、REST 与 MCP 分别限流，按账户和 `taskKey` 对相同请求去重。
+- **完整中英双语管理后台、Admin MCP 控制面与兑换码体系**：
+  - `/admin/*` 后台原生支持中英双语切换，覆盖数据概览与漏斗、用户管理（封禁时长选择、角色筛选与分页大小切换）、积分账本、订单、订阅、兑换码、博客文章、支付复核、工单、角色与权限、审计日志、Agent 密钥与审批、候补名单、版本更新和白标运行设置。
+  - 外部管理 Agent 可通过 `/api/owner/agent/mcp` 标准 Streamable HTTP MCP（或 `/api/owner/agent/execute` REST、`a7s-site-admin` 命令行与本地 stdio MCP 桥接）接入，使用可吊销的 `a7s_adm_*` 密钥，严格受权限上限（ceiling）、写操作幂等键、仅人类可执行边界、审批队列与不可变审计保护。
+- **迁移 `0001..0011`、兑换码与独立认证页 / 账户中心**：
+  - 登录注册拆分为独立路由（`/sign-in`、`/sign-up`、`/forgot-password`、`/reset-password`、`/verify-email`），账户中心基于共享 `AppShell` 提供 `/account` 概览、`profile`、`security`、`billing`、`credits`、`team`、`files`、`apikeys`、`redeem` 等子页及 `/account/support`，旧哈希链接自动平滑跳转。
+  - 完整迁移链 `0001..0011`（`0001..0008` 永不改动，`0009..0011` 承载后台 RBAC、Agent 控制面与兑换码/发票），兑换码支持 `COMMERCE_REDEEM_ENABLED` 开关，直发授权支持 `requestId` 幂等重放，并提供 OCP 支付/认证生命周期钩子、双源多语言博客、白标邮件与站点外壳、10 套零紫设计预设（默认 `vercel`）与自托管 OFL 本地字体。
+- **平台级安全、邮件可达性与双端打包体积预算门禁**：
+  - 最外层 Worker 统一补齐基线安全响应头（保留 `/admin` `DENY` 与静态资源强缓存），流式请求体字节上限超限立即取消并返回 HTTP `413`，R2 读取对 SVG/HTML/XML 强制 `attachment` + `nosniff`，开启 `global_fetch_strictly_public` 并转义后台模糊搜索 `LIKE` 通配符。
+  - 找回密码与魔法链接邮件支持 200ms 退避重试与备用邮件通道自动降级，最终失败返回与“用户不存在”完全一致的响应防止邮箱枚举；运营通知新增 Discord 嵌入卡片渠道（与 Telegram、飞书、企业微信、通用 Webhook 并列）。
+  - `pnpm run budget:check` 校验预构建服务端 gzip 与客户端首页静态 `imports` 闭包体积预算（断言公开首页绝不混入 `/admin` 专属 chunk），已接入 CI 与 `deploy.mjs`（支持 `--prebuilt`）；默认提供 `/llms.txt` 与带 `xhtml` hreflang 多语言链接的 `sitemap.xml`。
 - **默认 8 语开箱即用**：
   - 内置英、简中、日、韩、德、法、西、葡 8 种语言，覆盖工作台、营销外壳（`/landing`、`/pricing`、`/blog`、`/changelog`、`/waitlist`）、8 语法律页（`/privacy`、`/terms`、`/refund`）及 8 语响应式 HTML 事务邮件。
 - **用 [A7s Analytics](https://a7s.ai/zh/?utm_source=github&utm_medium=readme&utm_campaign=a7s_builder_readme&utm_content=zh) 分析用户行为，让 Agent 帮你找问题、出改版**：
   - 接上后能看清用户从哪来、在页面上点了什么、卡在哪一步，也能把匿名访问和 **Waffo Pancake、Dodo Payments、Stripe** 的真实收款对上账（自动无阻塞透传 32 位小写 hex 匿名 `a7s_visitor_id`，不碰隐私信息、不改数据库表；默认 `cookieless: true`，留存与历史订单回填细则见 [`a7s.ai/docs/revenue.md`](https://a7s.ai/docs/revenue.md)）。
-  - 自带隐私优先的 `/analytics-preview` 示例看板与只限站主可见的 `/admin`，同时接好 [`https://a7s.ai/agent.md`](https://a7s.ai/agent.md)、官方远程 MCP（`https://a7s.ai/mcp`，按连接器与认证权限提供 20–46 个工具，见 [`a7s.ai/docs/mcp.md`](https://a7s.ai/docs/mcp.md)）和 MIT 开源离线 Skills（`npx skills add A7s-AI/a7s`）。平时可在本机运行 `pnpm growth site | read-event | cmo | preview | draft`，让 Agent 读完真实数据，先在隔离分支改一版给你预览，点头后再提 GitHub Draft PR。
+  - 自带隐私优先的 `/analytics-preview` 示例看板与RBAC 权限分级保护的 `/admin` 双语控制台，同时接好 [`https://a7s.ai/agent.md`](https://a7s.ai/agent.md)、官方远程 MCP（`https://a7s.ai/mcp`，按连接器与认证权限提供 20–46 个工具，见 [`a7s.ai/docs/mcp.md`](https://a7s.ai/docs/mcp.md)）和 MIT 开源离线 Skills（`npx skills add A7s-AI/a7s`）。平时可在本机运行 `pnpm growth site | read-event | cmo | preview | draft`，让 Agent 读完真实数据，先在隔离分支改一版给你预览，点头后再提 GitHub Draft PR。
 
 ---
 

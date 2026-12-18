@@ -10,8 +10,14 @@ declare const __OFFICIAL_DEMO__: boolean
 
 type Balance = { space: 'personal' | 'team'; units: number }
 
+function isStudioOrHomePath(pathname: string): boolean {
+  const normalized = pathname.replace(/\/+$/, '') || '/'
+  if (normalized === '/' || normalized === '/studio') return true
+  return /^\/(en|zh|ja|ko|de|fr|es|pt)(\/studio)?$/.test(normalized)
+}
+
 export function CommerceNavigation() {
-  const onHome = useRouterState({ select: state => state.location.pathname === '/' })
+  const onHome = useRouterState({ select: state => isStudioOrHomePath(state.location.pathname) })
   const [language, setLanguage] = useState<ReturnType<typeof locale>>('en')
   const [balance, setBalance] = useState<Balance>()
   const [visible, setVisible] = useState(false)
@@ -39,11 +45,17 @@ export function CommerceNavigation() {
       const options = { signal: controller.signal, cache: 'no-store' as const }
       setBalance(undefined)
       try {
-        const config = await fetch('/api/commerce/status', options)
-        const status = config.ok ? (await config.json()).status : undefined
+        const config = await fetch('/api/commerce/status?session=1', options)
+        const payload = config.ok ? (await config.json() as { status?: string; signedIn?: boolean }) : undefined
+        const status = payload?.status
         if (options.signal.aborted) return
-        setVisible(['ready', 'local', 'setup'].includes(status))
+        setVisible(Boolean(status && ['ready', 'local', 'setup'].includes(status)))
         if (status !== 'ready' && status !== 'local') return
+        if (payload?.signedIn === false) {
+          if (identity !== undefined && identity !== '') return reset()
+          identity = ''
+          return
+        }
         const account = await fetch('/api/commerce/account', options)
         if (!account.ok && account.status !== 401) return
         const space = account.ok ? await account.json() : null

@@ -39,7 +39,8 @@ Set these in the shell **before** `cf build` / `cf deploy` (they are compiled in
 | `STARTER_COMMERCE_ORIGIN` | Commerce | unset | Exact origin (`https://...`, or `http://127.0.0.1:<port>` in `test` mode) |
 | `STARTER_COMMERCE_MODE` | Commerce | unset | Required `'test'` or `'live'` when Commerce is active |
 | `STARTER_COMMERCE_TEAMS` | Commerce | `'false'` | Enable optional team workspaces & invitations |
-| `STARTER_COMMERCE_AGENT` | Commerce | `'false'` | Enable user-scoped `/account#keys` Agent API tokens |
+| `STARTER_COMMERCE_AGENT` | Commerce | `'false'` | Enable user-scoped `/account/apikeys` Agent API tokens (legacy hash routes such as `/account#keys` redirect automatically) |
+| `STARTER_COMMERCE_REDEEM` | Commerce | unset | Set `'true'` at build time to compile `COMMERCE_REDEEM_ENABLED=true` for storefront redeem-code redemption |
 | `STARTER_COMMERCE_PASSWORD` | Commerce | unset | Set `'true'` to enable PBKDF2-SHA256 email + password auth |
 | `STARTER_COMMERCE_GOOGLE_ONE_TAP` | Commerce | unset | Set `'true'` for Google One Tap on the HTTPS sign-in page, independently of redirect OAuth. [Google Cloud setup and sign-in checks](../modules/commerce/commerce/google-one-tap.md) |
 | `STARTER_COMMERCE_GOOGLE` | Commerce | unset | Set `'true'` (HTTPS origin only) to enable Google OpenID Connect |
@@ -90,7 +91,7 @@ Set these in the shell **before** `cf build` / `cf deploy` (they are compiled in
 | `SITE_URL` | `site.config.json` (`seo.siteUrl`) | Compiled as text binding for `/robots.txt` and `/sitemap.xml` |
 | `TURNSTILE_SITE_KEY` / `TURNSTILE_HOSTNAMES` | Build-time `STARTER_TURNSTILE_*` | Compiled as text bindings (omitted when `officialDemo: true`) |
 | `publicAgentGuide` (`site.config.json`) | `false` by default | Publishes anonymous `GET /agent.md` capability discovery |
-| `media.external` (`site.config.json`) | `false` by default | Enables **`POST /api/v1/media/tasks`** (prefix `/api/v1/media/*`) and Streamable HTTP `POST /mcp` (requires `media` + `agent-api`, active Commerce, and scoped `/account#keys`) |
+| `media.external` (`site.config.json`) | `false` by default | Enables **`POST /api/v1/media/tasks`** (prefix `/api/v1/media/*`) and Streamable HTTP `POST /mcp` (requires `media` + `agent-api`, active Commerce, and scoped `/account/apikeys`; legacy `/account#keys` redirects automatically) |
 | `media.rendererPoolSize` (`site.config.json`) | `4` (max `32`) | Cloudflare Containers `MEDIA_RENDERER` pool concurrency |
 
 ### 3.3 Cloudflare Resource Bindings (Declared in `cloudflare.config.ts`)
@@ -116,3 +117,10 @@ The optional runtime overrides below work in local `.dev.vars` or when you expli
 | `RATE_LIMIT_{SESSION,OWNER_SESSION,MEDIA_API,MCP,WAITLIST}_{MAX,WINDOW}` | `20/60`, `10/60`, `60/60`, `60/60`, `5/60` | Per-bucket sliding-window overrides |
 | `WAITLIST_ALLOW_MEMORY_PREVIEW` | loopback only | Optional local preview fallback when no D1 is bound |
 | `SANDBOX_IMAGE` / `SANDBOX_SESSION_ID` / `SANDBOX_RUNNER_TOKEN` / `SANDBOX_CONTAINER` | `docker.io/cloudflare/sandbox:latest` / `default` / dry-run | Optional `--add sandbox` caller-side bindings; requires deploying a companion `@cloudflare/sandbox` Durable Object runner (see `sandbox/runner-do.example.ts`) for live execution |
+| `RUNTIME_CONFIG_MASTER_KEY` | unset | Optional `v1.2.0` master secret (>=32 chars / 32-byte hex) for AES-256-GCM encrypted D1 runtime settings and encrypted admin/support values |
+| `ADMIN_AGENT_ENABLED` | `'true'` | Optional `v1.2.0` kill-switch (`'false'` disables `/api/owner/agent/mcp` and Admin Agent control plane; build-time `STARTER_ADMIN_AGENT_ENABLED=false`) |
+| `COMMERCE_REDEEM_ENABLED` | `'false'` | Optional `v1.2.0` storefront redeem-code toggle (also configurable at build time via `STARTER_COMMERCE_REDEEM=true` or dynamically in Admin Settings) |
+| `COMMERCE_COOKIE_PREFIX` | derived | Optional `v1.2.0` white-label session cookie prefix override (preserves legacy `starter_account` fallback) |
+| `BRAND_NAME` / `BRAND_LOGO_URL` / `SUPPORT_EMAIL` | unset | Optional `v1.2.0` white-label branding and transactional support identity (`BRAND_LOGO_URL` allows PNG/WebP only) |
+| `SUPPORT_CHAT_PROVIDER` / `CRISP_WEBSITE_ID` / `TAWK_PROPERTY_ID` | `'none'` / unset | Optional `v1.2.0` live-chat widget provider (`none` \| `crisp` \| `tawk`) and corresponding site/property identifier |
+| `OPS_NOTIFY_DISCORD_WEBHOOK_URL` | unset | Optional `v1.2.0` Discord webhook URL for rich embed operational alerts (also configurable encrypted in Admin Settings) |

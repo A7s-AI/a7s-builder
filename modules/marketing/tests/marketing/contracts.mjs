@@ -57,7 +57,7 @@ test('markdown parser extracts frontmatter, avoids double escaping, preserves in
     '',
     '## Section One',
     '',
-    'Visit [文档](https://example.test/?a=1&b=2) and [unsafe](javascript:alert(1)).',
+    'Visit [文档](https://example.test/?a=1&b=2), [protocol-relative](//evil.com/phish) and [unsafe](javascript:alert(1)).',
     '',
     '- **Bold** and `*not-italic* & [not-link](https://a.test/?x=1&y=2)`',
     '- <img src=x onerror=alert(1)>',
@@ -68,7 +68,9 @@ test('markdown parser extracts frontmatter, avoids double escaping, preserves in
   assert.equal(doc.frontmatter.lang, 'zh')
   assert.match(doc.html, /<h2>Section One<\/h2>/)
   assert.match(doc.html, /<strong>Bold<\/strong>/)
-  assert.match(doc.html, /href="https:\/\/example\.test\/\?a=1&amp;b=2"/)
+  assert.match(doc.html, /href="https:\/\/example\.test\/\?a=1&amp;b=2" target="_blank" rel="noopener noreferrer"/)
+  assert.doesNotMatch(doc.html, /href="\/\/evil\.com/i)
+  assert.match(doc.html, /<a href="#">protocol-relative<\/a>/)
   assert.doesNotMatch(doc.html, /&amp;amp;/)
   assert.match(
     doc.html,
@@ -242,10 +244,11 @@ test('marketing copy provides full distinct localization across all 8 locales wi
   assert.equal(displayAnnualView.yearlyMonthlyDisplay, '$7.50')
   assert.equal(displayAnnualView.yearlyOffer?.monthlyDisplay, '$7.50')
 
-  // Verify pricing.tsx renders yearly price strictly via `yearlyOffer.monthlyDisplay` (never raw `yearlyPriceDisplay` next to `/ mo`).
+  // Verify pricing surface renders yearly price strictly via `yearlyOffer.monthlyDisplay` (never raw `yearlyPriceDisplay` next to `/ mo`).
   const pricingRouteSource = readFileSync(new URL('../../src/routes/pricing.tsx', import.meta.url), 'utf8')
-  assert.match(pricingRouteSource, /yearlyOffer\.monthlyDisplay/)
-  assert.doesNotMatch(pricingRouteSource, /yearlyPriceDisplay/)
+  const pricingBlockSource = readFileSync(new URL('../../src/blocks/pricing.tsx', import.meta.url), 'utf8')
+  assert.match(pricingBlockSource, /yearlyOffer\.monthlyDisplay/)
+  assert.doesNotMatch(pricingRouteSource + '\n' + pricingBlockSource, /yearlyPriceDisplay/)
 
   // Unitless sub-monthly `yearlyPriceDisplay: '$7.50'` is rejected identically to unitless `yearlyPriceAmount: 7.5`.
   const unitlessDisplayOffer = {
@@ -718,4 +721,263 @@ test('direct /waitlist analytics initializes A7s Analytics and emits waitlist_si
   assert.equal(await initAnalytics({ fetcher: configFetcher }), null)
   assert.equal(domSkipped.scripts.length, 0)
   assert.equal(recordWaitlistSignup('waitlist'), false)
+})
+
+test('waitlist.list enforces admin.waitlist.export capability before revealing raw emails and records audit', async () => {
+  const { marketingAdminOperations } = await import('../../src/marketing/admin-operations.ts')
+  const { defaultMemoryWaitlistStore } = await import('../../src/marketing/waitlist-store.ts')
+  await defaultMemoryWaitlistStore.subscribe({
+    email: 'vip-lead@example.com',
+    emailHash: 'hash-vip-lead',
+    source: 'landing',
+    locale: 'en',
+    createdAt: Date.now(),
+  })
+
+  const listOp = marketingAdminOperations.find(op => op.id === 'waitlist.list')
+  assert.ok(listOp)
+  assert.equal(listOp.mcpName, 'waitlist_list')
+
+  const auditRows = []
+  const sampleRow = {
+    email: 'vip-lead@example.com',
+    emailHash: 'hash-vip-lead',
+    source: 'landing',
+    locale: 'en',
+    createdAt: Date.now(),
+  }
+  const fakeDb = {
+    prepare(query) {
+      const exec = {
+        async run() {
+          if (query.includes('starter_admin_audit')) auditRows.push(query)
+          return { meta: { changes: 1 } }
+        },
+        async first() {
+          if (query.includes('COUNT(*) AS total')) return { total: 1 }
+          return null
+        },
+        async all() {
+          if (query.includes('FROM starter_marketing_waitlist')) return { results: [sampleRow] }
+          return { results: [] }
+        },
+      }
+      return {
+        bind() {
+          return exec
+        },
+        ...exec,
+      }
+    },
+    async batch() { return [] },
+  }
+
+  // Without admin.waitlist.export -> revealEmail: true MUST still return masked emails and write zero reveal audits.
+  const readOnlyRes = await listOp.parseAndRun(
+    { revealEmail: true },
+    {
+      principal: {
+        kind: 'human_rbac',
+        actorId: 'rbac:viewer',
+        userId: 'u-viewer',
+        roles: ['viewer'],
+        capabilities: new Set(['admin.waitlist.read']),
+        authMethod: 'account_session',
+        isEnvOwner: false,
+      },
+      env: {},
+      db: fakeDb,
+      waitlistDb: null,
+      mediaDb: null,
+      environment: 'test',
+      channel: 'web',
+      nowEpoch: Math.floor(Date.now() / 1000),
+    },
+  )
+  assert.equal(readOnlyRes.output.items.length, 1)
+  assert.equal(readOnlyRes.output.items[0].email, 'vi***@example.com')
+  assert.equal(auditRows.length, 0)
+
+  // With admin.waitlist.export -> revealEmail: true returns unmasked email and writes an audit record.
+  const exportRes = await listOp.parseAndRun(
+    { revealEmail: true },
+    {
+      principal: {
+        kind: 'human_rbac',
+        actorId: 'rbac:exporter',
+        userId: 'u-exporter',
+        roles: ['exporter'],
+        capabilities: new Set(['admin.waitlist.read', 'admin.waitlist.export']),
+        authMethod: 'account_session',
+        isEnvOwner: false,
+      },
+      env: {},
+      db: fakeDb,
+      waitlistDb: null,
+      mediaDb: null,
+      environment: 'test',
+      channel: 'web',
+      nowEpoch: Math.floor(Date.now() / 1000),
+    },
+  )
+  assert.equal(exportRes.output.items.length, 1)
+  assert.equal(exportRes.output.items[0].email, 'vip-lead@example.com')
+  assert.equal(auditRows.length, 1)
+})
+
+test('GFM markdown parser renders tables, ordered lists, safe images, hr, strikethrough, TOC, and CJK reading minutes', () => {
+  const doc = parseMarkdownDocument([
+    '---',
+    'slug: gfm-showcase',
+    'title: "GFM Showcase"',
+    'lang: zh',
+    '---',
+    '',
+    '## 架构概览',
+    '',
+    '这是一段包含 ~~旧方案~~ 与 ![架构图](/sample/poster.jpg) 和 ![恶意](javascript:alert(1)) 的中文介绍。',
+    '',
+    '### 对比表格',
+    '',
+    '| 项目 | 状态 | 备注 |',
+    '| :--- | :---: | ---: |',
+    '| 表格 | 支持 | 对齐 |',
+    '',
+    '1. 第一步',
+    '2. 第二步',
+    '',
+    '---',
+  ].join('\n'), { headingIds: true })
+
+  assert.equal(doc.toc.length, 2)
+  assert.equal(doc.toc[0].level, 2)
+  assert.equal(doc.toc[1].level, 3)
+  assert.match(doc.html, /<h2 id="[^"]+">架构概览<\/h2>/)
+  assert.match(doc.html, /<h3 id="[^"]+">对比表格<\/h3>/)
+  assert.match(doc.html, /<del>旧方案<\/del>/)
+  assert.match(doc.html, /<img src="\/sample\/poster\.jpg" alt="架构图"/)
+  assert.doesNotMatch(doc.html, /javascript:/i)
+  assert.match(doc.html, /<div class="mkt-table-wrap"><table><thead>/)
+  assert.match(doc.html, /<ol><li>第一步<\/li><li>第二步<\/li><\/ol>/)
+  assert.match(doc.html, /<hr \/>/)
+  assert.ok(doc.readingMinutes >= 1)
+})
+
+test('dual-source locale truth table keeps card and detail selection identical across en/zh and lifecycle states', async () => {
+  const {
+    buildSlugLocaleCandidates,
+    resolveBestLocaleVariant,
+    normalizeBlogLocale,
+    parseBlogLocale,
+  } = await import('../../src/marketing/blog-merge.ts')
+
+  const item = (lang, status, title, source) => ({ lang, status, title, source })
+  const staticEn = item('en', 'published', 'Static EN', 'static')
+  const d1ZhOld = item('zh', 'published', '中文旧稿', 'd1')
+
+  // Step 1 candidates for one shared slug.
+  const candidates = buildSlugLocaleCandidates([staticEn], [d1ZhOld])
+  const forZh = resolveBestLocaleVariant(candidates.publicCandidates, 'zh', 'en')
+  const forEn = resolveBestLocaleVariant(candidates.publicCandidates, 'en', 'en')
+  assert.equal(forZh.title, '中文旧稿')
+  assert.equal(forEn.title, 'Static EN')
+  assert.deepEqual(candidates.publicLocales, ['en', 'zh'])
+
+  // Draft D1 override never unpublishes same-locale static post publicly, but shows in preview.
+  const draftOverride = buildSlugLocaleCandidates(
+    [staticEn],
+    [item('en', 'draft', 'Draft EN', 'd1')],
+    { allowDraftPreview: true },
+  )
+  assert.equal(draftOverride.publicCandidates[0].title, 'Static EN')
+  assert.equal(draftOverride.previewCandidates[0].title, 'Draft EN')
+
+  const draftOnlyNoStatic = buildSlugLocaleCandidates([], [item('zh', 'draft', '未发布草稿', 'd1')])
+  assert.equal(draftOnlyNoStatic.publicCandidates.length, 0)
+
+  // Archived tombstone suppresses static resurrection for that locale and hides whole slug when no variant remains.
+  const archivedTombstone = buildSlugLocaleCandidates(
+    [staticEn],
+    [item('en', 'archived', 'Archived EN', 'd1')],
+  )
+  assert.equal(archivedTombstone.publicCandidates.length, 0)
+  assert.deepEqual(archivedTombstone.publicLocales, [])
+
+  const publishedOverride = buildSlugLocaleCandidates(
+    [staticEn],
+    [item('en', 'published', 'Published D1 EN', 'd1')],
+  )
+  assert.equal(publishedOverride.publicCandidates[0].title, 'Published D1 EN')
+
+  // Deterministic locale priority never falls back by timestamp/insertion order.
+  const pool = [
+    { lang: 'fr', title: 'FR' },
+    { lang: 'de', title: 'DE' },
+  ]
+  assert.equal(resolveBestLocaleVariant(pool, 'ja', 'zh')?.title, 'DE')
+  assert.equal(parseBlogLocale('ZH-cn'), 'zh')
+  assert.equal(parseBlogLocale('xx'), undefined)
+  assert.equal(normalizeBlogLocale('unknown'), 'en')
+})
+
+test('live pricing preserves real billing cadence, currency decimals, localized display copy and channel availability', async () => {
+  const { deriveOffersFromCatalogProducts, cadenceSuffix, formatMinorCurrency } = await import('../../src/marketing/pricing-config.ts')
+  const { marketingCopy } = await import('../../src/marketing/i18n.ts')
+  const copyEn = marketingCopy('en').pricing
+  const copyZh = marketingCopy('zh').pricing
+
+  const yearOnly = deriveOffersFromCatalogProducts([
+    { sku: 'pro-yearly', kind: 'subscription', amount: 9900, currency: 'USD', units: 1200, interval: 'yearly', provider: 'waffo', refs: { waffo: 'PROD_1' } },
+  ], 'waffo', { isChannelEnabled: p => p === 'waffo' })
+  assert.equal(yearOnly.subscription.cadence, 'yearly')
+  assert.equal(yearOnly.subscription.yearlySku, undefined)
+  assert.equal(cadenceSuffix(yearOnly.subscription.cadence, copyEn), copyEn.perYear)
+  assert.notEqual(cadenceSuffix(yearOnly.subscription.cadence, copyEn), copyEn.perMonth)
+
+  const weekly = deriveOffersFromCatalogProducts([
+    { sku: 'pass-weekly', kind: 'subscription', amount: 900, currency: 'USD', units: 50, interval: 'weekly' },
+  ], undefined)
+  assert.equal(cadenceSuffix(weekly.subscription.cadence, copyEn), copyEn.perWeek)
+
+  const quarterly = deriveOffersFromCatalogProducts([
+    { sku: 'team-quarterly', kind: 'subscription', amount: 3000, currency: 'USD', units: 300, interval: 'quarterly' },
+  ], undefined)
+  assert.equal(cadenceSuffix(quarterly.subscription.cadence, copyZh), copyZh.perQuarter)
+  assert.equal(cadenceSuffix('monthly', copyEn), copyEn.perMonth)
+
+  // Localized display copy + unavailable channel gating.
+  const localized = deriveOffersFromCatalogProducts([
+    {
+      sku: 'custom-domain', kind: 'feature', amount: 1500, currency: 'USD', units: 0,
+      display: { en: { name: 'Custom Domain', description: 'Connect your own domain', features: ['One domain', 'SSL included'] }, zh: { name: '自定义域名', description: '绑定专属域名' } },
+    },
+  ], 'stripe', { isChannelEnabled: () => false })
+  assert.equal(localized.feature.available, false)
+  assert.equal(localized.feature.display.zh.name, '自定义域名')
+  assert.deepEqual(localized.feature.display.en.features, ['One domain', 'SSL included'])
+  assert.equal(cadenceSuffix(undefined, copyZh), copyZh.perMonth)
+
+  // Zero-decimal currencies (JPY) must not divide by 100 wrongly.
+  const jpy = formatMinorCurrency(1000, 'JPY', 'en')
+  assert.match(jpy, /1,000/)
+  assert.doesNotMatch(jpy, /\.00/)
+})
+
+test('markdown blocks backslash pseudo-relative links and parses pipes inside inline code without corrupting tables', async () => {
+  const { renderMarkdown } = await import('../../src/marketing/markdown.ts')
+  const html = renderMarkdown([
+    '[external](/\\evil.example) and [ok](/safe/page)',
+    '',
+    '![bad](/\\evil.example/img.png)',
+    '',
+    '| Col A | Col B |',
+    '| --- | --- |',
+    '| code | `a|b` |',
+  ].join('\n'))
+  assert.doesNotMatch(html, /evil\.example/)
+  assert.match(html, /href="#"[^>]*>external<\/a>/)
+  assert.match(html, /href="\/safe\/page"[^>]*>ok<\/a>/)
+  const bodyRow = html.match(/<tbody><tr>(.*?)<\/tr><\/tbody>/)?.[1] ?? ''
+  assert.equal((bodyRow.match(/<td/g) ?? []).length, 2)
+  assert.match(bodyRow, /<code>a\|b<\/code>/)
 })

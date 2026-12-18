@@ -506,3 +506,165 @@ test('mixed and legacy traffic stays out of real completion across readback, rel
   assert.equal(deliveryRead.eventMeaning, 'asset_delivery')
   assert.equal(deliveryRead.humanEventOccurrences, 33)
 })
+
+test('CMO combines Site Admin MCP operational health, escalates goal_met on backend faults, blocks domain/key leaks, and draft strips A7S_ADMIN_AGENT_KEY', async t => {
+  const fakeStatsKey = 'a7s_local_fixture_key'
+  const fakeAdminKey = 'a7s_adm_' + 'A'.repeat(43)
+  const now = new Date('2026-12-10T10:00:00Z')
+  const baseConfig = {
+    read: 'authorized',
+    domain: testHost,
+    siteId: 'st_tri_loop',
+    landing: '/',
+    activation: 'demo_sample_ready',
+    from: '2026-12-01',
+    to: '2026-12-07',
+    minimumLandingViews: 100,
+    targetEventsPerLandingView: 0.2,
+    siteAdmin: {
+      read: 'authorized',
+      endpoint: `https://${testHost}/api/owner/agent/mcp`,
+    },
+  }
+
+  let mcpCalls = 0
+  let healthPayload = {
+    orders: { total: 20, paid: 18, failed: 1, refunded: 0, paidRate: 0.9, failureRate: 0.05 },
+    reviews: { openRefundReviews: 0, openExceptionReviews: 0, activePeriodConflicts: 0 },
+    media: { totalJobs: 40, succeededJobs: 39, failedJobs: 1, needsReviewJobs: 0, failureRate: 0.025 },
+    waitlist: { newSubscribers: 12 },
+  }
+
+  function combinedFetch(url, init = {}) {
+    const u = url instanceof URL ? url : new URL(String(url))
+    if (u.hostname === 'a7s.ai') {
+      if (u.pathname === '/api/sites') {
+        return Response.json({ data: [{ id: baseConfig.siteId, domain: testHost, timezone: 'UTC' }] })
+      }
+      const from = u.searchParams.get('from')
+      const to = u.searchParams.get('to')
+      const metric = u.searchParams.get('metric')
+      const human = metric === 'pageviews' ? 200 : 60 // 60/200 = 0.30 >= 0.20 (goal_met)
+      return Response.json({
+        data: [{ t: from, human, ai: 0 }],
+        meta: { siteId: baseConfig.siteId, timezone: 'UTC', range: { from, to }, source: 'events', dailyOnly: false },
+      })
+    }
+    assert.equal(u.href, `https://${testHost}/api/owner/agent/mcp`)
+    assert.equal(init.method, 'POST')
+    assert.equal(init.redirect, 'error')
+    assert.equal(init.headers.Authorization, `Bearer ${fakeAdminKey}`)
+    const body = JSON.parse(init.body)
+    assert.equal(body.method, 'tools/call')
+    assert.equal(body.params.name, 'analytics_ops_health_get')
+    assert.deepEqual(body.params.arguments, { input: { from: '2026-12-01', to: '2026-12-07' } })
+    mcpCalls += 1
+    return Response.json({
+      jsonrpc: '2.0',
+      id: body.id,
+      result: {
+        content: [{ type: 'text', text: JSON.stringify({ ok: true, data: healthPayload }) }],
+        structuredContent: { ok: true, data: healthPayload },
+      },
+    })
+  }
+
+  // 1. Cross-domain endpoint or non-HTTPS endpoint must be rejected before any network call.
+  await assert.rejects(
+    runCmo(
+      { ...baseConfig, siteAdmin: { read: 'authorized', endpoint: 'https://evil.example.org/api/owner/agent/mcp' } },
+      fakeStatsKey,
+      combinedFetch,
+      now,
+      { adminAgentKey: fakeAdminKey },
+    ),
+    /matching config\.domain/,
+  )
+  await assert.rejects(
+    runCmo(
+      { ...baseConfig, siteAdmin: { read: 'authorized', endpoint: `http://${testHost}/api/owner/agent/mcp` } },
+      fakeStatsKey,
+      combinedFetch,
+      now,
+      { adminAgentKey: fakeAdminKey },
+    ),
+    /https:/,
+  )
+  await assert.rejects(
+    runCmo(
+      { ...baseConfig, siteAdmin: { read: 'authorized', endpoint: `https://${testHost}:8443/api/owner/agent/mcp` } },
+      fakeStatsKey,
+      combinedFetch,
+      now,
+      { adminAgentKey: fakeAdminKey },
+    ),
+    /default HTTPS port/,
+  )
+
+  // 2. Missing or wrong-prefix admin key fails closed before network.
+  const missingKeyRes = await runCmo(baseConfig, fakeStatsKey, combinedFetch, now, { adminAgentKey: 'a7s_wrong_key' })
+  assert.equal(missingKeyRes.status, 'site_admin_credential_required')
+  assert.equal(mcpCalls, 0)
+
+  // 3. Healthy backend keeps status=goal_met and attaches sanitized siteHealth with zero secret/domain leakage.
+  const healthy = await runCmo(baseConfig, fakeStatsKey, combinedFetch, now, { adminAgentKey: fakeAdminKey })
+  assert.equal(healthy.status, 'goal_met')
+  assert.equal(healthy.siteHealth.status, 'ok')
+  assert.equal(healthy.siteHealth.orders.paid, 18)
+  assert.deepEqual(healthy.siteHealth.diagnostics, [])
+  const serializedHealthy = JSON.stringify(healthy)
+  for (const sensitive of [fakeAdminKey, fakeStatsKey, testHost, baseConfig.siteId, '/api/owner/agent/mcp']) {
+    assert.equal(serializedHealthy.includes(sensitive), false, `Output must never leak ${sensitive}`)
+  }
+
+  // 4. Severe media failure spike + unresolved refund reviews escalate goal_met -> operational_risk.
+  healthPayload = {
+    orders: { total: 20, paid: 10, failed: 8, refunded: 3, paidRate: 0.5, failureRate: 0.4 },
+    reviews: { openRefundReviews: 2, openExceptionReviews: 1, activePeriodConflicts: 0 },
+    media: { totalJobs: 20, succeededJobs: 12, failedJobs: 6, needsReviewJobs: 2, failureRate: 0.4 },
+    waitlist: { newSubscribers: 3 },
+  }
+  const risky = await runCmo(baseConfig, fakeStatsKey, combinedFetch, now, { adminAgentKey: fakeAdminKey })
+  assert.equal(risky.status, 'operational_risk')
+  const diagCodes = risky.siteHealth.diagnostics.map(d => d.code)
+  assert.ok(diagCodes.includes('media_failure_spike'))
+  assert.ok(diagCodes.includes('refund_or_billing_anomaly'))
+  assert.ok(diagCodes.includes('checkout_failure_elevated'))
+  assert.match(risky.proposal, /generation reliability/i)
+
+  // 5. draft.mjs subprocess env isolation must strip A7S_ADMIN_AGENT_KEY so child git/pnpm processes never read it.
+  const repoDir = await fixture(t)
+  const prevAdminKey = process.env.A7S_ADMIN_AGENT_KEY
+  const prevCustomToken = process.env.A7S_CUSTOM_SECRET
+  process.env.A7S_ADMIN_AGENT_KEY = fakeAdminKey
+  process.env.A7S_CUSTOM_SECRET = 'secret-should-not-leak'
+  t.after(() => {
+    if (prevAdminKey === undefined) delete process.env.A7S_ADMIN_AGENT_KEY
+    else process.env.A7S_ADMIN_AGENT_KEY = prevAdminKey
+    if (prevCustomToken === undefined) delete process.env.A7S_CUSTOM_SECRET
+    else process.env.A7S_CUSTOM_SECRET = prevCustomToken
+  })
+
+  // Create a minimal clean git repository with a cmo/ branch and a test script that asserts stripped env vars.
+  const git = (...args) => execFileSync('git', args, { cwd: repoDir, encoding: 'utf8' })
+  git('init', '-b', 'main')
+  git('config', 'user.email', 'test@example.test')
+  git('config', 'user.name', 'Test Runner')
+  await writeFile(
+    join(repoDir, 'package.json'),
+    JSON.stringify({
+      name: 'cmo-env-check',
+      scripts: {
+        test: 'node -e "if (process.env.A7S_ADMIN_AGENT_KEY || process.env.A7S_CUSTOM_SECRET) process.exit(42)"',
+      },
+    }),
+  )
+  git('add', '.')
+  git('commit', '-m', 'init')
+  git('checkout', '-b', 'cmo/test-strip')
+  await writeFile(join(repoDir, 'README.md'), '# test\n')
+  git('add', 'README.md')
+  git('commit', '-m', 'proposal')
+  const preview = prepareDraft(repoDir, { base: 'main', head: 'cmo/test-strip' })
+  assert.equal(preview.status, 'preview_checks_passed')
+})

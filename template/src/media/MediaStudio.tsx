@@ -10,6 +10,17 @@ import type { MediaConfig, MediaKind, MediaView } from './contracts'
 const base = '/api/media'
 const busyStates = ['reserving', 'queued', 'processing', 'settling', 'releasing']
 const finalStates = ['succeeded', 'failed', 'canceled']
+
+const TOP_UP_COPY: Record<string, { title: string; body: string; topUp: string; pricing: string; login: string }> = {
+  en: { title: 'Not enough credits', body: 'Top up your balance to start this generation.', topUp: 'Top up credits', pricing: 'View plans', login: 'Sign in to continue' },
+  zh: { title: '积分余额不足', body: '充值积分后即可立即开始本次生成，失败任务会自动释放预占积分。', topUp: '立即充值积分', pricing: '查看套餐', login: '登录后继续' },
+  ja: { title: 'クレジットが不足しています', body: 'チャージ後すぐに生成を開始できます。', topUp: 'クレジットをチャージ', pricing: 'プランを見る', login: 'ログインして続行' },
+  ko: { title: '크레딧이 부족합니다', body: '충전 후 바로 생성을 시작할 수 있습니다.', topUp: '크레딧 충전', pricing: '요금제 보기', login: '로그인 후 계속' },
+  de: { title: 'Nicht genügend Credits', body: 'Lade dein Guthaben auf, um die Generierung zu starten.', topUp: 'Credits aufladen', pricing: 'Tarife ansehen', login: 'Anmelden und fortfahren' },
+  fr: { title: 'Crédits insuffisants', body: 'Rechargez votre solde pour lancer la génération.', topUp: 'Recharger des crédits', pricing: 'Voir les offres', login: 'Se connecter' },
+  es: { title: 'Créditos insuficientes', body: 'Recarga tu saldo para iniciar la generación.', topUp: 'Recargar créditos', pricing: 'Ver planes', login: 'Iniciar sesión' },
+  pt: { title: 'Créditos insuficientes', body: 'Carrega o saldo para iniciar a geração.', topUp: 'Carregar créditos', pricing: 'Ver planos', login: 'Iniciar sessão' },
+}
 interface History { tasks: MediaView[]; scope: string }
 interface Usage { reservedUnits: number; settledUnits: number; availableUnits?: number }
 
@@ -24,7 +35,11 @@ export function MediaStudio({ config, kind, locale, analytics }: {
   const words = labels[locale]
   const text = translations[locale]
   const names = { 'launch-assistant': text.workspace, image: text.image, video: text.video, tts: text.voice, 'agent-api': text.agent }
-  const services = { copy: text.copy, image: text.image, video: text.video, tts: text.voice, composition: text.film, music: words.music }
+  const topUpLabels = TOP_UP_COPY[locale] ?? TOP_UP_COPY.en!
+  const returnPath = typeof window !== 'undefined' && window.location.pathname.startsWith('/') && !window.location.pathname.startsWith('//')
+    ? window.location.pathname + window.location.search
+    : '/studio'
+  const loginHref = `/sign-in?lang=${encodeURIComponent(locale)}&returnTo=${encodeURIComponent(returnPath)}`
   const [load, setLoad] = useState<'loading' | 'login' | 'runError' | null>('loading')
   const activeScope = useRef<string | null>(null)
   const owner = config.ownerFirstRun ? ownerCopy(locale) : null
@@ -34,6 +49,7 @@ export function MediaStudio({ config, kind, locale, analytics }: {
   const [usage, setUsage] = useState<Usage | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<'runError' | 'unknown' | 'ownerCode' | 'ownerCodeUsed' | 'ownerPending' | null>(null)
+  const [errorStatus, setErrorStatus] = useState<number | null>(null)
   const [copied, setCopied] = useState(false)
   const [ownerCode, setOwnerCode] = useState('')
   const [approved, setApproved] = useState(false)
@@ -77,7 +93,7 @@ export function MediaStudio({ config, kind, locale, analytics }: {
       }
     } catch (error) {
       if (!signal?.aborted && request === generation.current) {
-        const signedOut = error instanceof Error && ['401', '403'].includes(error.message)
+        const signedOut = error instanceof Error && error.message === '401'
         setLoad(signedOut ? 'login' : 'runError')
         if (signedOut) resetScope(null)
         lastRead.current = null
@@ -94,9 +110,6 @@ export function MediaStudio({ config, kind, locale, analytics }: {
     void refresh(controller.signal)
     const resume = () => {
       if (document.visibilityState !== 'visible') return
-      setHistory(null)
-      setUsage(null)
-      setLoad('loading')
       void refresh(controller.signal)
     }
     document.addEventListener('visibilitychange', resume)
@@ -116,6 +129,7 @@ export function MediaStudio({ config, kind, locale, analytics }: {
     const scope = history.scope
     const input = { kind, intro: intro.normalize('NFC').trim(), music: kind === 'launch-assistant' && music }
     const fingerprint = JSON.stringify([history.scope, input])
+    setErrorStatus(null)
     if (pending.current && pending.current.fingerprint !== fingerprint) {
       setError('unknown')
       return
@@ -137,6 +151,7 @@ export function MediaStudio({ config, kind, locale, analytics }: {
         if (scope !== activeScope.current) return
         if (!submitted.ok && submitted.status < 500) {
           pending.current = null
+          setErrorStatus(submitted.status)
           setError(owner && submitted.status === 409 ? 'ownerPending' : 'runError')
           return
         }
@@ -203,12 +218,12 @@ export function MediaStudio({ config, kind, locale, analytics }: {
           <button type="button" className="text-button" onClick={copyGuide}>{copied ? words.copied : words.copy}</button></>}
       </div>}
     </div>
-    {!owner && <details>
-      <summary>{words.services}</summary>
-      <ul>{Object.entries(config.services).map(([name, ready]) =>
-        <li key={name}>{services[name as keyof typeof services] ?? name} · {ready ? words.configured : words.off}</li>)}</ul>
-    </details>}
-    {!units ? <p>{owner?.unavailable ?? words.closed}</p> : !history ? owner && load === 'login' ? <form onSubmit={event => {
+    {!units ? <p>{owner?.unavailable ?? words.closed}</p> : !history ? !owner && load === 'login' ? (
+      <div className="space-y-3 rounded-[var(--radius-card)] border border-border bg-card p-5 text-center">
+        <p role="status" className="text-sm text-muted-foreground">{words.login}</p>
+        <a className="primary inline-flex items-center justify-center rounded-[var(--radius-button)] px-5 py-2.5 text-sm font-medium" href={loginHref}>{topUpLabels.login}</a>
+      </div>
+    ) : owner && load === 'login' ? <form onSubmit={event => {
       event.preventDefault()
       void changeOwnerSession(true)
     }}>
@@ -233,8 +248,17 @@ export function MediaStudio({ config, kind, locale, analytics }: {
         {owner?.run ?? <>{words.generate} · {units} {words.credits}</>}</button>
       </div>
     </form>}
-    {error && <p className="error" role="alert">{error === 'ownerCode' ? owner?.wrongCode : error === 'ownerCodeUsed' ? owner?.usedCode :
-      error === 'ownerPending' ? owner?.busy : error === 'unknown' ? owner?.unknown ?? words.unknown : owner?.error ?? words.runError}</p>}
+    {errorStatus === 402 && !owner ? (
+      <div role="alert" className="rounded-[var(--radius-card)] border border-primary/30 bg-primary/8 p-4 space-y-3">
+        <p className="font-medium text-foreground">{topUpLabels.title}</p>
+        <p className="text-xs text-muted-foreground">{topUpLabels.body}</p>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <a className="primary inline-flex items-center justify-center rounded-[var(--radius-button)] px-4 py-2.5 text-sm font-medium" href={`/account/billing?lang=${encodeURIComponent(locale)}`}>{topUpLabels.topUp}</a>
+          <a className="inline-flex items-center rounded-[var(--radius-button)] border border-border px-4 py-2 text-xs font-medium text-foreground" href={`/pricing?lang=${encodeURIComponent(locale)}`}>{topUpLabels.pricing}</a>
+        </div>
+      </div>
+    ) : error ? <p className="error" role="alert">{error === 'ownerCode' ? owner?.wrongCode : error === 'ownerCodeUsed' ? owner?.usedCode :
+      error === 'ownerPending' ? owner?.busy : error === 'unknown' ? owner?.unknown ?? words.unknown : owner?.error ?? words.runError}</p> : null}
     {usage && !owner && <p aria-live="polite">{words.reserved} {usage.reservedUnits} · {words.settled} {usage.settledUnits}
       {usage.availableUnits !== undefined && <> · {words.available} {usage.availableUnits}</>}</p>}
     {history && <section>

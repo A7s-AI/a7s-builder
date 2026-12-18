@@ -1,1007 +1,963 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { intervalLabel, locale, locales, messages } from '../commerce/messages.ts'
-import { AccountSlot, hasFiles, hasKeys } from '../commerce/account-slot.tsx'
+import { useQueryClient } from '@tanstack/react-query'
+import { createFileRoute, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
+import {
+  AlertCircle,
+  ArrowLeft,
+  Coins,
+  CreditCard,
+  FolderOpen,
+  Globe,
+  KeyRound,
+  LayoutDashboard,
+  LifeBuoy,
+  Loader2,
+  LogOut,
+  Moon,
+  RefreshCw,
+  Shield,
+  Sun,
+  Ticket,
+  User,
+  Users,
+} from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  AccountWorkspaceContext,
+  clearCheckoutSnapshots,
+  clearPrivateAccountQueries,
+  randomIdempotencyKey,
+  type AccountAccess,
+  type AccountBannerKey,
+  type AccountBilling,
+  type AccountContextValue,
+  type AccountDashboard,
+  type AccountLanguage,
+  type AccountMember,
+  type AccountProduct,
+  type AccountState,
+} from '../commerce/account-context.tsx'
 import { announceChange, monitorSpace, onOtherTabChange, viewKey } from '../commerce/account-events.ts'
+import { hasFiles, hasKeys } from '../commerce/account-slot.tsx'
+import { getAuthCopy } from '../commerce/auth/auth-copy.ts'
+import { resolveAuthErrorMessage } from '../commerce/auth/auth-errors.ts'
+import { persistAuthLocale, resolveInitialAuthLocale } from '../commerce/auth/AuthShell.tsx'
+import { commerceApi, type CommerceApiOptions, type CommerceStatusResponse } from '../commerce/auth/client.ts'
 import { forgetCheckout, rememberCheckout, watchCheckout } from '../commerce/checkout-return.ts'
-import { disableGoogleAutoSelect, GoogleOneTap } from '../commerce/google-one-tap.tsx'
-import { destination } from '../commerce/return.ts'
-import { resolveRequestedSku } from '../commerce/offer-selection.ts'
+import { disableGoogleAutoSelect } from '../commerce/google-one-tap.tsx'
+import { intervalLabel, locale, messages } from '../commerce/messages.ts'
+import { destination, destinationWithLocale } from '../commerce/return.ts'
+import { getSupportCopy } from '../commerce/support-copy.ts'
+import type { Settings } from '../commerce/settings.ts'
 import { settingsCopy } from '../commerce/settings-copy.ts'
-import type { Preferences, Settings } from '../commerce/settings.ts'
-import type { Charge, OrderSummary } from '../commerce/order-history.ts'
-import { OrderCard } from '../commerce/order-card.tsx'
-import { TurnstileWidget } from '../components/TurnstileWidget.tsx'
-import '../commerce/account.css'
+import { AppShell, type AppShellNavGroup, type AppShellNavItem } from '../components/shell/AppShell'
+import { Badge } from '../components/ui/badge'
+import { Button } from '../components/ui/button'
+import { languageNames } from '../i18n'
+import { usePublicSiteConfig } from '../kernel/public-config-context'
+import { officialDemo } from '../studio/site'
+import { applyThemeMode, resolveEffectiveColorScheme } from '../theme'
 
-export const Route = createFileRoute('/account')({ component: Account })
-declare const __OFFICIAL_DEMO__: boolean
-declare const __SITE_SEO__: { siteName?: string; title?: string } | undefined
-const official = typeof __OFFICIAL_DEMO__ !== 'undefined' && __OFFICIAL_DEMO__
-const siteBrand = typeof __SITE_SEO__ !== 'undefined' ? (__SITE_SEO__?.siteName || __SITE_SEO__?.title || '').trim() : ''
+export const Route = createFileRoute('/account')({ head: () => ({ meta: [{ name: 'robots', content: 'noindex, nofollow' }] }), component: AccountLayout })
 
-type Language = ReturnType<typeof locale>
-type Service = { status: 'local' | 'ready' | 'setup' | 'protected_demo'; canEmail?: boolean; canGoogle?: boolean; googleOneTapClientId?: string; canPassword?: boolean; turnstileSiteKey?: string }
-type Space = { id: string; kind: 'personal' | 'team'; role: 'owner' | 'member' }
-type AccountState = Omit<Space, 'id'> & {
-  accountId: string; scopeVersion: number; session?: string; teams: boolean; agent: boolean; files?: boolean; accounts: Space[]; settings?: Settings
-}
-type Access = { units: number; features: string[]; subscriptions: string[] }
-type Billing = {
-  orders: OrderSummary[]
-  products: {
-    sku: string; amount: number; currency: string; available: boolean; kind: 'pack' | 'subscription' | 'feature'
-    units: number; interval?: string; display?: Record<string, { name: string; description?: string }>
-  }[]
-}
-type Member = { id: string; role: string }
-type Dashboard = { space: AccountState; access: Access; billing: Billing; memberRows: Member[] }
-type Options = { form?: object; scope?: string; signal?: AbortSignal; session?: string }
-type Notice = keyof typeof messages.en
-type BannerKey =
-  | 'emailVerifiedDone'
-  | 'emailVerifyInvalid'
-  | 'emailVerifySignInFirst'
-  | 'verificationSent'
-  | 'linkMismatch'
-  | 'linkConflict'
-  | 'linkEmailUnverified'
-  | 'linkSuccess'
-  | 'deleteTeamFirst'
-
-function isBlockingSubscription(order: OrderSummary): boolean {
-  if (order.kind !== 'subscription') return false
-  if (order.subscriptionStatus === 'ended') return false
-  return order.status === 'paid' || order.subscriptionStatus !== null
+const REDEEM_SKU_LABELS: Record<AccountLanguage, string> = {
+  en: 'Redeem Code',
+  zh: '兑换码',
+  ja: '引き換えコード',
+  ko: '리딤 코드',
+  de: 'Einlösecode',
+  fr: 'Code cadeau',
+  es: 'Código de canje',
+  pt: 'Código de resgate',
 }
 
-function randomKey() {
-  return Array.from(crypto.getRandomValues(new Uint8Array(32)), number => number.toString(16).padStart(2, '0')).join('')
+const LEGACY_HASH_ROUTES: Record<string, string> = {
+  profile: '/account/profile',
+  sessions: '/account/security',
+  orders: '/account/billing',
+  credits: '/account/credits',
+  teams: '/account/team',
+  files: '/account/files',
+  keys: '/account/apikeys',
+  redeem: '/account/redeem',
+  support: '/account/support',
+  tickets: '/account/support',
+  access: '/account',
+  'delete-account': '/account/security',
 }
 
-async function api<T>(path: string, config: Options = {}) {
-  const result = await fetch('/api/commerce/' + path, {
-    method: config.form ? 'POST' : 'GET',
-    headers: {
-      Accept: 'application/json',
-      ...(config.form ? { 'Content-Type': 'application/json' } : {}),
-      ...(config.scope ? { 'X-Account-Scope': config.scope } : {}),
-      ...(config.session ? { 'X-Account-Session': config.session } : {}),
-    },
-    body: config.form ? JSON.stringify(config.form) : undefined,
-    signal: config.signal, cache: 'no-store',
-  })
-  const value = await result.json()
-  if (config.signal?.aborted) throw new Error('aborted')
-  if (!result.ok) throw new Error(value.error)
-  return value as T
+function urlAuthParam(): string {
+  if (typeof window === 'undefined') return ''
+  return new URLSearchParams(window.location.search).get('auth')?.trim() ?? ''
 }
 
-function noticeFor(error: unknown): Notice {
-  const code = error instanceof Error ? error.message : ''
-  return code === 'invalid_link' ? 'invalid' : ['scope_changed', 'sign_in_required'].includes(code) ? 'changed'
-    : code === 'checkout_pending' ? 'pending' : code === 'commerce_unavailable' || code === 'mail_unavailable' ? 'unavailable' : 'error'
+function readA7sVisitorId(): string | undefined {
+  try {
+    const w = globalThis as { a7s?: (cmd: string) => unknown }
+    const id = typeof w.a7s === 'function' ? w.a7s('visitor') : undefined
+    return typeof id === 'string' && /^[a-f0-9]{32}$/.test(id) ? id : undefined
+  } catch {
+    return undefined
+  }
 }
 
-function Account() {
-  const [language, setLanguage] = useState<Language>('en')
-  const [service, setService] = useState<Service>()
-  const [dashboard, setDashboard] = useState<Dashboard>()
-  const [login, setLogin] = useState('')
-  const [resetToken, setResetToken] = useState('')
-  const [verifyToken, setVerifyToken] = useState('')
-  const [pendingInvite, setPendingInvite] = useState('')
-  const [requestedSku, setRequestedSku] = useState('')
-  const [passwordMode, setPasswordMode] = useState<'login' | 'register' | 'forgot'>('login')
-  const [emailLink, setEmailLink] = useState<{ address: string; sent: boolean }>()
-  const [emailTurnstileToken, setEmailTurnstileToken] = useState('')
-  const [emailTurnstileReset, setEmailTurnstileReset] = useState(0)
-  const [passwordTurnstileToken, setPasswordTurnstileToken] = useState('')
-  const [passwordTurnstileReset, setPasswordTurnstileReset] = useState(0)
-  const [notice, setNotice] = useState<Notice>()
-  const [banner, setBanner] = useState<BannerKey>()
-  const [checking, setChecking] = useState(true)
-  const [busy, setBusy] = useState(false)
-  const focused = useRef<AbortController | null>(null)
-  const googlePrompted = useRef(false)
-  const copy = messages[language]
-  const words = settingsCopy[language]
-
-  const [retryPayment, setRetryPayment] = useState<() => void>()
-
-  function watchPayment(snapshot: Dashboard, options: { signal: AbortSignal; scope: string; session?: string }) {
-    const { space } = snapshot
-    const identity = viewKey(space)
-    function update(patch: Partial<Dashboard>) {
-      setDashboard(previous => previous && viewKey(previous.space) === identity && !options.signal.aborted
-        ? { ...previous, ...patch } : previous)
-    }
-
-    const retry = watchCheckout(space, snapshot.billing.orders, options.signal, async (id, signal, initialPaid) => {
-      const request = { ...options, signal }
-      const billing = initialPaid ? snapshot.billing : await api<Billing>('billing', request)
-      const order = billing.orders.find(item => item.id === id)
-      if (!order || order.status === 'open') return false
-      // Show a confirmed charge even if the following entitlement or settings read fails.
-      if (!initialPaid) update({ billing })
-      // The first pair of parallel reads may straddle a payment. Read access after billing.
-      const access = await api<Access>('entitlements', request)
-      update({ access })
-      if (order.kind === 'subscription') {
-        if (space.settings) {
-          const next = await api<AccountState>('account?settings=1', request)
-          if (viewKey(next) !== identity) throw new Error('scope_changed')
-          update({ space: next })
-        }
-        // A payment can precede activation. Other subscriptions and credit balances are unrelated.
-        if (order.status === 'paid' && !access.subscriptions.includes(id)) return false
-      }
-      return true
-    }, () => setRetryPayment(undefined), () => void refresh('changed'))
-    setRetryPayment(() => retry)
-  }
-
-  async function refresh(message?: Notice) {
-    focused.current?.abort()
-    setRetryPayment(undefined)
-    const controller = new AbortController()
-    focused.current = controller
-    const signal = controller.signal
-    setBusy(false)
-    setChecking(true)
-    setDashboard(undefined)
-    setService(undefined)
-    setNotice(message)
-    try {
-      const readiness = official ? { status: 'protected_demo' as const } : await api<Service>('status', { signal })
-      if (signal.aborted) return
-      setService(readiness)
-      if (readiness.status === 'setup' || readiness.status === 'protected_demo') return
-      const space = await api<AccountState>('account?settings=1', { signal })
-      const options = { signal, scope: space.accountId + ':' + space.scopeVersion, session: space.session }
-      const [access, billing, memberRows] = await Promise.all([
-        api<Access>('entitlements', options), api<Billing>('billing', options),
-        space.kind === 'team' && space.role === 'owner' ? api<Member[]>('members', options) : Promise.resolve([]),
-      ])
-      if (signal.aborted) return
-      const snapshot = { space, access, billing, memberRows }
-      setEmailLink(undefined)
-      setDashboard(snapshot)
-      googlePrompted.current = true // Do not prompt immediately after sign-out.
-      if (readiness.status === 'ready') watchPayment(snapshot, options)
-    } catch (error) {
-      if (!signal.aborted && noticeFor(error) === 'changed') forgetCheckout()
-      if (!signal.aborted && !(error instanceof Error && error.message === 'sign_in_required')) {
-        setService(undefined)
-        setNotice(noticeFor(error))
-      }
-    } finally {
-      if (!signal.aborted) setChecking(false)
-    }
-  }
-
-  function reset() {
-    setLogin('')
-    setEmailLink(undefined)
-    setEmailTurnstileToken('')
-    setPasswordTurnstileToken('')
-    setEmailTurnstileReset(value => value + 1)
-    setPasswordTurnstileReset(value => value + 1)
-    void refresh()
-  }
-
-  function switchPasswordMode(next: 'login' | 'register' | 'forgot') {
-    setPasswordMode(next)
-    setPasswordTurnstileToken('')
-    setPasswordTurnstileReset(value => value + 1)
-    setNotice(undefined)
-  }
-
-  const refreshRef = useRef(refresh)
-  const resetRef = useRef(reset)
-  refreshRef.current = refresh
-  resetRef.current = reset
-
-  const identity = dashboard && viewKey(dashboard.space)
-  useEffect(() => {
-    if (identity) return monitorSpace(identity, () => resetRef.current())
-  }, [identity])
-
-  useEffect(() => {
-    if (!checking && dashboard && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView()
-  }, [checking, dashboard])
-
-  useEffect(() => {
-    const url = new URL(location.href)
-    let preferred = navigator.language
-    try { preferred = localStorage.getItem('starter.language') || preferred } catch { /* Optional. */ }
-    setLanguage(locale(url.searchParams.get('lang') ?? preferred))
-    const hashParams = new URLSearchParams(url.hash.slice(1))
-    const secret = hashParams.get('login')
-    const resetCode = hashParams.get('reset')
-    const verifyCode = hashParams.get('verify-email')
-    const inviteParam = hashParams.get('invite')
-    const skuParam = url.searchParams.get('sku')?.trim() ?? ''
-    const result = url.searchParams.get('auth')
-    if (skuParam) setRequestedSku(skuParam)
-    if (secret) {
-      setLogin(secret)
-      url.hash = ''
-    }
-    if (resetCode) {
-      setResetToken(resetCode)
-      url.hash = ''
-    }
-    if (verifyCode) {
-      setVerifyToken(verifyCode)
-      url.hash = ''
-    }
-    if (inviteParam) {
-      setPendingInvite(inviteParam)
-      url.hash = '#teams'
-    }
-    if (secret || resetCode || verifyCode || inviteParam || result) {
-      url.searchParams.delete('auth')
-      history.replaceState(history.state, '', url.pathname + url.search + (inviteParam ? '#teams' : ''))
-    }
-    if (result === 'link_mismatch') setBanner('linkMismatch')
-    else if (result === 'link_conflict') setBanner('linkConflict')
-    else if (result === 'email_unverified') setBanner('linkEmailUnverified')
-    else if (result === 'linked') setBanner('linkSuccess')
-    if ((result === 'complete' || result === 'linked') && !official) {
-      announceChange()
-      const path = destination(url.searchParams.get('returnTo'))
-      if (path === '/') {
-        try { localStorage.setItem('starter.language', locale(url.searchParams.get('lang') ?? preferred)) } catch { /* Optional. */ }
-        location.replace('/')
-        return
-      }
-      if (path.includes('#')) history.replaceState(history.state, '', url.pathname + url.search + '#' + path.split('#')[1])
-    }
-    void refreshRef.current(result === 'failed' ? 'invalid' : undefined)
-    const unsubscribe = onOtherTabChange(() => resetRef.current())
-    const receiveLink = () => {
-      const current = new URL(location.href)
-      const params = new URLSearchParams(current.hash.slice(1))
-      const code = params.get('login')
-      const nextVerify = params.get('verify-email')
-      const nextReset = params.get('reset')
-      const nextInvite = params.get('invite')
-      if ((!code && !nextVerify && !nextReset && !nextInvite) || official) return
-      setEmailLink(undefined)
-      if (code) setLogin(code)
-      if (nextVerify) setVerifyToken(nextVerify)
-      if (nextReset) setResetToken(nextReset)
-      if (nextInvite) setPendingInvite(nextInvite)
-      history.replaceState(history.state, '', current.pathname + current.search + (nextInvite ? '#teams' : ''))
-      void refreshRef.current()
-    }
-    window.addEventListener('hashchange', receiveLink)
-    const restored = (event: PageTransitionEvent) => { if (event.persisted) resetRef.current() }
-    window.addEventListener('pageshow', restored)
-    return () => {
-      unsubscribe()
-      window.removeEventListener('hashchange', receiveLink)
-      window.removeEventListener('pageshow', restored)
-      focused.current?.abort()
-    }
-  }, [])
-
-  const oneTapActive = Boolean(service?.googleOneTapClientId && !dashboard && !checking && !login && !resetToken && !verifyToken)
-  useEffect(() => {
-    if (retryPayment) return
-    const resumed = async () => {
-      if (document.visibilityState !== 'visible') return
-      if (oneTapActive) {
-        // Keep the current Google callback and nonce when returning from the account chooser.
-        const signal = focused.current?.signal
-        if (busy || !signal) return
-        try { await api('account', { signal }) } catch (error) {
-          if (error instanceof Error && error.message === 'sign_in_required') return
-        }
-        if (signal.aborted) return
-      }
-      void refreshRef.current()
-    }
-    document.addEventListener('visibilitychange', resumed)
-    return () => document.removeEventListener('visibilitychange', resumed)
-  }, [retryPayment, oneTapActive, busy])
-
-  function changeLanguage(value: string) {
-    const language = locale(value)
-    setLanguage(language)
-    const url = new URL(location.href)
-    url.searchParams.set('lang', language)
-    try { localStorage.setItem('starter.language', language) } catch { /* Optional preference. */ }
-    history.replaceState(history.state, '', url.pathname + url.search + url.hash)
-  }
-  useEffect(() => { document.documentElement.lang = language }, [language])
-
-  useEffect(() => {
-    if (!verifyToken || checking) return
-    if (!dashboard) {
-      setBanner('emailVerifySignInFirst')
-      return
-    }
-    const signal = focused.current?.signal
-    if (!signal) return
-    const scope = `${dashboard.space.accountId}:${dashboard.space.scopeVersion}`
-    let active = true
-    setBusy(true)
-    void api('auth/verify-email', {
-      form: { token: verifyToken },
-      scope,
-      session: dashboard.space.session,
-      signal,
-    }).then(() => {
-      if (!active || signal.aborted) return
-      setVerifyToken('')
-      setBanner('emailVerifiedDone')
-      announceChange()
-      return refreshRef.current()
-    }).catch(() => {
-      if (!active || signal.aborted) return
-      setVerifyToken('')
-      setBanner('emailVerifyInvalid')
-    }).finally(() => {
-      if (active && !signal.aborted) setBusy(false)
-    })
-    return () => { active = false }
-  }, [verifyToken, checking, dashboard])
-
-  async function signIn(method: 'redeem' | 'local-sign-in' | 'login' | 'google' | { credential: string; nonce: string }, email?: string): Promise<boolean> {
-    const signal = focused.current?.signal
-    if (busy || !signal) return false
-    setBusy(true)
-    setNotice(undefined)
-    const url = new URL(location.href)
-    const action = typeof method === 'object' ? 'google/one-tap' : method
-    const returnTo = destination(url.searchParams.get('returnTo') || '/account' + url.hash)
-    try {
-      const form = typeof method === 'object' ? method
-        : action === 'redeem' ? { token: login }
-        : {
-          email,
-          language,
-          returnTo,
-          ...(action === 'login' && emailTurnstileToken ? { turnstileToken: emailTurnstileToken } : {}),
-        }
-      const result = await api<{ url?: string }>(action, { form, signal })
-      if (action === 'login') {
-        // Keep the receipt through session checks when the user returns from their inbox.
-        if (service?.turnstileSiteKey && email) setEmailLink({ address: email, sent: true })
-        else setNotice('sent')
-        return true
-      }
-      if (action === 'google' && result.url) {
-        location.assign(result.url)
-        return true
-      }
-      announceChange()
-      setLogin('')
-      if (returnTo === '/') {
-        try { localStorage.setItem('starter.language', language) } catch { /* Optional. */ }
-        location.replace('/')
-        return true
-      }
-      url.hash = returnTo.split('#')[1] ?? ''
-      history.replaceState(history.state, '', url.pathname + url.search + url.hash)
-      await refresh()
-      return true
-    } catch (error) {
-      if (signal.aborted) return false
-      const notice = action === 'google/one-tap' ? 'error' : noticeFor(error)
-      if (notice === 'invalid') setLogin('')
-      if (action === 'login' && service?.turnstileSiteKey) setEmailTurnstileReset(value => value + 1)
-      setNotice(notice)
-      return false
-    } finally {
-      if (!signal.aborted) {
-        setBusy(false)
-        if (action === 'login') setEmailTurnstileToken('')
-      }
-    }
-  }
-
-  const googleLogin = service?.canGoogle || service?.googleOneTapClientId
-  const eyebrow = siteBrand ? `${siteBrand} · ${copy.title}` : copy.title
-  const folio = <aside className="commerce-folio" aria-label={copy.navigation}>
-    <div className="commerce-folio-art" aria-hidden="true">
-      <svg viewBox="0 0 420 220" fill="none" aria-hidden="true" focusable="false">
-        <line x1="0" y1="44" x2="420" y2="44" stroke="currentColor" strokeOpacity="0.12" />
-        <line x1="0" y1="110" x2="420" y2="110" stroke="currentColor" strokeOpacity="0.12" />
-        <line x1="0" y1="176" x2="420" y2="176" stroke="currentColor" strokeOpacity="0.12" />
-        <line x1="110" y1="0" x2="110" y2="220" stroke="currentColor" strokeOpacity="0.1" />
-        <line x1="260" y1="0" x2="260" y2="220" stroke="currentColor" strokeOpacity="0.1" />
-        <circle cx="190" cy="110" r="84" stroke="currentColor" strokeOpacity="0.22" strokeWidth="1" />
-        <circle cx="190" cy="110" r="54" stroke="currentColor" strokeOpacity="0.16" strokeWidth="1" strokeDasharray="3 5" />
-        <path d="M56 176 Q190 28 356 154" stroke="currentColor" strokeOpacity="0.34" strokeWidth="1.2" />
-        <rect x="334" y="28" width="22" height="22" rx="2" className="commerce-seal-mark" />
-        <path d="M341 35h8M345 35v8M340 43h10" stroke="#FAF8F3" strokeWidth="1.4" strokeLinecap="round" />
-      </svg>
-    </div>
-    <div className="commerce-folio-body">
-      <span className="commerce-eyebrow">{eyebrow}</span>
-      <h2>{copy.navigation}</h2>
-      <p>{words.signUp}</p>
-      <ul className="commerce-folio-list">
-        <li><span>01</span><div><strong>{copy.credits}</strong><small>{words.balance}</small></div></li>
-        <li><span>02</span><div><strong>{copy.teamAccess}</strong><small>{copy.personal} · {copy.team}</small></div></li>
-        <li><span>03</span><div><strong>{words.sessions}</strong><small>{words.method}</small></div></li>
-      </ul>
-    </div>
-  </aside>
-  const help = (hint: string) => <div className="commerce-hint"><p>{hint}</p>
-    <a href={'/account/setup?lang=' + language}>{copy.setup} →</a></div>
-  return <main className="starter-account" lang={language} aria-busy={checking || busy}>
-    <header>
-      <a className="commerce-return" href="/" onClick={() => {
-        try { localStorage.setItem('starter.language', language) } catch { /* Optional. */ }
-      }}>← {copy.back}</a>
-      <select aria-label={copy.language} value={language} onChange={event => changeLanguage(event.target.value)}>
-        {locales.map(key => <option key={key} value={key}>{new Intl.DisplayNames([key], { type: 'language' }).of(key)}</option>)}
-      </select>
-    </header>
-    {checking ? <p className="commerce-loading" role="status">{copy.checking}</p> : <>
-      {banner && <p className="commerce-note" role="status">{words[banner]}</p>}
-      {notice && <p className="commerce-note" role="status">{copy[notice]}
-        {['error', 'unavailable', 'changed', 'pending'].includes(notice) && <button type="button" disabled={busy}
-          onClick={() => void refresh()}>{words.retry}</button>}
-      </p>}
-      {retryPayment && <p className="commerce-note" role="status">{copy.pending}
-        <button type="button" disabled={busy} onClick={retryPayment}>{words.retry}</button>
-      </p>}
-      {!service ? null : service.status === 'protected_demo' ? <p>{copy.unavailable}</p>
-        : service.status === 'setup' ? help(copy.setupLocal)
-        : resetToken ? <div className="commerce-auth-spread"><section className="commerce-login">
-          <span className="commerce-eyebrow">{eyebrow}</span>
-          <h1>{words.resetPassword}</h1>
-          <form onSubmit={async event => {
-            event.preventDefault()
-            const signal = focused.current?.signal
-            if (busy || !signal) return
-            setBusy(true)
-            setNotice(undefined)
-            try {
-              const pwd = String(new FormData(event.currentTarget).get('password') ?? '')
-              await api('auth/password/reset', {
-                form: { token: resetToken, password: pwd },
-                signal,
-              })
-              setResetToken('')
-              setNotice('saved' in copy ? 'sent' : undefined)
-              await refresh()
-            } catch (error) {
-              if (!signal.aborted) setNotice(noticeFor(error))
-            } finally {
-              if (!signal.aborted) setBusy(false)
-            }
-          }}>
-            <label>{words.newPassword}<input type="password" name="password" required minLength={10} maxLength={128} autoComplete="new-password" /></label>
-            <button type="submit" className="commerce-primary" disabled={busy}>{words.resetPassword}</button>
-          </form>
-        </section>{folio}</div>
-        : login || !dashboard ? <div className="commerce-auth-spread"><section className="commerce-login">
-          <span className="commerce-eyebrow">{eyebrow}</span>
-          <h1>{copy.loginHeading}</h1>
-          {login ? <button type="button" className="commerce-primary" disabled={busy} onClick={() => void signIn('redeem')}>{copy.open}</button>
-            : emailLink?.sent && service.canEmail ? <>
-              <p className="commerce-note" role="status">{copy.sent}</p>
-              <button type="button" onClick={() => setEmailLink({ ...emailLink, sent: false })}>{copy.editEmail}</button>
-            </>
-            : <>
-              {(googleLogin || service.canEmail || service.canPassword) && <p>{words.signUp}</p>}
-              {service.canGoogle && <button type="button" className="commerce-oauth" disabled={busy} onClick={() => void signIn('google')}>{words.google}</button>}
-              {oneTapActive && service.googleOneTapClientId && notice !== 'sent' &&
-                <GoogleOneTap clientId={service.googleOneTapClientId} prompted={googlePrompted}
-                  showButton={!service.canGoogle} busy={busy} retry={words.google + ' · ' + words.again}
-                  start={signal => api('google/one-tap/start', { form: {}, signal })}
-                  signIn={signIn} />}
-              {service.canEmail && <form onSubmit={event => {
-                event.preventDefault()
-                void signIn('login', String(new FormData(event.currentTarget).get('email')))
-              }}>
-                <label>{copy.email}<input type="email" name="email" defaultValue={emailLink?.address} required maxLength={254} autoComplete="email" /></label>
-                <TurnstileWidget
-                  siteKey={service.turnstileSiteKey}
-                  action="login"
-                  resetKey={emailTurnstileReset}
-                  onToken={setEmailTurnstileToken}
-                />
-                <button type="submit" className="commerce-primary" disabled={busy || (!!service.turnstileSiteKey && !emailTurnstileToken)}>{copy.send}</button>
-              </form>}
-              {service.canPassword && <form onSubmit={async event => {
-                event.preventDefault()
-                const signal = focused.current?.signal
-                if (busy || !signal) return
-                setBusy(true)
-                setNotice(undefined)
-                try {
-                  const fd = new FormData(event.currentTarget)
-                  const emailVal = String(fd.get('email') ?? '')
-                  const pwdVal = String(fd.get('password') ?? '')
-                  if (passwordMode === 'forgot') {
-                    await api('auth/password/forgot', {
-                      form: { email: emailVal, language },
-                      signal,
-                    })
-                    setNotice('sent')
-                    return
-                  }
-                  const endpoint = passwordMode === 'register' ? 'auth/password/register' : 'auth/password/login'
-                  await api(endpoint, {
-                    form: {
-                      email: emailVal,
-                      password: pwdVal,
-                      language,
-                      ...(passwordTurnstileToken ? { turnstileToken: passwordTurnstileToken } : {}),
-                    },
-                    signal,
-                  })
-                  announceChange()
-                  await refresh()
-                } catch (error) {
-                  if (!signal.aborted) setNotice(noticeFor(error))
-                } finally {
-                  if (!signal.aborted) {
-                    setBusy(false)
-                    if (service.turnstileSiteKey && passwordMode !== 'forgot') {
-                      setPasswordTurnstileToken('')
-                      setPasswordTurnstileReset(value => value + 1)
-                    }
-                  }
-                }
-              }}>
-                <label>{copy.email}<input type="email" name="email" required maxLength={254} autoComplete="email" /></label>
-                {passwordMode !== 'forgot' && <label>{words.password}
-                  <input type="password" name="password" required minLength={passwordMode === 'register' ? 10 : 1} maxLength={128}
-                    autoComplete={passwordMode === 'register' ? 'new-password' : 'current-password'} />
-                </label>}
-                {passwordMode !== 'forgot' && (
-                  <TurnstileWidget
-                    siteKey={service.turnstileSiteKey}
-                    action={passwordMode === 'register' ? 'signup' : 'login'}
-                    resetKey={passwordTurnstileReset}
-                    onToken={setPasswordTurnstileToken}
-                  />
-                )}
-                <button type="submit" className="commerce-primary" disabled={busy}>
-                  {passwordMode === 'register' ? words.passwordSignUp : passwordMode === 'forgot' ? words.forgotPassword : words.passwordSignIn}
-                </button>
-                <div className="commerce-auth-links">
-                  {passwordMode !== 'login' && <button type="button" onClick={() => switchPasswordMode('login')}>{words.passwordSignIn}</button>}
-                  {passwordMode !== 'register' && <button type="button" onClick={() => switchPasswordMode('register')}>{words.passwordSignUp}</button>}
-                  {passwordMode !== 'forgot' && service.canEmail && <button type="button" onClick={() => switchPasswordMode('forgot')}>{words.forgotPassword}</button>}
-                </div>
-              </form>}
-              {googleLogin && service.canEmail && <p className="commerce-footnote">
-                {words.separate}{service.canGoogle && ' ' + words.linkHint}
-              </p>}
-              {service.status === 'local' && <div className="commerce-local-auth"><p>{copy.local} · {copy.localPayments}</p>
-                <button type="button" className="commerce-primary" disabled={busy} onClick={() => void signIn('local-sign-in')}>{copy.localSignIn}</button></div>}
-              {!googleLogin && !service.canEmail && !service.canPassword && service.status !== 'local' && help(copy.setupMail)}
-            </>}
-        </section>{folio}</div>
-        : <DashboardView key={identity} {...dashboard} language={language} local={service.status === 'local'}
-          canEmail={Boolean(service.canEmail)} canGoogle={Boolean(service.canGoogle)}
-          canPassword={Boolean(service.canPassword)} initialInvite={pendingInvite}
-          requestedSku={requestedSku}
-          refresh={refresh} signal={focused.current!.signal} />}
-    </>}
-  </main>
+interface StoredCheckoutAttempt {
+  key: string
+  order?: string
+  language: string
+  a7sVisitorId: string | null
 }
 
-function DashboardView({ space, access, billing, memberRows, language, local, canEmail, canGoogle, canPassword, initialInvite, requestedSku, refresh, signal }: Dashboard & {
-  language: Language; local: boolean; canEmail: boolean; canGoogle: boolean; canPassword: boolean; initialInvite: string; requestedSku: string; refresh: (notice?: Notice) => Promise<void>; signal: AbortSignal
-}) {
-  const [email, setEmail] = useState('')
-  const [inviteCode, setInviteCode] = useState(initialInvite)
-  const [linkEmail, setLinkEmail] = useState('')
-  const [verifyEmail, setVerifyEmail] = useState('')
-  const [verifySent, setVerifySent] = useState(false)
-  const [currentPassword, setCurrentPassword] = useState('')
-  const [newPassword, setNewPassword] = useState('')
-  const [deleteConfirm, setDeleteConfirm] = useState('')
-  const [output, setOutput] = useState('')
-  const [notice, setNotice] = useState<Notice>()
-  const [busy, setBusy] = useState(false)
-  const teamKey = useRef<string | null>(null)
-  const copy = messages[language]
-  const words = settingsCopy[language]
-  const scope = space.accountId + ':' + space.scopeVersion
-  const settings = space.settings
-  const [hasPassword, setHasPassword] = useState(Boolean(settings?.hasPassword))
-  const [profile, setProfile] = useState(settings?.profile)
-  const [draft, setDraft] = useState(profile)
-  const [saved, setSaved] = useState(false)
-  const [sessions, setSessions] = useState(settings?.sessions ?? [])
-  const request = <T,>(path: string, config: Options = {}) => api<T>(path, { signal, scope, session: space.session, ...config })
-  const changed = () => { forgetCheckout(); announceChange(); return refresh() }
-  const slot = { scope, session: space.session, language, role: space.role, kind: space.kind, onScopeChanged: () => void refresh('changed') }
-
-  async function act(callback: () => Promise<void>) {
-    if (busy) return
-    setBusy(true)
-    setNotice(undefined)
-    setSaved(false)
-    setOutput('')
-    try {
-      await callback()
-    } catch (error) {
-      if (signal.aborted) return
-      const reason = noticeFor(error)
-      if (reason === 'changed') await refresh(reason)
-      else setNotice(reason)
-    } finally {
-      if (!signal.aborted) setBusy(false)
-    }
-  }
-
-  function form(action: () => Promise<void>) {
-    return (event: FormEvent) => { event.preventDefault(); void act(action) }
-  }
-
-  const beautifulNumber = new Intl.NumberFormat(language)
-  function productName(sku: string) {
-    if (sku === 'pro-monthly') return copy.proName
-    if (sku === 'credits-100') return copy.packName
-    if (sku === 'watermark-removal') return copy.featureName
-    return sku.replace(/[-_]+/g, ' ')
-  }
-
-  function displayProduct(product: Billing['products'][number]) {
-    const display = product.display?.[language] ?? product.display?.en
-    const example = product.sku === 'credits-100' && product.units !== 100 ? copy.pack : productName(product.sku)
-    const cadence = product.kind === 'pack' ? copy.pack : product.kind === 'feature' ? copy.oneTime
-      : intervalLabel(language, product.interval ?? (product.sku === 'pro-monthly' ? 'monthly' : undefined))
-    const detail = display?.description ?? (product.units ? (product.kind === 'pack' ? copy.oneTimeCredits : copy.cycleCredits)
-      .replace('{units}', beautifulNumber.format(product.units)) : product.sku === 'watermark-removal' ? copy.featureDetail : undefined)
-    return { name: display?.name ?? example, cadence, detail }
-  }
-
-  function readA7sVisitorId(): string | undefined {
-    try {
-      const w = globalThis as { a7s?: (cmd: string) => unknown }
-      const id = typeof w.a7s === 'function' ? w.a7s('visitor') : undefined
-      return typeof id === 'string' && /^[a-f0-9]{32}$/.test(id) ? id : undefined
-    } catch {
-      return undefined
-    }
-  }
-
-  type StoredCheckoutAttempt = { key: string; order?: string; language: string; a7sVisitorId: string | null }
-
-  function clearCheckoutSnapshots(accountId?: string) {
-    forgetCheckout()
-    try {
-      const prefix = accountId ? `starter-checkout:${accountId}/` : 'starter-checkout:'
-      for (let i = sessionStorage.length - 1; i >= 0; i -= 1) {
-        const k = sessionStorage.key(i)
-        if (k?.startsWith(prefix)) sessionStorage.removeItem(k)
-      }
-    } catch { /* ignore storage unavailable */ }
-  }
-
-  function readCheckoutAttempt(bucket: string): StoredCheckoutAttempt | null {
-    const raw = sessionStorage.getItem(bucket)
+function readCheckoutAttempt(bucket: string, fallbackLanguage: string): StoredCheckoutAttempt | null {
+  try {
+    const raw = window.sessionStorage.getItem(bucket)
     if (!raw) return null
     try {
       const parsed = JSON.parse(raw) as Partial<StoredCheckoutAttempt>
       if (parsed && typeof parsed.key === 'string' && typeof parsed.language === 'string') {
-        const vid = typeof parsed.a7sVisitorId === 'string' && /^[a-f0-9]{32}$/.test(parsed.a7sVisitorId)
-          ? parsed.a7sVisitorId : null
-        return { key: parsed.key, order: typeof parsed.order === 'string' ? parsed.order : undefined, language: parsed.language, a7sVisitorId: vid }
+        const vid =
+          typeof parsed.a7sVisitorId === 'string' && /^[a-f0-9]{32}$/.test(parsed.a7sVisitorId)
+            ? parsed.a7sVisitorId
+            : null
+        return {
+          key: parsed.key,
+          order: typeof parsed.order === 'string' ? parsed.order : undefined,
+          language: parsed.language,
+          a7sVisitorId: vid,
+        }
       }
-    } catch { /* legacy key:order format */ }
-    const [priorKey, priorOrder] = raw.split(':')
-    return priorKey ? { key: priorKey, order: priorOrder || undefined, language, a7sVisitorId: readA7sVisitorId() ?? null } : null
-  }
-
-  async function buy(sku: string) {
-    const bucket = 'starter-checkout:' + space.accountId + '/' + sku
-    const prior = readCheckoutAttempt(bucket)
-    const completed = Boolean(prior?.order && billing.orders.some(order => order.id === prior.order && ['paid', 'refunded'].includes(order.status)))
-    const attempt: StoredCheckoutAttempt = !completed && prior
-      ? prior
-      : { key: randomKey(), language, a7sVisitorId: readA7sVisitorId() ?? null }
-    sessionStorage.setItem(bucket, JSON.stringify(attempt))
-    try {
-      const form = attempt.a7sVisitorId
-        ? { sku, key: attempt.key, language: attempt.language, a7sVisitorId: attempt.a7sVisitorId }
-        : { sku, key: attempt.key, language: attempt.language }
-      const result = await request<{ order: string; url: string }>('checkout', { scope, form })
-      sessionStorage.setItem(bucket, JSON.stringify({ ...attempt, order: result.order }))
-      rememberCheckout(space, result.order)
-      location.assign(result.url)
-    } catch (error) {
-      if (error instanceof Error && ['checkout_expired', 'idempotency_conflict'].includes(error.message)) {
-        sessionStorage.removeItem(bucket)
-      }
-      throw error
+    } catch {
+      // Legacy key:order format.
     }
+    const [priorKey, priorOrder] = raw.split(':')
+    return priorKey
+      ? {
+          key: priorKey,
+          order: priorOrder || undefined,
+          language: fallbackLanguage,
+          a7sVisitorId: readA7sVisitorId() ?? null,
+        }
+      : null
+  } catch {
+    return null
   }
+}
 
-  const controls = (children: ReactNode) => <fieldset disabled={busy}>{children}</fieldset>
-  const products = billing.products.filter(product => product.available && !local)
-  const hasOffers = space.role === 'owner' && products.length > 0
-  const skuResolution = resolveRequestedSku(requestedSku, billing.products, local)
-  const matchedSku = skuResolution.status === 'matched' ? skuResolution.sku : ''
-  const blockingSubs = settings?.blockingSubscriptions ?? (space.kind === 'personal' ? billing.orders.filter(isBlockingSubscription) : [])
-  const hasBlockingSubs = blockingSubs.length > 0
+function AccountLayout() {
+  const navigate = useNavigate()
+  const pathname = useRouterState({ select: state => state.location.pathname })
+  const site = usePublicSiteConfig()
+
+  const [language, setLanguageState] = useState<AccountLanguage>('en')
+  const [service, setService] = useState<CommerceStatusResponse>()
+  const [dashboard, setDashboard] = useState<AccountDashboard>()
+  const [checking, setChecking] = useState(true)
+  const [redirectingToAuth, setRedirectingToAuth] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState<string>()
+  const [banner, setBanner] = useState<AccountBannerKey>()
+  const [pendingInvite, setPendingInvite] = useState('')
+  const [requestedSku, setRequestedSku] = useState('')
+  const [supportOpenCount, setSupportOpenCount] = useState(0)
+  const [retryPayment, setRetryPayment] = useState<() => void>()
+  const [isDark, setIsDark] = useState(false)
+
+  const queryClient = useQueryClient()
+  const controllerRef = useRef<AbortController | null>(null)
+  const copy = messages[language]
+  const words = settingsCopy[language]
+  const ui = getAuthCopy(language)
 
   useEffect(() => {
-    if (!matchedSku) return
-    document.getElementById('offer-' + matchedSku)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-  }, [matchedSku])
-  return <>
-    <div className="commerce-page-head">
-      <span className="commerce-eyebrow">{copy[space.kind]} · {words[space.role]}</span>
-      <h1>{copy.navigation}</h1>
-    </div>
-    <section className="commerce-ledger-strip" aria-label={copy.credits}>
-      <div className="commerce-ledger-metric">
-        <span>{copy.credits}</span>
-        <strong>{beautifulNumber.format(access.units)}</strong>
-        <small>{copy[space.kind]}{space.kind === 'team' ? ' ' + space.accountId.slice(0, 8) : ''} · {words[space.role]}</small>
-      </div>
-      <div className="commerce-account-controls">{controls(<>
-        <select aria-label={copy.title} value={space.accountId} onChange={event => {
-          const accountId = event.target.value
-          void act(async () => {
-            setEmail('')
-            setInviteCode('')
-            setDraft(profile)
-            clearCheckoutSnapshots()
-            await request('switch', { form: { accountId } })
-            await changed()
+    const syncTheme = () => setIsDark(resolveEffectiveColorScheme() === 'dark')
+    syncTheme()
+    window.addEventListener('a7s:theme-changed', syncTheme)
+    const mq = window.matchMedia?.('(prefers-color-scheme: dark)')
+    mq?.addEventListener?.('change', syncTheme)
+    return () => {
+      window.removeEventListener('a7s:theme-changed', syncTheme)
+      mq?.removeEventListener?.('change', syncTheme)
+    }
+  }, [])
+
+  const setLanguage = useCallback((next: AccountLanguage) => {
+    setLanguageState(next)
+    persistAuthLocale(next)
+  }, [])
+
+  const watchPayment = useCallback(
+    (snapshot: AccountDashboard, options: { signal: AbortSignal; scope: string; session?: string }) => {
+      const { space } = snapshot
+      const identity = viewKey(space)
+      function patchDashboard(patch: Partial<AccountDashboard>) {
+        setDashboard(prev =>
+          prev && viewKey(prev.space) === identity && !options.signal.aborted ? { ...prev, ...patch } : prev,
+        )
+      }
+
+      const retry = watchCheckout(
+        space,
+        snapshot.billing.orders,
+        options.signal,
+        async (id, signal, initialPaid) => {
+          const req = { ...options, signal }
+          const billing = initialPaid ? snapshot.billing : await commerceApi<AccountBilling>('billing', req)
+          const order = billing.orders.find(item => item.id === id)
+          if (!order || order.status === 'open') return false
+          if (!initialPaid) patchDashboard({ billing })
+          const access = await commerceApi<AccountAccess>('entitlements', req)
+          patchDashboard({ access })
+          if (order.kind === 'subscription') {
+            if (space.settings) {
+              const nextSpace = await commerceApi<AccountState>('account?settings=1', req)
+              if (viewKey(nextSpace) !== identity) throw new Error('scope_changed')
+              patchDashboard({ space: nextSpace })
+            }
+            if (order.status === 'paid' && !access.subscriptions.includes(id)) return false
+          }
+          return true
+        },
+        () => setRetryPayment(undefined),
+        () => void refreshRef.current(copy.changed),
+      )
+      setRetryPayment(() => retry)
+    },
+    [copy.changed],
+  )
+
+  const refresh = useCallback(
+    async (nextNotice?: string) => {
+      controllerRef.current?.abort()
+      setRetryPayment(undefined)
+      const controller = new AbortController()
+      controllerRef.current = controller
+      const signal = controller.signal
+      setBusy(false)
+      setChecking(true)
+      setNotice(nextNotice)
+
+      try {
+        const readiness: CommerceStatusResponse = officialDemo
+          ? { status: 'protected_demo' }
+          : await commerceApi<CommerceStatusResponse>('status', { signal })
+        if (signal.aborted) return
+        setService(readiness)
+        if (readiness.status === 'setup' || readiness.status === 'protected_demo') {
+          setDashboard(undefined)
+          return
+        }
+
+        const space = await commerceApi<AccountState>('account?settings=1', { signal })
+        const reqOpts = { signal, scope: `${space.accountId}:${space.scopeVersion}`, session: space.session }
+        const [access, billing, memberRows] = await Promise.all([
+          commerceApi<AccountAccess>('entitlements', reqOpts),
+          commerceApi<AccountBilling>('billing', reqOpts),
+          space.kind === 'team' && space.role === 'owner'
+            ? commerceApi<AccountMember[]>('members', reqOpts)
+            : Promise.resolve([]),
+        ])
+        if (signal.aborted) return
+        const snapshot: AccountDashboard = { space, access, billing, memberRows }
+        setDashboard(snapshot)
+        if (readiness.status === 'ready') watchPayment(snapshot, reqOpts)
+        void commerceApi<{ items?: { status?: string }[] }>('tickets', reqOpts)
+          .then(result => {
+            if (!signal.aborted) {
+              setSupportOpenCount((result.items ?? []).filter(item => item.status === 'open').length)
+            }
           })
-        }}>
-          {space.accounts.map(account => <option key={account.id} value={account.id}>
-            {copy[account.kind]}{account.kind === 'team' ? ' ' + account.id.slice(0, 8) : ''} · {words[account.role]}
-          </option>)}
-        </select>
-        <button type="button" onClick={() => void act(async () => {
-          clearCheckoutSnapshots()
-          await request('logout', { form: {} })
-          disableGoogleAutoSelect()
-          await changed()
-        })}>{copy.signOut}</button>
-      </>)}</div>
-    </section>
-    <div className="commerce-layout" aria-busy={busy}>
-      <nav aria-label={copy.title}>
-        {settings && <><a href="#profile">{words.profile}</a><a href="#sessions">{words.sessions}</a></>}
-        <a href="#access">{copy.entitlements}</a>
-        {hasOffers && <a href="#credits">{copy.topUp}</a>}
-        {space.role === 'owner' && <a href="#orders">{copy.orders}</a>}
-        {space.teams && <a href="#teams">{copy.teamAccess}</a>}
-        {hasFiles && space.files && <a href="#files">{words.files}</a>}
-        {hasKeys && space.agent && <a href="#keys">{words.keys}</a>}
-        {settings && !local && <a href="#delete-account">{words.deleteAccount}</a>}
-      </nav>
-      <div className="commerce-panels">
-        {local && <p className="commerce-local">{copy.local} · {copy.localPayments}</p>}
-        {skuResolution.status === 'unavailable' && <p className="commerce-note" role="status" data-requested-sku={skuResolution.sku}>
-          {words.requestedSkuUnavailable} (<code>{skuResolution.sku}</code>)
-        </p>}
-        {settings && settings.method === 'email' && !settings.emailVerified && <div className="commerce-note" role="alert">
-          <p>{words.emailUnverifiedBanner}</p>
-          {canEmail ? <form onSubmit={form(async () => {
-            await request('auth/verify-email/request', { form: { email: verifyEmail, purpose: 'verify_email', language } })
-            setVerifySent(true)
-          })}>{controls(<>
-            <label>{copy.email}<input type="email" required maxLength={254} value={verifyEmail}
-              onChange={event => { setVerifySent(false); setVerifyEmail(event.target.value) }} /></label>
-            <button type="submit" className="commerce-primary">{words.resendVerification}</button>
-          </>)}</form> : <p>{words.mailNotConfiguredVerify}</p>}
-          {verifySent && <p role="status">{words.verificationSent}</p>}
-        </div>}
-        {notice && <p role="alert" className="commerce-note" ref={node => { node?.scrollIntoView({ block: 'nearest' }) }}>
-          {copy[notice]} <button type="button" disabled={busy} onClick={() => void refresh()}>{words.retry}</button>
-        </p>}
-        {settings && profile && draft && <>
-          <section className="commerce-card" id="profile">
-            <h2>{words.profile}</h2>
-            <form onSubmit={form(async () => {
-              try {
-                const updated = await request<Preferences>('profile', { form: draft })
-                setProfile(updated)
-                setDraft(updated)
-                setSaved(true)
-              } catch (error) {
-                setDraft(profile)
-                throw error
-              }
-            })}>
-              <fieldset disabled={busy}>
-                <span className="commerce-avatar" aria-hidden="true">{Array.from(profile.name || copy.personal)[0]}</span>
-                <label>{words.name}<input maxLength={60} placeholder={copy.personal} value={draft.name}
-                  onChange={event => { setSaved(false); setDraft({ ...draft, name: event.target.value }) }} /></label>
-                <h3>{words.notifications}</h3>
-                <label className="commerce-notify"><input type="checkbox" checked={draft.lowBalance}
-                  onChange={event => { setSaved(false); setDraft({ ...draft, lowBalance: event.target.checked }) }} />{words.notify}</label>
-                <button type="submit" className="commerce-primary" disabled={draft === profile}>{words.save}</button>
-                {saved && <p role="status">{words.saved}</p>}
-              </fieldset>
-            </form>
-          </section>
-          <section className="commerce-card" id="sessions">
-            <article><div><h3>{words.method}</h3>
-              <p>{settings.method === 'google' ? 'Google' : copy[settings.method]}{settings.linkedGoogle ? ' · ' + words.googleLinked : ''}</p>
-            </div>
-              <button type="button" disabled={busy} onClick={() => void act(async () => {
-                clearCheckoutSnapshots()
-                await request('logout', { form: {} })
-                disableGoogleAutoSelect()
-                await changed()
-              })}>{words.switchUser}</button>
-            </article>
-            {canGoogle && settings.method === 'email' && !settings.linkedGoogle && (settings.emailVerified ? <form onSubmit={form(async () => {
-              const result = await request<{ url: string }>('auth/google/link', { form: { email: linkEmail, language } })
-              if (result.url) location.assign(result.url)
-            })}>{controls(<>
-              <label>{words.linkGoogle}<input type="email" required placeholder={copy.email} value={linkEmail}
-                onChange={event => setLinkEmail(event.target.value)} /></label>
-              <button type="submit">{words.linkGoogle}</button>
-            </>)}</form> : <p className="commerce-footnote">{words.linkEmailUnverified}</p>)}
-            {canPassword && settings.method === 'email' && <form onSubmit={form(async () => {
-              await request('auth/password/change', { form: { currentPassword: currentPassword || undefined, newPassword } })
-              setCurrentPassword('')
-              setNewPassword('')
-              setHasPassword(true)
-              setSaved(true)
-            })}>{controls(<>
-              {hasPassword && <label>{words.currentPassword}<input type="password" required value={currentPassword}
-                onChange={event => setCurrentPassword(event.target.value)} /></label>}
-              <label>{words.newPassword}<input type="password" required minLength={10} maxLength={128} value={newPassword}
-                onChange={event => setNewPassword(event.target.value)} /></label>
-              <button type="submit">{words.changePassword}</button>
-            </>)}</form>}
-            <h2>{words.sessions}</h2>
-            {sessions.map(session => <article key={session.id}>
-              <div><strong>{session.browser || words.browser}</strong>
-                {session.current && ' · ' + words.current}
-                <p>{session.started && new Date(session.started * 1000).toLocaleString(language) + ' · '}
-                  {words.expires} {new Date(session.expires * 1000).toLocaleDateString(language)}</p>
-              </div>
-              {!session.current && <button type="button" disabled={busy} onClick={() => void act(async () => {
-                await request('revoke-session', { form: { id: session.id } })
-                setSessions(list => list.filter(row => row.id !== session.id))
-              })}>{words.revoke}</button>}
-            </article>)}
-          </section>
-        </>}
-        <section className="commerce-card commerce-balance" id="access">
-          <h2>{copy.entitlements}</h2><p>{copy.credits} <strong>{beautifulNumber.format(access.units)}</strong></p>
-          <p className="commerce-breakdown" id={space.role === 'owner' && !hasOffers ? 'credits' : undefined}>{words.balance}</p>
-          {profile?.lowBalance && access.units < 10 && <p className="commerce-warning">{words.low}</p>}
-          {access.features.length > 0 && <ul>{access.features.map(feature => <li key={feature}>
-            {feature === 'no-watermark' || feature === 'watermark_free' ? copy.featureName : feature.replace(/[-_]+/g, ' ')}
-          </li>)}</ul>}
-          {access.subscriptions.length > 0 && <p>{copy.subscriptions} <strong>{beautifulNumber.format(access.subscriptions.length)}</strong></p>}
-        </section>
-        {space.role === 'owner' && <>
-          {hasOffers && <section className="commerce-card" id="credits">
-            <h2>{copy.topUp}</h2>
-            {skuResolution.status === 'matched' && <p className="commerce-note" role="status">{words.selectedOffer}</p>}
-            {products.map(product => {
-              const money = new Intl.NumberFormat(language, { style: 'currency', currency: product.currency })
-              const fraction = money.resolvedOptions().maximumFractionDigits ?? 2
-              const item = displayProduct(product)
-              const selected = matchedSku === product.sku
-              return <article
-                className={selected ? 'commerce-product commerce-product-selected' : 'commerce-product'}
-                id={'offer-' + product.sku}
-                data-sku={product.sku}
-                data-selected={selected ? 'true' : undefined}
-                key={product.sku}
-              >
-                <div><h3>{item.name}</h3><p>{item.cadence}{item.detail && ' · ' + item.detail}</p></div>
-                <div className="commerce-price">
-                  <strong>{money.format(product.amount / 10 ** fraction)}</strong>
-                  <button type="button" className="commerce-primary" disabled={busy}
-                    onClick={() => void act(() => buy(product.sku))}>{copy.checkout}</button>
-                </div>
-              </article>
-            })}
-          </section>}
-          <section className="commerce-card" id="orders">
-            <h2>{copy.orders}{billing.orders.length === 50 && ' · ' + words.recent}</h2>
-            {!billing.orders.length && <p>{copy.emptyOrders}</p>}
-            {billing.orders.map(order => {
-              const product = billing.products.find(candidate => candidate.sku === order.sku)
-              return <OrderCard key={order.id} order={order} language={language} busy={busy}
-                active={access.subscriptions.includes(order.id)}
-                name={product ? displayProduct(product).name : productName(order.sku)}
-                load={signal => request<Charge[]>('charges?id=' + encodeURIComponent(order.id), { signal })}
-                onScopeChanged={slot.onScopeChanged}
-                manage={() => void act(async () => {
-                  const result = await request<{ url: string }>('portal', { form: { orderId: order.id, language } })
-                  location.assign(result.url)
-                })} />
-            })}
-          </section>
-        </>}
-        {space.teams && <section className="commerce-card" id="teams">
-          <h2>{copy.teamAccess}</h2>
-          {controls(<>
-            <button type="button" onClick={() => void act(async () => {
-              teamKey.current ??= randomKey()
-              await request('team', { scope, form: { key: teamKey.current } })
-              teamKey.current = null
-              await refresh()
-            })}>{copy.create}</button>
-            {space.kind === 'team' && space.role === 'member' && <button type="button" onClick={() => void act(async () => {
-              await request('leave', { form: {} }); await changed()
-            })}>{copy.leave}</button>}
-          </>)}
-          <form onSubmit={form(async () => {
-            await request('accept', { scope, form: { invite: inviteCode } })
-            setInviteCode('')
-            await refresh()
-          })}>{controls(<>
-            <label>{copy.accept}<input value={inviteCode} required onChange={event => setInviteCode(event.target.value)} /></label>
-            <button type="submit">{copy.accept}</button>
-          </>)}</form>
-          {space.kind === 'team' && space.role === 'owner' && <>
-            <form onSubmit={form(async () => {
-              const result = await request<{ invite: string; emailed?: boolean }>('invite', { scope, form: { email, language } })
-              setEmail('')
-              setOutput(result.emailed ? `${words.inviteEmailed} ${result.invite}` : result.invite)
-            })}>{controls(<>
-              <label>{copy.email}<input type="email" required value={email} onChange={event => setEmail(event.target.value)} /></label>
-              <button type="submit">{copy.invite}</button>
-            </>)}</form>
-            {memberRows.filter(member => member.role === 'member').map(member => <article key={member.id}>
-              <code>{member.id.slice(0, 8)}</code>
-              <div className="commerce-account-controls">
-                <button type="button" disabled={busy} onClick={() => void act(async () => {
-                  await request('team/transfer', { scope, form: { member: member.id } }); await refresh()
-                })}>{words.transferOwnership}</button>
-                <button type="button" disabled={busy} onClick={() => void act(async () => {
-                  await request('leave', { scope, form: { member: member.id } }); await refresh()
-                })}>{copy.remove}</button>
-              </div>
-            </article>)}
-            {memberRows.filter(member => member.role === 'member').length === 0 && <button type="button"
-              className="commerce-danger" disabled={busy} onClick={() => void act(async () => {
-                await request('team/dissolve', { scope, form: {} }); await changed()
-              })}>{words.dissolveTeam}</button>}
-          </>}
-        </section>}
-        {output && <output>{output}</output>}
-        {hasFiles && space.files && <AccountSlot section="files" {...slot} />}
-        {hasKeys && space.agent && <AccountSlot section="keys" {...slot} />}
-        {settings && !local && <section className="commerce-card" id="delete-account">
-          <details>
-            <summary>{words.deleteAccount}</summary>
-            <p>{words.deleteAccountHint}</p>
-            {space.accounts.some(account => account.kind === 'team') && <p className="commerce-warning">{words.deleteTeamFirst}</p>}
-            {hasBlockingSubs && <div className="commerce-note">
-              <p>{words.deleteActiveSubs}</p>
-              {blockingSubs.map(order => <article key={order.id}>
-                <div><strong>{productName(order.sku)}</strong> · <code>{order.id.slice(0, 8)}</code></div>
-                {space.kind === 'personal' && order.canManage && <button type="button" disabled={busy} onClick={() => void act(async () => {
-                  const result = await request<{ url: string }>('portal', { form: { orderId: order.id, language } })
-                  location.assign(result.url)
-                })}>{copy.manage} ↗</button>}
-              </article>)}
-            </div>}
-            <form onSubmit={form(async () => {
-              await request('account/delete', { form: { confirm: deleteConfirm } })
-              setDeleteConfirm('')
-              await changed()
-            })}>{controls(<>
-              <input value={deleteConfirm} maxLength={16} placeholder={words.deleteConfirmPlaceholder} required
-                onChange={event => setDeleteConfirm(event.target.value)} />
-              <button type="submit" className="commerce-danger"
-                disabled={deleteConfirm !== 'DELETE' || space.accounts.some(account => account.kind === 'team') || hasBlockingSubs}>
-                {words.deleteAccount}
-              </button>
-            </>)}</form>
-          </details>
-        </section>}
+          .catch(() => {})
+      } catch (err) {
+        if (signal.aborted) return
+        const code = err instanceof Error ? err.message : ''
+        if (code === 'sign_in_required') {
+          setDashboard(undefined)
+          setRedirectingToAuth(true)
+          const lang = resolveInitialAuthLocale()
+          const target = destination(window.location.pathname + window.location.search + window.location.hash)
+          const signInUrl = new URL('/sign-in', window.location.origin)
+          signInUrl.searchParams.set('lang', lang)
+          if (target !== '/account') signInUrl.searchParams.set('returnTo', target)
+          const authParam = urlAuthParam()
+          if (authParam) signInUrl.searchParams.set('auth', authParam)
+          window.location.replace(signInUrl.pathname + signInUrl.search)
+          return
+        }
+        if (code === 'scope_changed') forgetCheckout()
+        setNotice(resolveAuthErrorMessage(resolveInitialAuthLocale(), err))
+      } finally {
+        if (!signal.aborted) setChecking(false)
+      }
+    },
+    [watchPayment],
+  )
+
+  const refreshRef = useRef(refresh)
+  refreshRef.current = refresh
+
+  const clearPrivateForTransition = useCallback(async () => {
+    controllerRef.current?.abort()
+    controllerRef.current = new AbortController()
+    setRetryPayment(undefined)
+    setDashboard(undefined)
+    await clearPrivateAccountQueries(queryClient)
+  }, [queryClient])
+
+  // Handle legacy hash/query redirects and bootstrap on mount
+  useEffect(() => {
+    const initialLang = resolveInitialAuthLocale()
+    setLanguageState(initialLang)
+    document.documentElement.lang = initialLang
+
+    const url = new URL(window.location.href)
+    const hashParams = new URLSearchParams(url.hash.slice(1))
+    const rawHash = url.hash.slice(1)
+    const loginToken = hashParams.get('login')
+    const resetToken = hashParams.get('reset')
+    const verifyToken = hashParams.get('verify-email')
+    const inviteToken = hashParams.get('invite')
+    const authResult = url.searchParams.get('auth')
+    const skuParam = url.searchParams.get('sku')?.trim() ?? ''
+
+    if (loginToken) {
+      const returnParam = url.searchParams.get('returnTo')
+      const suffix = returnParam ? `&returnTo=${encodeURIComponent(destination(returnParam))}` : ''
+      window.location.replace(`/sign-in?lang=${initialLang}${suffix}#login=${encodeURIComponent(loginToken)}`)
+      return
+    }
+    if (resetToken) {
+      window.location.replace(`/reset-password?lang=${initialLang}#reset=${encodeURIComponent(resetToken)}`)
+      return
+    }
+    if (verifyToken) {
+      window.location.replace(`/verify-email?lang=${initialLang}#verify-email=${encodeURIComponent(verifyToken)}`)
+      return
+    }
+
+    if (skuParam) {
+      setRequestedSku(skuParam)
+      if (url.pathname === '/account' || url.pathname === '/account/') {
+        window.location.replace('/account/billing' + url.search)
+        return
+      }
+    }
+
+    if (inviteToken) {
+      setPendingInvite(inviteToken)
+      if (url.pathname === '/account' || url.pathname === '/account/') {
+        window.location.replace('/account/team' + url.search + '#invite=' + encodeURIComponent(inviteToken))
+        return
+      }
+    } else if (rawHash && LEGACY_HASH_ROUTES[rawHash]) {
+      const targetSubpath = LEGACY_HASH_ROUTES[rawHash]
+      url.hash = ''
+      window.history.replaceState(window.history.state, '', url.pathname + url.search)
+      void navigate({ to: targetSubpath as never, search: { lang: initialLang } as never, replace: true })
+    }
+
+    if (authResult) {
+      url.searchParams.delete('auth')
+      window.history.replaceState(window.history.state, '', url.pathname + url.search)
+      if (authResult === 'link_mismatch') setBanner('linkMismatch')
+      else if (authResult === 'link_conflict') setBanner('linkConflict')
+      else if (authResult === 'email_unverified') setBanner('linkEmailUnverified')
+      else if (authResult === 'linked') setBanner('linkSuccess')
+      if ((authResult === 'complete' || authResult === 'linked') && !officialDemo) {
+        announceChange()
+        const rawReturnTo = url.searchParams.get('returnTo')
+        if (rawReturnTo) {
+          const dest = destinationWithLocale(rawReturnTo, initialLang)
+          const current = window.location.pathname + window.location.search + window.location.hash
+          if (dest !== current) {
+            window.location.replace(dest)
+            return
+          }
+        }
+      }
+    }
+
+    void refreshRef.current(authResult === 'failed' ? messages[initialLang].invalid : undefined)
+
+    const unsubTabs = onOtherTabChange(() => {
+      void (async () => {
+        await clearPrivateForTransition()
+        await refreshRef.current()
+      })()
+    })
+    const onStorage = (event: StorageEvent) => {
+      if (event.key && /session|auth|token|account/i.test(event.key)) {
+        void clearPrivateForTransition()
+      }
+    }
+    window.addEventListener('storage', onStorage)
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) void refreshRef.current()
+    }
+    window.addEventListener('pageshow', onPageShow)
+
+    return () => {
+      unsubTabs()
+      window.removeEventListener('storage', onStorage)
+      window.removeEventListener('pageshow', onPageShow)
+      controllerRef.current?.abort()
+    }
+  }, [navigate, clearPrivateForTransition])
+
+  const identity = dashboard ? viewKey(dashboard.space) : undefined
+  const previousIdentityRef = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (identity && previousIdentityRef.current && previousIdentityRef.current !== identity) {
+      void clearPrivateAccountQueries(queryClient)
+    }
+    if (identity) previousIdentityRef.current = identity
+    if (!identity) return
+    return monitorSpace(identity, () => {
+      void (async () => {
+        await clearPrivateForTransition()
+        await refreshRef.current()
+      })()
+    })
+  }, [identity, queryClient, clearPrivateForTransition])
+
+  useEffect(() => {
+    if (retryPayment || !dashboard) return
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void refreshRef.current()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [retryPayment, dashboard])
+
+  const scope = dashboard ? `${dashboard.space.accountId}:${dashboard.space.scopeVersion}` : ''
+  const sessionToken = dashboard?.space.session
+
+  const request = useCallback(
+    async <T,>(path: string, config: CommerceApiOptions = {}): Promise<T> => {
+      const signal = config.signal ?? controllerRef.current?.signal
+      return commerceApi<T>(path, {
+        signal,
+        scope: config.scope ?? scope,
+        session: config.session ?? sessionToken,
+        ...config,
+      })
+    },
+    [scope, sessionToken],
+  )
+
+  const notifyChanged = useCallback(async () => {
+    forgetCheckout()
+    announceChange()
+    await refreshRef.current()
+  }, [])
+
+  const switchSpace = useCallback(
+    async (accountId: string) => {
+      if (busy || !dashboard) return
+      setBusy(true)
+      try {
+        forgetCheckout()
+        clearCheckoutSnapshots()
+        await clearPrivateForTransition()
+        await request('switch', { form: { accountId } })
+        announceChange()
+        await refreshRef.current()
+      } catch (err) {
+        setNotice(resolveAuthErrorMessage(language, err))
+      } finally {
+        setBusy(false)
+      }
+    },
+    [busy, dashboard, request, language, clearPrivateForTransition],
+  )
+
+  const logout = useCallback(async () => {
+    if (busy) return
+    setBusy(true)
+    try {
+      forgetCheckout()
+      clearCheckoutSnapshots()
+      await request('logout', { form: {} })
+      await clearPrivateForTransition()
+      disableGoogleAutoSelect()
+      announceChange()
+      window.location.replace(`/sign-in?lang=${language}`)
+    } catch (err) {
+      setNotice(resolveAuthErrorMessage(language, err))
+      setBusy(false)
+    }
+  }, [busy, request, language, clearPrivateForTransition])
+
+  const startCheckout = useCallback(
+    async (sku: string) => {
+      if (!dashboard) return
+      const { space, billing } = dashboard
+      const bucket = `starter-checkout:${space.accountId}/${sku}`
+      const prior = readCheckoutAttempt(bucket, language)
+      const completed = Boolean(
+        prior?.order &&
+          billing.orders.some(order => order.id === prior.order && ['paid', 'refunded'].includes(order.status)),
+      )
+      const attempt: StoredCheckoutAttempt =
+        !completed && prior
+          ? prior
+          : { key: randomIdempotencyKey(), language, a7sVisitorId: readA7sVisitorId() ?? null }
+      try {
+        window.sessionStorage.setItem(bucket, JSON.stringify(attempt))
+      } catch {
+        // Optional storage.
+      }
+      try {
+        const form = attempt.a7sVisitorId
+          ? { sku, key: attempt.key, language: attempt.language, a7sVisitorId: attempt.a7sVisitorId }
+          : { sku, key: attempt.key, language: attempt.language }
+        const result = await request<{ order: string; url: string }>('checkout', { form })
+        try {
+          window.sessionStorage.setItem(bucket, JSON.stringify({ ...attempt, order: result.order }))
+        } catch {
+          // Optional storage.
+        }
+        rememberCheckout(space, result.order)
+        window.location.assign(result.url)
+      } catch (err) {
+        if (err instanceof Error && ['checkout_expired', 'idempotency_conflict'].includes(err.message)) {
+          try {
+            window.sessionStorage.removeItem(bucket)
+          } catch {
+            // Optional storage.
+          }
+        }
+        throw err
+      }
+    },
+    [dashboard, language, request],
+  )
+
+  const openPortal = useCallback(
+    async (orderId: string) => {
+      const result = await request<{ url: string }>('portal', { form: { orderId, language } })
+      window.location.assign(result.url)
+    },
+    [request, language],
+  )
+
+  const backfillReceipts = useCallback(
+    async (orderId?: string) => {
+      await request('charges/receipts', { form: orderId ? { orderId } : {} })
+    },
+    [request],
+  )
+
+  const updateSettingsLocal = useCallback((updater: (prev: Settings) => Settings) => {
+    setDashboard(prev => {
+      if (!prev?.space.settings) return prev
+      return {
+        ...prev,
+        space: {
+          ...prev.space,
+          settings: updater(prev.space.settings),
+        },
+      }
+    })
+  }, [])
+
+  const numberFormatter = useMemo(() => new Intl.NumberFormat(language), [language])
+
+  const productName = useCallback(
+    (sku: string) => {
+      if (sku === 'pro-monthly') return copy.proName
+      if (sku === 'credits-100') return copy.packName
+      if (sku === 'watermark-removal') return copy.featureName
+      if (sku.startsWith('redeem:')) {
+        const tag = sku.slice('redeem:'.length).trim()
+        const prefix = REDEEM_SKU_LABELS[language] ?? REDEEM_SKU_LABELS.en
+        return tag ? `${prefix} · ${tag}` : prefix
+      }
+      return sku.replace(/[-_]+/g, ' ')
+    },
+    [copy, language],
+  )
+
+  const displayProduct = useCallback(
+    (product: AccountProduct) => {
+      const display = product.display?.[language] ?? product.display?.en
+      const example =
+        product.sku === 'credits-100' && product.units !== 100 ? copy.pack : productName(product.sku)
+      const cadence =
+        product.kind === 'pack'
+          ? copy.pack
+          : product.kind === 'feature'
+            ? copy.oneTime
+            : intervalLabel(language, product.interval ?? (product.sku === 'pro-monthly' ? 'monthly' : undefined))
+      const detail =
+        display?.description ??
+        (product.units
+          ? (product.kind === 'pack' ? copy.oneTimeCredits : copy.cycleCredits).replace(
+              '{units}',
+              numberFormatter.format(product.units),
+            )
+          : product.sku === 'watermark-removal'
+            ? copy.featureDetail
+            : undefined)
+      return { name: display?.name ?? example, cadence, detail }
+    },
+    [language, copy, productName, numberFormatter],
+  )
+
+  const navGroups = useMemo<AppShellNavGroup[]>(() => {
+    if (!dashboard || !service) return []
+    const { space, access } = dashboard
+    const generalItems: AppShellNavItem[] = [
+      { id: 'overview', label: ui.navOverview, href: '/account', icon: LayoutDashboard },
+      { id: 'profile', label: ui.navProfile, href: '/account/profile', icon: User },
+      {
+        id: 'security',
+        label: ui.navSecurity,
+        href: '/account/security',
+        icon: Shield,
+        badge: space.settings && space.settings.method === 'email' && !space.settings.emailVerified ? '!' : undefined,
+        badgeVariant: 'warning',
+      },
+    ]
+
+    const billingItems: AppShellNavItem[] = [
+      { id: 'billing', label: ui.navBilling, href: '/account/billing', icon: CreditCard },
+      {
+        id: 'credits',
+        label: ui.navCredits,
+        href: '/account/credits',
+        icon: Coins,
+        badge: numberFormatter.format(access.units),
+        badgeVariant: 'secondary',
+      },
+    ]
+    if (service.canRedeem || space.canRedeem) {
+      billingItems.push({ id: 'redeem', label: ui.navRedeem, href: '/account/redeem', icon: Ticket })
+    }
+
+    const workspaceItems: AppShellNavItem[] = []
+    if (space.teams) {
+      workspaceItems.push({ id: 'team', label: ui.navTeam, href: '/account/team', icon: Users })
+    }
+    if (hasFiles && space.files) {
+      workspaceItems.push({ id: 'files', label: ui.navFiles, href: '/account/files', icon: FolderOpen })
+    }
+    if (hasKeys && space.agent) {
+      workspaceItems.push({ id: 'apikeys', label: ui.navApiKeys, href: '/account/apikeys', icon: KeyRound })
+    }
+
+    generalItems.push({
+      id: 'support',
+      label: getSupportCopy(language).navTitle,
+      href: '/account/support',
+      icon: LifeBuoy,
+      badge: supportOpenCount > 0 ? numberFormatter.format(supportOpenCount) : undefined,
+      badgeVariant: 'secondary',
+    })
+
+    return [
+      { id: 'general', label: ui.navGroupGeneral, items: generalItems },
+      { id: 'billing', label: ui.navGroupBilling, items: billingItems },
+      ...(workspaceItems.length > 0
+        ? [{ id: 'workspace', label: ui.navGroupWorkspace, items: workspaceItems }]
+        : []),
+    ]
+  }, [dashboard, service, ui, numberFormatter, language, supportOpenCount])
+
+  function toggleTheme() {
+    const nextDark = !isDark
+    setIsDark(nextDark)
+    applyThemeMode(nextDark ? 'dark' : 'light')
+  }
+
+  if ((!dashboard && checking) || redirectingToAuth) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-background text-muted-foreground">
+        <div className="flex items-center gap-2.5 text-sm" role="status">
+          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+          <span>{copy.checking}</span>
+        </div>
       </div>
-    </div>
-  </>
+    )
+  }
+
+  if (!service || service.status === 'protected_demo' || service.status === 'setup') {
+    return (
+      <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
+        <h1 className="font-display text-2xl font-[var(--heading-weight)] text-foreground">{copy.title}</h1>
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          {service?.status === 'setup' ? copy.setupLocal : copy.unavailable}
+        </p>
+        <div className="flex items-center gap-2.5 pt-2">
+          {service?.status === 'setup' && (
+            <Button type="button" onClick={() => window.location.assign(`/account/setup?lang=${language}`)}>
+              {copy.setup}
+            </Button>
+          )}
+          <Button type="button" variant="outline" onClick={() => window.location.assign(`/?lang=${language}`)}>
+            {copy.back}
+          </Button>
+        </div>
+      </main>
+    )
+  }
+
+  if (!dashboard) {
+    return (
+      <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
+        <p className="text-sm text-destructive-ink" role="alert">
+          {notice || copy.error}
+        </p>
+        <Button type="button" onClick={() => void refresh()}>
+          {words.retry}
+        </Button>
+      </main>
+    )
+  }
+
+  const brandName = officialDemo ? 'A7s Builder' : site.brandName
+  const { space, access } = dashboard
+  const settings = space.settings
+  const displayName = settings?.profile.name?.trim() || copy[space.kind]
+  const avatarInitial = Array.from(displayName)[0]?.toUpperCase() || 'A'
+  const showUnverifiedBanner = Boolean(settings && settings.method === 'email' && !settings.emailVerified)
+
+  const contextValue: AccountContextValue = {
+    language,
+    setLanguage,
+    service,
+    dashboard,
+    scope,
+    local: service.status === 'local',
+    busy,
+    banner,
+    clearBanner: () => setBanner(undefined),
+    retryPayment,
+    pendingInvite,
+    clearPendingInvite: () => setPendingInvite(''),
+    requestedSku,
+    supportOpenCount,
+    setSupportOpenCount: (count: number) => setSupportOpenCount(count),
+    signal: controllerRef.current?.signal ?? new AbortController().signal,
+    request,
+    refresh,
+    notifyChanged,
+    switchSpace,
+    logout,
+    startCheckout,
+    openPortal,
+    backfillReceipts,
+    updateSettingsLocal,
+    productName,
+    displayProduct,
+  }
+
+  return (
+    <AccountWorkspaceContext.Provider value={contextValue}>
+      <AppShell
+        activePath={pathname}
+        groups={navGroups}
+        mobileTitle={ui.mobileNavTitle}
+        onNavigate={href => void navigate({ to: href as never, search: { lang: language } as never })}
+        brand={
+          <a href={`/?lang=${language}`} className="flex min-w-0 items-center gap-2.5">
+            {!officialDemo && site.brandLogoUrl ? (
+              <img src={site.brandLogoUrl} alt="" className="h-6 w-auto max-w-28 object-contain" />
+            ) : (
+              <span
+                aria-hidden="true"
+                className="flex size-7 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-primary text-primary-foreground shadow-2xs"
+              >
+                <span className="text-xs font-semibold">
+                  {Array.from(brandName.trim())[0]?.toUpperCase() || 'A'}
+                </span>
+              </span>
+            )}
+            <div className="min-w-0">
+              <span className="block truncate font-display text-sm font-[var(--heading-weight)] tracking-tight text-foreground">
+                {brandName}
+              </span>
+              <span className="block truncate text-[10px] text-muted-foreground">{copy.title}</span>
+            </div>
+          </a>
+        }
+        topbarLeft={
+          <div className="flex min-w-0 items-center gap-2">
+            {space.accounts.length > 1 ? (
+              <label className="inline-flex h-8 items-center rounded-[var(--radius-button)] border border-border bg-card px-2.5 text-xs">
+                <span className="sr-only">{ui.workspaceSwitchLabel}</span>
+                <select
+                  aria-label={ui.workspaceSwitchLabel}
+                  disabled={busy}
+                  value={space.accountId}
+                  onChange={event => void switchSpace(event.target.value)}
+                  className="max-w-44 cursor-pointer appearance-none bg-transparent pr-1 font-medium text-foreground outline-none"
+                >
+                  {space.accounts.map(acct => (
+                    <option key={acct.id} value={acct.id} className="bg-popover text-popover-foreground">
+                      {copy[acct.kind]}
+                      {acct.kind === 'team' ? ` ${acct.id.slice(0, 8)}` : ''} · {words[acct.role]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <Badge variant="secondary" className="text-[11px]">
+                {copy[space.kind]} · {words[space.role]}
+              </Badge>
+            )}
+          </div>
+        }
+        topbarRight={
+          <>
+            <a
+              href={`/studio?lang=${language}`}
+              className="hidden h-8 items-center gap-1.5 rounded-[var(--radius-button)] border border-border bg-card px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:inline-flex"
+            >
+              <ArrowLeft className="size-3.5" aria-hidden="true" />
+              <span>{ui.backToWorkspace}</span>
+            </a>
+
+            <label className="inline-flex h-8 items-center rounded-[var(--radius-button)] border border-border bg-card px-2 text-xs text-muted-foreground">
+              <Globe className="mr-1 size-3.5" aria-hidden="true" />
+              <span className="sr-only">{copy.language}</span>
+              <select
+                aria-label={copy.language}
+                value={language}
+                onChange={event => setLanguage(locale(event.target.value))}
+                className="cursor-pointer appearance-none bg-transparent pr-1 text-xs font-medium text-foreground outline-none"
+              >
+                {Object.entries(languageNames).map(([code, label]) => (
+                  <option key={code} value={code} className="bg-popover text-popover-foreground">
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Toggle theme"
+              onClick={toggleTheme}
+            >
+              {isDark ? <Sun className="size-4" aria-hidden="true" /> : <Moon className="size-4" aria-hidden="true" />}
+            </Button>
+
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() => void logout()}
+              className="gap-1.5 text-xs"
+            >
+              <LogOut className="size-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">{copy.signOut}</span>
+            </Button>
+          </>
+        }
+        sidebarFooter={
+          <div className="flex items-center justify-between gap-2.5 rounded-[var(--radius-card)] bg-muted/45 px-2.5 py-2 ring-1 ring-foreground/6">
+            <div className="flex min-w-0 items-center gap-2.5">
+              {settings?.avatarUrl ? (
+                <img
+                  src={settings.avatarUrl}
+                  alt={displayName}
+                  className="size-8 shrink-0 rounded-full object-cover ring-1 ring-border"
+                />
+              ) : (
+                <span
+                  aria-hidden="true"
+                  className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/12 text-xs font-semibold text-primary-ink"
+                >
+                  {avatarInitial}
+                </span>
+              )}
+              <div className="min-w-0 leading-tight">
+                <div className="truncate text-xs font-medium text-foreground">{displayName}</div>
+                <div className="truncate text-[11px] text-muted-foreground tabular-nums">
+                  {numberFormatter.format(access.units)} {copy.credits}
+                </div>
+              </div>
+            </div>
+          </div>
+        }
+        contentClassName="max-w-5xl"
+      >
+        {service.status === 'local' && (
+          <div className="rounded-[var(--radius-card)] border border-border bg-muted/40 px-4 py-3 text-xs text-muted-foreground">
+            <strong className="font-medium text-foreground">{copy.local}</strong> · {copy.localPayments}
+          </div>
+        )}
+
+        {showUnverifiedBanner && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-warning/40 bg-warning/10 px-4 py-3 text-xs text-foreground"
+          >
+            <div className="flex items-center gap-2">
+              <AlertCircle className="size-4 shrink-0 text-warning-ink" aria-hidden="true" />
+              <span>{words.emailUnverifiedBanner}</span>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => window.location.assign(`/verify-email?lang=${language}`)}
+            >
+              {ui.verifyNow}
+            </Button>
+          </div>
+        )}
+
+        {retryPayment && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-primary/30 bg-primary/8 px-4 py-3 text-xs text-foreground"
+          >
+            <div className="flex items-center gap-2">
+              <RefreshCw className="size-4 animate-spin text-primary-ink" aria-hidden="true" />
+              <span>{copy.pending}</span>
+            </div>
+            <Button type="button" size="sm" variant="outline" disabled={busy} onClick={retryPayment}>
+              {words.retry}
+            </Button>
+          </div>
+        )}
+
+        {banner && (
+          <div
+            role="status"
+            className="flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-border bg-card px-4 py-3 text-xs text-foreground"
+          >
+            <span>{words[banner]}</span>
+            <button
+              type="button"
+              onClick={() => setBanner(undefined)}
+              className="text-muted-foreground hover:text-foreground"
+            >
+              ×
+            </button>
+          </div>
+        )}
+
+        {notice && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs text-destructive-ink"
+          >
+            <span className="flex-1">{notice}</span>
+            <Button type="button" size="sm" variant="outline" onClick={() => void refresh()}>
+              {words.retry}
+            </Button>
+            <button type="button" onClick={() => setNotice(undefined)} className="px-1 text-muted-foreground hover:text-foreground" aria-label="Dismiss">
+              ×
+            </button>
+          </div>
+        )}
+
+        <Outlet />
+      </AppShell>
+    </AccountWorkspaceContext.Provider>
+  )
 }

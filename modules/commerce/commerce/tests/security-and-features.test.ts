@@ -3,7 +3,7 @@ import test from 'node:test'
 import { createAgentToken, createTeam, emailFingerprint, removeMember, resolveAccount, switchAccount } from '../../src/commerce/accounts.ts'
 import { entitlements } from '../../src/commerce/billing.ts'
 import { CommerceError, now, token } from '../../src/commerce/db.ts'
-import { directory } from '../../src/commerce/directory.ts'
+import { directory, ownerConfirmToken } from '../../src/commerce/directory.ts'
 import { escapeHtml, renderMailTemplate, resolveMailProvider } from '../../src/commerce/mail/index.ts'
 import { locales } from '../../src/commerce/messages.ts'
 import { hashPassword, PBKDF2_ITERATIONS, verifyPassword } from '../../src/commerce/password.ts'
@@ -58,11 +58,17 @@ test('sliding-window rate limiter enforces IP + subject limits with 429 Retry-Af
   sqlite.prepare('UPDATE starter_users SET login_hash = ? WHERE id = ?')
     .run((await emailFingerprint(env, ownerEmail))!, admin.context.userId)
   const adminEnv = { ...env, A7S_ADMIN_AUTH: 'account', A7S_DOMAIN: new URL(origin).host, A7S_OWNER_EMAIL: ownerEmail }
+  const confirm = await ownerConfirmToken(adminEnv, 'owner:' + admin.context.userId)
   let sawOwner429 = false
   for (let i = 0; i < 25; i++) {
     const res = await directory(new Request(origin + '/api/owner/directory/ban', {
       method: 'POST',
-      headers: { Cookie: admin.cookie, Origin: origin, 'Content-Type': 'application/json' },
+      headers: {
+        Cookie: admin.cookie,
+        Origin: origin,
+        'Content-Type': 'application/json',
+        'X-Owner-Confirm-Token': confirm,
+      },
       body: JSON.stringify({ userId: 'non-existent', action: 'ban', reason: 'rate test', confirm: 'BAN' }),
     }), adminEnv, '', '')
     if (res.status === 429) {
@@ -331,7 +337,7 @@ test('commerceBindings symmetrically enables Cloudflare Email when STARTER_COMME
   }
 })
 
-test('Turnstile focuses on sign-up and sign-in (magic-link login, password register, password login) while keeping forgot/reset frictionless', async t => {
+test('Turnstile protects sign-in, password sign-up and forgot-password while keeping token reset frictionless', async t => {
   const f = fixture()
   const host = new URL(origin).hostname
   const turnstileEnv = {
@@ -350,6 +356,7 @@ test('Turnstile focuses on sign-up and sign-in (magic-link login, password regis
     'tok-signup-ok-1': { success: true, action: 'signup', hostname: host },
     'tok-wrong-action-signup': { success: true, action: 'signup', hostname: host },
     'tok-wrong-action-login': { success: true, action: 'login', hostname: host },
+    'tok-forgot-ok-1': { success: true, action: 'forgot', hostname: host },
     'tok-invalid': { success: false, action: 'login', hostname: host },
   }
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -428,18 +435,44 @@ test('Turnstile focuses on sign-up and sign-in (magic-link login, password regis
   }), turnstileEnv)
   assert.equal(loginOk.status, 200)
 
-  // 5) Password forgot/reset do NOT require Turnstile and never call siteverify
+  // 5) Password forgot requires Turnstile action "forgot" when Turnstile is enabled (bots cannot omit token),
+  // while password reset with its single-use token stays frictionless.
   const callsBeforeForgot = siteverifyCalls.length
-  const forgotRes = await commerce(request('auth/password/forgot', { email: 'ts-user@example.test', language: 'en' }), turnstileEnv)
-  assert.equal(forgotRes.status, 202)
+  const passwordlessBeforeForgot = f.passwordless.length
+  const forgotMissing = await commerce(request('auth/password/forgot', { email: 'ts-user@example.test', language: 'en' }), turnstileEnv)
+  assert.equal(forgotMissing.status, 403)
+  assert.equal((await forgotMissing.json()).error, 'turnstile_token_missing')
+  assert.equal(f.passwordless.length, passwordlessBeforeForgot)
+  assert.equal(siteverifyCalls.length, callsBeforeForgot)
+
+  const forgotWrongAction = await commerce(
+    request('auth/password/forgot', { email: 'ts-user@example.test', language: 'en', turnstileToken: 'tok-wrong-action-login' }),
+    turnstileEnv,
+  )
+  assert.equal(forgotWrongAction.status, 403)
+  assert.equal((await forgotWrongAction.json()).error, 'turnstile_action_mismatch')
+
+  const forgotOk = await commerce(
+    request('auth/password/forgot', { email: 'ts-user@example.test', language: 'en', turnstileToken: 'tok-forgot-ok-1' }),
+    turnstileEnv,
+  )
+  assert.equal(forgotOk.status, 202)
+  assert.equal(f.passwordless.length, passwordlessBeforeForgot + 1)
   const resetMail = f.passwordless.at(-1)!
   const resetCode = new URL(resetMail.text.split('\n\n')[1]).hash.slice('#reset='.length)
   const resetRes = await commerce(request('auth/password/reset', { token: resetCode, password: 'NewPassword5678!' }), turnstileEnv)
   assert.equal(resetRes.status, 200)
-  assert.equal(siteverifyCalls.length, callsBeforeForgot, 'forgot/reset must not invoke Turnstile siteverify')
 
-  // 6) Unconfigured Turnstile stays completely frictionless on sign-up and sign-in
+  const forgotBadToken = await commerce(
+    request('auth/password/forgot', { email: 'ts-user@example.test', language: 'en', turnstileToken: 'tok-invalid' }),
+    turnstileEnv,
+  )
+  assert.equal(forgotBadToken.status, 403)
+  assert.equal(siteverifyCalls.length, callsBeforeForgot + 3)
+
+  // 6) Unconfigured Turnstile stays completely frictionless on sign-up, sign-in and forgot
   const plainEnv = { ...f.env, COMMERCE_PASSWORD_AUTH: 'true' }
+  assert.equal((await commerce(request('auth/password/forgot', { email: 'plain@example.test', language: 'en' }), plainEnv)).status, 202)
   assert.equal((await (await commerce(request('status'), plainEnv)).json()).turnstileSiteKey, undefined)
   assert.equal((await commerce(request('login', { email: 'plain@example.test', language: 'en' }), plainEnv)).status, 202)
   assert.equal((await commerce(request('auth/password/login', { email: 'ts-user@example.test', password: 'NewPassword5678!' }), plainEnv)).status, 200)

@@ -18,7 +18,7 @@ import {
   type PaymentEvent,
 } from '../../src/commerce/billing.ts'
 import { CommerceError, now, token, type Database, type SqlValue } from '../../src/commerce/db.ts'
-import { directory, MAX_NOTE_LENGTH } from '../../src/commerce/directory.ts'
+import { directory, MAX_NOTE_LENGTH, ownerConfirmToken } from '../../src/commerce/directory.ts'
 import { resolveRequestedSku } from '../../src/commerce/offer-selection.ts'
 import { chargeHistory } from '../../src/commerce/order-history.ts'
 import { enforceRateLimit } from '../../src/commerce/rate-limit.ts'
@@ -284,9 +284,12 @@ test('B1: legacy f711fd3 database upgraded through 0007 matches fresh schema 100
   const beforeBalance = upgraded.prepare('SELECT id, units, available, spent, held FROM starter_batch_balance').all()
   assert.equal((beforeBalance[0] as { available: number }).available, 50)
 
-  // Apply 0007 and 0008 forward migrations with PRAGMA foreign_keys = ON enforced throughout.
+  // Apply 0007, 0008, 0009, 0010, and 0011 forward migrations with PRAGMA foreign_keys = ON enforced throughout.
   upgraded.exec(readMig('0007_integrity_and_verification.sql'))
   upgraded.exec(readMig('0008_consistency_and_hardening.sql'))
+  upgraded.exec(readMig('0009_admin_platform.sql'))
+  upgraded.exec(readMig('0010_admin_agent_control_plane.sql'))
+  upgraded.exec(readMig('0011_redeem_and_invoices.sql'))
   assert.deepEqual(upgraded.prepare('PRAGMA foreign_key_check').all(), [])
   assert.equal((upgraded.prepare('PRAGMA foreign_keys').get() as { foreign_keys: number }).foreign_keys, 1)
 
@@ -307,9 +310,10 @@ test('B1: legacy f711fd3 database upgraded through 0007 matches fresh schema 100
   assert.deepEqual(norm(upgraded), norm(fresh))
 
   // Verify +25 and -15 admin adjustments succeed cleanly on the upgraded legacy DB!
+  const legacyConfirm = await ownerConfirmToken(env, 'owner:' + owner.context.userId)
   const postAdjust = (payload: object) => directory(new Request(`${origin}/api/owner/directory/credits`, {
     method: 'POST',
-    headers: { Cookie: owner.cookie, Origin: origin, 'Content-Type': 'application/json' },
+    headers: { Cookie: owner.cookie, Origin: origin, 'Content-Type': 'application/json', 'X-Owner-Confirm-Token': legacyConfirm },
     body: JSON.stringify(payload),
   }), env, '', '')
 
@@ -492,9 +496,10 @@ test('I4 & M4: concurrent credit adjustments produce exact atomic snapshots, req
   sqlite.prepare('UPDATE starter_users SET login_hash = ? WHERE id = ?')
     .run((await emailFingerprint(env, ownerEmail))!, owner.context.userId)
 
+  const i4Confirm = await ownerConfirmToken(settings, 'owner:' + owner.context.userId)
   const post = (path: string, payload: object) => directory(new Request(`${origin}/api/owner/directory/${path}`, {
     method: 'POST',
-    headers: { Cookie: owner.cookie, Origin: origin, 'Content-Type': 'application/json' },
+    headers: { Cookie: owner.cookie, Origin: origin, 'Content-Type': 'application/json', 'X-Owner-Confirm-Token': i4Confirm },
     body: JSON.stringify(payload),
   }), settings, '', '')
 
@@ -862,9 +867,10 @@ test('NM1: concurrent identical request_id deductions that exhaust balance both 
   sqlite.prepare('UPDATE starter_users SET login_hash = ? WHERE id = ?')
     .run((await emailFingerprint(env, ownerEmail))!, owner.context.userId)
 
+  const nm1Confirm = await ownerConfirmToken(settings, 'owner:' + owner.context.userId)
   const post = (payload: object) => directory(new Request(`${origin}/api/owner/directory/credits`, {
     method: 'POST',
-    headers: { Cookie: owner.cookie, Origin: origin, 'Content-Type': 'application/json' },
+    headers: { Cookie: owner.cookie, Origin: origin, 'Content-Type': 'application/json', 'X-Owner-Confirm-Token': nm1Confirm },
     body: JSON.stringify(payload),
   }), settings, '', '')
 
@@ -1707,10 +1713,11 @@ test('R5-1..R5-5 & R5-8 regressions: active-to-ended payment race, Waffo millise
       VALUES ('chg-r5-8', ?, 100, ?)`).run(buyer.context.accountId, now() - 60)
 
     const dirEnv = { ...env, A7S_ADMIN_AUTH: 'account', A7S_DOMAIN: new URL(origin).host, A7S_OWNER_EMAIL: ownerEmail }
+    const r5Confirm = await ownerConfirmToken(dirEnv, 'owner:' + ownerUser.context.userId)
     const dedRes = await directory(
       new Request(origin + '/api/owner/directory/credits', {
         method: 'POST',
-        headers: { Origin: origin, 'Content-Type': 'application/json', Cookie: ownerUser.cookie },
+        headers: { Origin: origin, 'Content-Type': 'application/json', Cookie: ownerUser.cookie, 'X-Owner-Confirm-Token': r5Confirm },
         body: JSON.stringify({ accountId: buyer.context.accountId, delta: -15, reason: 'Manual audit clawback', confirm: 'ADJUST_CREDITS' }),
       }),
       dirEnv,
