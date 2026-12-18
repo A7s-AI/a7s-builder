@@ -101,12 +101,12 @@ export async function readVersion(origin, token, active) {
 
 export async function confirmOwnerUpgrade(origin, secrets, active, starter) {
   if (active.starter !== starter.version || secrets.some(name => !['DEMO_ACCESS_CODE', 'SESSION_SECRET'].includes(name))) {
-    throw new Error('Only an unprotected a7S Builder Demo without other credentials can be enabled for owner generation.')
+    throw new Error('Only an unprotected A7s Builder Demo without other credentials can be enabled for owner generation.')
   }
   const config = await get(origin, '/api/config')
   const settings = config.ok ? await config.json() : null
   if (settings?.mode !== 'demo' || settings.protected !== false || settings.media?.requested) {
-    throw new Error('Owner upgrade requires the verified unprotected a7S Builder Demo on this origin.')
+    throw new Error('Owner upgrade requires the verified unprotected A7s Builder Demo on this origin.')
   }
 }
 

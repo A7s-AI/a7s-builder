@@ -4,7 +4,7 @@ import { initialLocale } from '../studio/locale'
 import { officialDemo, siteSeo } from '../studio/site'
 import styles from '../style.css?url'
 
-const defaultTitle = officialDemo ? 'a7S Builder' : (siteSeo.title || 'Launch Studio')
+const defaultTitle = officialDemo ? 'A7s Builder' : (siteSeo.title || 'Launch Studio')
 
 export const Route = createRootRoute({
   head: () => ({

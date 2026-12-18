@@ -1,7 +1,7 @@
 export default {
-  title: 'a7S Builder · De l’idée au produit IA',
+  title: 'A7s Builder · De l’idée au produit IA',
   description:
-    'Confiez votre idée à un agent de code et testez-la en local. Trois démos sans connexion — clip animé, devis et rapprochement — illustrent comptes, paiements, crédits et A7s.ai.',
+    'Confiez votre idée à un agent de code et testez-la en local. Trois démos sans connexion — clip animé, devis et rapprochement — illustrent comptes, paiements, crédits et A7s Analytics.',
   missingTitle: 'Page introuvable',
   missingBody: 'Cette page n’existe pas. Retournez à l’accueil pour continuer.',
   ui: {
@@ -13,7 +13,7 @@ export default {
     close: 'Fermer',
     githubTitle: 'Gratuit et open source sous licence MIT',
   },
-  nav: ['Exemple', 'Crédits', 'Chiffres', 'Fonctions', 'Questions'],
+  nav: ['Exemple', 'Crédits', 'Chiffres', 'Architecture', 'Code', 'Comparatif', 'Fonctions', 'Questions'],
   controls: {
     dark: 'Sombre',
     light: 'Clair',
@@ -31,9 +31,9 @@ export default {
     lead: [
       'Envoyez ce message à votre agent de programmation. ',
       'Connexion, paiements et crédits sont prêts. ',
-      'Analysez le comportement de vos utilisateurs avec A7s.ai pour savoir quoi améliorer.',
+      'Analysez le comportement de vos utilisateurs avec A7s Analytics pour savoir quoi améliorer.',
     ],
-    docTitle: 'Guide de démarrage unifié a7S Builder (Markdown)',
+    docTitle: 'Guide de démarrage unifié A7s Builder (Markdown)',
   },
   cases: {
     sectionAria: 'Trois exemples de produits interactifs',
@@ -46,16 +46,16 @@ export default {
     copyBuildBtn: 'Copier le prompt de ce produit',
     inspectPrompt: 'Voir le prompt complet',
     promptTemplate:
-      'Lis d’abord {url} et utilise a7S Builder pour créer un site payant « {product} ». Chaque client crée son compte et ne voit que ses propres tâches et résultats. {task}. Je règle les tarifs dans l’administration, en commençant par {billing}. Lance l’inscription, les tâches, les résultats et la facturation en local avec des données simulées pour que je teste d’abord.',
+      'Lis d’abord {url} et utilise A7s Builder pour créer un site payant « {product} ». Chaque client crée son compte et ne voit que ses propres tâches et résultats. {task}. Je règle les tarifs dans l’administration, en commençant par {billing}. Lance l’inscription, les tâches, les résultats et la facturation en local avec des données simulées pour que je teste d’abord.',
     copiedBuildToast: 'Copié — collez dans votre agent de code',
     copiedDraftToast: 'Brouillon de réponse copié',
-    analysisTitle: 'Que voyez-vous avec A7s.ai ?',
+    analysisTitle: 'Que voyez-vous avec A7s Analytics ?',
     analysisPrefix: 'Origine des visiteurs, fonctions essayées et paiements réels : ',
     fineprint:
       'Données fictives exécutées localement dans votre navigateur — cliquez librement, rien n’est envoyé ni facturé.',
     boundary: [
       ['Inclus d’office', 'Comptes et sessions, files asynchrones, stockage R2, base D1 et configuration Cloudflare.'],
-      ['Activé à la demande', 'Paiements Waffo / Dodo / Stripe, journal de crédits, protection Turnstile à l’inscription et connexion, équipes, 8 langues et l’analyse comportementale A7s.ai.'],
+      ['Activé à la demande', 'Paiements Waffo / Dodo / Stripe, journal de crédits, protection Turnstile à l’inscription et connexion, équipes, 8 langues et l’analyse comportementale A7s Analytics.'],
       ['Votre logique métier', 'Les parcours propres aux trois exemples ci-dessus sont écrits par votre agent selon votre idée.'],
     ],
     products: [
@@ -268,7 +268,7 @@ export default {
     ],
   },
   numbers: {
-    kicker: 'Analyser vos utilisateurs avec A7s.ai',
+    kicker: 'Analyser vos utilisateurs avec A7s Analytics',
     first: '1 000 visiteurs.',
     second: 'Et après ?',
     sources: '800 viennent de Google, 200 d’une communauté de musiciens indépendants.',
@@ -286,13 +286,13 @@ export default {
     rows: ['Visite', 'Storyboard consulté', 'Clip lancé', 'Achat de crédits'],
     countNote: 'Personnes uniques par étape — deux achats comptent toujours pour 1 personne.',
     shareNote: 'Taux par source : la communauté convertit 9 fois plus que Google.',
-    example: 'Données d’exemple A7s.ai — en production, ce sont vos propres chiffres.',
+    example: 'Données d’exemple A7s Analytics — en production, ce sont vos propres chiffres.',
     expand: 'Que changer sur la page d’accueil ?',
     collapse: 'Masquer la proposition',
     title: 'Mettons la scène clé en couverture.',
     doubt:
       'Sur 320 visiteurs Google qui ont vu le storyboard, seuls 32 ont lancé la lecture. La couverture actuelle n’accroche probablement pas assez.',
-    idea: 'Faites lire les chiffres A7s.ai à votre agent, remplacez la couverture pour le trafic recherche par la scène clé et vérifiez en local.',
+    idea: 'Faites lire les chiffres A7s Analytics à votre agent, remplacez la couverture pour le trafic recherche par la scène clé et vérifiez en local.',
     check:
       'Une semaine plus tard, vérifiez Google : le taux de lecture dépasse-t-il 4 % et le taux d’achat 1 % ?',
     use: 'Essayer sur mon site',
@@ -302,10 +302,136 @@ export default {
   raphael: {
     monthly: 'Chaque mois, {users} de personnes utilisent Raphael AI.',
     users: '3 millions',
-    architecture: 'Les produits créés avec Builder reposent sur la même architecture.',
+    architecture: 'Les produits créés avec A7s Builder reposent sur la même architecture.',
+  },
+  engineering: {
+    nav: "Architecture",
+    facts: [
+      "Open source MIT",
+      "Cloudflare natif (cf CLI)",
+      "37 tables · 26 déclencheurs",
+      "Plus de 50 suites de tests",
+      "8 langues",
+    ],
+    title: "Les erreurs discrètes qui apparaissent dès les premiers paiements",
+    subtitle: "Une démo peut fonctionner sans révéler les conflits entre requêtes, les doublons, les remboursements mal traités ou les droits périmés.",
+    scenario: "Cas en production",
+    code: "Source",
+    risk: "Risques avec un simple prompt",
+    guard: "Protections intégrées à A7s Builder",
+    cases: [
+      [
+        "Registre de crédits",
+        "Deux tâches lisent le même solde et dépensent le dernier crédit.",
+        "D1 réserve les crédits les plus proches de leur échéance. Un solde insuffisant annule l’écriture. Un échec libère la réserve.",
+      ],
+      [
+        "Paiement et remboursement",
+        "Un double clic ouvre deux paiements. Des crédits restent après remboursement.",
+        "Verrou de 45 secondes. Waffo Pancake vérifie via son SDK, Dodo et Stripe contrôlent un délai de 300 secondes. Un remboursement intégral retire le reliquat et laisse les dépenses vérifiables. Les conditions initiales sont conservées.",
+      ],
+      [
+        "Accès des équipes",
+        "Un ancien onglet débite la mauvaise équipe.",
+        "Un contexte périmé peut renvoyer 409 scope_changed. Le retrait d’un membre révoque ses clés d’équipe et réinitialise ses sessions. Turnstile est disponible pour l’accès par e-mail.",
+      ],
+      [
+        "Médias privés",
+        "Une réponse tardive écrase le résultat ou un lien expose une vidéo.",
+        "Queues répartit les tâches. La révision est vérifiée à chaque mise à jour. FFmpeg tourne en conteneur et R2 privé contrôle même les téléchargements partiels. Une notification déclenche une vérification auprès du fournisseur.",
+      ],
+      [
+        "Audit et déploiement",
+        "Une correction disparaît ou la publication vise la mauvaise base.",
+        "Les déclencheurs refusent toute modification ou suppression des journaux d’audit et de correction. Le déploiement vérifie le site et le mode via starter_environment.",
+      ],
+      [
+        "Agents externes",
+        "Après un délai dépassé, l’agent renvoie sa requête et paie deux fois.",
+        "Activez les médias externes dans Commerce. Avec des clés à portée limitée, REST /api/v1/media/* et POST /mcp vérifient le même taskKey par compte. Voir /agent.md.",
+      ],
+    ],
+    source: "Dans le dépôt",
+    inventory: "Commerce utilise 37 tables et 26 déclencheurs, dont 5 pour les crédits. Total D1 de 43 tables, base Owner séparée et table de marquage incluses.",
+    sourceTitle: "Architecture modulaire, points d’extension SOLID et contrôles avant publication",
+    metrics: [
+      "Tables / déclencheurs",
+      "Suites de tests",
+      "Interfaces externes",
+      "Exemple local",
+    ],
+    modules: "Des modules à la carte",
+    folders: [
+      "Exécution sur Workers",
+      "Comptes et paiements",
+      "SEO en 8 langues",
+      "Exécution isolée",
+    ],
+    add: "--add conserve src/routes/index.tsx. Activez ensuite les fonctions Commerce dans la configuration.",
+    interfaces: "Quatre points d’extension",
+    adapters: [
+      "BF16.ai pour le texte et EvoLink pour les médias par défaut. OpenRouter est aussi proposé pour le texte dans Commerce.",
+      "Waffo Pancake, Dodo ou Stripe par référence.",
+      "Cloudflare Email par défaut, Resend ou SMTP en option.",
+      "Simulation locale ou @cloudflare/sandbox.",
+    ],
+    rules: "Consignes aux agents",
+    instructions: "Préfixez les tables métier avec app_*. Ne modifiez pas le solde directement en SQL. Utilisez --a7s-* pour le thème et cf@1.0.0 pour publier.",
+    copyAll: "Tout copier (5)",
+    warning: "La dernière commande déploie le projet.",
+    gates: "Avant de publier avec Commerce",
+    steps: [
+      "Contrôle Biome",
+      "Génération des routes et vérification des types",
+      "Tests de concurrence, de renvoi et de remboursement",
+      "Vérification du build, des liaisons et des noms de secrets requis",
+      "Publication après accord",
+    ],
+    boundary: "A7s Builder repose sur Cloudflare Workers, D1 et R2. Des interfaces standard permettent de changer de modèle, de paiement, de messagerie ou de bac à sable par configuration ou en ajoutant un adaptateur.",
+    compare: "Aide au choix",
+    badge: "MIT Gratuit",
+    commercial: "Commercial",
+    compareTitle: "A7s Builder et cinq kits commerciaux en comparaison",
+    dimension: "Critère",
+    dimensions: [
+      "Licence et offres",
+      "Exécution",
+      "En local",
+      "Crédits et remboursements",
+      "Paiements",
+      "IA, médias et agents",
+      "Analyse",
+    ],
+    local: [
+      "Exemple à $0 sans Docker ni clé",
+      "Option hors ligne avec Compose + PostgreSQL",
+      "Void avec PGlite sans Docker",
+      "Edge sans Docker",
+    ],
+    credits: [
+      "Par échéance, reprise et contrôle",
+      "Facturation à l’usage",
+      "Facturation au volume",
+      "Guide Web de débit atomique",
+      "FIFO avec expiration",
+      "Crédits à programmer via webhook Stripe",
+    ],
+    media: [
+      "FFmpeg, R2 et /mcp en option",
+      "Exemple de dialogue IA",
+      "Void avec /api/mcp client en option",
+      "AI Kit avec médias et modèle de serveur MCP distant",
+      "Modèles vidéo et Agent API d’administration",
+      "Guide de rédaction avec GPT pour la confidentialité",
+    ],
+    growth: [
+      "A7s Analytics et pnpm growth draft après accord",
+      "Choix du service d’analyse",
+    ],
+    snapshot: "D’après la documentation publique de décembre 2026. Les offres et tarifs des kits commerciaux peuvent évoluer.",
   },
   menu: {
-    kicker: 'Dans Builder',
+    kicker: 'Dans A7s Builder',
     title: 'Livrez d’abord un premier parcours complet.',
     more: 'Un abonnement ? Un compte partagé pour un studio ou une équipe e-commerce ?',
     answer: 'Ne compliquez pas le premier jour : activez ces options dès qu’une vraie équipe les demande.',
@@ -321,7 +447,7 @@ export default {
     items: [
       [
         'Génération multimodale',
-        'Texte, image, vidéo ou voix selon vos besoins. Par défaut BF16.ai et EvoLink, remplaçables par n’importe quelle API.',
+        'BF16.ai pour le texte et EvoLink pour les médias par défaut. OpenRouter est aussi proposé pour le texte dans Commerce.',
       ],
       ['File d’attente', 'Le client peut fermer la page pendant un rendu ou un contrôle et revenir suivre l’avancement.'],
       [
@@ -370,7 +496,7 @@ export default {
         'Agents externes',
         'Activez /agent.md pour que des agents tiers autorisés soumettent des tâches, suivent l’état et récupèrent les fichiers.',
       ],
-      ['Analyse comportementale A7s.ai', 'Branchez A7s.ai pour voir d’où viennent vos utilisateurs, ce qu’ils essaient, où ils bloquent et qui paie, afin de savoir quoi améliorer ensuite.'],
+      ['Analyse comportementale A7s Analytics', 'Branchez A7s Analytics pour voir d’où viennent vos utilisateurs, ce qu’ils essaient, où ils bloquent et qui paie, afin de savoir quoi améliorer ensuite.'],
     ],
     stackTitle: 'Socle technique',
     stack: [
@@ -399,8 +525,8 @@ export default {
     title: 'Avant de commencer',
     items: [
       [
-        'Pourquoi Builder si Codex sait faire un site ?',
-        'Avec de simples prompts, on obtient surtout un jouet. En production, tout se joue dans les cas limites : webhook reçu deux fois, remboursement auto sur rendu échoué. Builder fournit ce code déjà testé.',
+        'Pourquoi A7s Builder si Codex sait faire un site ?',
+        'Avec de simples prompts, on obtient surtout un jouet. En production, tout se joue dans les cas limites : webhook reçu deux fois, remboursement auto sur rendu échoué. A7s Builder fournit ce code déjà testé.',
       ],
       [
         'Je n’ai jamais programmé. Par où commencer ?',
@@ -416,7 +542,7 @@ export default {
       ],
       [
         'Quel budget mensuel prévoir ?',
-        'Au démarrage, Cloudflare ne coûte presque rien (Workers Paid avec Containers dès 5 $/mois). Le vrai coût vient des API de modèles : faites 10 essais pour mesurer le coût unitaire avant de fixer un quota gratuit.',
+        'Workers Paid dès $5 par mois. Dépassements et services tiers en supplément. Mesurez le coût de 10 appels au modèle avant de fixer le quota gratuit.',
       ],
       [
         'Puis-je changer de prestataire ?',
@@ -427,7 +553,7 @@ export default {
         'Oui. Activez l’accès et laissez l’utilisateur autoriser une clé : son agent soumet les tâches, suit l’avancement et récupère les fichiers sur son compte.',
       ],
       [
-        'Puis-je utiliser Builder sans A7s.ai ?',
+        'Puis-je utiliser A7s Builder sans A7s Analytics ?',
         'Oui. L’analyse comportementale est désactivée par défaut — activez-la quand vous voulez voir où les utilisateurs bloquent et quoi améliorer.',
       ],
       [
@@ -473,10 +599,9 @@ export default {
     links: [
       ['repo', 'GitHub'],
       ['start', 'start.md'],
-      ['a7s', 'A7s.ai'],
       ['raphael', 'Raphael AI'],
     ],
-    copyright: '© 2026 A7s AI',
+    copyright: '© 2026 A7s.ai',
     licenseLabel: 'MIT',
     contactLabel: 'Contact',
   },

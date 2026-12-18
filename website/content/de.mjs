@@ -1,7 +1,7 @@
 export default {
-  title: 'a7S Builder · Von der Idee zum eigenen KI-Produkt',
+  title: 'A7s Builder · Von der Idee zum eigenen KI-Produkt',
   description:
-    'Gib deinem Coding-Agenten eine Idee und teste sie zuerst lokal. Drei Demos – animiertes MV, Creator-Angebot und Shop-Abgleich – zeigen Login, Zahlung, Punkte und A7s.ai.',
+    'Gib deinem Coding-Agenten eine Idee und teste sie zuerst lokal. Drei Demos – animiertes MV, Creator-Angebot und Shop-Abgleich – zeigen Login, Zahlung, Punkte und A7s Analytics.',
   missingTitle: 'Seite nicht gefunden',
   missingBody: 'Diese Seite existiert nicht. Gehe zurück zur Startseite.',
   ui: {
@@ -13,7 +13,7 @@ export default {
     close: 'Schließen',
     githubTitle: 'Kostenlos und quelloffen unter der MIT-Lizenz',
   },
-  nav: ['Beispiel', 'Guthaben', 'Zahlen', 'Funktionen', 'Fragen'],
+  nav: ['Beispiel', 'Guthaben', 'Zahlen', 'Architektur', 'Code', 'Vergleich', 'Funktionen', 'Fragen'],
   controls: {
     dark: 'Dunkel',
     light: 'Hell',
@@ -31,9 +31,9 @@ export default {
     lead: [
       'Schick das deinem Coding-Agenten. ',
       'Login, Kasse und Punkte sind bereit. ',
-      'Analysiere Nutzerverhalten mit A7s.ai und sieh sofort, was du verbessern solltest.',
+      'Analysiere Nutzerverhalten mit A7s Analytics und sieh sofort, was du verbessern solltest.',
     ],
-    docTitle: 'Einheitliche a7S Builder Startanleitung (Markdown)',
+    docTitle: 'Einheitliche A7s Builder Startanleitung (Markdown)',
   },
   cases: {
     sectionAria: 'Drei interaktive Produktbeispiele',
@@ -46,16 +46,16 @@ export default {
     copyBuildBtn: 'Prompt für dieses Produkt kopieren',
     inspectPrompt: 'Vollständigen Prompt anzeigen',
     promptTemplate:
-      'Lies bitte zuerst {url} und baue mit a7S Builder eine kostenpflichtige Website „{product}“. Kunden legen eigene Konten an und sehen nur ihre eigenen Aufträge und Ergebnisse. {task}. Ich lege die Preise im Betreiberbereich fest, beginnend mit {billing}. Teste Anmeldung, Auftrag, Ergebnis und Abrechnung zuerst lokal mit Beispieldaten.',
+      'Lies bitte zuerst {url} und baue mit A7s Builder eine kostenpflichtige Website „{product}“. Kunden legen eigene Konten an und sehen nur ihre eigenen Aufträge und Ergebnisse. {task}. Ich lege die Preise im Betreiberbereich fest, beginnend mit {billing}. Teste Anmeldung, Auftrag, Ergebnis und Abrechnung zuerst lokal mit Beispieldaten.',
     copiedBuildToast: 'Kopiert – direkt in deinen Coding-Agenten einfügen',
     copiedDraftToast: 'Antwortentwurf kopiert',
-    analysisTitle: 'Was siehst du mit A7s.ai?',
+    analysisTitle: 'Was siehst du mit A7s Analytics?',
     analysisPrefix: 'Woher Besucher kommen, was sie nutzen und ob sie zahlen: ',
     fineprint:
       'Reine Beispieldaten lokal im Browser – klicke frei herum; es wird nichts hochgeladen oder abgebucht.',
     boundary: [
       ['Direkt eingebaut', 'Anmeldung und Sitzungen, Warteschlangen, R2-Speicher, D1-Datenbank und Cloudflare-Deployment.'],
-      ['Nach Bedarf zuschaltbar', 'Waffo / Dodo / Stripe Zahlungen, Punktekonto, Turnstile-Schutz für Registrierung & Login, Teams, 8 Sprachen und A7s.ai-Verhaltensanalyse.'],
+      ['Nach Bedarf zuschaltbar', 'Waffo / Dodo / Stripe Zahlungen, Punktekonto, Turnstile-Schutz für Registrierung & Login, Teams, 8 Sprachen und A7s Analytics-Verhaltensanalyse.'],
       ['Deine eigene Geschäftslogik', 'Die konkreten Abläufe der drei Beispiele lässt du deinen Agenten genau für deine Idee bauen.'],
     ],
     products: [
@@ -269,7 +269,7 @@ export default {
     ],
   },
   numbers: {
-    kicker: 'Nutzerverhalten mit A7s.ai analysieren',
+    kicker: 'Nutzerverhalten mit A7s Analytics analysieren',
     first: '1.000 Besucher.',
     second: 'Und jetzt?',
     sources: '800 kamen über Google, 200 über eine Indie-Musik-Community.',
@@ -287,13 +287,13 @@ export default {
     rows: ['Besuch', 'Storyboard angesehen', 'Clip abgespielt', 'Punktekauf'],
     countNote: 'Eindeutige Personen pro Schritt – zwei Käufe zählen als 1 Person.',
     shareNote: 'Anteil je Quelle: Die Community konvertiert 9-mal so stark wie Google.',
-    example: 'A7s.ai-Beispieldaten – live misst du direkt deine eigene Website.',
+    example: 'A7s Analytics-Beispieldaten – live misst du direkt deine eigene Website.',
     expand: 'Was änderst du auf der Startseite?',
     collapse: 'Idee ausblenden',
     title: 'Mit der stärksten Szene starten.',
     doubt:
       '320 Leute aus der Suche sahen das Storyboard, aber nur 32 klickten auf Play. Das erste Titelbild zieht für Suchverkehr wohl zu wenig.',
-    idea: 'Lass deinen Agenten die A7s.ai-Daten lesen, tausche das Titelbild für Suchbesucher gegen die Schlüsselszene und prüfe es lokal.',
+    idea: 'Lass deinen Agenten die A7s Analytics-Daten lesen, tausche das Titelbild für Suchbesucher gegen die Schlüsselszene und prüfe es lokal.',
     check:
       'Prüfe Google nach einer Woche erneut: Kommt die Wiedergaberate über 4 % und die Kaufrate über 1 %?',
     use: 'Auf meiner Seite testen',
@@ -303,10 +303,136 @@ export default {
   raphael: {
     monthly: 'Jeden Monat nutzen {users} Menschen Raphael AI.',
     users: '3 Millionen',
-    architecture: 'Produkte aus Builder laufen auf derselben Architektur.',
+    architecture: 'Produkte aus A7s Builder laufen auf derselben Architektur.',
+  },
+  engineering: {
+    nav: "Architektur",
+    facts: [
+      "MIT Open Source",
+      "Cloudflare-nativ (cf CLI)",
+      "37 Tabellen · 26 Trigger",
+      "50+ Testsuiten",
+      "8 Sprachen",
+    ],
+    title: "Wenn zwei Anfragen das letzte Guthaben ausgeben wollen",
+    subtitle: "Eine Demo läuft schnell. Bei echten Zahlungen zählen gleichzeitige Zugriffe, Wiederholungen, Erstattungen und geänderte Rechte.",
+    scenario: "Produktionsfall",
+    code: "Quellcode",
+    risk: "Risiken bei reiner Prompt-Eingabe",
+    guard: "Schutz durch A7s Builder",
+    cases: [
+      [
+        "Guthaben",
+        "Zwei Aufträge lesen denselben Kontostand und buchen beide ab.",
+        "D1 reserviert zuerst das Guthaben mit dem nächsten Verfallsdatum. Fehlt Guthaben, bricht die Buchung ab. Bei einem Fehler wird die Reservierung frei.",
+      ],
+      [
+        "Zahlung und Erstattung",
+        "Ein Doppelklick startet zwei Zahlungen. Guthaben bleibt nach der Erstattung nutzbar.",
+        "Eine Sperre gilt 45 Sekunden. Waffo Pancake prüft per SDK, Dodo und Stripe mit 300 Sekunden Zeitfenster. Bei voller Erstattung verfällt der Rest. Der Verbrauch bleibt prüfbar. Die erste Anfrage legt die Konditionen fest.",
+      ],
+      [
+        "Zugriffsrechte",
+        "Ein alter Tab belastet nach einem Wechsel das falsche Team.",
+        "Bei veraltetem Kontext ist 409 scope_changed möglich. Beim Austritt entfallen Teamschlüssel und Sitzungen wechseln zurück. Turnstile kann die E-Mail-Anmeldung schützen.",
+      ],
+      [
+        "Private Medien",
+        "Eine späte Antwort überschreibt den Fortschritt oder ein Link gibt das Video frei.",
+        "Queues verteilen Aufträge. Vor dem Speichern zählt die Revision. FFmpeg läuft im Container. Private R2-Dateien erfordern auch für Teilabrufe Rechte. Rückmeldungen lösen eine Abfrage beim Anbieter aus.",
+      ],
+      [
+        "Protokoll und Betrieb",
+        "Eine Korrektur verschwindet oder das Deployment trifft die falsche Datenbank.",
+        "Trigger verhindern Änderungen und Löschungen im Prüf- und Korrekturprotokoll. starter_environment prüft die Zuordnung zu Adresse und Betriebsart.",
+      ],
+      [
+        "Externe Agenten",
+        "Ein Agent wiederholt einen Auftrag nach einem Timeout und zahlt erneut.",
+        "Bei aktivierten externen Medien in Commerce prüfen REST /api/v1/media/* und POST /mcp den taskKey je Konto. Schlüssel sind auf den jeweiligen Bereich beschränkt. Details in /agent.md.",
+      ],
+    ],
+    source: "Im Repository",
+    inventory: "5 der 26 Trigger steuern das Guthaben. Alle Modi zusammen nutzen 43 D1-Tabellen inklusive separater Owner-Datenbank und Markertabelle.",
+    sourceTitle: "Modularer Aufbau, SOLID-Schnittstellen und Prüfungen vor dem Release",
+    metrics: [
+      "Commerce-Tabellen / Trigger",
+      "Testsuiten",
+      "Schnittstellen",
+      "Lokales Beispiel",
+    ],
+    modules: "Module nach Bedarf",
+    folders: [
+      "Workers-Laufzeit",
+      "Konten und Zahlungen",
+      "SEO in 8 Sprachen",
+      "Isolierte Ausführung",
+    ],
+    add: "--add erhält src/routes/index.tsx. Einzelne Commerce-Funktionen lassen sich per Konfiguration zuschalten.",
+    interfaces: "Vier Erweiterungspunkte",
+    adapters: [
+      "Standardmäßig BF16.ai für Text und EvoLink für Medien. Für Commerce-Texte ist auch OpenRouter möglich.",
+      "Pro SKU Waffo Pancake, Dodo oder Stripe wählen.",
+      "Standard ist Cloudflare Email, alternativ Resend oder SMTP.",
+      "Lokaler Probelauf oder @cloudflare/sandbox.",
+    ],
+    rules: "Regeln für Agenten",
+    instructions: "Eigene Tabellen beginnen mit app_*. Keine direkten SQL-Änderungen am Guthaben. Für das Design gilt --a7s-*, für die Bereitstellung cf@1.0.0.",
+    copyAll: "Alle 5 kopieren",
+    warning: "Der letzte Befehl veröffentlicht das Projekt.",
+    gates: "Vor dem Start mit Commerce",
+    steps: [
+      "Mit Biome prüfen",
+      "Routen erzeugen und Typen prüfen",
+      "Parallelzugriffe, Wiederholungen und Erstattungen testen",
+      "Build, Bindungen und benötigte Secret-Namen prüfen",
+      "Nach Freigabe veröffentlichen",
+    ],
+    boundary: "A7s Builder läuft auf Cloudflare Workers, D1 und R2. Dank einheitlicher Schnittstellen lassen sich Modelle, Zahlungen, E-Mail und Sandboxes per Konfiguration oder mit einem neuen Adapter wechseln.",
+    compare: "Auswahlhilfe",
+    badge: "MIT Gratis",
+    commercial: "Kommerziell",
+    compareTitle: "A7s Builder und fünf kommerzielle Starter im Vergleich",
+    dimension: "Merkmal",
+    dimensions: [
+      "Lizenz und Pakete",
+      "Laufzeit",
+      "Lokale Vorschau",
+      "Guthaben und Erstattungen",
+      "Zahlungen",
+      "KI, Medien und Agenten",
+      "Analyse",
+    ],
+    local: [
+      "Beispiel $0, ohne Docker oder Schlüssel",
+      "Offline mit Compose + PostgreSQL möglich",
+      "Void mit PGlite ohne Docker",
+      "Edge ohne Docker",
+    ],
+    credits: [
+      "Nach Ablaufdatum, Rücknahme und Prüfung",
+      "Verbrauchsabhängige Abrechnung",
+      "Abrechnung nach Nutzung",
+      "Web-Anleitung für atomare Abbuchung",
+      "FIFO mit Ablaufdatum",
+      "Eigene Gutschriften per Stripe-Webhook",
+    ],
+    media: [
+      "FFmpeg, R2, optional /mcp",
+      "KI-Chatbot",
+      "Void optional mit /api/mcp für Kunden",
+      "AI Kit mit Medien und Vorlage für einen MCP-Server im Netz",
+      "Videovorlagen und Agent API für die Verwaltung",
+      "GPT-Anleitung für Datenschutztexte",
+    ],
+    growth: [
+      "A7s Analytics und pnpm growth draft nach Freigabe",
+      "Analyseanbieter wählbar",
+    ],
+    snapshot: "Stand der öffentlichen Dokumentation im Dezember 2026. Pakete und Preise kommerzieller Vorlagen können sich ändern.",
   },
   menu: {
-    kicker: 'Was in Builder steckt',
+    kicker: 'Was in A7s Builder steckt',
     title: 'Erst den ersten Kernablauf live bringen.',
     more: 'Ein Monatsabo? Ein Teamkonto für Studios oder Shop-Teams?',
     answer: 'Lass das am ersten Tag weg und schalte es zu, sobald ein echtes Team danach fragt.',
@@ -322,7 +448,7 @@ export default {
     items: [
       [
         'Multimodale Generierung',
-        'Text, Bild, Video und Sprache nach Bedarf. Standard sind BF16.ai und EvoLink – jede andere API lässt sich jederzeit tauschen.',
+        'Standardmäßig BF16.ai für Text und EvoLink für Medien. Für Commerce-Texte ist auch OpenRouter möglich.',
       ],
       [
         'Warteschlange',
@@ -372,8 +498,8 @@ export default {
         'Mit /agent.md binden sich externe Agenten ein und können nach Freigabe Aufträge starten, Fortschritt prüfen und Dateien holen.',
       ],
       [
-        'A7s.ai-Verhaltensanalyse',
-        'Mit A7s.ai siehst du, woher Nutzer kommen, was sie testen, wo sie hängenbleiben und wer zahlt – so weißt du, was du als Nächstes verbessern solltest.',
+        'A7s Analytics-Verhaltensanalyse',
+        'Mit A7s Analytics siehst du, woher Nutzer kommen, was sie testen, wo sie hängenbleiben und wer zahlt – so weißt du, was du als Nächstes verbessern solltest.',
       ],
     ],
     stackTitle: 'Technischer Unterbau',
@@ -403,8 +529,8 @@ export default {
     title: 'Vor dem Start',
     items: [
       [
-        'Mit Codex kann ich schon Websites bauen. Wozu Builder?',
-        'Nur mit Prompts entsteht meist ein Prototyp. Beim echten Kassieren zählen die harten Randfälle: doppelte Webhooks, automatische Rückbuchung bei Renderfehlern. Dafür liefert Builder getesteten Code.',
+        'Mit Codex kann ich schon Websites bauen. Wozu A7s Builder?',
+        'Nur mit Prompts entsteht meist ein Prototyp. Beim echten Kassieren zählen die harten Randfälle: doppelte Webhooks, automatische Rückbuchung bei Renderfehlern. Dafür liefert A7s Builder getesteten Code.',
       ],
       [
         'Ich habe noch nie programmiert. Wie fange ich an?',
@@ -420,7 +546,7 @@ export default {
       ],
       [
         'Was kostet der Betrieb im Monat?',
-        'Zum Start kostet Cloudflare fast nichts (Workers Paid mit Containers ab 5 $/Monat). Der echte Kostenblock sind Modell-APIs – teste 10 Läufe für die Stückkosten, bevor du Freikontingente setzt.',
+        'Workers Paid ab $5 im Monat. Mehrverbrauch und externe Dienste kosten extra. Miss die Kosten von 10 Modellaufrufen, bevor du ein Freikontingent festlegst.',
       ],
       [
         'Kann ich Anbieter wechseln?',
@@ -431,7 +557,7 @@ export default {
         'Ja. Aktiviere die Schnittstelle, Nutzer geben ihre Freigabe, und externe Agenten starten Aufträge, prüfen den Stand und holen Ergebnisse auf Rechnung des Kontos.',
       ],
       [
-        'Kann ich Builder ohne A7s.ai nutzen?',
+        'Kann ich A7s Builder ohne A7s Analytics nutzen?',
         'Ja. Die Verhaltensanalyse ist standardmäßig aus – schalte sie erst ein, wenn du sehen willst, wo Nutzer hängenbleiben und was du verbessern solltest.',
       ],
       [
@@ -477,10 +603,9 @@ export default {
     links: [
       ['repo', 'GitHub'],
       ['start', 'start.md'],
-      ['a7s', 'A7s.ai'],
       ['raphael', 'Raphael AI'],
     ],
-    copyright: '© 2026 A7s AI',
+    copyright: '© 2026 A7s.ai',
     licenseLabel: 'MIT',
     contactLabel: 'Kontakt',
   },

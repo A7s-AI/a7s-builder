@@ -28,6 +28,10 @@ test.beforeEach(async ({ page, baseURL }) => {
   })
   await page.route('**/*', (route) => {
     const target = new URL(route.request().url())
+    if (target.pathname.startsWith('/api/') || target.pathname === '/mcp' || target.pathname === '/_a7s/e') {
+      errors.push('Unexpected API request ' + target.pathname)
+      return route.abort()
+    }
     if (target.origin === baseURL) return route.continue()
     errors.push('Unexpected external request ' + target.origin)
     return route.abort()
@@ -73,7 +77,7 @@ test('GET /start.md returns 200 text/markdown without Accept-Language redirect a
   })
   expect(res.status()).toBe(200)
   expect(res.headers()['content-type']).toContain('text/markdown')
-  expect(await res.text()).toContain('# a7S Builder')
+  expect(await res.text()).toContain('# A7s Builder')
 
   const upper = await request.get('/START.md', {
     maxRedirects: 0,
@@ -312,7 +316,7 @@ for (const [number, lang] of langs.entries()) {
         await expect(headerGithub).toHaveAttribute('href', repo)
         await expect(headerGithub).toContainText('GitHub')
       }
-      const footerLinks = page.locator('footer .footer-links a')
+      const footerLinks = page.locator('footer .footer-links a, footer .a7s-family a')
       await expect(footerLinks).toHaveCount(4)
       await page.goto(`${langBase}#insights`)
       if ([320, 390, 1440].includes(width)) {
@@ -414,7 +418,7 @@ for (const [number, lang] of langs.entries()) {
         expect(buf[1]).toBe(0x4b)
       }
 
-      // Credit ledger receipts & a7S funnel numbers
+      // Credit ledger receipts & A7s Analytics funnel numbers
       for (const [i, total] of [10, 9, 9, 0].entries()) {
         await buttons(page, 'case').nth(i).click()
         const slip = page.locator('.receipt:visible')
@@ -451,6 +455,9 @@ for (const [number, lang] of langs.entries()) {
         await expect(summaries).toHaveCount(selector === '.index' ? 16 : 10)
         for (const el of await summaries.all()) await el.click()
       }
+      await expect(page.locator('#stack dt:visible')).toHaveCount(6)
+      await page.locator('#stack summary').click()
+      await expect(page.locator('#stack dt:visible')).toHaveCount(0)
       await page.locator('#stack summary').click()
       await expect(page.locator('#stack dt:visible')).toHaveCount(6)
       await assertNoOverflow(page)
@@ -615,7 +622,7 @@ test('all 6 A7s conversion events emit exact payloads when window.a7s is mocked 
 
   // 5. click_a7s_analytics: hero + footer (and verify rel="noopener" without noreferrer + UTM)
   const heroA7s = page.locator('.a7s-hero a.a7s-inline-brand')
-  const footerA7s = page.locator('footer .footer-links a[href^="https://a7s.ai/"]')
+  const footerA7s = page.locator('footer .a7s-family a[href^="https://a7s.ai/"]')
   await expect(heroA7s).toHaveAttribute('rel', 'noopener')
   await expect(heroA7s).toHaveAttribute(
     'href',
@@ -740,4 +747,236 @@ test('all 6 A7s conversion events emit exact payloads when window.a7s is mocked 
   } finally {
     await cleanPage.close()
   }
+})
+
+test.describe('Architecture on a 375px touch screen', () => {
+  test.use({ hasTouch: true, viewport: { width: 375, height: 812 }, reducedMotion: 'reduce' })
+  for (const lang of langs) {
+    test(lang + ' shows copyable endpoint examples without making them interactive', async ({ page, context, baseURL }) => {
+      await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: baseURL })
+      await page.goto(homePath(lang))
+      await page.getByRole('radio', { name: 'MakerKit' }).tap()
+      await expect(page.locator('#comparison a')).toHaveCount(0)
+      await expect(page.locator('#comparison td:visible').filter({ hasText: '/api/mcp' })).toContainText('Void')
+      for (const [selector, path] of [['#architecture code', '/api/v1/media/*'], ['#comparison code', '/api/mcp']]) {
+        const code = page.locator(selector)
+        await expect(code).toBeVisible()
+        await expect(code).toHaveText(path)
+        expect(await code.evaluate(el => el.closest('a,button,form,[role="link"],[onclick]') === null)).toBe(true)
+        await code.evaluate(el => window.getSelection().selectAllChildren(el))
+        await page.keyboard.press('ControlOrMeta+C')
+        await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(path)
+      }
+      expect(await page.locator('[href],[src],[action],[formaction],[data-api]').evaluateAll(nodes =>
+        nodes.some(el => ['href', 'src', 'action', 'formaction', 'data-api'].some(name => el.getAttribute(name)?.includes('/api/'))),
+      )).toBe(false)
+    })
+
+    test(lang + ' keeps section numbers, focus and the last comparison column visible', async ({ page }) => {
+      await page.goto(homePath(lang))
+      await page.locator('#t-books').tap()
+      await expect(page.locator('#a7s-case-num')).toHaveText('01')
+      const anchor = page.locator('.a7s-nav-links a[href="#architecture"]')
+      await anchor.focus()
+      await anchor.press('Enter')
+      await expect(page.locator('#architecture')).toBeFocused()
+      await expect(anchor).toHaveAttribute('aria-current', 'location')
+      await expect(page.locator('#scroll-help')).toHaveCount(0)
+      const options = page.getByRole('radio')
+      await expect(options).toHaveCount(5)
+      for (const colorScheme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme })
+        for (const option of await options.all()) {
+          await option.tap()
+          await expect(option).toBeChecked()
+          expect(await option.evaluate(el => [el, el.parentElement].every(node =>
+            getComputedStyle(node).webkitTapHighlightColor === 'rgba(0, 0, 0, 0)',
+          ))).toBe(true)
+          const name = await option.getAttribute('value')
+          const headers = page.locator('#starters thead th:visible')
+          await expect(headers).toHaveCount(2)
+          await expect(headers.first()).toContainText('A7s Builder')
+          await expect(headers.last()).toHaveText(name)
+          await expect(page.locator('#starters td:visible')).toHaveCount(14)
+        }
+        const last = page.locator('#starters tbody tr:last-child td:last-child')
+        await last.scrollIntoViewIfNeeded()
+        await expect(last).toBeInViewport({ ratio: 0.99 })
+        await assertNoOverflow(page)
+      }
+    })
+  }
+})
+
+const gateCommands = ['lint', 'typecheck', 'test:commerce', 'deploy:check', 'deploy']
+  .map(command => 'pnpm run ' + command).join('\n')
+
+for (const lang of langs) {
+  test(lang + ' copies only the five release commands and offers the identical text on failure', async ({ page, context, baseURL }) => {
+    const { default: t } = await import('../content/' + lang + '.mjs')
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: baseURL })
+    await page.setViewportSize({ width: 320, height: 780 })
+    await page.goto(homePath(lang) + '#source')
+    const panel = page.locator('.a7s-checks')
+    const copy = panel.getByRole('button')
+    await expect(copy).toHaveText(t.engineering.copyAll)
+    await expect(panel.locator('code')).toHaveText(gateCommands.split('\n'))
+    await expect(panel.locator('.a7s-warning')).toHaveText(t.engineering.warning)
+    await copy.click()
+    await expect(panel.getByRole('status')).toHaveText(t.guide.copiedBtn)
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(gateCommands)
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => { throw Error('denied') } } })
+      document.execCommand = () => false
+    })
+    await copy.click()
+    await expect(panel.getByRole('status')).toHaveText(t.controls.manual)
+    await expect(panel.locator('pre')).toBeFocused()
+    expect(await page.evaluate(() => window.getSelection().toString())).toBe(gateCommands)
+    await assertNoOverflow(page)
+  })
+
+  test(lang + ' fits the comparison, metrics and index across the breakpoint in both themes', async ({ page }) => {
+    await page.goto(homePath(lang))
+    await page.evaluate(() => document.fonts.ready)
+    for (const width of [320, 375, 390, 768, 1023, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      for (const colorScheme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme })
+        await expect(page.locator('body')).toHaveAttribute('data-theme', colorScheme)
+        const result = await page.evaluate(() => {
+          const table = document.querySelector('#starters')
+          const metrics = [...document.querySelectorAll('#source .a7s-metrics dt')]
+          const rows = [...table.rows].map(row => [...row.cells].filter(cell => cell.clientWidth))
+          const header = rows[0][innerWidth < 1024 ? 0 : 1]
+          const style = getComputedStyle(header)
+          const body = getComputedStyle(document.body)
+          const box = el => el.getBoundingClientRect()
+          const items = [...document.querySelectorAll('.index summary')]
+          const visible = el => box(el).left >= 0 && box(el).right <= innerWidth + 0.5 && el.scrollWidth <= el.clientWidth + 1
+          return {
+            width: document.documentElement.scrollWidth,
+            cells: rows.map(row => row.length),
+            fits: rows.flat().every(visible),
+            sticky: getComputedStyle(document.querySelector('.a7s-masthead')).position,
+            equal: new Set(metrics.map(el => el.parentNode.clientHeight)).size === 1,
+            readable: metrics.every(el => el.clientHeight <= 2 * parseFloat(getComputedStyle(el).lineHeight) + 1),
+            accent: style.borderTopWidth === '2px' && style.borderTopStyle === 'solid' &&
+              style.color === body.color && style.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
+              rows.slice(1).every(row => getComputedStyle(row[1]).backgroundColor === style.backgroundColor),
+            grid: innerWidth < 1024 || (items.length === 16 && new Set(items.map(el => box(el).top)).size === 4),
+            github: innerWidth >= 700 || box(document.querySelector('.start-link')).width >= 44,
+          }
+        })
+        expect(result, lang + '/' + width + '/' + colorScheme).toEqual({
+          width, cells: width < 1024 ? [2, 3, 3, 3, 3, 3, 3, 3] : Array(8).fill(7), fits: true,
+          sticky: 'sticky', equal: true, readable: true, accent: true, grid: true, github: true,
+        })
+      }
+    }
+  })
+}
+
+test.describe('Static comparison', () => {
+  test.use({ javaScriptEnabled: false, viewport: { width: 320, height: 800 } })
+  for (const lang of langs) {
+    test(lang + ' still compares every starter by keyboard without JavaScript', async ({ page }) => {
+      await page.goto(homePath(lang) + '#comparison')
+      const radios = page.getByRole('radio')
+      await expect(radios).toHaveCount(5)
+      await radios.first().focus()
+      for (const [index, name] of ['Supastarter', 'MakerKit', 'TurboStarter', 'ShipAny', 'ShipFast'].entries()) {
+        if (index) await page.keyboard.press('ArrowRight')
+        await expect(radios.nth(index)).toBeChecked()
+        await expect(page.locator('.a7s-picker :checked + span')).toHaveCSS('outline-style', 'solid')
+        await expect(page.locator('#starters thead th:visible').last()).toHaveText(name)
+        await expect(page.getByRole('rowheader').and(page.locator('#starters th'))).toHaveCount(7)
+        await expect(page.locator('#starters').getByRole('columnheader')).toHaveCount(2)
+        expect(await page.locator('#starters td:visible').evaluateAll(cells => cells.every(cell => {
+          const [row, column] = cell.headers.split(' ').map(id => document.getElementById(id))
+          return row === cell.parentElement.cells[0] && column.cellIndex === cell.cellIndex && column.clientWidth > 0
+        }))).toBe(true)
+        await expect(page.locator('#starters td:visible')).toHaveCount(14)
+      }
+      await expect(page.locator('.a7s-checks button')).toBeHidden()
+      await expect(page.locator('.a7s-checks code:visible')).toHaveCount(5)
+      await page.setViewportSize({ width: 1024, height: 800 })
+      await expect(radios).toHaveCount(0)
+      await expect(page.locator('#starters td:visible')).toHaveCount(42)
+    })
+  }
+})
+
+for (const width of [320, 1024, 1440]) {
+  test('Fragment focus and scroll tracking at ' + width + 'px', async ({ page }) => {
+    await page.setViewportSize({ width, height: 850 })
+    await page.goto('/zh/#comparison')
+    const header = page.locator('.a7s-masthead')
+    const current = page.locator('.a7s-nav-links [aria-current="location"]')
+    await expect(header).toHaveCSS('backdrop-filter', 'blur(12px)')
+    await expect(page.locator('#comparison')).toBeFocused()
+    await expect(page.locator('#comparison')).toHaveCSS('outline-style', 'none')
+    await expect(page.locator('#comparison .kicker i')).toHaveCSS('text-decoration-line', 'underline')
+    for (const id of ['comparison', 'source', 'architecture', 'sample', 'ledger', 'numbers', 'menu', 'faq']) {
+      const section = page.locator('#' + id)
+      await section.evaluate(el => el.scrollIntoView())
+      await expect(current).toHaveAttribute('href', '#' + id)
+      await expect(current).toBeVisible()
+      const bottom = await header.evaluate(el => el.getBoundingClientRect().bottom)
+      const top = await section.evaluate(el => el.getBoundingClientRect().top)
+      expect(top).toBeGreaterThanOrEqual(bottom)
+      expect(top).toBeLessThan(bottom + 24)
+    }
+    await expect(header).toHaveClass(/scrolled/)
+    await page.locator('.a7s-brand').click()
+    await expect(header).not.toHaveClass(/scrolled/)
+    await expect(current).toHaveCount(0)
+    await page.locator('.a7s-nav-links a[href="#architecture"]').press('Enter')
+    await expect(current).toHaveAttribute('href', '#architecture')
+    await page.keyboard.press('Tab')
+    const source = page.locator('.a7s-references a').first()
+    await expect(source).toBeFocused()
+    await expect(source).toHaveCSS('outline-style', 'solid')
+    expect((await source.boundingBox()).y).toBeGreaterThanOrEqual((await header.boundingBox()).height)
+  })
+}
+
+test('The highlighted column stays readable throughout a theme switch', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' })
+  await page.goto('/zh/')
+  for (const theme of ['dark', 'light']) {
+    const result = await page.evaluate(() => {
+      document.querySelector('#themeBtn').click()
+      const button = document.querySelector('.a7s-btn-ink')
+      const body = getComputedStyle(document.body)
+      const channels = css => css.match(/[\d.]+/g).map(Number)
+      const paper = channels(body.backgroundColor)
+      function luminance(rgb) {
+        return [0.2126, 0.7152, 0.0722].reduce((sum, weight, i) => {
+          const v = rgb[i] / 255
+          return sum + weight * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+        }, 0)
+      }
+      const ratios = [...document.querySelectorAll('#starters tr > :nth-child(2)')].map(cell => {
+        const style = getComputedStyle(cell)
+        const tint = channels(style.backgroundColor)
+        const alpha = tint[3] ?? 1
+        const bg = luminance(paper.map((v, i) => v * (1 - alpha) + tint[i] * alpha))
+        const fg = luminance(channels(style.color))
+        return (Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05)
+      })
+      return {
+        palette: document.body.dataset.theme,
+        synced: getComputedStyle(button).backgroundColor === body.color && getComputedStyle(button).color === body.backgroundColor,
+        motion: getComputedStyle(button).transitionProperty,
+        contrast: Math.min(...ratios),
+      }
+    })
+    expect(result.palette).toBe(theme)
+    expect(result.synced).toBe(true)
+    expect(result.motion).toContain('transform')
+    expect(result.contrast).toBeGreaterThanOrEqual(7)
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(page.locator('.a7s-btn-ink').first()).toHaveCSS('transition-duration', '0s')
 })

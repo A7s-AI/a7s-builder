@@ -34,6 +34,12 @@ function blogRoutes(directory) {
   return { published: [...byLanguage.values()], missing }
 }
 
+const directoryLinkType = process.platform === 'win32' ? 'junction' : 'dir'
+
+function isWindowsSymlinkPrivilegeError(error) {
+  return process.platform === 'win32' && (error?.code === 'EPERM' || error?.code === 'EACCES')
+}
+
 test('blog SSR probes follow the published Markdown files, custom slugs and filename fallbacks', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'marketing-blog-'))
   t.after(() => rm(directory, { recursive: true, force: true }))
@@ -47,11 +53,22 @@ test('blog SSR probes follow the published Markdown files, custom slugs and file
   await writeFile(join(directory, 'second.md'), '---\nslug: not-a-real-post-slug\nlang: EN\n---\nHello')
   await mkdir(join(directory, 'sub'))
   await writeFile(join(directory, 'sub/source.md'), '---\nlang: zh\n---\n你好')
-  await symlink('sub/source.md', join(directory, 'custom-zh.md'))
-  await symlink('sub', join(directory, 'directory.md'), 'dir')
-  await symlink('sub/missing.md', join(directory, 'broken.md'))
+  await symlink(join(directory, 'sub'), join(directory, 'directory.md'), directoryLinkType)
+  let fileSymlinks = true
+  try {
+    await symlink('sub/source.md', join(directory, 'custom-zh.md'))
+    await symlink('sub/missing.md', join(directory, 'broken.md'))
+  } catch (error) {
+    if (!isWindowsSymlinkPrivilegeError(error)) throw error
+    await rm(join(directory, 'custom-zh.md'), { force: true })
+    fileSymlinks = false
+    t.diagnostic('Skipped file symlink blog assertions on Windows without symlink privileges')
+  }
   const routes = blogRoutes(directory)
-  assert.deepEqual(routes.published, ['/blog/custom-zh', '/blog/custom-post'])
+  assert.deepEqual(
+    routes.published,
+    fileSymlinks ? ['/blog/custom-zh', '/blog/custom-post'] : ['/blog/custom-post'],
+  )
   assert.notEqual(routes.missing, '/blog/not-a-real-post-slug')
 })
 

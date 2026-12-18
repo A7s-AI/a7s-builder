@@ -1,10 +1,10 @@
-# 接入 A7s.ai 并让本机 Agent 帮你看数据改版
+# 接入 A7s Analytics 并让本机 Agent 帮你看数据改版
 
 [English](growth.md)
 
 ## 已有站
 
-先在本机预览原站，再从 a7S Builder 仓库根目录运行 `pnpm growth site --target ../existing-site`。
+先在本机预览原站，再从 A7s Builder 仓库根目录运行 `pnpm growth site --target ../existing-site`。
 检查输出中的框架、已有统计和文件位置。比如文档工具可把核心行为路径设为首页访问 →
 `draft_created`（服务端确认保存）→ `draft_exported`（浏览器接收完整导出）。
 先与站主确认动作和行为路径，沿用已有事件名、同意机制、代理和其他统计。拒绝时运行
@@ -12,7 +12,7 @@
 
 | 诊断 | 处理 |
 | --- | --- |
-| `single_static_tag` | 对照获批域名在 A7s.ai「安装」页的公有站点键和无 Cookie 设置，并确认渲染后只有一个标签。 |
+| `single_static_tag` | 对照获批域名在 A7s Analytics「安装」页的公有站点键和无 Cookie 设置，并确认渲染后只有一个标签。 |
 | `duplicate_a7s_tags` | 检查列出的路径和行号，确认共享布局和页面是否重复挂载。同一个页面保留一份获批标签。 |
 | `conflicting_a7s_configuration` | 按列出的文件、行号或差异字段核对域名和安装设置，纠正各处配置后重新诊断。 |
 | `a7s_configuration_unverified` | 展开环境变量、代理和条件布局，分别检查同意与拒绝时渲染的页头。确认站点键后再复用，避免另外加打一份。 |
@@ -24,7 +24,7 @@ pnpm growth site --target ../existing-site --decision authorize \
   --domain preview.example.org --site-key s_REPLACE_WITH_PUBLIC_SITE_KEY --cookieless true
 ```
 
-对没有 A7s.ai 安装的新站点，可把新适配器放在现有前端能加载的位置，避免修改其他统计。
+对没有 A7s Analytics 安装的新站点，可把新适配器放在现有前端能加载的位置，避免修改其他统计。
 
 ```sh
 pnpm growth site --target ../existing-site --decision authorize \
@@ -35,12 +35,12 @@ pnpm growth site --target ../existing-site --decision authorize \
 在现有同意门禁后调用 `start(consentGranted)`，在原业务成功分支调用
 `track('draft_created', localOperationKey)`。操作键只在本机用于去重，跨刷新时由产品自身状态判定是否已经完成。
 拒绝时不会加载标签。撤回同意后，由原站使用关闭采集的状态重新加载页面。
-由 a7S Builder 创建的适配器可以用 `--decision disable --tag-file public/starter-a7s.mjs` 关闭。
-手工或已定制标签按原站的同意和部署设置处理。[A7s.ai 官方接入指南](https://a7s.ai/agent.md)
+由 A7s Builder 创建的适配器可以用 `--decision disable --tag-file public/starter-a7s.mjs` 关闭。
+手工或已定制标签按原站的同意和部署设置处理。[A7s Analytics 官方接入指南](https://a7s.ai/agent.md)
 
-## 用 a7S Builder 生成的新站
+## 用 A7s Builder 生成的新站
 
-先打开预制样例，并在本机预览进入 A7s.ai 接入管理。获批后在隔离部署域名配置 A7s.ai，
+先打开预制样例，并在本机预览进入 A7s Analytics 接入管理。获批后在隔离部署域名配置 A7s Analytics，
 用该域名在「安装」页核对公有站点键。对生成目录执行上面的授权命令，省去
 `--tag-file` 和 `--events`。若返回 `a7s_module_required`，从 `a7s-builder` 仓库根目录执行
 `pnpm create:starter --target ../my-product --add a7s`，再预览与授权。

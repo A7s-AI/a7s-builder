@@ -1,8 +1,8 @@
-# AGENTS.md — Repository Engineering & Contribution Rules for a7S Builder
+# AGENTS.md — Repository Engineering & Contribution Rules for A7s Builder
 
-This repository is **a7S Builder** (MIT, by A7s AI). These instructions apply to contributors and coding agents (**Codex**, **Orca**, **Claude Code**, **Antigravity**) working inside `a7s-builder`.
+This repository is **A7s Builder** (MIT, by A7s.ai). These instructions apply to contributors and coding agents (**Codex**, **Orca**, **Claude Code**, **Antigravity**) working inside `a7s-builder`.
 
-> **Building a new product with a7S Builder?** Read [START.md](START.md) (also published at `https://builder.a7s.ai/start.md`) instead of editing this generator repository directly.
+> **Building a new product with A7s Builder?** Read [START.md](START.md) (also published at `https://builder.a7s.ai/start.md`) instead of editing this generator repository directly.
 
 ## 1. Core Architectural Invariants
 

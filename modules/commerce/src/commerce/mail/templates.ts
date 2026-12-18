@@ -27,7 +27,7 @@ const copyTable: Record<MailTemplateKind, Record<Locale, TemplateCopy>> = {
       intro: messages.en.emailBody,
       cta: 'Confirm sign-in',
       fallback: 'If the button does not work, copy and open this link:',
-      footer: 'Sent by A7s AI account security. Never forward sign-in links.',
+      footer: 'Sent by A7s.ai account security. Never forward sign-in links.',
     },
     zh: {
       subject: messages.zh.emailSubject,
@@ -35,7 +35,7 @@ const copyTable: Record<MailTemplateKind, Record<Locale, TemplateCopy>> = {
       intro: messages.zh.emailBody,
       cta: '确认登录',
       fallback: '如果按钮无法点击，请复制以下链接并在浏览器打开：',
-      footer: '由 A7s AI 账户安全服务发送，请勿向他人转发登录链接。',
+      footer: '由 A7s.ai 账户安全服务发送，请勿向他人转发登录链接。',
     },
     ja: {
       subject: messages.ja.emailSubject,
@@ -43,7 +43,7 @@ const copyTable: Record<MailTemplateKind, Record<Locale, TemplateCopy>> = {
       intro: messages.ja.emailBody,
       cta: 'ログインを確認',
       fallback: 'ボタンが開かない場合は、以下のリンクをブラウザに貼り付けてください：',
-      footer: 'A7s AI アカウントセキュリティより送信。リンクは他者に共有しないでください。',
+      footer: 'A7s.ai アカウントセキュリティより送信。リンクは他者に共有しないでください。',
     },
     ko: {
       subject: messages.ko.emailSubject,
@@ -51,7 +51,7 @@ const copyTable: Record<MailTemplateKind, Record<Locale, TemplateCopy>> = {
       intro: messages.ko.emailBody,
       cta: '로그인 확인',
       fallback: '버튼이 작동하지 않으면 아래 링크를 복사해 열어 주세요:',
-      footer: 'A7s AI 계정 보안 서비스에서 발송되었습니다. 링크를 공유하지 마세요.',
+      footer: 'A7s.ai 계정 보안 서비스에서 발송되었습니다. 링크를 공유하지 마세요.',
     },
     de: {
       subject: messages.de.emailSubject,
@@ -59,7 +59,7 @@ const copyTable: Record<MailTemplateKind, Record<Locale, TemplateCopy>> = {
       intro: messages.de.emailBody,
       cta: 'Anmeldung bestätigen',
       fallback: 'Falls die Schaltfläche nicht funktioniert, kopiere diesen Link:',
-      footer: 'Gesendet vom A7s AI Kontoschutz. Teile diesen Link nicht mit anderen.',
+      footer: 'Gesendet vom A7s.ai Kontoschutz. Teile diesen Link nicht mit anderen.',
     },
     fr: {
       subject: messages.fr.emailSubject,
@@ -67,7 +67,7 @@ const copyTable: Record<MailTemplateKind, Record<Locale, TemplateCopy>> = {
       intro: messages.fr.emailBody,
       cta: 'Confirmer la connexion',
       fallback: 'Si le bouton ne fonctionne pas, copiez et ouvrez ce lien :',
-      footer: 'Envoyé par la sécurité de compte A7s AI. Ne transférez jamais ce lien.',
+      footer: 'Envoyé par la sécurité de compte A7s.ai. Ne transférez jamais ce lien.',
     },
     es: {
       subject: messages.es.emailSubject,
@@ -75,7 +75,7 @@ const copyTable: Record<MailTemplateKind, Record<Locale, TemplateCopy>> = {
       intro: messages.es.emailBody,
       cta: 'Confirmar acceso',
       fallback: 'Si el botón no funciona, copia y abre este enlace:',
-      footer: 'Enviado por la seguridad de cuenta de A7s AI. No compartas este enlace.',
+      footer: 'Enviado por la seguridad de cuenta de A7s.ai. No compartas este enlace.',
     },
     pt: {
       subject: messages.pt.emailSubject,
@@ -83,7 +83,7 @@ const copyTable: Record<MailTemplateKind, Record<Locale, TemplateCopy>> = {
       intro: messages.pt.emailBody,
       cta: 'Confirmar acesso',
       fallback: 'Se o botão não funcionar, copie e abra este link:',
-      footer: 'Enviado pela segurança de conta A7s AI. Nunca encaminhe este link.',
+      footer: 'Enviado pela segurança de conta A7s.ai. Nunca encaminhe este link.',
     },
   },
   password_reset: {
@@ -93,7 +93,7 @@ const copyTable: Record<MailTemplateKind, Record<Locale, TemplateCopy>> = {
       intro: 'Open this link within 15 minutes to choose a new password. If you did not request a reset, you can safely ignore this email.',
       cta: 'Reset password',
       fallback: 'Or copy and open this link:',
-      footer: 'A7s AI · All previous sessions are signed out after a password reset.',
+      footer: 'A7s.ai · All previous sessions are signed out after a password reset.',
     },
     zh: {
       subject: '重置你的密码',
@@ -101,7 +101,7 @@ const copyTable: Record<MailTemplateKind, Record<Locale, TemplateCopy>> = {
       intro: '请在 15 分钟内打开此链接设置新密码。如非本人操作，请直接忽略此邮件。',
       cta: '重置密码',
       fallback: '或复制以下链接并在浏览器打开：',
-      footer: 'A7s AI · 密码重置成功后，原有全部登录会话将自动失效。',
+      footer: 'A7s.ai · 密码重置成功后，原有全部登录会话将自动失效。',
     },
     ja: {
       subject: 'パスワードを再設定',
@@ -109,7 +109,7 @@ const copyTable: Record<MailTemplateKind, Record<Locale, TemplateCopy>> = {
       intro: '15分以内にこのリンクを開いて新しいパスワードを設定してください。心当たりがない場合は無視してください。',
       cta: 'パスワードを再設定',
       fallback: 'または以下のリンクをコピーして開いてください：',
-      footer: 'A7s AI · 再設定後、既存のセッションはすべて終了します。',
+      footer: 'A7s.ai · 再設定後、既存のセッションはすべて終了します。',
     },
     ko: {
       subject: '비밀번호 재설정',
@@ -117,7 +117,7 @@ const copyTable: Record<MailTemplateKind, Record<Locale, TemplateCopy>> = {
       intro: '15분 이내에 이 링크를 열어 새 비밀번호를 설정하세요. 본인이 요청하지 않았다면 이 메일을 무시하세요.',
       cta: '비밀번호 재설정',
       fallback: '또는 아래 링크를 복사해 열어 주세요:',
-      footer: 'A7s AI · 비밀번호 재설정 후 기존 세션은 모두 로그아웃됩니다.',
+      footer: 'A7s.ai · 비밀번호 재설정 후 기존 세션은 모두 로그아웃됩니다.',
     },
     de: {
       subject: 'Passwort zurücksetzen',
@@ -125,7 +125,7 @@ const copyTable: Record<MailTemplateKind, Record<Locale, TemplateCopy>> = {
       intro: 'Öffne diesen Link innerhalb von 15 Minuten, um ein neues Passwort zu wählen. Falls du dies nicht angefordert hast, ignoriere diese E-Mail.',
       cta: 'Passwort zurücksetzen',
       fallback: 'Oder kopiere diesen Link:',
-      footer: 'A7s AI · Nach dem Zurücksetzen werden alle bestehenden Sitzungen beendet.',
+      footer: 'A7s.ai · Nach dem Zurücksetzen werden alle bestehenden Sitzungen beendet.',
     },
     fr: {
       subject: 'Réinitialisez votre mot de passe',
@@ -133,7 +133,7 @@ const copyTable: Record<MailTemplateKind, Record<Locale, TemplateCopy>> = {
       intro: 'Ouvrez ce lien dans les 15 minutes pour définir un nouveau mot de passe. Si vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail.',
       cta: 'Réinitialiser le mot de passe',
       fallback: 'Ou copiez et ouvrez ce lien :',
-      footer: 'A7s AI · Toutes les sessions existantes seront déconnectées.',
+      footer: 'A7s.ai · Toutes les sessions existantes seront déconnectées.',
     },
     es: {
       subject: 'Restablece tu contraseña',
@@ -141,7 +141,7 @@ const copyTable: Record<MailTemplateKind, Record<Locale, TemplateCopy>> = {
       intro: 'Abre este enlace en los próximos 15 minutos para elegir una nueva contraseña. Si no lo solicitaste, ignora este correo.',
       cta: 'Restablecer contraseña',
       fallback: 'O copia y abre este enlace:',
-      footer: 'A7s AI · Todas las sesiones anteriores se cerrarán tras el restablecimiento.',
+      footer: 'A7s.ai · Todas las sesiones anteriores se cerrarán tras el restablecimiento.',
     },
     pt: {
       subject: 'Redefina sua senha',
@@ -149,7 +149,7 @@ const copyTable: Record<MailTemplateKind, Record<Locale, TemplateCopy>> = {
       intro: 'Abra este link em até 15 minutos para definir uma nova senha. Se você não solicitou, ignore este e-mail.',
       cta: 'Redefinir senha',
       fallback: 'Ou copie e abra este link:',
-      footer: 'A7s AI · Todas as sessões anteriores serão encerradas após a redefinição.',
+      footer: 'A7s.ai · Todas as sessões anteriores serão encerradas após a redefinição.',
     },
   },
   email_verify: {
@@ -159,7 +159,7 @@ const copyTable: Record<MailTemplateKind, Record<Locale, TemplateCopy>> = {
       intro: 'Confirm this email address within 15 minutes to complete account verification and identity linking.',
       cta: 'Verify email',
       fallback: 'Or copy and open this link:',
-      footer: 'A7s AI · We never merge accounts without verified email ownership.',
+      footer: 'A7s.ai · We never merge accounts without verified email ownership.',
     },
     zh: {
       subject: '验证你的电子邮箱',
@@ -167,7 +167,7 @@ const copyTable: Record<MailTemplateKind, Record<Locale, TemplateCopy>> = {
       intro: '请在 15 分钟内确认该邮箱地址，以完成账户验证或关联登录方式。',
       cta: '确认验证邮箱',
       fallback: '或复制以下链接并在浏览器打开：',
-      footer: 'A7s AI · 未经验证的邮箱绝不会自动合并账户。',
+      footer: 'A7s.ai · 未经验证的邮箱绝不会自动合并账户。',
     },
     ja: {
       subject: 'メールアドレスを確認',
@@ -175,7 +175,7 @@ const copyTable: Record<MailTemplateKind, Record<Locale, TemplateCopy>> = {
       intro: '15分以内にこのメールアドレスを確認し、アカウント認証または連携を完了してください。',
       cta: 'メールアドレスを確認',
       fallback: 'または以下のリンクをコピーして開いてください：',
-      footer: 'A7s AI · 未確認のメールでアカウントを自動統合することはありません。',
+      footer: 'A7s.ai · 未確認のメールでアカウントを自動統合することはありません。',
     },
     ko: {
       subject: '이메일 주소 확인',
@@ -183,7 +183,7 @@ const copyTable: Record<MailTemplateKind, Record<Locale, TemplateCopy>> = {
       intro: '계정 인증 및 로그인 연결을 완료하려면 15분 이내에 이메일 주소를 확인하세요.',
       cta: '이메일 확인',
       fallback: '또는 아래 링크를 복사해 열어 주세요:',
-      footer: 'A7s AI · 확인되지 않은 이메일은 자동으로 병합되지 않습니다.',
+      footer: 'A7s.ai · 확인되지 않은 이메일은 자동으로 병합되지 않습니다.',
     },
     de: {
       subject: 'E-Mail-Adresse bestätigen',
@@ -191,7 +191,7 @@ const copyTable: Record<MailTemplateKind, Record<Locale, TemplateCopy>> = {
       intro: 'Bestätige diese E-Mail-Adresse innerhalb von 15 Minuten, um die Verifizierung oder Kontoverknüpfung abzuschließen.',
       cta: 'E-Mail bestätigen',
       fallback: 'Oder kopiere diesen Link:',
-      footer: 'A7s AI · Konten werden niemals ohne bestätigte E-Mail automatisch zusammengeführt.',
+      footer: 'A7s.ai · Konten werden niemals ohne bestätigte E-Mail automatisch zusammengeführt.',
     },
     fr: {
       subject: 'Vérifiez votre adresse e-mail',
@@ -199,7 +199,7 @@ const copyTable: Record<MailTemplateKind, Record<Locale, TemplateCopy>> = {
       intro: 'Confirmez cette adresse e-mail dans les 15 minutes pour finaliser la vérification ou l’association du compte.',
       cta: 'Vérifier l’e-mail',
       fallback: 'Ou copiez et ouvrez ce lien :',
-      footer: 'A7s AI · Aucune fusion de compte n’est effectuée sans vérification.',
+      footer: 'A7s.ai · Aucune fusion de compte n’est effectuée sans vérification.',
     },
     es: {
       subject: 'Verifica tu correo electrónico',
@@ -207,7 +207,7 @@ const copyTable: Record<MailTemplateKind, Record<Locale, TemplateCopy>> = {
       intro: 'Confirma este correo en los próximos 15 minutos para completar la verificación o vinculación de cuenta.',
       cta: 'Verificar correo',
       fallback: 'O copia y abre este enlace:',
-      footer: 'A7s AI · Nunca combinamos cuentas sin correo verificado.',
+      footer: 'A7s.ai · Nunca combinamos cuentas sin correo verificado.',
     },
     pt: {
       subject: 'Verifique seu endereço de e-mail',
@@ -215,7 +215,7 @@ const copyTable: Record<MailTemplateKind, Record<Locale, TemplateCopy>> = {
       intro: 'Confirme este e-mail em até 15 minutos para concluir a verificação ou vinculação de conta.',
       cta: 'Verificar e-mail',
       fallback: 'Ou copie e abra este link:',
-      footer: 'A7s AI · Nunca mesclamos contas sem verificação do e-mail.',
+      footer: 'A7s.ai · Nunca mesclamos contas sem verificação do e-mail.',
     },
   },
   team_invite: {
@@ -226,7 +226,7 @@ const copyTable: Record<MailTemplateKind, Record<Locale, TemplateCopy>> = {
       cta: 'Accept invitation',
       fallback: 'Or open the account page and paste the invitation code:',
       codeLabel: 'Invitation code',
-      footer: 'A7s AI · If you do not recognize this team invitation, you can ignore this email.',
+      footer: 'A7s.ai · If you do not recognize this team invitation, you can ignore this email.',
     },
     zh: {
       subject: '你收到了一份团队邀请',
@@ -235,7 +235,7 @@ const copyTable: Record<MailTemplateKind, Record<Locale, TemplateCopy>> = {
       cta: '接受团队邀请',
       fallback: '也可以打开账户页手动粘贴邀请码：',
       codeLabel: '备用邀请码',
-      footer: 'A7s AI · 若你不认识邀请方，请忽略此邮件。',
+      footer: 'A7s.ai · 若你不认识邀请方，请忽略此邮件。',
     },
     ja: {
       subject: 'チームへの招待が届きました',
@@ -244,7 +244,7 @@ const copyTable: Record<MailTemplateKind, Record<Locale, TemplateCopy>> = {
       cta: '招待を承認',
       fallback: 'またはアカウントページで招待コードを入力してください：',
       codeLabel: '招待コード',
-      footer: 'A7s AI · 心当たりがない場合はこのメールを無視してください。',
+      footer: 'A7s.ai · 心当たりがない場合はこのメールを無視してください。',
     },
     ko: {
       subject: '팀 초대가 도착했습니다',
@@ -253,7 +253,7 @@ const copyTable: Record<MailTemplateKind, Record<Locale, TemplateCopy>> = {
       cta: '초대 수락',
       fallback: '또는 계정 페이지에서 초대 코드를 입력할 수 있습니다:',
       codeLabel: '초대 코드',
-      footer: 'A7s AI · 예상치 못한 초대라면 이 메일을 무시하세요.',
+      footer: 'A7s.ai · 예상치 못한 초대라면 이 메일을 무시하세요.',
     },
     de: {
       subject: 'Einladung zu einem Team-Arbeitsbereich',
@@ -262,7 +262,7 @@ const copyTable: Record<MailTemplateKind, Record<Locale, TemplateCopy>> = {
       cta: 'Einladung annehmen',
       fallback: 'Oder füge diesen Einladungscode auf der Kontoseite ein:',
       codeLabel: 'Einladungscode',
-      footer: 'A7s AI · Falls du diese Einladung nicht erwartest, ignoriere sie einfach.',
+      footer: 'A7s.ai · Falls du diese Einladung nicht erwartest, ignoriere sie einfach.',
     },
     fr: {
       subject: 'Invitation à rejoindre une équipe',
@@ -271,7 +271,7 @@ const copyTable: Record<MailTemplateKind, Record<Locale, TemplateCopy>> = {
       cta: 'Accepter l’invitation',
       fallback: 'Ou collez le code d’invitation sur votre page de compte :',
       codeLabel: 'Code d’invitation',
-      footer: 'A7s AI · Si vous ne reconnaissez pas cette invitation, ignorez cet e-mail.',
+      footer: 'A7s.ai · Si vous ne reconnaissez pas cette invitation, ignorez cet e-mail.',
     },
     es: {
       subject: 'Te invitaron a unirte a un equipo',
@@ -280,7 +280,7 @@ const copyTable: Record<MailTemplateKind, Record<Locale, TemplateCopy>> = {
       cta: 'Aceptar invitación',
       fallback: 'O pega el código de invitación en tu página de cuenta:',
       codeLabel: 'Código de invitación',
-      footer: 'A7s AI · Si no reconoces esta invitación, ignora este correo.',
+      footer: 'A7s.ai · Si no reconoces esta invitación, ignora este correo.',
     },
     pt: {
       subject: 'Você recebeu um convite para uma equipe',
@@ -289,7 +289,7 @@ const copyTable: Record<MailTemplateKind, Record<Locale, TemplateCopy>> = {
       cta: 'Aceitar convite',
       fallback: 'Ou cole o código de convite na sua página de conta:',
       codeLabel: 'Código de convite',
-      footer: 'A7s AI · Se você não reconhece este convite, ignore este e-mail.',
+      footer: 'A7s.ai · Se você não reconhece este convite, ignore este e-mail.',
     },
   },
 }
@@ -352,7 +352,7 @@ export function renderMailTemplate(
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e5e5e1;border-radius:18px;overflow:hidden;">
     <tr>
       <td style="padding:32px 32px 24px;">
-        <div style="font-size:13px;font-weight:600;letter-spacing:0.04em;color:#656562;margin-bottom:14px;">A7s AI</div>
+        <div style="font-size:13px;font-weight:600;letter-spacing:0.04em;color:#656562;margin-bottom:14px;">A7s.ai</div>
         <h1 style="margin:0 0 14px;font-size:22px;line-height:1.3;font-weight:600;color:#1a1a1a;">${escapeHtml(t.heading)}</h1>
         ${actorLine}
         <p style="margin:0 0 24px;font-size:15px;line-height:1.65;color:#3a3a38;">${escapeHtml(t.intro)}</p>

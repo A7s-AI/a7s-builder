@@ -244,13 +244,13 @@ async function create() {
   const installCommerce = selected.some(feature => paidFeatures.has(feature))
   const withCommerce = installCommerce || Boolean((await exists(join(target, 'src/commerce/entry.ts')))?.isFile())
   if (installCommerce && !(await exists(commerceSource))?.isDirectory()) {
-    throw new Error('This a7S Builder checkout does not have the Commerce module.')
+    throw new Error('This A7s Builder checkout does not have the Commerce module.')
   }
   if (selected.includes('marketing') && !(await exists(marketingSource))?.isDirectory()) {
-    throw new Error('This a7S Builder checkout does not have the Marketing module.')
+    throw new Error('This A7s Builder checkout does not have the Marketing module.')
   }
   if (selected.includes('sandbox') && !(await exists(sandboxSource))?.isDirectory()) {
-    throw new Error('This a7S Builder checkout does not have the Sandbox module.')
+    throw new Error('This A7s Builder checkout does not have the Sandbox module.')
   }
   const commerceInstaller = installCommerce ? await import('./commerce-install.mjs') : null
   const outputs = new Map()

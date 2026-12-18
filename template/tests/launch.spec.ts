@@ -368,7 +368,7 @@ test.describe('full launch preset', () => {
     await expect(page.getByRole('button', { name: chinese.skip })).toHaveCount(0)
     await expect(page.locator('script[data-starter-a7s]')).toHaveCount(0)
     await page.getByRole('link', { name: chinese.analytics }).click()
-    await expect(page.getByRole('heading', { name: 'A7s.ai 接入管理' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'A7s Analytics 接入管理' })).toBeVisible()
     await expect(page.locator('script[data-starter-a7s]')).toHaveCount(0)
   })
 

@@ -38,9 +38,9 @@
 4. 仅为 One Tap 新建客户端时，下方 **已获授权的重定向 URI** 留空。复用客户端时保留已有条目。点「创建」或「保存」。控制台提示设置可能需要 5 分钟到几小时才生效。
 5. 从弹窗或客户端详情复制完整的 **客户端 ID**（Client ID），包括 `.apps.googleusercontent.com` 后缀。不要复制项目编号、客户端密钥或下载的整份 JSON。
 
-[Google 的 Web 配置说明](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)区分了 JavaScript 回调和重定向。a7S 的 One Tap 在页面内接收登录结果。仅当另开跳转登录或主动绑定已有邮箱账户时，才需要 `STARTER_COMMERCE_GOOGLE=true`、`COMMERCE_GOOGLE_SECRET` 和重定向 URI `<origin>/api/commerce/google/callback`。相同邮箱不会自动合并账户。
+[Google 的 Web 配置说明](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)区分了 JavaScript 回调和重定向。A7s Builder 的 One Tap 在页面内接收登录结果。仅当另开跳转登录或主动绑定已有邮箱账户时，才需要 `STARTER_COMMERCE_GOOGLE=true`、`COMMERCE_GOOGLE_SECRET` 和重定向 URI `<origin>/api/commerce/google/callback`。相同邮箱不会自动合并账户。
 
-## 4. 把客户端 ID 接到 a7S
+## 4. 把客户端 ID 接到 A7s Builder
 
 沿用本站的 Commerce 环境（`STARTER_COMMERCE_ACTIVE=true`、模式、来源、D1 和身份密钥），保留邮箱通道。使用 Cloudflare 发信时保留 `STARTER_COMMERCE_EMAIL=true` 和 `COMMERCE_EMAIL_FROM`。
 

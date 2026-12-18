@@ -22,19 +22,19 @@ const MARKDOWN_VERSION_RULES = Object.freeze({
   'START.md': Object.freeze([
     Object.freeze({
       label: 'START.md heading',
-      pattern: /(# a7S Builder · Self-Contained Encyclopedic Agent Build & Launch Guide \(`v)([^`]+)(`\))/g,
+      pattern: /(# A7s Builder · Self-Contained Encyclopedic Agent Build & Launch Guide \(`v)([^`]+)(`\))/g,
       expectedMatches: 1,
     }),
     Object.freeze({
       label: 'START.md attribution',
-      pattern: /(- `a7S Builder` \(`v)([^`]+)(`, MIT, `https:\/\/github\.com\/A7s-AI\/a7s-builder`\))/g,
+      pattern: /(- `A7s Builder` \(`v)([^`]+)(`, MIT, `https:\/\/github\.com\/A7s-AI\/a7s-builder`\))/g,
       expectedMatches: 1,
     }),
   ]),
   'template/AGENTS.md': Object.freeze([
     Object.freeze({
       label: 'template/AGENTS.md generated-with header',
-      pattern: /(This project was generated with \*\*a7S Builder v)([^\s*]+)(\*\*)/g,
+      pattern: /(This project was generated with \*\*A7s Builder v)([^\s*]+)(\*\*)/g,
       expectedMatches: 1,
     }),
   ]),

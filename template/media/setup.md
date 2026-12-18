@@ -2,7 +2,7 @@
 
 Use this guide when customers sign in and spend site credits. For your own films, [set up the owner studio](owner-setup.md) with your two provider keys. That path uses a separate database and a one-time studio code.
 
-From the a7S Builder checkout, install media alongside the features you want to offer. If the target already has Commerce, add `--add media` to its generator command.
+From the A7s Builder checkout, install media alongside the features you want to offer. If the target already has Commerce, add `--add media` to its generator command.
 
 ```sh
 pnpm create:starter --target ../my-project --modules launch-assistant,agent-api,media,commerce

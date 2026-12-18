@@ -6,7 +6,7 @@ The optional `marketing` module adds a localized storefront shell without overwr
 - `/pricing` — Monthly/Yearly toggle driven by `src/marketing/pricing-config.ts` (Subscription, Credit Pack, and One-Time Unlock cards; shows explicit sample pricing until `catalogConfigured: true` and passes `?sku=<sku>` to `/account` when Commerce is configured)
 - `/blog` & `/blog/$slug` — Markdown + frontmatter blog powered by local files in `src/marketing/content/blog/` (returns HTTP `404` with `noindex, nofollow` for unknown slugs)
 - `/changelog` — Markdown-driven release log in `src/marketing/content/changelog.md`
-- `/waitlist` & `POST /api/marketing/waitlist` — Rate-limited, deduplicated waitlist / newsletter signup with strict email validation, privacy notice, and optional A7s.ai behavior event (`waitlist_signup`)
+- `/waitlist` & `POST /api/marketing/waitlist` — Rate-limited, deduplicated waitlist / newsletter signup with strict email validation, privacy notice, and optional A7s Analytics behavior event (`waitlist_signup`)
 
 ## Optional: Use the Landing Page as Your Homepage
 

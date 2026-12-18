@@ -59,7 +59,7 @@ async function configure(path, old, next) {
 
 export async function ownerSetup(project, options, deploy = invoke, env = process.env) {
   const starter = JSON.parse(await readFile(join(project, 'starter.json'), 'utf8'))
-  if (!safeName.test(starter.name ?? '')) throw new Error('Run this command in a generated a7S Builder project.')
+  if (!safeName.test(starter.name ?? '')) throw new Error('Run this command in a generated A7s Builder project.')
   for (const module of ['launch-assistant', 'media']) {
     if (!await lstat(join(project, 'src/features/installed', module + '.ts')).then(info => info.isFile(), () => false)) {
       throw new Error('Install the full launch-assistant preset, or add both launch-assistant and media.')

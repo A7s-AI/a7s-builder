@@ -4,14 +4,14 @@
 
 ## 先看示例，再决定是否接入
 
-a7S Builder 的完整预设已包含 `a7s` 模块。若初次生成时跳过了，在 `a7s-builder` 仓库根目录执行
+A7s Builder 的完整预设已包含 `a7s` 模块。若初次生成时跳过了，在 `a7s-builder` 仓库根目录执行
 `pnpm create:starter --target ../my-product --add a7s`。
 生成器会保留已有文件。早期版本需另行检查并合入 `src/server.ts` 和 `cloudflare.config.ts` 的变更。
 
 登录 Demo 或使用不设保护的本地预览后，打开 `/analytics-preview?lang=zh`。
 无需配置 Access、工作区密钥或模型凭据。示例只用浏览器内的合成数据，CSP 禁止网络读取。
 可以切换时间和曲线，用方向键查看单日数据，展开来源渠道查看依据，再把复盘任务复制给本机 Agent。
-点“接入 A7s.ai”，填写自建站的完整主机名（例如 `studio.example.org`），点“复制接入任务”。
+点“接入 A7s Analytics”，填写自建站的完整主机名（例如 `studio.example.org`），点“复制接入任务”。
 任务包含该域名、配置项、密钥名称和本机测试步骤，仅用于起草变更。请勿填入密钥、网址参数或邮箱。
 点“暂时跳过”即可关闭接入说明。`/starter-owner` 仍只供本地开发使用。
 
@@ -49,11 +49,11 @@ a7S Builder 的完整预设已包含 `a7s` 模块。若初次生成时跳过了�
 
 1. 核准已登记域名及区分大小写的 API 站点 ID。另行保管公开安装标识。
    填写 `analyticsAdmin.siteId`（`A7S_SITE_ID`），将 `analyticsAdmin.read` 设为 `true`。
-2. 在 A7s.ai 设置 → API Keys 选择已获授权的工作区只读密钥。
+2. 在 A7s Analytics 设置 → API Keys 选择已获授权的工作区只读密钥。
    此密钥可读取整个工作区，只能存为 Worker Secret **`A7S_STATS_API_KEY`**。
    禁止写进源码、日志、浏览器表单或 Agent 任务。无需服务端采集密钥或分享令牌。
 3. 在生成项目执行 `pnpm typecheck` 和 `pnpm deploy:check`，后者只做本地预检。
-   完成另行授权的部署和绑定后打开 `/admin`。与 A7s.ai 核对域名和时区。
+   完成另行授权的部署和绑定后打开 `/admin`。与 A7s Analytics 核对域名和时区。
    采集和同意设置按[安装指南](https://a7s.ai/agent.md)单独验证。
 
 将 `read` 改为 `false` 并重新部署，可暂停读取，保留站主接入页面。
@@ -91,7 +91,7 @@ Worker 仅调用[只读 API](https://a7s.ai/docs/api.md)，要求站点 ID 和�
 
 ## 本地复验
 
-在 a7S Builder 仓库执行 `pnpm test`，覆盖本地签名的 Access 令牌、个人会话和模拟统计接口。
+在 A7s Builder 仓库执行 `pnpm test`，覆盖本地签名的 Access 令牌、个人会话和模拟统计接口。
 在新生成且已安装 `a7s` 的项目执行 `pnpm install --frozen-lockfile`、`pnpm typecheck`、
 `pnpm deploy:check` 和 `pnpm exec playwright test tests/admin.spec.ts`。
 设置 `STUDIO_TEST_CHROME=true` 可使用隔离的已安装 Chrome。

@@ -2,7 +2,7 @@
 
 [Private files, Agent keys and owner directory](resources.md)
 
-From the a7S Builder repository, use `--modules image,credit-packs` for a new image tool. For a project you already generated, keep the same target and use `--add credit-packs`. `--add commerce` installs the same service. The server-side catalog determines which of subscriptions, credit packs and fixed-feature purchases are offered. The Launch Studio preset and installations without either selection have no Commerce files or payment SDK.
+From the A7s Builder repository, use `--modules image,credit-packs` for a new image tool. For a project you already generated, keep the same target and use `--add credit-packs`. `--add commerce` installs the same service. The server-side catalog determines which of subscriptions, credit packs and fixed-feature purchases are offered. The Launch Studio preset and installations without either selection have no Commerce files or payment SDK.
 
 ```sh
 pnpm create:starter --target /path/to/avatar-tool --add credit-packs --plan
@@ -45,7 +45,7 @@ Run `node commerce/local-smoke.mjs` in a disposable generated project for the lo
 
 ## Charge site credits for customer generation
 
-Install `image,media,credit-packs` for a self-hosted image workflow. On a site that already has an image example and account pages, install `--add media` to enable the shared path. Follow `media/setup.md` in the generated project or [the media guide in a7S Builder](https://github.com/A7s-AI/a7s-builder/blob/main/template/media/setup.md). Configure its Worker resources and selected provider, and choose a positive site-credit cost for each enabled capability in `site.config.json` under `media.units`. For example, use `"units": { "image": 3 }` only after deciding that three site credits is the right charge for this app's image. A missing service or price leaves that capability unavailable.
+Install `image,media,credit-packs` for a self-hosted image workflow. On a site that already has an image example and account pages, install `--add media` to enable the shared path. Follow `media/setup.md` in the generated project or [the media guide in A7s Builder](https://github.com/A7s-AI/a7s-builder/blob/main/template/media/setup.md). Configure its Worker resources and selected provider, and choose a positive site-credit cost for each enabled capability in `site.config.json` under `media.units`. For example, use `"units": { "image": 3 }` only after deciding that three site credits is the right charge for this app's image. A missing service or price leaves that capability unavailable.
 
 The built-in homepage switches to the priced generation flow when self-hosted media is enabled. If you customized your homepage, keep it and link to `/media` for the same workflow. The submission button shows the declared cost and posts to the shared media endpoint. The server checks the current account and quote, reserves those credits, settles once after successful output, and releases on terminal failure or cancellation. Each personal or team space owns its credits and results. Provider charges for upstream work already accepted are separate from site credits.
 

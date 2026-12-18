@@ -286,7 +286,7 @@ async function main() {
       'Next steps:',
       '  1. Review git diff and run: pnpm release:check && pnpm test',
       `  2. Commit release changes: git commit -m "chore(release): ${result.tag}"`,
-      `  3. Tag and push when ready: git tag -a ${result.tag} -m "a7S Builder ${result.tag}" && git push origin main ${result.tag}`,
+      `  3. Tag and push when ready: git tag -a ${result.tag} -m "A7s Builder ${result.tag}" && git push origin main ${result.tag}`,
     )
   }
 

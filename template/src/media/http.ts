@@ -121,7 +121,7 @@ export function liveGuide(config: MediaConfig) {
   const prices = Object.entries(config.units)
   const [kind, units] = prices[0]!
   const example = JSON.stringify({ taskKey: 'starter-example-001', kind, intro: 'One product sentence', confirmUnits: units })
-  return `# a7S Builder Media API
+  return `# A7s Builder Media API
 
 ## Authorization
 

@@ -3,12 +3,12 @@ import { publicHead } from '../public-head'
 import { officialDemo, siteSeo, testProtection } from '../studio/site'
 import { StudioApp } from '../studio/StudioApp'
 
-const defaultTitle = officialDemo ? 'a7S Builder' : (siteSeo.title || 'Launch Studio')
+const defaultTitle = officialDemo ? 'A7s Builder' : (siteSeo.title || 'Launch Studio')
 
 export const Route = createFileRoute('/')({
   head: ({ match }) => publicHead(match, {
     title: defaultTitle,
-    siteName: officialDemo ? 'a7S Builder' : (siteSeo.siteName || defaultTitle),
+    siteName: officialDemo ? 'A7s Builder' : (siteSeo.siteName || defaultTitle),
     description: siteSeo.description,
     siteUrl: siteSeo.siteUrl,
     canonicalPath: '/',

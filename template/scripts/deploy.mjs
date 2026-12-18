@@ -111,7 +111,7 @@ async function deploy() {
     throw new Error('Workspace belongs to another deployment. Use a separate checkout.')
   }
   if (owner && previous && !receipt.identity && !ownerUpgrade) {
-    throw new Error('The existing Worker is not a verified a7S Builder Demo from this project. Use a fresh Worker name.')
+    throw new Error('The existing Worker is not a verified A7s Builder Demo from this project. Use a fresh Worker name.')
   }
   async function record(update) {
     Object.assign(receipt, { identity }, update)

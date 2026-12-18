@@ -32,7 +32,7 @@ The last command starts a loopback Worker with local D1. You can skip teams and 
 
 ## Owner directory and audit operations
 
-With the a7S module and verified site-owner authentication enabled, open `/owner/directory` from `/admin`. For Cloudflare Access, protect `/owner/directory` and `/api/owner/directory*` with the same application and policy as analytics. Both paths verify the owner on the server. The local preview account has no access.
+With the A7s Analytics module and verified site-owner authentication enabled, open `/owner/directory` from `/admin`. For Cloudflare Access, protect `/owner/directory` and `/api/owner/directory*` with the same application and policy as analytics. Both paths verify the owner on the server. The local preview account has no access.
 
 Search by exact display name, email or an ID prefix. For accounts created through Google without a verified email link, use the name or ID. The email is matched using the login fingerprint. Each membership shows that account's current balance.
 

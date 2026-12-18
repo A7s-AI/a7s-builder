@@ -1,4 +1,4 @@
-// Progressive enhancement for a7S Builder. All core content renders statically without JS.
+// Progressive enhancement for A7s Builder. All core content renders statically without JS.
 const $ = (selector, root = document) => root.querySelector(selector)
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector))
 
@@ -46,20 +46,63 @@ function initLinkTracking() {
 
 function initStickyHeader() {
   const bar = $('.nav-bar')
-  if (!bar) return
-  const sync = () => bar.classList.toggle('scrolled', window.scrollY > 12)
-  window.addEventListener('scroll', sync, { passive: true })
-  sync()
+  if (bar) {
+    const sync = () => bar.classList.toggle('scrolled', window.scrollY > 12)
+    window.addEventListener('scroll', sync, { passive: true })
+    sync()
+    return
+  }
+
+  const header = $('.a7s-masthead')
+  if (!header) return
+  const sections = $$('.a7s-nav-links a').map(link => ({ link, target: $(link.hash) }))
+  const end = $('#start')
+  let height, current, frame
+  function update() {
+    frame = 0
+    header.classList.toggle('scrolled', window.scrollY >= window.innerHeight)
+    const line = height + 32
+    const next = end.getBoundingClientRect().top > line
+      ? sections.findLast(({ target }) => target.getBoundingClientRect().top <= line)?.link
+      : null
+    if (current === next) return
+    current?.removeAttribute('aria-current')
+    next?.setAttribute('aria-current', 'location')
+    current = next
+  }
+  function schedule() {
+    if (!frame) frame = requestAnimationFrame(update)
+  }
+  function measure() {
+    height = Math.ceil(header.getBoundingClientRect().height)
+    document.body.style.setProperty('--a7s-header-height', height + 'px')
+    schedule()
+  }
+  measure()
+  new ResizeObserver(measure).observe(header)
+  new ResizeObserver(schedule).observe(document.body)
+  window.addEventListener('scroll', schedule, { passive: true })
+  window.addEventListener('resize', schedule)
+  // A partially visible control can receive keyboard focus behind the sticky header.
+  document.addEventListener('focusin', ({ target }) => {
+    if (!target.matches('main :focus-visible, footer :focus-visible') || target.closest('dialog')) return
+    const top = target.getBoundingClientRect().top
+    if (top >= 0 && top < height) target.scrollIntoView({ block: 'start' })
+  })
 }
 
 function activeSectionHash() {
-  if (location.hash && document.getElementById(location.hash.slice(1))) return location.hash
+  const target = document.getElementById(location.hash.slice(1))
+  if (target && target.getBoundingClientRect().bottom > 0 && target.getBoundingClientRect().top < window.innerHeight) return location.hash
   if (window.scrollY < 160) return ''
   const ids = [
     'sample',
     'ledger',
     'numbers',
     'raphael',
+    'architecture',
+    'source',
+    'comparison',
     'menu',
     'faq',
     'start',
@@ -223,7 +266,11 @@ function initTheme() {
   } catch {}
   function render() {
     const dark = choice ? choice === 'dark' : media.matches
+    // Apply both palettes in one style calculation, then restore normal hover effects.
+    document.body.classList.add('a7s-changing-theme')
     document.body.dataset.theme = dark ? 'dark' : 'light'
+    void document.body.offsetWidth
+    document.body.classList.remove('a7s-changing-theme')
     $('span', button).textContent = dark ? PAGE.controls.light : PAGE.controls.dark
     button.setAttribute('aria-label', dark ? PAGE.controls.lightAria : PAGE.controls.darkAria)
   }
@@ -236,6 +283,29 @@ function initTheme() {
   })
   media.addEventListener('change', render)
   render()
+}
+
+function initChecks() {
+  const panel = $('.a7s-checks')
+  const button = $('button', panel)
+  const manual = $('pre', panel)
+  const feedback = $('[role=status]', panel)
+  const text = $$('code', panel).map(code => code.textContent).join('\n')
+  const label = button.textContent
+  let timer
+  button.hidden = false
+  button.addEventListener('click', async () => {
+    clearTimeout(timer)
+    manual.hidden = true
+    const ok = await copyTextWithFallback(text, manual)
+    feedback.textContent = ok ? PAGE.copy.copiedBtn : PAGE.controls.manual
+    feedback.classList.toggle('sr', ok)
+    button.textContent = ok ? PAGE.copy.copiedBtn : label
+    if (ok) timer = setTimeout(() => {
+      button.textContent = label
+      feedback.textContent = ''
+    }, 2500)
+  })
 }
 
 function initExamples() {
@@ -322,6 +392,7 @@ initMenus()
 initLinkTracking()
 if (PAGE?.start) {
   initPrompts()
+  initChecks()
   initTheme()
   initExamples()
   if (PAGE.cases) initThreeCases()
@@ -389,7 +460,6 @@ function initThreeCases() {
     })
     if (idx !== 0 && movie && !movie.paused) movie.pause()
     const p = C.products[idx]
-    $('#a7s-case-num').textContent = '0' + (idx + 1)
     $('#a7s-case-product').textContent = p.product
     $('#a7s-case-pitch').textContent = p.pitch
     $('#a7s-case-person').textContent = p.person

@@ -54,13 +54,13 @@ function analyticsSettings(url: URL, env: Env) {
 function ownerPage(env: Env, language: 'zh' | 'en') {
   const zh = language === 'zh'
   const enabled = env.A7S_ENABLED === 'true'
-  const title = zh ? 'A7s.ai 接入管理' : 'A7s.ai owner settings'
-  const status = zh ? (enabled ? '已开启 A7s.ai 行为记录，请在独立测试域名核对实际事件。' : '尚未开启 A7s.ai，可以暂时跳过。')
-    : (enabled ? 'A7s.ai collection is enabled. Verify receipt on the isolated hostname.' : 'A7s.ai is off. You can skip setup for now.')
+  const title = zh ? 'A7s Analytics 接入管理' : 'A7s Analytics owner settings'
+  const status = zh ? (enabled ? '已开启 A7s Analytics 行为记录，请在独立测试域名核对实际事件。' : '尚未开启 A7s Analytics，可以暂时跳过。')
+    : (enabled ? 'A7s Analytics collection is enabled. Verify receipt on the isolated hostname.' : 'A7s Analytics is off. You can skip setup for now.')
   const actions = zh ? '默认记录从首页进入后的两步关键动作：打开预制样例记录 demo_sample_ready，素材完整交给浏览器下载记录 asset_download_success。'
     : 'Default events track two key steps after landing: demo_sample_ready when a sample opens, and asset_download_success when a complete asset reaches the browser.'
-  const manage = zh ? '预览产品并确认要记录的动作后，在 a7S Builder 目录运行 pnpm growth site 配置已授权域名，或用 --decision disable 关闭。日常可让本机 Agent 读真实数据并草拟改版。'
-    : 'After previewing and approving the events, run pnpm growth site from a7S Builder to configure your authorized domain, or pass --decision disable to turn it off. Your local agent can read verified aggregates to draft targeted fixes.'
+  const manage = zh ? '预览产品并确认要记录的动作后，在 A7s Builder 目录运行 pnpm growth site 配置已授权域名，或用 --decision disable 关闭。日常可让本机 Agent 读真实数据并草拟改版。'
+    : 'After previewing and approving the events, run pnpm growth site from A7s Builder to configure your authorized domain, or pass --decision disable to turn it off. Your local agent can read verified aggregates to draft targeted fixes.'
   return new Response(`<!doctype html><html lang="${language}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
     <main><h1>${title}</h1><p>${status}</p><p>${actions}</p><p>${manage}</p><p><a href="/">${zh ? '返回预览' : 'Back to preview'}</a> · <a href="https://a7s.ai/agent.md" rel="noreferrer">${zh ? '接入指南' : 'Setup guide'}</a></p></main></html>`, {
     headers: { ...jsonHeaders, 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'" },

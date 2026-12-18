@@ -2,7 +2,7 @@
 
 [私有文件、Agent 密钥与站主运营目录](resources.zh-CN.md)
 
-要给已生成的项目加积分包，在需求文件中写「加积分包」，再从 a7S Builder 仓库运行 `pnpm create:starter --target ../my-product --brief /path/to/change.md --plan` 预览，再去掉 `--plan` 安装。也可直接用 `--add credit-packs`，或在新项目用 `--modules image,credit-packs`。安装保留首页定制和历史数据，同一安装可重跑。首页的「账户与积分」进入 `/account`。如果项目使用完全自定义的根壳，在自家导航加入 `/account` 或挂载 `src/commerce/navigation.tsx` 的 `CommerceNavigation`。
+要给已生成的项目加积分包，在需求文件中写「加积分包」，再从 A7s Builder 仓库运行 `pnpm create:starter --target ../my-product --brief /path/to/change.md --plan` 预览，再去掉 `--plan` 安装。也可直接用 `--add credit-packs`，或在新项目用 `--modules image,credit-packs`。安装保留首页定制和历史数据，同一安装可重跑。首页的「账户与积分」进入 `/account`。如果项目使用完全自定义的根壳，在自家导航加入 `/account` 或挂载 `src/commerce/navigation.tsx` 的 `CommerceNavigation`。
 
 ## 本地预演、迁移与模拟发分
 

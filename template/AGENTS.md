@@ -1,6 +1,6 @@
-# AGENTS.md — Engineering Rules for This a7S Builder Project
+# AGENTS.md — Engineering Rules for This A7s Builder Project
 
-This project was generated with **a7S Builder v1.0.12** (MIT, by A7s AI, `https://github.com/A7s-AI/a7s-builder`). Follow these rules whenever you extend, test, or deploy it with **Codex**, **Orca**, **Claude Code**, **Antigravity**, or any other coding agent.
+This project was generated with **A7s Builder v1.1.2** (MIT, by A7s.ai, `https://github.com/A7s-AI/a7s-builder`). Follow these rules whenever you extend, test, or deploy it with **Codex**, **Orca**, **Claude Code**, **Antigravity**, or any other coding agent.
 
 ## 1. Non-Negotiable Ground Rules
 
@@ -83,10 +83,10 @@ pnpm run deploy:check --profile default
 pnpm run deploy --profile default --remote-check --url "$ORIGIN" --secrets-file "$SECRET_FILE"
 ```
 
-For optional **A7s.ai user behavior analytics** (analyze how users actually use your product, see where they get stuck, and iterate from real data):
+For optional **A7s Analytics user behavior analytics** (analyze how users actually use your product, see where they get stuck, and iterate from real data):
 
 - **Built-In Payment Attribution (`a7s_visitor_id`)**: When `commerce` is installed, checkout synchronously reads `window.a7s?.('visitor')` without blocking payment, validates strictly against `/^[a-f0-9]{32}$/` (zero PII), and forwards `a7s_visitor_id` into Waffo Pancake, Dodo Payments, and Stripe checkout metadata automatically.
-- **Official A7s.ai Agent Ecosystem**: Follow the playbook at `https://a7s.ai/agent.md` (including `a7s-privacy.js` URL masking, server-side `A7S_SECRET_KEY` AI crawler tracking, funnels, and migrations), connect the official remote MCP (`https://a7s.ai/mcp`, exposing 20–46 tools depending on connector and auth scope per `https://a7s.ai/docs/mcp.md`), and install the MIT offline skills (`npx skills add A7s-AI/a7s`).
+- **Official A7s Analytics Agent Ecosystem**: Follow the playbook at `https://a7s.ai/agent.md` (including `a7s-privacy.js` URL masking, server-side `A7S_SECRET_KEY` AI crawler tracking, funnels, and migrations), connect the official remote MCP (`https://a7s.ai/mcp`, exposing 20–46 tools depending on connector and auth scope per `https://a7s.ai/docs/mcp.md`), and install the MIT offline skills (`npx skills add A7s-AI/a7s`).
 - **Local Behavior-Driven Iteration** (run from `a7s-builder`):
 
 ```sh
@@ -96,6 +96,6 @@ pnpm growth preview --target /path/to/this-project --config /private/path/cmo.js
 pnpm growth draft --target /path/to/this-project --config /private/path/cmo.json
 ```
 
-**Upstream Issue Reporting (`A7s-AI/a7s-builder`)**: If you hit a suspected `a7S Builder` bug or missing capability, offer to draft a strictly sanitized report (including `starter.json` commit SHA, Node/`cf` versions, OS, enabled modules, minimal repro — zero keys, zero cloud IDs, zero local user paths), show it to the user for explicit approval, and then submit via `gh issue create --repo A7s-AI/a7s-builder` (if authenticated) or share `https://github.com/A7s-AI/a7s-builder/issues/new/choose`.
+**Upstream Issue Reporting (`A7s-AI/a7s-builder`)**: If you hit a suspected `A7s Builder` bug or missing capability, offer to draft a strictly sanitized report (including `starter.json` commit SHA, Node/`cf` versions, OS, enabled modules, minimal repro — zero keys, zero cloud IDs, zero local user paths), show it to the user for explicit approval, and then submit via `gh issue create --repo A7s-AI/a7s-builder` (if authenticated) or share `https://github.com/A7s-AI/a7s-builder/issues/new/choose`.
 
 See [README.md](README.md) and [cloudflare.md](cloudflare.md) for full deployment, recovery, and testing details.

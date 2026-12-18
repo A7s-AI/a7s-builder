@@ -72,7 +72,7 @@ function addImporter(lines, section, name, version) {
 
 export function syncModuleLock(content, manifest, { commerce }) {
   if (!/^lockfileVersion:\s*['"]?9\.0['"]?\s*$/m.test(content)) {
-    throw new Error('a7S Builder module installation requires a pnpm v9 lockfile.')
+    throw new Error('A7s Builder module installation requires a pnpm v9 lockfile.')
   }
   const eol = content.includes('\r\n') ? '\r\n' : '\n'
   const lines = content.split(eol)

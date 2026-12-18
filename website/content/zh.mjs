@@ -1,7 +1,7 @@
 export default {
-  title: 'a7S Builder · 许愿式编程，做出生产级产品',
+  title: 'A7s Builder · 许愿式编程，做出生产级产品',
   description:
-    '把一句话发给编程 Agent，用 a7S Builder 在本地试做生产级 AI 产品。免登录试玩动画 MV、商务报价与多表对账三个演示案例，了解登录、收款、积分账本与 A7s.ai 用户行为分析。',
+    '把一句话发给编程 Agent，用 A7s Builder 在本地试做生产级 AI 产品。免登录试玩动画 MV、商务报价与多表对账三个演示案例，了解登录、收款、积分账本与 A7s Analytics 用户行为分析。',
   missingTitle: '找不到这个页面',
   missingBody: '这个地址不存在，请回到首页继续浏览。',
   ui: {
@@ -13,7 +13,7 @@ export default {
     close: '关闭',
     githubTitle: '已按 MIT 协议免费开源',
   },
-  nav: ['看例子', '积分怎么算', '看数据', '功能与技术栈', '常见问题'],
+  nav: ['看例子', '积分怎么算', '看数据', '工程底座', '源码', '对比', '功能与技术栈', '常见问题'],
   controls: {
     dark: '深色',
     light: '浅色',
@@ -31,9 +31,9 @@ export default {
     lead: [
       '把下面这句话发给编程 Agent。',
       '登录、收款、积分，我们写好了。',
-      '用 A7s.ai 分析用户行为，知道该改什么。',
+      '用 A7s Analytics 分析用户行为，知道该改什么。',
     ],
-    docTitle: 'a7S Builder 统一启动文档（Markdown）',
+    docTitle: 'A7s Builder 统一启动文档（Markdown）',
   },
   cases: {
     sectionAria: '三个产品案例',
@@ -46,15 +46,15 @@ export default {
     copyBuildBtn: '复制这段话发给 Agent',
     inspectPrompt: '查看完整提示词',
     promptTemplate:
-      '请先读 {url}，用 a7S Builder 帮我做一款对外收费的「{product}」网站。用户各自注册登录，只能看自己的任务和结果。{task}。价格在站主后台调，先{billing}。先用假数据在我本地跑通注册、下单、出结果和扣费，我看完再部署。',
+      '请先读 {url}，用 A7s Builder 帮我做一款对外收费的「{product}」网站。用户各自注册登录，只能看自己的任务和结果。{task}。价格在站主后台调，先{billing}。先用假数据在我本地跑通注册、下单、出结果和扣费，我看完再部署。',
     copiedBuildToast: '已复制，发给编程 Agent 即可',
     copiedDraftToast: '回信已复制',
-    analysisTitle: '用 A7s.ai，能看清什么？',
+    analysisTitle: '用 A7s Analytics，能看清什么？',
     analysisPrefix: '看用户从哪来、试了什么、最后掏没掏钱：',
     fineprint: '上面都是假数据演示，随便点，全在浏览器本地跑，不传数据也不扣钱。',
     boundary: [
       ['开箱自带', '账号注册登录、异步队列、R2 文件存储、D1 数据库和 Cloudflare 部署配置。'],
-      ['按需开关', 'Waffo / Dodo / Stripe 收款、积分账本、注册登录 Turnstile 防刷、团队空间、8 种语言、A7s.ai 用户行为分析。'],
+      ['按需开关', 'Waffo / Dodo / Stripe 收款、积分账本、注册登录 Turnstile 防刷、团队空间、8 种语言、A7s Analytics 用户行为分析。'],
       ['你自己的业务', '上面三个例子的具体玩法，让 Agent 按你的想法写。'],
     ],
     products: [
@@ -263,7 +263,7 @@ export default {
     ],
   },
   numbers: {
-    kicker: '用 A7s.ai 分析用户行为',
+    kicker: '用 A7s Analytics 分析用户行为',
     first: '来了 1,000 个人。',
     second: '然后呢？',
     sources: '800 人从 Google 搜过来，200 人从独立音乐人社群进来。',
@@ -280,12 +280,12 @@ export default {
     rows: ['来访', '看了分镜', '试听样片', '买了积分'],
     countNote: '按人头算，同一个人买两次也只算 1 个人。',
     shareNote: '按两边各自来了多少人算比例，社群掏钱的比例是 Google 的 9 倍。',
-    example: 'A7s.ai 示例数据，上线后看的是你自家网站的真实行为。',
+    example: 'A7s Analytics 示例数据，上线后看的是你自家网站的真实行为。',
     expand: '接下来，首页怎么改？',
     collapse: '收起这次改动',
     title: '换高潮画面当封面。',
     doubt: 'Google 来的 320 人看了分镜，只有 32 人点开试听。问题八成出在封面不够抓人。',
-    idea: '直接让 Agent 读 A7s.ai 的分析结果，把搜索进来的封面换成高潮那一帧，本地先看效果。',
+    idea: '直接让 Agent 读 A7s Analytics 的分析结果，把搜索进来的封面换成高潮那一帧，本地先看效果。',
     check: '过一周再看 Google 进来的人：点试听的能不能过 4%，买积分的能不能过 1%。',
     use: '拿自己的网站试试',
     before: '原来的封面帧',
@@ -294,10 +294,136 @@ export default {
   raphael: {
     monthly: 'Raphael AI 每个月有 {users}在用。',
     users: '300 万人',
-    architecture: '你用 Builder 做出来的产品，底层就是同一套架构。',
+    architecture: '你用 A7s Builder 做出来的产品，底层就是同一套架构。',
+  },
+  engineering: {
+    nav: "工程底座",
+    facts: [
+      "MIT 开源",
+      "Cloudflare 原生 (cf CLI)",
+      "37 表与 26 触发器",
+      "50+ 测试套件",
+      "8 种语言",
+    ],
+    title: "为什么不让 Agent 从零写基础设施",
+    subtitle: "许愿式编程最怕的不是跑不起来，而是上线收钱后在边界条件里静默出错。",
+    scenario: "生产场景",
+    code: "源码",
+    risk: "纯 Prompt 常见隐患",
+    guard: "A7s Builder 底层锁死",
+    cases: [
+      [
+        "原子积分账本",
+        "只剩一份积分，两个任务同时查余额，都以为自己能扣。",
+        "D1 触发器先预占最早到期的积分。不够就用 RAISE(ABORT) 中止写入。成功核销，失败释放预占。",
+      ],
+      [
+        "三网关收款与退款",
+        "连点两次就开了两笔结账单。钱退了，积分却还能用。",
+        "结账租约为 45 秒，保留首次请求快照。Waffo Pancake 用 SDK 验签，Dodo 和 Stripe 检查 300 秒时间窗。确认全额退款后，收回未用积分，已用部分供站主复核。按事件类型向上游复查。",
+      ],
+      [
+        "团队权限与登录",
+        "切到个人空间，旧标签页却还在花团队积分。",
+        "作用域过期可返回 409 scope_changed。移除成员时，触发器重置相关会话并撤销其团队密钥。支持邮箱链接、Google 和密码登录，邮箱流程可加 Turnstile。",
+      ],
+      [
+        "异步任务与私有交付",
+        "迟到的回调覆盖了新进度，作品链接转发后谁都能看。",
+        "Queues 调度长任务，写入先核对版本。容器用 FFmpeg 合成视频，私有 R2 文件即使分段下载也要鉴权。回调仅提示向服务商重新查询。",
+      ],
+      [
+        "审计与部署",
+        "调分记录能被改写，部署时又连错了数据库。",
+        "触发器禁止修改、删除审计与调分记录。部署时用 starter_environment 核对数据库对应的站点和运行模式。",
+      ],
+      [
+        "外部 Agent 接口",
+        "请求超时，Agent 重试后又扣了一遍积分。",
+        "启用 Commerce 和外部媒体接口后，凭作用域密钥访问 REST /api/v1/media/* 或流式 HTTP POST /mcp。两者在同一账户下共用 taskKey 检查，/agent.md 写明协议版本 2025-11-25。",
+      ],
+    ],
+    source: "仓库导览",
+    inventory: "26 个触发器中有 5 个直接管积分。跨模式共 43 张 D1 表，含独立 Owner 库及其标记表。",
+    sourceTitle: "模块化结构、SOLID 扩展边界与上线门禁",
+    metrics: [
+      "Commerce 表 / 触发器",
+      "测试套件",
+      "外部服务接口",
+      "本地示例",
+    ],
+    modules: "按需添加模块",
+    folders: [
+      "Workers 运行时",
+      "账户与三网关收款",
+      "八语官网与 SEO",
+      "隔离执行",
+    ],
+    add: "用 --add 追加模块，保留自定义首页 src/routes/index.tsx。Commerce 内的功能再按配置逐项开启。",
+    interfaces: "四类服务可以换",
+    adapters: [
+      "文本默认用 BF16.ai，多媒体默认用 EvoLink。普通 Commerce 文本也可选 OpenRouter。",
+      "按 SKU 选 Waffo Pancake、Dodo 或 Stripe。",
+      "默认用 Cloudflare Email，也可选 Resend 或 SMTP。",
+      "本地模拟执行，线上可用 @cloudflare/sandbox。",
+    ],
+    rules: "写给编程 Agent 的约定",
+    instructions: "业务表以 app_* 开头，不用裸 SQL 改余额。样式变量用 --a7s-*，部署统一用 cf@1.0.0。",
+    copyAll: "复制全部 5 条",
+    warning: "最后一条命令会部署项目。",
+    gates: "含 Commerce 的项目如何上线",
+    steps: [
+      "Biome 检查代码",
+      "生成路由并运行 TypeScript 检查",
+      "回归并发、重放与退款",
+      "核对构建产物、绑定和所需密钥名",
+      "确认后部署",
+    ],
+    boundary: "运行时立足 Cloudflare 原生栈（Workers / D1 / R2），而最易受限的四类外部服务（模型、支付、邮件、沙盒）均抽象为标准接口，按需配置或扩展适配器即可切换。",
+    compare: "选型参考",
+    badge: "MIT 免费",
+    commercial: "商业授权",
+    compareTitle: "A7s Builder 与五款商业模板对比",
+    dimension: "比较项",
+    dimensions: [
+      "授权与套餐",
+      "运行环境",
+      "本地预览",
+      "积分与退款",
+      "支付渠道",
+      "AI、多媒体与 Agent",
+      "增长分析",
+    ],
+    local: [
+      "本地示例 $0，免 Docker 和密钥",
+      "离线方案可用 Compose + PostgreSQL",
+      "Void 用 PGlite，免 Docker",
+      "Edge 免 Docker",
+    ],
+    credits: [
+      "先到期先扣，全额退款回收与复核",
+      "按量计费",
+      "用量计费",
+      "Web 提供原子扣减指南",
+      "FIFO 与过期处理",
+      "Stripe Webhook 自定义加分",
+    ],
+    media: [
+      "FFmpeg、R2 和可选 /mcp",
+      "AI 聊天示例",
+      "Void 可为客户开启 /api/mcp",
+      "AI Kit 包含多媒体与远程 MCP 服务模板",
+      "视频模板与后台 Agent API",
+      "GPT 隐私政策教程",
+    ],
+    growth: [
+      "A7s Analytics 归因，授权后用 pnpm growth draft 提交草稿 PR",
+      "可接多种分析服务",
+    ],
+    snapshot: "基于 2026 年 12 月公开文档整理，商业模板套餐与定价可能变动。",
   },
   menu: {
-    kicker: 'Builder 里有什么',
+    kicker: 'A7s Builder 里有什么',
     title: '先把第一个核心任务跑通。',
     more: '要不要包月？工作室或电商团队能不能开团队账号？',
     answer: '别上来就折腾这些，等真有客户来问团队版了再加。',
@@ -313,7 +439,7 @@ export default {
     items: [
       [
         '多模态生成',
-        '生图、视频、配音和文案按需配。默认接 BF16.ai 和 EvoLink，想换其他 API 随时切。',
+        '文本默认用 BF16.ai，多媒体默认用 EvoLink。普通 Commerce 文本也可选 OpenRouter。',
       ],
       ['任务队列', '渲染视频或核对大表要等一会儿。用户关掉页面去回消息，任务继续跑，回来再查进度。'],
       ['作品存储', '历史作品长期存在 R2，登录后随时回来下载，各自账号隔离。'],
@@ -332,7 +458,7 @@ export default {
         '给 Agent 调用',
         '打开接口后，外部 Agent 读一下 /agent.md 就能接进来，拿用户授权后直接代下单、查进度、取结果。',
       ],
-      ['A7s.ai 用户行为分析', '接上 A7s.ai，就能看清用户从哪来、试了什么、卡在哪一步、谁最后掏了钱，方便下一版对症下药。'],
+      ['A7s Analytics 行为分析', '接上 A7s Analytics，就能看清用户从哪来、试了什么、卡在哪一步、谁最后掏了钱，方便下一版对症下药。'],
     ],
     stackTitle: '底层技术栈',
     stack: [
@@ -349,8 +475,8 @@ export default {
     title: '动手之前',
     items: [
       [
-        '用 Codex 就能写网站，为什么还要用 Builder？',
-        '只靠许愿式编程，Codex 搓出来的多半是玩具。真上线收钱，麻烦全在脏活里：支付回调发了两遍该发几次积分？长任务渲染失败怎么自动退分？这些每个产品都绕不开的坑，Builder 已经写好代码和测试了。',
+        '用 Codex 就能写网站，为什么还要用 A7s Builder？',
+        '只靠许愿式编程，Codex 搓出来的多半是玩具。真上线收钱，麻烦全在脏活里：支付回调发了两遍该发几次积分？长任务渲染失败怎么自动退分？这些每个产品都绕不开的坑，A7s Builder 已经写好代码和测试了。',
       ],
       [
         '没写过代码，从哪儿下手？',
@@ -366,7 +492,7 @@ export default {
       ],
       [
         '跑起来一个月大概花多少钱？',
-        '起步阶段 Cloudflare 几乎不花钱（用到容器版 Workers 也就 $5/月起），真正的大头是模型 API 账单。免费用户跑一次图或视频都是你在掏钱，上线前自己先跑 10 次算清单次成本，再定免费额度。',
+        'Workers Paid 每月 $5 起，超量使用及第三方服务另计。上线前先算 10 次模型调用的成本，再定免费额度。',
       ],
       [
         '我能换掉默认的模型和支付平台吗？',
@@ -377,7 +503,7 @@ export default {
         '可以。你在后台打开开关、用户授完权后，对方的 Agent 就能直接代下单、查进度、拿结果，积分照常从用户自己账上扣。',
       ],
       [
-        '不接 A7s.ai，能单独用 Builder 吗？',
+        '不接 A7s Analytics，能单独用 A7s Builder 吗？',
         '能。行为分析默认就是关着的。哪天你想知道用户卡在哪、该先改哪块页面，再开也不迟。',
       ],
       [
@@ -423,10 +549,9 @@ export default {
     links: [
       ['repo', 'GitHub'],
       ['start', 'start.md'],
-      ['a7s', 'A7s.ai'],
       ['raphael', 'Raphael AI'],
     ],
-    copyright: '© 2026 A7s AI',
+    copyright: '© 2026 A7s.ai',
     licenseLabel: 'MIT',
     contactLabel: '联系我们',
   },
