@@ -13,7 +13,7 @@ Build with A7s Builder. Grow with A7s Analytics.
 [![Cloudflare Native](https://img.shields.io/badge/Cloudflare%20Native-cf%20CLI-F38020?style=flat-square&logo=cloudflare&logoColor=white)](docs/INSTALLATION.md)
 [![Feedback](https://img.shields.io/badge/feedback-Issues-24292F?style=flat-square&logo=github)](https://github.com/A7s-AI/a7s-builder/issues/new/choose)
 
-[简体中文](README.zh-CN.md) · [Agent Guide (`START.md`)](START.md) · **[Project Overview](https://builder.a7s.ai/)** · [Sponsors](#sponsors) · [Architecture](#core-architecture) · [Starter Comparison](#starter-comparison) · [Quick Start](#quick-start) · [About](#about-the-author--community)
+[简体中文](README.zh-CN.md) · [Agent Guide (`START.md`)](START.md) · **[Project Overview](https://builder.a7s.ai/)** · [Launch Story (X)](https://x.com/bourneliu66/status/2133824084421300387) · [Sponsors](#sponsors) · [Architecture](#core-architecture) · [Starter Comparison](#starter-comparison) · [Quick Start](#quick-start) · [About](#about-the-author--community)
 
 </div>
 
@@ -31,6 +31,8 @@ Please read https://builder.a7s.ai/start.md first, then turn “Create a poster 
 > - *Frontier models evolve quickly — we continuously benchmark and update this recommendation.*
 
 > Build in your own coding agent using [`start.md`](https://builder.a7s.ai/start.md) to preview locally in minutes with zero Docker setup, or try all three login-free interactive product demos right on [builder.a7s.ai](https://builder.a7s.ai/).
+>
+> **Launch Story**: Read why we open-sourced A7s Builder — [Others Charge $299 for an AI SaaS Boilerplate. Today I'm Open-Sourcing Mine (MIT).](https://x.com/bourneliu66/status/2133824084421300387)
 
 <p align="center">
   <picture>

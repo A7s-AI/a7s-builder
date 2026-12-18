@@ -13,7 +13,7 @@
 [![Cloudflare 原生](https://img.shields.io/badge/Cloudflare%20Native-cf%20CLI-F38020?style=flat-square&logo=cloudflare&logoColor=white)](docs/INSTALLATION.zh-CN.md)
 [![反馈建议](https://img.shields.io/badge/feedback-Issues-24292F?style=flat-square&logo=github)](https://github.com/A7s-AI/a7s-builder/issues/new/choose)
 
-[English](README.md) · [Agent 总指南 (`START.md`)](START.md) · **[项目介绍](https://builder.a7s.ai/zh/)** · [官方赞助商](#官方赞助商) · [核心架构](#核心架构亮点) · [选型对比](#选型对比) · [快速上手](#快速上手) · [关于作者](#关于作者与社区反馈)
+[English](README.md) · [Agent 总指南 (`START.md`)](START.md) · **[项目介绍](https://builder.a7s.ai/zh/)** · [深度发布长文（公众号）](https://mp.weixin.qq.com/s/4BVg8aS6kbI4XI4yC8TJyg) · [官方赞助商](#官方赞助商) · [核心架构](#核心架构亮点) · [选型对比](#选型对比) · [快速上手](#快速上手) · [关于作者](#关于作者与社区反馈)
 
 </div>
 
@@ -31,6 +31,8 @@
 > - *头部厂商发布新模型节奏很快，本推荐会根据实测表现持续更新。*
 
 > 把 [`start.md`](https://builder.a7s.ai/start.md) 发给你的编程 Agent，免 Docker 3 分钟在本机跑通预览；也可以直接在 [builder.a7s.ai](https://builder.a7s.ai/zh/) 免登录试玩站内三个交互产品案例。
+>
+> **深度发布长文**：了解我们为什么要免费开源 A7s Builder —— [《别人卖$299的AI建站模板，我今天免费开源了》](https://mp.weixin.qq.com/s/4BVg8aS6kbI4XI4yC8TJyg)
 
 <p align="center">
   <picture>
