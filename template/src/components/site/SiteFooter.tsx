@@ -3,10 +3,12 @@ import type { Locale } from '../../i18n'
 import { usePublicSiteConfig } from '../../kernel/public-config-context'
 import { publicHref } from '../../locale-paths'
 import { officialDemo } from '../../studio/site'
+import { type RenderSiteLink, SiteLink } from './SiteLink'
 
 export interface SiteFooterLink {
   readonly label: string
   readonly href: string
+  readonly renderLink?: RenderSiteLink
 }
 
 export interface SiteFooterProps {
@@ -70,12 +72,13 @@ export function SiteFooter({ locale, tagline, productLinks = [], legalLabels }: 
               <ul className="space-y-2 text-sm">
                 {productLinks.map(item => (
                   <li key={item.href}>
-                    <a
+                    <SiteLink
                       href={item.href}
+                      renderLink={item.renderLink}
                       className="text-muted-foreground transition-colors hover:text-foreground"
                     >
                       {item.label}
-                    </a>
+                    </SiteLink>
                   </li>
                 ))}
               </ul>

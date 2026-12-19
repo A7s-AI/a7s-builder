@@ -1,13 +1,14 @@
 import { useLocation } from '@tanstack/react-router'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ComponentProps, type ReactNode } from 'react'
 import { initAnalytics } from '../analytics'
 import { SiteFooter } from '../components/site/SiteFooter'
-import { SiteHeader, type SiteNavItem } from '../components/site/SiteHeader'
+import { SiteHeader } from '../components/site/SiteHeader'
 import type { Locale } from '../i18n'
 import { publicHref, publicLocale, switchPublicLocale } from '../locale-paths'
 import { routeLanguage } from '../route-head'
 import { initialLocale, supportedLanguage } from '../studio/locale'
 import { marketingCopy, type MarketingCopy } from './i18n'
+import { Link, marketingLinkProps } from './links'
 import './marketing.css'
 
 const commerceModules = import.meta.glob('../commerce/navigation.tsx', { eager: true })
@@ -82,28 +83,22 @@ export function MarketingLayout({
     return () => controller.abort()
   }, [])
 
-  const navItems: readonly SiteNavItem[] = [
-    { id: 'landing', label: copy.nav.landing, href: publicHref('/landing', locale), active: active === 'landing' },
-    { id: 'pricing', label: copy.nav.pricing, href: publicHref('/pricing', locale), active: active === 'pricing' },
-    { id: 'blog', label: copy.nav.blog, href: publicHref('/blog', locale), active: active === 'blog' },
-    { id: 'changelog', label: copy.nav.changelog, href: publicHref('/changelog', locale), active: active === 'changelog' },
-    { id: 'waitlist', label: copy.nav.waitlist, href: publicHref('/waitlist', locale), active: active === 'waitlist' },
-  ]
-
-  const footerProductLinks = [
-    { label: copy.nav.landing, href: publicHref('/landing', locale) },
-    { label: copy.nav.pricing, href: publicHref('/pricing', locale) },
-    { label: copy.nav.blog, href: publicHref('/blog', locale) },
-    { label: copy.nav.changelog, href: publicHref('/changelog', locale) },
-    { label: copy.nav.waitlist, href: publicHref('/waitlist', locale) },
-  ]
+  const navItems = (['landing', 'pricing', 'blog', 'changelog', 'waitlist'] as const).map(id => {
+    const to = `/${id}` as const
+    return {
+      id, label: copy.nav[id], href: publicHref(to, locale), active: active === id,
+      renderLink: (props: Pick<ComponentProps<'a'>, 'children' | 'className' | 'aria-current' | 'onClick'>) =>
+        <Link to={to} {...marketingLinkProps(locale)} {...props} />,
+    }
+  })
+  const brand = { brandHref: navItems[0].href, renderBrandLink: navItems[0].renderLink }
 
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
       <SiteHeader
         locale={locale}
         onLocaleChange={chooseLocale}
-        brandHref={publicHref('/landing', locale)}
+        {...brand}
         navItems={navItems}
         primaryCta={{ label: copy.nav.studio, href: studioHref }}
         hasCommerce={hasCommerceModule}
@@ -116,7 +111,7 @@ export function MarketingLayout({
       <SiteFooter
         locale={locale}
         tagline={copy.footer.tagline}
-        productLinks={footerProductLinks}
+        productLinks={navItems}
         legalLabels={{
           privacy: copy.footer.privacy,
           terms: copy.footer.terms,

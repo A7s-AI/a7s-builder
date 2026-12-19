@@ -6,11 +6,13 @@ import { cn } from '../../lib/cn'
 import { officialDemo } from '../../studio/site'
 import { applyThemeMode, resolveEffectiveColorScheme } from '../../theme'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '../ui/sheet'
+import { type RenderSiteLink, SiteLink } from './SiteLink'
 
 export interface SiteNavItem {
   readonly id: string
   readonly label: string
   readonly href: string
+  readonly renderLink?: RenderSiteLink
   readonly active?: boolean
 }
 
@@ -18,6 +20,7 @@ export interface SiteHeaderProps {
   readonly locale: Locale
   readonly onLocaleChange: (next: Locale) => void
   readonly brandHref: string
+  readonly renderBrandLink?: RenderSiteLink
   readonly navItems: readonly SiteNavItem[]
   readonly primaryCta?: { readonly label: string; readonly href: string }
   readonly hasCommerce?: boolean
@@ -84,6 +87,7 @@ export function SiteHeader({
   locale,
   onLocaleChange,
   brandHref,
+  renderBrandLink,
   navItems,
   primaryCta,
   hasCommerce = false,
@@ -145,18 +149,20 @@ export function SiteHeader({
   return (
     <header className="sticky top-0 z-40 border-b border-border/75 bg-background/85 backdrop-blur-md">
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:h-16 sm:px-6">
-        <a
+        <SiteLink
           href={brandHref}
+          renderLink={renderBrandLink}
           className="inline-flex shrink-0 items-center rounded-[var(--radius-sm)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <BrandMark name={brandName} logoUrl={officialDemo ? null : site.brandLogoUrl} official={officialDemo} />
-        </a>
+        </SiteLink>
 
         <nav className="hidden items-center gap-1 md:flex" aria-label={resolvedNavAria}>
           {navItems.map(item => (
-            <a
+            <SiteLink
               key={item.id}
               href={item.href}
+              renderLink={item.renderLink}
               aria-current={item.active ? 'page' : undefined}
               className={cn(
                 'inline-flex h-8 items-center rounded-[var(--radius-button)] px-3 text-[13.5px] font-medium transition-colors',
@@ -166,7 +172,7 @@ export function SiteHeader({
               )}
             >
               {item.label}
-            </a>
+            </SiteLink>
           ))}
         </nav>
 
@@ -243,9 +249,10 @@ export function SiteHeader({
               </SheetHeader>
               <nav className="flex flex-col gap-1" aria-label={resolvedNavAria}>
                 {navItems.map(item => (
-                  <a
+                  <SiteLink
                     key={item.id}
                     href={item.href}
+                    renderLink={item.renderLink}
                     aria-current={item.active ? 'page' : undefined}
                     onClick={() => setMobileOpen(false)}
                     className={cn(
@@ -256,7 +263,7 @@ export function SiteHeader({
                     )}
                   >
                     {item.label}
-                  </a>
+                  </SiteLink>
                 ))}
               </nav>
 
