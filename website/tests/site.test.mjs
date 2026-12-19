@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import { gzipSync } from 'node:zlib'
 import { locales, homePath, root, repo, raphaelUrl, startDocUrl, contactEmail, language } from '../locales.mjs'
 import worker, { parseLangCookie, prefersMarkdown, route } from '../worker.mjs'
+import { collectAssetPaths } from '../verify.mjs'
 import { comparison, SCHEMA_INVENTORY } from '../engineering.mjs'
 import { SPONSORS } from '../sponsors.mjs'
 
@@ -1025,4 +1029,43 @@ test('dual-readable docs routes, Accept q-negotiation, raw .md zero-redirect, hr
   const docsJsBuf = readFileSync(new URL('../docs.js', import.meta.url))
   assert.ok(gzipSync(docsJsBuf, { level: 9 }).byteLength <= 4096, 'docs.js exceeds 4 KB gzip budget')
   assert.doesNotMatch(docsJsBuf.toString('utf8'), /\.innerHTML\b/)
+})
+
+test('collectAssetPaths recursively emits only real sorted POSIX file paths and skips directories', () => {
+  const assetsDir = fileURLToPath(new URL('../public/assets', import.meta.url))
+  const paths = collectAssetPaths(assetsDir)
+  assert.ok(paths.length >= 60, `expected nested docs assets to be included, got ${paths.length}`)
+  assert.ok(!paths.includes('/assets/docs'), 'must never emit /assets/docs directory')
+  assert.ok(!paths.includes('/assets/docs/diagrams'), 'must never emit /assets/docs/diagrams directory')
+  assert.ok(!paths.includes('/assets/ai-liuxiaopai-qr.png'), 'must exclude separately checked QR PNG')
+  const sorted = [...paths].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+  assert.deepEqual(paths, sorted, 'asset paths must be deterministically sorted')
+  const diagrams = paths.filter((p) => /^\/assets\/docs\/diagrams\/[^/]+\.[a-f0-9]{16}\.svg$/.test(p))
+  const screenshots = paths.filter((p) => /^\/assets\/docs\/[^/]+\/[^/]+\.[a-f0-9]{16}\.webp$/.test(p))
+  assert.equal(diagrams.length, 10, 'must include all 10 hashed SVG diagrams')
+  assert.equal(screenshots.length, 25, 'must include all 25 hashed WebP screenshots')
+  for (const urlPath of paths) {
+    assert.ok(urlPath.startsWith('/assets/'), urlPath)
+    assert.ok(!urlPath.includes('\\'), `unexpected backslash in ${urlPath}`)
+    const rel = urlPath.slice('/assets/'.length)
+    assert.ok(statSync(join(assetsDir, rel)).isFile(), `expected real file for ${urlPath}`)
+  }
+
+  const sandbox = mkdtempSync(join(tmpdir(), 'a7s-verify-assets-'))
+  try {
+    mkdirSync(join(sandbox, 'empty-dir'), { recursive: true })
+    mkdirSync(join(sandbox, 'docs', 'diagrams'), { recursive: true })
+    mkdirSync(join(sandbox, 'fake-image.png'), { recursive: true })
+    writeFileSync(join(sandbox, 'ai-liuxiaopai-qr.png'), 'qr')
+    writeFileSync(join(sandbox, 'z-top.js'), 'z')
+    writeFileSync(join(sandbox, 'docs', 'guide.webp'), 'g')
+    writeFileSync(join(sandbox, 'docs', 'diagrams', 'arch.svg'), 'a')
+    assert.deepEqual(collectAssetPaths(sandbox), [
+      '/assets/docs/diagrams/arch.svg',
+      '/assets/docs/guide.webp',
+      '/assets/z-top.js',
+    ])
+  } finally {
+    rmSync(sandbox, { recursive: true, force: true })
+  }
 })

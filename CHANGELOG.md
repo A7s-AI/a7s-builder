@@ -4,6 +4,14 @@ All notable user-visible changes to **A7s Builder** are documented in this file.
 
 Format: [Semantic Versioning](https://semver.org/) · Release notes are generated from `.changesets/` cards via `pnpm release:prepare`.
 
+## v1.4.1
+
+Released 2026-12-19 · [Compare with v1.4.0](https://github.com/A7s-AI/a7s-builder/compare/v1.4.0...v1.4.1)
+
+### Bug Fixes
+
+- Fix recursive file-only static asset discovery in `website/verify.mjs` for nested `/assets/docs/` files and verify core dual-readable docs routes after deploy.
+
 ## v1.4.0
 
 Released 2026-12-19 · [Compare with v1.3.0](https://github.com/A7s-AI/a7s-builder/compare/v1.3.0...v1.4.0)
