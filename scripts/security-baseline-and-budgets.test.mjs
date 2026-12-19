@@ -22,6 +22,8 @@ import {
 } from '../template/scripts/bundle-budget.mjs'
 
 const repoRoot = new URL('../', import.meta.url).pathname
+const v114 = 'fa50fe975dd556203b3d71c1d836d518ee42dbe5'
+const v114ServerHash = 'bbcb4588f1738221ca060ea77c794a4228da54c0f6d1b5b218484a5aaf953077'
 
 test('withBaselineSecurityHeaders fills only missing headers, preserves stricter policies, and streams body unchanged', () => {
   const stream = new ReadableStream({
@@ -66,10 +68,7 @@ test('withBaselineSecurityHeaders fills only missing headers, preserves stricter
   assert.match(serverSource, /withBaselineSecurityHeaders\(sanitizeAssetResponse\(pathname, response\)\)/)
   const mediaEntrySource = readFileSync(join(repoRoot, 'template/src/media/entry.ts'), 'utf8')
   assert.match(mediaEntrySource, /withBaselineSecurityHeaders\(/)
-  const preEditHash = createHash('sha256')
-    .update(execFileSync('git', ['-C', repoRoot, 'show', 'b4df3da:template/src/server.ts']))
-    .digest('hex')
-  assert.ok(KNOWN_LEGACY_HASHES['src/server.ts'].has(preEditHash), 'v1.1.4 stock server.ts hash must be in KNOWN_LEGACY_HASHES')
+  assert.ok(KNOWN_LEGACY_HASHES['src/server.ts'].has(v114ServerHash), 'v1.1.4 stock server.ts hash must be in KNOWN_LEGACY_HASHES')
   assert.equal(
     KNOWN_LEGACY_HASHES['src/server.ts'].has('6f9c43bd73304ad79d47fe6d554762368b416145a648543463eade965da2d837'),
     true,
@@ -364,10 +363,10 @@ test('release v1.2.0 notes in UPGRADING.md and CHANGELOG.md keep accurate invari
   assert.ok(updatedChangelog.indexOf(`## v${prepared.nextVersion}`) < updatedChangelog.indexOf('## v1.2.0'))
 })
 
-test('real v1.1.4 snapshot (b4df3da) upgrades to plan with zero conflicts and accurate newFiles/starterMetaPatch', async t => {
-  const hasV114 = spawnSync('git', ['-C', repoRoot, 'cat-file', '-e', 'b4df3da^{commit}'], { stdio: 'ignore' }).status === 0
+test('real v1.1.4 snapshot upgrades to plan with zero conflicts and accurate newFiles/starterMetaPatch', async t => {
+  const hasV114 = spawnSync('git', ['-C', repoRoot, 'cat-file', '-e', v114 + '^{commit}'], { stdio: 'ignore' }).status === 0
   if (!hasV114) {
-    t.skip('b4df3da commit not fetched in shallow checkout')
+    t.skip('requires the v1.1.4 commit in local history')
     return
   }
   const work = mkdtempSync(join(tmpdir(), 'upg-v114-test-'))
@@ -375,8 +374,9 @@ test('real v1.1.4 snapshot (b4df3da) upgrades to plan with zero conflicts and ac
   const tarPath = join(work, 'v114.tar')
   const srcDir = join(work, 'src')
   mkdirSync(srcDir, { recursive: true })
-  execFileSync('git', ['-C', repoRoot, 'archive', '-o', tarPath, 'b4df3da'])
+  execFileSync('git', ['-C', repoRoot, 'archive', '-o', tarPath, v114])
   execFileSync('tar', ['-xf', tarPath, '-C', srcDir])
+  assert.equal(createHash('sha256').update(readFileSync(join(srcDir, 'template/src/server.ts'))).digest('hex'), v114ServerHash)
 
   for (const [label, args] of [
     ['base', ['--modules', '']],

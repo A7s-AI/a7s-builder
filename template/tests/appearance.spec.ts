@@ -86,6 +86,8 @@ for (const lang of ['zh', 'en'] as const) {
         await expect(root).toHaveCSS('background-color', officialLight)
         await expect(action).toHaveCSS('background-color', 'rgb(29, 28, 26)')
       } else {
+        // The system theme listener applies the new scheme on a media query change event.
+        await expect(root).toHaveAttribute('data-theme', 'light')
         const lightRootColors = await readColors(root)
         expect(lightRootColors.bg).not.toBe(darkRootColors.bg)
         expect(lightRootColors.bg).not.toBe(lightRootColors.fg)

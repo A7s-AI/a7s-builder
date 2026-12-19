@@ -19,9 +19,9 @@ test('marketing links keep the document, locale and blog history while Studio op
   expect(documents).toEqual(['/landing'])
 
   // Projects may replace all sample posts or leave the blog empty.
-  const cards = page.locator('.mkt-grid article')
+  const cards = page.locator('main article')
   const articles = await cards.count()
-  const links = cards.locator('a[href^="/blog/"]')
+  const links = cards.locator('h2 a[href^="/blog/"]')
   await expect(links).toHaveCount(articles)
   if (articles > 0) {
     const post = links.first()
@@ -29,13 +29,13 @@ test('marketing links keep the document, locale and blog history while Studio op
     await post.click()
     await expect(page).toHaveURL(href)
     await expect(page.locator('article h1')).toBeVisible()
-    await page.locator('.mkt-prose a[href="/blog?lang=zh"]').first().click()
+    await page.locator('main a[href="/blog?lang=zh"]').first().click()
     await expect(page).toHaveURL(/\/blog\?lang=zh$/)
   }
 
-  await page.getByLabel('Language').selectOption('de')
+  await page.getByRole('banner').getByRole('combobox', { name: /^(Language|语言|Sprache|Langue)$/ }).selectOption('de')
   await nav.locator('a[href="/landing?lang=de"]').click()
-  await page.locator('.mkt-banner a[href^="/waitlist"]').click()
+  await page.locator('main a[href="/waitlist?source=landing&lang=de"]').click()
   await expect(page).toHaveURL(/\/waitlist\?source=landing&lang=de$/)
   await expect(page.locator('html')).toHaveAttribute('lang', 'de')
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
@@ -43,7 +43,13 @@ test('marketing links keep the document, locale and blog history while Studio op
   await expect(page).toHaveURL(/\/landing\?lang=de$/)
   expect(documents).toEqual(['/landing'])
 
-  await page.locator('.mkt-header a[href="/studio?lang=de"]').click()
+  await page.locator('footer a[href="/pricing?lang=de"]').click()
+  await expect(page).toHaveURL(/\/pricing\?lang=de$/)
+  await page.locator('header > div > a[href="/landing?lang=de"]').click()
+  await expect(page).toHaveURL(/\/landing\?lang=de$/)
+  expect(documents).toEqual(['/landing'])
+
+  await page.locator('header a[href="/studio?lang=de"]').click()
   await expect(page).toHaveURL(/\/studio\?lang=de$/)
   expect(documents).toEqual(['/landing', '/studio'])
 })
@@ -54,7 +60,7 @@ test('waitlist search history restores the displayed and submitted locale', asyn
   const original = '/waitlist?source=landing&lang=zh'
   await Promise.all([page.waitForResponse('**/api/config'), page.goto(original)])
   const nav = page.getByRole('navigation', { name: 'Marketing navigation' })
-  const language = page.getByLabel('Language')
+  const language = page.getByRole('banner').getByRole('combobox', { name: /^(Language|语言|Sprache|Langue)$/ })
   async function expectLocale(locale: 'zh' | 'de') {
     await expect(page.locator('html')).toHaveAttribute('lang', locale)
     await expect(language).toHaveValue(locale)
@@ -98,11 +104,11 @@ test.describe('waitlist history with a Chinese browser', () => {
       }
       const original = '/waitlist?plan=pro-monthly' + (repeated ? '&lang=zh&lang=de' : '') + '#form'
       await Promise.all([page.waitForResponse('**/api/config'), page.goto(original)])
-      const language = page.getByLabel('Language')
+      const language = page.getByRole('banner').getByRole('combobox', { name: /^(Language|语言|Sprache|Langue)$/ })
       await expect(language).toHaveValue('zh')
-      await page.locator('.mkt-nav a[href="/landing?lang=zh"]').click()
+      await page.locator('header nav a[href="/landing?lang=zh"]').click()
       await expect(page).toHaveURL('/landing?lang=zh')
-      await expect(page.locator('.mkt-banner')).toBeVisible()
+      await expect(page.locator('main a[href="/waitlist?source=landing&lang=zh"]')).toBeVisible()
       await language.selectOption('fr')
       await expect(page.locator('html')).toHaveAttribute('lang', 'fr')
       if (scenario === 'cleared storage') await page.evaluate(() => localStorage.clear())
@@ -127,7 +133,7 @@ test('switching locale preserves the plan and fragment and replaces the current 
   await page.route('https://a7s.ai/js/a7s.js', route => route.fulfill({ contentType: 'application/javascript', body: '' }))
   await page.addInitScript(() => localStorage.setItem('starter.language', 'fr'))
   await Promise.all([page.waitForResponse('**/api/config'), page.goto('/waitlist?plan=pro-monthly#form')])
-  const language = page.getByLabel('Language')
+  const language = page.getByRole('banner').getByRole('combobox', { name: /^(Language|语言|Sprache|Langue)$/ })
   await expect(language).toHaveValue('fr')
   const length = await page.evaluate(() => history.length)
   await language.selectOption('de')
