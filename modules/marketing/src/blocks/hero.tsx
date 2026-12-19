@@ -134,7 +134,7 @@ export function HeroBlock({
             }}
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/80 bg-muted/40 px-4 py-2.5">
-              <div className="flex items-center gap-1.5" aria-hidden="true">
+              <div className="hidden items-center gap-1.5 sm:flex" aria-hidden="true">
                 <span className="size-2.5 rounded-full bg-border-strong/70" />
                 <span className="size-2.5 rounded-full bg-border-strong/50" />
                 <span className="size-2.5 rounded-full bg-border-strong/35" />
@@ -151,18 +151,33 @@ export function HeroBlock({
                     { id: 'film', label: stage.film, icon: Film },
                     { id: 'kit', label: stage.kit, icon: Package },
                   ] as const
-                ).map(item => {
+                ).map((item, idx, list) => {
                   const Icon = item.icon
                   const active = stageTab === item.id
                   return (
                     <button
                       key={item.id}
+                      id={`hero-stage-tab-${item.id}`}
                       type="button"
                       role="tab"
                       aria-selected={active}
+                      aria-controls={`hero-stage-panel-${item.id}`}
+                      tabIndex={active ? 0 : -1}
                       onClick={() => setStageTab(item.id)}
+                      onKeyDown={event => {
+                        let nextIdx: number | null = null
+                        if (event.key === 'ArrowRight') nextIdx = (idx + 1) % list.length
+                        else if (event.key === 'ArrowLeft') nextIdx = (idx - 1 + list.length) % list.length
+                        else if (event.key === 'Home') nextIdx = 0
+                        else if (event.key === 'End') nextIdx = list.length - 1
+                        if (nextIdx === null) return
+                        event.preventDefault()
+                        const nextTab = list[nextIdx]!
+                        setStageTab(nextTab.id)
+                        document.getElementById(`hero-stage-tab-${nextTab.id}`)?.focus()
+                      }}
                       className={cn(
-                        'inline-flex items-center gap-1.5 rounded-[max(2px,calc(var(--radius-button)-2px))] px-3 py-1 text-xs font-medium transition-colors',
+                        'inline-flex items-center gap-1.5 rounded-[max(0px,calc(var(--radius-button)-2px))] px-3 py-1 text-xs font-medium transition-colors',
                         active
                           ? 'bg-primary text-primary-foreground shadow-xs'
                           : 'text-muted-foreground hover:text-foreground',
@@ -178,7 +193,12 @@ export function HeroBlock({
               <span className="hidden font-mono text-[11px] text-muted-foreground sm:inline">16:9 · HD</span>
             </div>
 
-            <div className="relative aspect-video w-full overflow-hidden bg-muted/20">
+            <div
+              role="tabpanel"
+              id={`hero-stage-panel-${stageTab}`}
+              aria-labelledby={`hero-stage-tab-${stageTab}`}
+              className="relative aspect-video w-full overflow-hidden bg-muted/20"
+            >
               {stageTab === 'poster' && (
                 <img
                   src="/sample/poster.jpg"

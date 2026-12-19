@@ -52,11 +52,6 @@
     text-underline-offset: 3px;
   }
 
-  ::selection {
-    background: var(--a7s-seal-soft);
-    color: var(--foreground);
-  }
-
   :focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
@@ -98,6 +93,20 @@
     animation-iteration-count: 1;
     transition-duration: 0.01ms;
     scroll-behavior: auto;
+  }
+
+  [data-slot="scroll-reveal"] {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+
+@media print {
+  [data-slot="scroll-reveal"] {
+    opacity: 1;
+    transform: none;
+    transition: none;
   }
 }
 

@@ -2,8 +2,11 @@ import {
   assertUserActive, emailAddress, issueSessionForUser, loginHash, redeemLogin, scopeGuard,
   type AccountContext, type IdentityEnv,
 } from './accounts.ts'
+import { dispatchAuthEmailVerified } from './auth-lifecycle-dispatch.ts'
 import { oauthBindingCookieName, oneTapBindingCookieName } from './cookie-name.ts'
 import { CommerceError, digest, now, same, sql, token, validToken, type Database } from './db.ts'
+import { isDisposableEmailDomain, normalizeEmail } from './email-normalize.ts'
+import { hasCommerceTable } from './signup-bonus.ts'
 import { locale } from './messages.ts'
 import {
   buildOidcAuthorizeUrl, exchangeOidcCode, generatePkcePair, JwksCache, verifyOidcIdToken,
@@ -134,7 +137,8 @@ export async function beginGoogleLink(
   if (user.email_verified !== 1) {
     throw new CommerceError('email_unverified', 403)
   }
-  if (!same(user.login_hash, expectedHash)) {
+  const canonEmailHash = await loginHash(env, 'email:' + normalizeEmail(address).canonicalEmail)
+  if (!same(user.login_hash, expectedHash) && !same(user.login_hash, canonEmailHash)) {
     throw new CommerceError('email_mismatch', 403)
   }
 
@@ -302,29 +306,67 @@ async function googleSession(
   }
 
   if (linkedUser) {
-    const cookie = await issueSessionForUser(db, linkedUser.user_id, url, request, env)
     if (verifiedEmail) await recordGoogleEmailHash(db, env, linkedUser.user_id, subjectHash, verifiedEmail)
+    let transitionedToVerified = false
+    if (verifiedEmail) {
+      const updated = await sql(db, 'UPDATE starter_users SET email_verified = 1 WHERE id = ? AND email_verified = 0', linkedUser.user_id).run()
+      transitionedToVerified = updated.meta.changes > 0
+    }
+    const cookie = await issueSessionForUser(db, linkedUser.user_id, url, request, env)
+    if (transitionedToVerified) {
+      await dispatchAuthEmailVerified({
+        db,
+        env: env as unknown as Record<string, unknown>,
+        userId: linkedUser.user_id,
+        nowEpoch: now(),
+      })
+    }
     return cookie
   }
   const login = token()
-  await sql(db, 'INSERT INTO starter_login_links VALUES (?, ?, ?, NULL)', await digest(login), 'google:' + subjectHash, now() + 60).run()
-  const cookie = await redeemLogin(db, login, url, request, env)
+  await sql(db, 'INSERT INTO starter_login_links(token_hash, login_hash, expires, consumed_by) VALUES (?, ?, ?, NULL)', await digest(login), 'google:' + subjectHash, now() + 60).run()
+  let verifiedCanonHash: string | undefined
+  let bonusDisposable = false
   if (verifiedEmail) {
-    const created = await sql(db, 'SELECT id FROM starter_users WHERE login_hash = ?', 'google:' + subjectHash)
-      .first<{ id: string }>()
-    if (created) await recordGoogleEmailHash(db, env, created.id, subjectHash, verifiedEmail)
+    try {
+      const norm = normalizeEmail(verifiedEmail)
+      verifiedCanonHash = await loginHash(env, 'email:' + norm.canonicalEmail)
+      bonusDisposable = isDisposableEmailDomain(
+        norm.domain,
+        (env as Record<string, unknown>).AUTH_BLOCKED_EMAIL_DOMAINS as string | undefined,
+      )
+    } catch {
+      verifiedCanonHash = undefined
+    }
   }
+  const cookie = await redeemLogin(db, login, url, request, env, {
+    ...(verifiedCanonHash ? { verifiedCanonicalEmailHash: verifiedCanonHash, bonusEmailDisposable: bonusDisposable } : {}),
+    onBeforeEmitAccountCreated: async ({ userId }) => {
+      if (verifiedEmail) {
+        await recordGoogleEmailHash(db, env, userId, subjectHash, verifiedEmail)
+      }
+    },
+  })
   return cookie
 }
 
 async function recordGoogleEmailHash(db: Database, env: IdentityEnv, userId: string, subjectHash: string, email: string) {
   try {
     const emailHash = await loginHash(env, 'email:' + emailAddress(email))
+    const canonHash = await loginHash(env, 'email:' + normalizeEmail(email).canonicalEmail)
+    const aliasTable = await hasCommerceTable(db, 'starter_email_aliases')
     await db.batch([
       sql(db, `INSERT OR IGNORE INTO starter_identities(provider, subject_hash, user_id, email_hash, created_at)
         VALUES ('google', ?, ?, ?, ?)`, subjectHash, userId, emailHash, now()),
       sql(db, `UPDATE starter_identities SET email_hash = ?
         WHERE provider = 'google' AND subject_hash = ? AND user_id = ?`, emailHash, subjectHash, userId),
+      ...(aliasTable
+        ? [
+            sql(db, `INSERT INTO starter_email_aliases(email_canon_hash, user_id, verified, source, created_at, last_used_at)
+              VALUES (?, ?, 1, 'google_oauth', unixepoch(), unixepoch())
+              ON CONFLICT(email_canon_hash) DO NOTHING`, canonHash, userId),
+          ]
+        : []),
     ])
   } catch (error) {
     if (!isMissingTable(error, 'starter_identities')) throw error

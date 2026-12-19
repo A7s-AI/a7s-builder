@@ -4,6 +4,11 @@ import {
   type AccountContext, type IdentityEnv,
 } from './accounts.ts'
 import { bytes, CommerceError, digest, hex, now, same, sql, token, validToken, type Database } from './db.ts'
+import { normalizeEmail } from './email-normalize.ts'
+import {
+  hasCommerceTable,
+  resolveEmailUserIdentity,
+} from './signup-bonus.ts'
 import { renderMailTemplate, resolveMailBrand, resolveMailProvider, sendMailWithFallback } from './mail/index.ts'
 import { locale } from './messages.ts'
 import { enforceRateLimit, RATE_LIMITS } from './rate-limit.ts'
@@ -67,11 +72,14 @@ export async function registerWithPassword(
 ): Promise<{ setCookie: string; emailVerified: false; verificationEmailSent: boolean; mailConfigured: boolean }> {
   if (!passwordAuthEnabled(env)) throw new CommerceError('not_found', 404)
   const address = emailAddress(data.email)
+  const identity = await resolveEmailUserIdentity(db, env, data.email)
   const password = validatePasswordStrength(data.password)
-  const key = await loginHash(env, `email:${address}`)
+  const key = identity.legacyHash
   await enforceRateLimit(db, env, request, RATE_LIMITS.passwordAuth, key)
 
-  const existing = await sql(db, 'SELECT id FROM starter_users WHERE login_hash = ?', key).first<{ id: string }>()
+  const existing = identity.userId
+    ? { id: identity.userId }
+    : await sql(db, 'SELECT id FROM starter_users WHERE login_hash = ?', key).first<{ id: string }>()
   if (existing) {
     await assertUserActive(db, existing.id)
     const hasCred = await sql(db, 'SELECT 1 FROM starter_password_credentials WHERE user_id = ?', existing.id).first()
@@ -84,13 +92,20 @@ export async function registerWithPassword(
   const accountId = crypto.randomUUID()
   const hashed = await hashPassword(password)
   const timestamp = now()
-  await db.batch([
-    sql(db, 'INSERT INTO starter_users(id, login_hash, email_verified) VALUES (?, ?, 0)', userId, key),
-    sql(db, "INSERT INTO starter_accounts(id, kind, personal_user) VALUES (?, 'personal', ?)", accountId, userId),
-    sql(db, "INSERT INTO starter_members(account_id, user_id, role) VALUES (?, ?, 'owner')", accountId, userId),
-    sql(db, `INSERT INTO starter_password_credentials(user_id, password_hash, salt, iterations, updated_at)
-      VALUES (?, ?, ?, ?, ?)`, userId, hashed.hash, hashed.salt, hashed.iterations, timestamp),
-  ])
+  try {
+    await db.batch([
+      sql(db, 'INSERT INTO starter_users(id, login_hash, email_verified) VALUES (?, ?, 0)', userId, key),
+      sql(db, "INSERT INTO starter_accounts(id, kind, personal_user) VALUES (?, 'personal', ?)", accountId, userId),
+      sql(db, "INSERT INTO starter_members(account_id, user_id, role) VALUES (?, ?, 'owner')", accountId, userId),
+      sql(db, `INSERT INTO starter_password_credentials(user_id, password_hash, salt, iterations, updated_at)
+        VALUES (?, ?, ?, ?, ?)`, userId, hashed.hash, hashed.salt, hashed.iterations, timestamp),
+    ])
+  } catch (error) {
+    if (error instanceof Error && /UNIQUE constraint failed.*starter_users\.login_hash/i.test(error.message)) {
+      throw new CommerceError('account_exists', 409)
+    }
+    throw error
+  }
   await emitAccountCreated({
     db,
     env,
@@ -116,18 +131,27 @@ export async function loginWithPassword(
   data: Record<string, unknown>,
 ): Promise<string> {
   if (!passwordAuthEnabled(env)) throw new CommerceError('not_found', 404)
-  const address = emailAddress(data.email)
+  emailAddress(data.email)
   const password = typeof data.password === 'string' && data.password.length <= 128 ? data.password : ''
   if (!password) throw new CommerceError('invalid_credentials', 401)
 
-  const key = await loginHash(env, 'email:' + address)
+  const identity = await resolveEmailUserIdentity(db, env, data.email)
+  const key = identity.legacyHash
   await enforceRateLimit(db, env, request, RATE_LIMITS.passwordAuth, key)
 
-  const row = await sql(db, `SELECT u.id, c.password_hash, c.salt, c.iterations
-    FROM starter_users u
-    LEFT JOIN starter_password_credentials c ON c.user_id = u.id
-    WHERE u.login_hash = ?`, key)
-    .first<{ id: string; password_hash: string | null; salt: string | null; iterations: number | null }>()
+  // Exactly one candidate user is resolved (legacy exact match short-circuit first, then verified alias);
+  // password verification runs once for that single user — never tries passwords across multiple accounts.
+  const row = identity.userId
+    ? await sql(db, `SELECT u.id, u.email_verified, c.password_hash, c.salt, c.iterations
+        FROM starter_users u
+        LEFT JOIN starter_password_credentials c ON c.user_id = u.id
+        WHERE u.id = ?`, identity.userId)
+      .first<{ id: string; email_verified: number; password_hash: string | null; salt: string | null; iterations: number | null }>()
+    : await sql(db, `SELECT u.id, u.email_verified, c.password_hash, c.salt, c.iterations
+        FROM starter_users u
+        LEFT JOIN starter_password_credentials c ON c.user_id = u.id
+        WHERE u.login_hash = ?`, key)
+      .first<{ id: string; email_verified: number; password_hash: string | null; salt: string | null; iterations: number | null }>()
 
   const stored = row?.password_hash && row.salt && row.iterations
     ? { password_hash: row.password_hash, salt: row.salt, iterations: row.iterations }
@@ -135,6 +159,17 @@ export async function loginWithPassword(
   const matched = await verifyPassword(password, stored)
   if (!matched || !row) throw new CommerceError('invalid_credentials', 401)
   await assertUserActive(db, row.id)
+  if (row.email_verified === 1 && (await hasCommerceTable(db, 'starter_email_aliases'))) {
+    const canonHash = await loginHash(env, 'email:' + normalizeEmail(data.email).canonicalEmail)
+    await sql(
+      db,
+      `INSERT INTO starter_email_aliases(email_canon_hash, user_id, verified, source, created_at, last_used_at)
+       VALUES (?, ?, 1, 'password_login', unixepoch(), unixepoch())
+       ON CONFLICT(email_canon_hash) DO NOTHING`,
+      canonHash,
+      row.id,
+    ).run().catch(() => {})
+  }
   return issueSessionForUser(db, row.id, new URL(request.url), request, env)
 }
 
@@ -150,10 +185,13 @@ export async function requestPasswordReset(
   if (!provider || !env.COMMERCE_EMAIL_FROM || !env.COMMERCE_ORIGIN) {
     throw new CommerceError('mail_unavailable', 503)
   }
-  const key = await loginHash(env, 'email:' + address)
+  const identity = await resolveEmailUserIdentity(db, env, data.email)
+  const key = identity.legacyHash
   await enforceRateLimit(db, env, request, RATE_LIMITS.passwordAuth, key)
 
-  const user = await sql(db, 'SELECT id FROM starter_users WHERE login_hash = ?', key).first<{ id: string }>()
+  const user = identity.userId
+    ? { id: identity.userId }
+    : await sql(db, 'SELECT id FROM starter_users WHERE login_hash = ?', key).first<{ id: string }>()
   // Always succeed silently to prevent email enumeration.
   if (!user) return
   try {
@@ -209,31 +247,41 @@ export async function resetPasswordWithToken(
   const hash = await digest(data.token)
   const claim = token()
 
-  const claimed = await sql(db, `UPDATE starter_password_resets SET consumed_by = ?
-    WHERE token_hash = ? AND expires > unixepoch() AND consumed_by IS NULL
-    RETURNING user_id`, claim, hash).first<{ user_id: string }>()
-  if (!claimed) throw new CommerceError('invalid_link', 401)
-  await assertUserActive(db, claimed.user_id)
+  const candidate = await sql(db, `SELECT r.user_id, u.email_verified
+    FROM starter_password_resets r
+    JOIN starter_users u ON u.id = r.user_id
+    WHERE r.token_hash = ? AND r.expires > unixepoch() AND r.consumed_by IS NULL`, hash)
+    .first<{ user_id: string; email_verified: number }>()
+  if (!candidate) throw new CommerceError('invalid_link', 401)
+  await assertUserActive(db, candidate.user_id)
 
   const hashed = await hashPassword(password)
-  await db.batch([
+  const claimGuard = 'EXISTS (SELECT 1 FROM starter_password_resets WHERE token_hash = ? AND consumed_by = ?)'
+  const results = await db.batch([
+    sql(db, `UPDATE starter_password_resets SET consumed_by = ?
+      WHERE token_hash = ? AND expires > unixepoch() AND consumed_by IS NULL`, claim, hash),
     sql(db, `INSERT INTO starter_password_credentials(user_id, password_hash, salt, iterations, updated_at)
-      VALUES (?, ?, ?, ?, ?)
+      SELECT ?, ?, ?, ?, ? WHERE ${claimGuard}
       ON CONFLICT(user_id) DO UPDATE SET password_hash = excluded.password_hash,
         salt = excluded.salt, iterations = excluded.iterations, updated_at = excluded.updated_at`,
-    claimed.user_id, hashed.hash, hashed.salt, hashed.iterations, now()),
+    candidate.user_id, hashed.hash, hashed.salt, hashed.iterations, now(), hash, claim),
     // Completing an email-delivered reset link proves ownership of the registered mailbox.
-    sql(db, 'UPDATE starter_users SET email_verified = 1 WHERE id = ?', claimed.user_id),
-    // Revoke all existing sessions after a password reset.
-    sql(db, 'DELETE FROM starter_sessions WHERE user_id = ?', claimed.user_id),
-    sql(db, 'DELETE FROM starter_password_resets WHERE user_id = ? AND token_hash <> ?', claimed.user_id, hash),
-  ])
-  await dispatchAuthEmailVerified({
-    db,
-    env: env as unknown as Record<string, unknown>,
-    userId: claimed.user_id,
-    nowEpoch: now(),
-  })
+    sql(db, `UPDATE starter_users SET email_verified = 1 WHERE id = ? AND ${claimGuard}`, candidate.user_id, hash, claim),
+    // Revoke all existing sessions and agent API tokens after a password reset.
+    sql(db, `DELETE FROM starter_sessions WHERE user_id = ? AND ${claimGuard}`, candidate.user_id, hash, claim),
+    sql(db, `DELETE FROM starter_agent_tokens WHERE user_id = ? AND ${claimGuard}`, candidate.user_id, hash, claim),
+    sql(db, `DELETE FROM starter_password_resets WHERE user_id = ? AND token_hash <> ? AND ${claimGuard}`,
+      candidate.user_id, hash, hash, claim),
+  ]) as Array<{ meta: { changes: number } }>
+  if (!results[0].meta.changes) throw new CommerceError('invalid_link', 401)
+  if (candidate.email_verified === 0) {
+    await dispatchAuthEmailVerified({
+      db,
+      env: env as unknown as Record<string, unknown>,
+      userId: candidate.user_id,
+      nowEpoch: now(),
+    })
+  }
 }
 
 export async function changePassword(

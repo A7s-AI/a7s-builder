@@ -100,6 +100,44 @@ export function waffoAdapter(mode: Mode, merchantId: string, privateKey: string,
       const { eventType: type, data } = message
       const eventId = `${type}:${message.eventId}`
       const order = link(data.orderMetadata)
+      // Chargebacks (chargeback.filed / chargeback.updated) affect funds and map to dispute state.
+      // Waffo `dispute.*` events are customer service tickets (not chargebacks) and never touch credits.
+      if (type === 'chargeback.filed' || type === 'chargeback.updated') {
+        const cb = obj(data.chargeback)
+        const disputeRef = str(cb.chargebackId) || str(cb.pspChargebackId)
+        const paymentRef = str(data.paymentId)
+        const currency = str(cb.currency || data.currency).toUpperCase()
+        const rawStatus = str(cb.status).trim().toUpperCase()
+        const status = ['WON', 'WITHDRAWN', 'SETTLED'].includes(rawStatus)
+          ? ('won' as const)
+          : ['LOST', 'ACCEPTED', 'EXPIRED'].includes(rawStatus)
+            ? ('lost' as const)
+            : ('open' as const)
+        const parsedAmount = minor(cb.disputedAmount ?? data.disputedAmount, currency)
+        const tsMs = epochMs(message.timestamp)
+        const dueRaw = cb.respondBy ?? cb.respondByAt ?? cb.dueAt
+        const dueMs = dueRaw !== undefined && dueRaw !== null ? epochMs(dueRaw) : NaN
+        if (!paymentRef || !disputeRef) {
+          return { eventId, event: { type: 'review', order, reason: 'dispute_charge_pending_match' } }
+        }
+        return {
+          eventId,
+          event: {
+            type: 'dispute',
+            payment: paymentRef,
+            dispute: disputeRef,
+            status,
+            stage: str(cb.lifeCycle),
+            amount: Number.isSafeInteger(parsedAmount) ? parsedAmount : null,
+            currency,
+            ...(str(cb.reason || cb.reasonCode) ? { reason: str(cb.reason || cb.reasonCode) } : {}),
+            upstreamStatus: str(cb.status),
+            ...(Number.isSafeInteger(tsMs) && tsMs > 0 ? { at: tsMs } : {}),
+            ...(Number.isSafeInteger(dueMs) && dueMs > 0 ? { evidenceDueAt: dueMs } : {}),
+            ...(order.id ? { order } : {}),
+          },
+        }
+      }
       if (!order.id && !type.startsWith('refund.')) return { eventId }
       const currency = str(data.currency)
       const externalOrder = str(data.orderMerchantExternalId)

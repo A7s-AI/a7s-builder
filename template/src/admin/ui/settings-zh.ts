@@ -27,6 +27,12 @@ export const SETTING_FIELD_LABEL_ZH: Readonly<Record<string, string>> = {
   "COMMERCE_AGENT": "启用终端用户 API / MCP 令牌",
   "INITIAL_USER_ROLE": "新用户注册默认角色（仅限非管理员角色）",
   "TURNSTILE_SITE_KEY": "Turnstile 站点密钥（Site Key）",
+  "EMAIL_ALIAS_NORMALIZATION_ENABLED": "启用规范邮箱别名登录查询",
+  "AUTH_BLOCKED_EMAIL_DOMAINS": "额外限制领迎新积分的临时邮箱域名",
+  "SIGNUP_BONUS_ENABLED": "启用验邮后新人积分礼遇",
+  "SIGNUP_BONUS_CREDITS": "新人礼遇积分数量",
+  "SIGNUP_BONUS_EXPIRY_DAYS": "新人礼遇积分有效期（天）",
+  "SIGNUP_BONUS_DAILY_CAP": "新人礼遇每日发放上限",
   "WAFFO_ENABLED": "启用 Waffo Pancake 收款",
   "WAFFO_KEEP_EXISTING": "保留现有 Waffo 订阅继续生效",
   "WAFFO_MERCHANT_ID": "Waffo 商户 ID",
@@ -46,6 +52,8 @@ export const SETTING_FIELD_LABEL_ZH: Readonly<Record<string, string>> = {
   "COMMERCE_CATALOG": "商品目录配置（JSON）",
   "COMMERCE_MAIL_PROVIDER": "事务邮件发送渠道",
   "COMMERCE_EMAIL_FROM": "发件人地址（From）",
+  "COMMERCE_CF_EMAIL_ACCOUNT_ID": "Cloudflare 账号 ID（Email REST）",
+  "COMMERCE_CF_EMAIL_API_TOKEN": "Cloudflare 邮件发送 API 令牌",
   "COMMERCE_RESEND_API_KEY": "Resend API 密钥",
   "COMMERCE_SMTP_RELAY_URL": "HTTPS SMTP 中继地址",
   "COMMERCE_SMTP_RELAY_TOKEN": "SMTP 中继 Bearer 令牌",
@@ -63,7 +71,9 @@ export const SETTING_FIELD_LABEL_ZH: Readonly<Record<string, string>> = {
   "SUPPORT_EMAIL_NOTIFY": "管理员回复工单时发送邮件通知用户",
   "SUPPORT_CHAT_PROVIDER": "悬浮客服浮窗 Provider",
   "CRISP_WEBSITE_ID": "Crisp 站点 ID（UUID）",
+  "CRISP_IDENTITY_SECRET": "Crisp 身份防伪签名密钥（HMAC）",
   "TAWK_PROPERTY_ID": "Tawk.to 属性 / 组件 ID",
+  "TAWK_API_KEY": "Tawk.to JavaScript API 密钥（HMAC）",
   "OPS_NOTIFY_ENABLED": "启用运营通知机器人",
   "OPS_NOTIFY_TELEGRAM_BOT_TOKEN": "Telegram 机器人 Token",
   "OPS_NOTIFY_TELEGRAM_CHAT_ID": "Telegram 会话 Chat ID",
@@ -87,8 +97,18 @@ export const SETTING_FIELD_DESC_ZH: Readonly<Record<string, string>> = {
   "A7S_SITE_KEY": "公开站点密钥，需符合 `s_...` 白名单格式。",
   "GA4_MEASUREMENT_ID": "可选 GA4 衡量 ID，需符合 `G-XXXXXXXXXX` 格式。",
   "INITIAL_USER_ROLE": "可选：分配给新注册用户的自定义非特权角色。含 `*` 或 `admin.*` 的角色会被严格拒绝。",
+  "EMAIL_ALIAS_NORMALIZATION_ENABLED": "默认开启。匹配 Gmail 点号/+标签及白名单邮箱 +标签别名，绝不改写老用户原 login_hash。",
+  "AUTH_BLOCKED_EMAIL_DOMAINS": "逗号分隔域名列表，与内置临时邮箱黑名单合并，仅拦截免费迎新积分领取，绝不拦截付费结账。",
+  "SIGNUP_BONUS_ENABLED": "默认关闭（需站长显式开启）。在邮箱验证完成或 Google 首次已验证注册的原子事务内发放一次。",
+  "SIGNUP_BONUS_CREDITS": "默认 20 积分，按规范邮箱 HMAC 与账号双锁防重复领取。",
+  "SIGNUP_BONUS_EXPIRY_DAYS": "默认 30 天过期，0 元 bonus 批次不计入实付营收指标。",
+  "SIGNUP_BONUS_DAILY_CAP": "默认每日（UTC）最多发放 200 份，超限时静默跳过且不向用户泄露风控判定。",
   "TURNSTILE_SITE_KEY": "需同时在环境绑定中配置 TURNSTILE_SECRET_KEY 与 TURNSTILE_HOSTNAMES 才会启用校验。",
+  "COMMERCE_CF_EMAIL_ACCOUNT_ID": "32 位十六进制 Cloudflare Account ID，用于 Cloudflare Email Sending REST API（或原生绑定缺失时的自动回退）。",
+  "COMMERCE_CF_EMAIL_API_TOKEN": "最小权限 Cloudflare API 令牌（仅授予 Account Email Sending: Edit 权限，切勿复用全权限部署令牌）。",
   "COMMERCE_SMTP_RELAY_URL": "安全护栏：修改此中继地址时需同步明文重填配对的 Bearer 令牌。",
+  "CRISP_IDENTITY_SECRET": "可选：Crisp 后台生成的 HMAC-SHA256 密钥，仅对已验证邮箱的真实登录用户签发防伪身份签名。",
+  "TAWK_API_KEY": "可选：Tawk.to Secure Mode 签名密钥，仅用于已验证邮箱的真实登录用户（排障视角下自动物理屏蔽）。",
   "OPS_NOTIFY_DISCORD_WEBHOOK_URL": "Discord 频道 Webhook 地址（加密存储），以嵌入卡片发送运营告警"
 }
 
@@ -115,7 +135,7 @@ export const SETTING_GROUP_ZH: Readonly<Record<string, { label: string; desc: st
   },
   "mail": {
     "label": "事务邮件",
-    "desc": "Cloudflare 原生邮件绑定（免第三方 OAuth 中转）、Resend 或 HTTPS SMTP 中继。"
+    "desc": "Cloudflare 原生邮件绑定或 REST API（免第三方 OAuth 中转）、Resend 或 HTTPS SMTP 中继。"
   },
   "storage_ai": {
     "label": "R2 存储与 AI 模型",
@@ -142,7 +162,8 @@ const GENERIC_OPTION_ZH: Readonly<Record<string, string>> = {
   "expanded": "展开",
   "collapsed": "收起",
   "none": "关闭",
-  "cloudflare": "Cloudflare Email Binding（原生绑定）",
+  "cloudflare": "Cloudflare Email（原生绑定，缺失时自动回退 REST）",
+  "cloudflare_rest": "Cloudflare Email REST API",
   "resend": "Resend API",
   "smtp_relay": "HTTPS SMTP Relay",
   "bf16": "BF16（默认推荐）"

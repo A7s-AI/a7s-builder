@@ -53,10 +53,16 @@ const PUBLIC_DB_KEYS = [
 
 interface CachedPublicConfig {
   expiresAt: number
-  values: Record<string, string>
+  values?: Record<string, string>
+  inflight?: Promise<Record<string, string>>
 }
 
 const dbConfigCache = new WeakMap<object, CachedPublicConfig>()
+const NEGATIVE_TABLE_CACHE_TTL_MS = 20_000
+
+function isMissingRuntimeConfigTable(error: unknown): boolean {
+  return error instanceof Error && /no such table:\s*(?:main\.)?starter_runtime_config/i.test(error.message)
+}
 
 export function invalidatePublicSiteConfigCache(db?: D1DatabaseLike | null): void {
   if (!db) return
@@ -96,25 +102,41 @@ async function readDbPublicSnapshot(
 ): Promise<Record<string, string>> {
   const now = nowMs()
   const cached = dbConfigCache.get(db)
-  if (cached && cached.expiresAt > now) return cached.values
-
-  try {
-    const placeholders = PUBLIC_DB_KEYS.map(() => '?').join(', ')
-    const res = await db
-      .prepare(`SELECT key, value FROM starter_runtime_config WHERE key IN (${placeholders}) AND encrypted = 0`)
-      .bind(...PUBLIC_DB_KEYS)
-      .all<{ key: string; value: string }>()
-    const values: Record<string, string> = {}
-    for (const row of res.results) {
-      if (typeof row.value === 'string' && row.value.trim()) {
-        values[row.key] = row.value.trim()
-      }
-    }
-    dbConfigCache.set(db, { expiresAt: now + ttlMs, values })
-    return values
-  } catch {
-    return {}
+  if (cached) {
+    if (cached.values && cached.expiresAt > now) return cached.values
+    if (cached.inflight) return cached.inflight
   }
+
+  let inflight: Promise<Record<string, string>> | undefined
+  inflight = (async () => {
+    try {
+      const placeholders = PUBLIC_DB_KEYS.map(() => '?').join(', ')
+      const res = await db
+        .prepare(`SELECT key, value FROM starter_runtime_config WHERE key IN (${placeholders}) AND encrypted = 0`)
+        .bind(...PUBLIC_DB_KEYS)
+        .all<{ key: string; value: string }>()
+      const values: Record<string, string> = {}
+      for (const row of res.results) {
+        if (typeof row.value === 'string' && row.value.trim()) {
+          values[row.key] = row.value.trim()
+        }
+      }
+      dbConfigCache.set(db, { expiresAt: nowMs() + ttlMs, values })
+      return values
+    } catch (error) {
+      if (isMissingRuntimeConfigTable(error)) {
+        const empty: Record<string, string> = {}
+        dbConfigCache.set(db, { expiresAt: nowMs() + NEGATIVE_TABLE_CACHE_TTL_MS, values: empty })
+        return empty
+      }
+      const current = dbConfigCache.get(db)
+      if (current?.inflight === inflight) dbConfigCache.delete(db)
+      return {}
+    }
+  })()
+
+  dbConfigCache.set(db, { expiresAt: Number.POSITIVE_INFINITY, inflight })
+  return inflight
 }
 
 export async function resolvePublicSiteConfig(

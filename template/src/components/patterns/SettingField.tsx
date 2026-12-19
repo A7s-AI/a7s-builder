@@ -16,6 +16,7 @@ export interface SettingFieldProps {
   readonly draftValue?: string | null
   readonly canPersist: boolean
   readonly hasMasterSecret: boolean
+  readonly ownerOnlyLocked?: boolean
   readonly requiredByEndpointKey?: string | null
   readonly locale?: 'en' | 'zh'
   readonly onChange: (key: string, value: string | null) => void
@@ -53,6 +54,7 @@ export function SettingField({
   draftValue,
   canPersist,
   hasMasterSecret,
+  ownerOnlyLocked = false,
   requiredByEndpointKey,
   locale = 'en',
   onChange,
@@ -63,7 +65,7 @@ export function SettingField({
   const zh = locale === 'zh'
 
   const isSecret = field.type === 'secret' || field.secret === true
-  const isLocked = field.readOnly === true || !canPersist || (isSecret && !hasMasterSecret)
+  const isLocked = field.readOnly === true || ownerOnlyLocked || !canPersist || (isSecret && !hasMasterSecret)
   const source = entry?.source ?? 'unset'
   const isDirty = draftValue !== undefined
 
@@ -109,20 +111,29 @@ export function SettingField({
               {zh ? '未保存' : 'Unsaved'}
             </Badge>
           ) : null}
+          {ownerOnlyLocked ? (
+            <Badge variant="outline" className="text-[10px]">
+              {zh ? '仅限站主' : 'Owner only'}
+            </Badge>
+          ) : null}
           {isLocked ? (
             <span
               title={
-                !canPersist
+                ownerOnlyLocked
                   ? zh
-                    ? '只读：未绑定 D1 数据库'
-                    : 'Read-only: D1 database not bound'
-                  : isSecret && !hasMasterSecret
+                    ? '仅站点所有者（super_admin）可修改支付网关敏感项'
+                    : 'Only the site owner (super_admin) can modify this payment setting'
+                  : !canPersist
                     ? zh
-                      ? '请先在密钥环境变量中配置 RUNTIME_CONFIG_MASTER_KEY（≥32 字符）'
-                      : 'Configure RUNTIME_CONFIG_MASTER_KEY (>=32 chars) to edit secrets'
-                    : zh
-                      ? '只读配置项'
-                      : 'Read-only setting'
+                      ? '只读：未绑定 D1 数据库'
+                      : 'Read-only: D1 database not bound'
+                    : isSecret && !hasMasterSecret
+                      ? zh
+                        ? '请先在密钥环境变量中配置 RUNTIME_CONFIG_MASTER_KEY（≥32 字符）'
+                        : 'Configure RUNTIME_CONFIG_MASTER_KEY (>=32 chars) to edit secrets'
+                      : zh
+                        ? '只读配置项'
+                        : 'Read-only setting'
               }
               className="inline-flex items-center text-muted-foreground"
             >

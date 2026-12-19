@@ -1,8 +1,10 @@
 import { AdminOperationError, type AdminDatabase, type AdminPrincipal } from '../admin/control-plane/contracts.ts'
 import type { AdminTimelineProvider, TimelineEvent, TimelineQuery } from '../kernel/contracts.ts'
+import { likeSearchPattern } from '../lib/sql-like.ts'
 import { owner, scopeGuard, type AccountContext } from './accounts.ts'
 import { catalog, mode, type BillingEnv, type Mode, type Product } from './billing.ts'
 import { chunkByD1Params } from './d1-chunk.ts'
+import { DEFAULT_SUBSCRIPTION_GROUP, findSubscriptionConflict, listAccountSubscriptionStates, resolveSubscriptionGroup } from './billing/subscription-guard.ts'
 import { CommerceError, now, sql, type Database, type Statement } from './db.ts'
 
 export interface RedeemEnv extends BillingEnv {
@@ -301,8 +303,8 @@ export async function listRedeemBatches(
     params.push(query.status)
   }
   if (query.search?.trim()) {
-    const pattern = `%${query.search.trim()}%`
-    where.push('(b.batch_no LIKE ? OR b.name LIKE ? OR COALESCE(b.plan_sku, \'\') LIKE ?)')
+    const pattern = likeSearchPattern(query.search)
+    where.push("(b.batch_no LIKE ? ESCAPE '\\' OR b.name LIKE ? ESCAPE '\\' OR COALESCE(b.plan_sku, '') LIKE ? ESCAPE '\\')")
     params.push(pattern, pattern, pattern)
   }
   const whereSql = where.join(' AND ')
@@ -396,8 +398,8 @@ export async function listRedeemCodes(
     params.push(query.status)
   }
   if (query.search?.trim()) {
-    const pattern = `%${query.search.trim().toUpperCase()}%`
-    where.push('(c.code LIKE ? OR c.batch_no LIKE ?)')
+    const pattern = likeSearchPattern(query.search.toUpperCase())
+    where.push("(c.code LIKE ? ESCAPE '\\' OR c.batch_no LIKE ? ESCAPE '\\')")
     params.push(pattern, pattern)
   }
   const whereSql = where.join(' AND ')
@@ -512,6 +514,7 @@ export async function exportRedeemCodesCsv(
   env: RedeemEnv,
   environment: Mode,
   query: { batchNo?: string; status?: 'available' | 'redeemed' | 'disabled' | 'revoked' },
+  principal?: AdminPrincipal,
 ): Promise<{ filename: string; csv: string; count: number }> {
   const where: string[] = ['b.environment = ?']
   const params: unknown[] = [environment]
@@ -597,6 +600,26 @@ export async function exportRedeemCodesCsv(
   }
 
   const suffix = query.batchNo?.trim() ? query.batchNo.trim().replace(/[^A-Za-z0-9_-]/g, '') : 'all'
+  if (principal) {
+    await db
+      .prepare(
+        `INSERT INTO starter_admin_audit(id, actor, action, target_type, target_id, detail, created)
+         VALUES (?, ?, 'redeem_codes_export', 'redeem_batch', ?, ?, ?)`,
+      )
+      .bind(
+        crypto.randomUUID(),
+        principal.actorId,
+        query.batchNo?.trim() || 'all',
+        JSON.stringify({
+          batchNo: query.batchNo?.trim() ?? null,
+          status: query.status ?? null,
+          count: rows.results.length,
+          environment,
+        }),
+        now(),
+      )
+      .run()
+  }
   return {
     filename: `redeem-codes-${suffix}.csv`,
     csv: lines.join('\n') + '\n',
@@ -650,8 +673,8 @@ export async function listAdminRedeemRecords(
     params.push(query.status)
   }
   if (query.search?.trim()) {
-    const pattern = `%${query.search.trim()}%`
-    where.push('(r.code LIKE ? OR r.batch_no LIKE ? OR r.account_id LIKE ? OR r.user_id LIKE ?)')
+    const pattern = likeSearchPattern(query.search)
+    where.push("(r.code LIKE ? ESCAPE '\\' OR r.batch_no LIKE ? ESCAPE '\\' OR r.account_id LIKE ? ESCAPE '\\' OR r.user_id LIKE ? ESCAPE '\\')")
     params.push(pattern, pattern, pattern, pattern)
   }
   const whereSql = where.join(' AND ')
@@ -751,8 +774,14 @@ export async function redeemCodeForAccount(
   }
 
   const guard = scopeGuard(context)
-  const scopeOk = await sql(db, `SELECT 1 WHERE ${guard.condition}`, ...guard.values).first()
-  if (!scopeOk) throw new CommerceError('scope_changed', 409)
+  const userState = await sql(
+    db,
+    `SELECT email_verified FROM starter_users WHERE id = ? AND ${guard.condition}`,
+    context.userId,
+    ...guard.values,
+  ).first<{ email_verified: number }>()
+  if (!userState) throw new CommerceError('scope_changed', 409)
+  if (userState.email_verified !== 1) throw new CommerceError('email_unverified', 403)
 
   let codeRow = await sql(
     db,
@@ -936,7 +965,7 @@ export async function redeemCodeForAccount(
     try {
       await db.batch(stmts)
     } catch (error) {
-      throw mapRedeemBatchError(error)
+      throw await resolveRedeemBatchError(db, error, codeRow.code, environment, nowEpoch)
     }
 
     return {
@@ -954,247 +983,268 @@ export async function redeemCodeForAccount(
   }
 
   // Subscription plan redeem code:
-  // - Block if account has an active subscription on a different SKU.
-  // - Seamlessly extend same-SKU active subscription (external or direct/redeem) without overlapping windows.
+  // - Block if account has an active/non-ended external paid subscription or a conflicting SKU.
+  // - Seamlessly extend same-SKU active internal subscription with CAS retry on concurrent extension.
   const planSku = codeRow.planSku!
   const durationDays = codeRow.durationDays!
-  const product = catalog(env).products.find(item => item.sku === planSku && item.kind === 'subscription')
+  const catalogProducts = catalog(env).products
+  const product = catalogProducts.find(item => item.sku === planSku && item.kind === 'subscription')
   const currency = product?.currency ?? 'USD'
   const feature = codeRow.planFeature ?? product?.feature ?? null
   const grantedUnits = codeRow.credits > 0 ? codeRow.credits : (product?.units ?? 0)
-
-  const activeSubs = await sql(
-    db,
-    `SELECT o.id AS orderId, o.provider, o.sku, COALESCE(o.subscription_status, 'active') AS subscriptionStatus,
-              MAX(w.expires_at) AS maxExpires
-       FROM starter_orders o
-       JOIN starter_active_service_windows w ON w.order_id = o.id
-      WHERE o.account_id = ?
-        AND o.environment = ?
-        AND o.kind = 'subscription'
-        AND COALESCE(o.subscription_status, 'active') NOT IN ('paused', 'ended')
-        AND w.status = 'active'
-        AND w.expires_at > ?
-      GROUP BY o.id, o.provider, o.sku`,
-    context.accountId,
-    environment,
-    nowEpoch,
-  ).all<{ orderId: string; provider: string; sku: string; subscriptionStatus: string; maxExpires: number }>()
-
-  const paidConflict = activeSubs.results.find(
-    sub =>
-      sub.sku === planSku &&
-      sub.provider !== 'redeem' &&
-      sub.provider !== 'admin' &&
-      (sub.subscriptionStatus === 'active' || sub.subscriptionStatus === 'past_due'),
-  )
-  if (paidConflict) {
-    throw new CommerceError('redeem_paid_subscription_conflict', 409)
-  }
-
-  const conflictingSub = activeSubs.results.find(sub => sub.sku !== planSku)
-  if (conflictingSub) {
-    throw new CommerceError('redeem_plan_conflict', 409)
-  }
-
-  const sameSkuSubs = activeSubs.results.filter(sub => sub.sku === planSku)
-  const maxActiveExpires = sameSkuSubs.reduce((max, item) => Math.max(max, Number(item.maxExpires ?? 0)), 0)
-  const extended = maxActiveExpires > nowEpoch
-  const periodStarts = extended ? maxActiveExpires : nowEpoch
-  const periodExpires = periodStarts + durationDays * 86400
   const subscriptionRef = buildRedeemSubscriptionRef(context.accountId, planSku)
+  const planGroup = product?.subscriptionGroup?.trim() || DEFAULT_SUBSCRIPTION_GROUP
 
-  const existingRedeemOrder = await sql(
-    db,
-    `SELECT id
-       FROM starter_orders
-      WHERE account_id = ?
-        AND environment = ?
-        AND provider = 'redeem'
-        AND subscription_ref = ?
-      LIMIT 1`,
-    context.accountId,
-    environment,
-    subscriptionRef,
-  ).first<{ id: string }>()
+  const maxAttempts = 3
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    const allStates = await listAccountSubscriptionStates(db, context.accountId, environment, nowEpoch)
+    const conflict = findSubscriptionConflict(
+      allStates,
+      { sku: planSku, subscriptionGroup: planGroup, catalogProducts, mode: 'redeem', nowSec: nowEpoch },
+      catalogProducts,
+    )
+    if (conflict) throw new CommerceError(conflict.code, 409)
 
-  const orderId = existingRedeemOrder?.id ?? `redeem-sub-${recordId}`
-  const cycleRef = `redeem:${periodStarts}:${recordId.slice(0, 8)}`
-  const stmts: Statement[] = [
-    sql(
+    const activeSubsList = allStates.filter(
+      sub => !sub.isOpenCheckout && resolveSubscriptionGroup(catalogProducts, sub.sku) === planGroup,
+    )
+    const sameSkuSubs = activeSubsList.filter(sub => sub.sku === planSku)
+    const maxActiveExpires = sameSkuSubs.reduce((max, item) => Math.max(max, Number(item.maxExpires ?? 0)), 0)
+    const extended = maxActiveExpires > nowEpoch
+    const periodStarts = extended ? maxActiveExpires : nowEpoch
+    const periodExpires = periodStarts + durationDays * 86400
+    const observedAtMs = Date.now()
+
+    const existingRedeemOrder = await sql(
       db,
-      `UPDATE starter_redeem_codes
-          SET status = 'redeemed',
-              redeemed_by_user_id = ?,
-              redeemed_account_id = ?,
-              redeemed_at = ?
-        WHERE code = ?
-          AND status = 'available'
-          AND EXISTS (
-            SELECT 1 FROM starter_redeem_batches b
-             WHERE b.batch_no = starter_redeem_codes.batch_no
-               AND b.status = 'active'
-               AND b.environment = ?
-               AND (b.code_expires_at IS NULL OR b.code_expires_at > ?)
-          )`,
-      context.userId,
+      `SELECT id, revision
+         FROM starter_orders
+        WHERE account_id = ?
+          AND environment = ?
+          AND provider = 'redeem'
+          AND subscription_ref = ?
+        LIMIT 1`,
       context.accountId,
-      nowEpoch,
-      codeRow.code,
       environment,
-      nowEpoch,
-    ),
-  ]
+      subscriptionRef,
+    ).first<{ id: string; revision: number }>()
 
-  if (existingRedeemOrder) {
-    stmts.push(
+    const orderId = existingRedeemOrder?.id ?? `redeem-sub-${recordId}`
+    const cycleRef = `redeem:${periodStarts}:${recordId.slice(0, 8)}`
+    const stmts: Statement[] = [
       sql(
         db,
-        `UPDATE starter_orders
-            SET status = 'paid',
-                subscription_status = 'active',
-                subscription_checked = ?
-          WHERE id = ?`,
-        nowEpoch,
-        orderId,
-      ),
-    )
-  } else {
-    stmts.push(
-      sql(
-        db,
-        `INSERT INTO starter_orders(
-           id, account_id, buyer_id, request_key, provider, environment, sku,
-           product_ref, kind, units, feature, minor_amount, currency, status,
-           created, subscription_ref, subscription_status, subscription_checked
-         ) VALUES (?, ?, ?, ?, 'redeem', ?, ?, ?, 'subscription', ?, ?, 0, ?, 'paid', ?, ?, 'active', ?)`,
-        orderId,
-        context.accountId,
+        `UPDATE starter_redeem_codes
+            SET status = 'redeemed',
+                redeemed_by_user_id = ?,
+                redeemed_account_id = ?,
+                redeemed_at = ?
+          WHERE code = ?
+            AND status = 'available'
+            AND EXISTS (
+              SELECT 1 FROM starter_redeem_batches b
+               WHERE b.batch_no = starter_redeem_codes.batch_no
+                 AND b.status = 'active'
+                 AND b.environment = ?
+                 AND (b.code_expires_at IS NULL OR b.code_expires_at > ?)
+            )`,
         context.userId,
-        `redeem-${recordId}`,
-        environment,
-        planSku,
-        `redeem:${planSku}`,
-        grantedUnits,
-        feature,
-        currency,
+        context.accountId,
         nowEpoch,
-        subscriptionRef,
+        codeRow.code,
+        environment,
         nowEpoch,
       ),
-    )
-  }
+    ]
 
-  stmts.push(
-    sql(
-      db,
-      `INSERT INTO starter_charges(
-         id, order_id, provider, environment, payment_ref, cycle_ref,
-         minor_amount, currency, period_start, period_end, feature, units, subscription_ref
-       ) VALUES (?, ?, 'redeem', ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
-      chargeId,
-      orderId,
-      environment,
-      `redeem-pay-${recordId}`,
-      cycleRef,
-      currency,
-      periodStarts,
-      periodExpires,
-      feature,
-      grantedUnits,
-      subscriptionRef,
-    ),
-    sql(
-      db,
-      `INSERT INTO starter_subscription_periods(
-         order_id, subscription_ref, cycle_ref, starts, expires, observed_at, source_event_ref
-       ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      orderId,
-      subscriptionRef,
-      cycleRef,
-      periodStarts,
-      periodExpires,
-      nowEpoch,
-      `redeem:${recordId}`,
-    ),
-    sql(
-      db,
-      `INSERT INTO starter_active_service_windows(
-         id, order_id, charge_id, cycle_ref, starts_at, expires_at, status, created_at
-       ) VALUES (?, ?, ?, ?, ?, ?, 'active', ?)`,
-      chargeId,
-      orderId,
-      chargeId,
-      cycleRef,
-      periodStarts,
-      periodExpires,
-      nowEpoch,
-    ),
-  )
+    if (existingRedeemOrder) {
+      stmts.push(
+        sql(
+          db,
+          `UPDATE starter_orders
+              SET status = 'paid',
+                  subscription_status = 'active',
+                  subscription_checked = ?,
+                  revision = ?
+            WHERE id = ?`,
+          observedAtMs,
+          Number(existingRedeemOrder.revision ?? 0) + 1,
+          orderId,
+        ),
+      )
+    } else {
+      stmts.push(
+        sql(
+          db,
+          `INSERT INTO starter_orders(
+             id, account_id, buyer_id, request_key, provider, environment, sku,
+             product_ref, kind, units, feature, minor_amount, currency, status,
+             created, subscription_ref, subscription_status, subscription_checked
+           ) VALUES (?, ?, ?, ?, 'redeem', ?, ?, ?, 'subscription', ?, ?, 0, ?, 'paid', ?, ?, 'active', ?)`,
+          orderId,
+          context.accountId,
+          context.userId,
+          `redeem-${recordId}`,
+          environment,
+          planSku,
+          `redeem:${planSku}`,
+          grantedUnits,
+          feature,
+          currency,
+          nowEpoch,
+          subscriptionRef,
+          observedAtMs,
+        ),
+      )
+    }
 
-  if (grantedUnits > 0) {
-    // DB trigger starter_grant_batch automatically records the grant in starter_credit_ledger.
     stmts.push(
       sql(
         db,
-        `INSERT INTO starter_credit_batches(id, account_id, units, starts, expires)
-         VALUES (?, ?, ?, ?, ?)`,
+        `INSERT INTO starter_charges(
+           id, order_id, provider, environment, payment_ref, cycle_ref,
+           minor_amount, currency, period_start, period_end, feature, units, subscription_ref
+         ) VALUES (?, ?, 'redeem', ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
         chargeId,
-        context.accountId,
-        grantedUnits,
+        orderId,
+        environment,
+        `redeem-pay-${recordId}`,
+        cycleRef,
+        currency,
         periodStarts,
         periodExpires,
+        feature,
+        grantedUnits,
+        subscriptionRef,
+      ),
+      sql(
+        db,
+        `INSERT INTO starter_subscription_periods(
+           order_id, subscription_ref, cycle_ref, starts, expires, observed_at, source_event_ref
+         ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        orderId,
+        subscriptionRef,
+        cycleRef,
+        periodStarts,
+        periodExpires,
+        observedAtMs,
+        `redeem:${recordId}`,
+      ),
+      sql(
+        db,
+        `INSERT INTO starter_active_service_windows(
+           id, order_id, charge_id, cycle_ref, starts_at, expires_at, status, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, 'active', ?)`,
+        chargeId,
+        orderId,
+        chargeId,
+        cycleRef,
+        periodStarts,
+        periodExpires,
+        nowEpoch,
       ),
     )
-  }
 
-  stmts.push(
-    sql(
-      db,
-      `INSERT INTO starter_redeem_records(
-         id, batch_no, code, user_id, account_id, account_kind, kind,
-         order_id, charge_id, credits_granted, plan_sku, period_starts, period_expires,
-         status, created_at
-       ) VALUES (?, ?, ?, ?, ?, ?, 'subscription', ?, ?, ?, ?, ?, ?, 'applied', ?)`,
-      recordId,
-      codeRow.batchNo,
-      codeRow.code,
-      context.userId,
-      context.accountId,
-      context.kind,
-      orderId,
-      chargeId,
-      grantedUnits,
-      planSku,
-      periodStarts,
-      periodExpires,
-      nowEpoch,
-    ),
-  )
+    if (grantedUnits > 0) {
+      // DB trigger starter_grant_batch automatically records the grant in starter_credit_ledger.
+      stmts.push(
+        sql(
+          db,
+          `INSERT INTO starter_credit_batches(id, account_id, units, starts, expires)
+           VALUES (?, ?, ?, ?, ?)`,
+          chargeId,
+          context.accountId,
+          grantedUnits,
+          periodStarts,
+          periodExpires,
+        ),
+      )
+    }
 
-  try {
-    await db.batch(stmts)
-  } catch (error) {
-    throw mapRedeemBatchError(error)
-  }
+    stmts.push(
+      sql(
+        db,
+        `INSERT INTO starter_redeem_records(
+           id, batch_no, code, user_id, account_id, account_kind, kind,
+           order_id, charge_id, credits_granted, plan_sku, period_starts, period_expires,
+           status, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, 'subscription', ?, ?, ?, ?, ?, ?, 'applied', ?)`,
+        recordId,
+        codeRow.batchNo,
+        codeRow.code,
+        context.userId,
+        context.accountId,
+        context.kind,
+        orderId,
+        chargeId,
+        grantedUnits,
+        planSku,
+        periodStarts,
+        periodExpires,
+        nowEpoch,
+      ),
+    )
 
-  return {
-    recordId,
-    code: codeRow.code,
-    batchNo: codeRow.batchNo,
-    batchName: codeRow.batchName,
-    kind: 'subscription',
-    creditsGranted: grantedUnits,
-    planSku,
-    periodStarts,
-    periodExpires,
-    extended,
+    try {
+      await db.batch(stmts)
+      return {
+        recordId,
+        code: codeRow.code,
+        batchNo: codeRow.batchNo,
+        batchName: codeRow.batchName,
+        kind: 'subscription',
+        creditsGranted: grantedUnits,
+        planSku,
+        periodStarts,
+        periodExpires,
+        extended,
+      }
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : ''
+      const retryable =
+        msg.includes('order_revision_conflict') ||
+        msg.includes('overlapping_service_period') ||
+        msg.includes('overlapping_subscription_period') ||
+        /UNIQUE constraint failed.*starter_orders\.subscription_ref/i.test(msg)
+      if (attempt < maxAttempts - 1 && retryable) {
+        continue
+      }
+      throw await resolveRedeemBatchError(db, error, codeRow.code, environment, nowEpoch)
+    }
   }
+  throw new CommerceError('commerce_retry', 503)
 }
 
-function mapRedeemBatchError(error: unknown): CommerceError {
+async function resolveRedeemBatchError(
+  db: Database,
+  error: unknown,
+  code: string,
+  environment: Mode,
+  nowEpoch: number,
+): Promise<CommerceError> {
   const message = error instanceof Error ? error.message : ''
   if (message.includes('redeem_code_unavailable')) {
+    try {
+      const state = await sql(
+        db,
+        `SELECT c.status AS codeStatus, b.status AS batchStatus, b.code_expires_at AS codeExpiresAt
+           FROM starter_redeem_codes c
+           JOIN starter_redeem_batches b ON b.batch_no = c.batch_no
+          WHERE c.code = ? AND b.environment = ?`,
+        code,
+        environment,
+      ).first<{ codeStatus: string; batchStatus: string; codeExpiresAt: number | null }>()
+      if (state) {
+        if (state.batchStatus !== 'active' || state.codeStatus === 'disabled' || state.codeStatus === 'revoked') {
+          return new CommerceError('redeem_code_disabled', 409)
+        }
+        if (state.codeExpiresAt !== null && state.codeExpiresAt <= Math.max(nowEpoch, now())) {
+          return new CommerceError('redeem_code_expired', 409)
+        }
+      }
+    } catch {
+      // Fall back to redeem_code_used if state lookup fails.
+    }
     return new CommerceError('redeem_code_used', 409)
   }
   if (/UNIQUE constraint failed.*starter_redeem_records\.(batch_no|code)/i.test(message)) {
@@ -1273,20 +1323,13 @@ export async function revokeRedeemRecord(
 
   const auditId = crypto.randomUUID()
   const stmts = []
-  let reclaimedCredits = 0
   let revokedWindows = 0
   let stoppedOnInUseWindow = false
 
   if (record.kind === 'credits') {
-    const balance = await db
-      .prepare('SELECT available, spent, held FROM starter_batch_balance WHERE id = ?')
-      .bind(record.chargeId)
-      .first<{ available: number; spent: number; held: number }>()
-    // Trigger starter_reclaim_batch releases unsettled held tasks and writes (units - spent) = (available + held)
-    // to starter_credit_ledger, so record the exact same total reclaimed credits.
-    reclaimedCredits = Math.max(0, Number(balance?.available ?? 0) + Number(balance?.held ?? 0))
-
     // Gate every side-effect statement on status = 'applied' so concurrent double-revokes are strict no-ops.
+    // Trigger starter_reclaim_batch atomically writes the exact (units - spent) reclaim row in starter_credit_ledger,
+    // sets revoked = 1, and releases unsettled held tasks.
     stmts.push(
       db
         .prepare(
@@ -1350,15 +1393,16 @@ export async function revokeRedeemRecord(
 
     if (targetWin) {
       const targetInUse = Number(targetWin.spent) > 0 || Number(targetWin.held) > 0
-      if (!targetInUse) {
-        reclaimedCredits += Math.max(0, Number(targetWin.units) - Number(targetWin.spent))
-        revokedWindows += 1
-        stmts.push(
-          db
-            .prepare(`UPDATE starter_charges SET refunded = 1 WHERE id = ? AND refunded = 0 AND ${appliedGuard}`)
-            .bind(targetWin.chargeId, record.id),
-        )
+      revokedWindows += 1
+      // Always converge charge + credit batch + service window through starter_reclaim_batch trigger
+      // so no torn active features or manual reclaim ledger rows are left behind.
+      stmts.push(
+        db
+          .prepare(`UPDATE starter_charges SET refunded = 1 WHERE id = ? AND refunded = 0 AND ${appliedGuard}`)
+          .bind(targetWin.chargeId, record.id),
+      )
 
+      if (!targetInUse) {
         // Shift subsequent contiguous unused windows in the same chain left to close the revoked period.
         const shiftSec = Math.max(0, Number(targetWin.expiresAt) - Number(targetWin.startsAt))
         let expectedStart = Number(targetWin.expiresAt)
@@ -1385,29 +1429,8 @@ export async function revokeRedeemRecord(
           }
         }
       } else {
-        // Preserve an in-use service window while reclaiming its unused credits and releasing held tasks
-        // in the exact same ledger order as starter_reclaim_batch.
+        // Do not shift subsequent windows when the revoked period was already partially consumed.
         stoppedOnInUseWindow = true
-        reclaimedCredits = Math.max(0, Number(targetWin.units) - Number(targetWin.spent))
-        stmts.push(
-          db
-            .prepare(
-              `INSERT INTO starter_credit_ledger(batch_id, task_id, action, units, created)
-               SELECT ?, '', 'reclaim', ?, ?
-                WHERE ${appliedGuard}
-                  AND NOT EXISTS (SELECT 1 FROM starter_credit_ledger l WHERE l.batch_id = ? AND l.task_id = '' AND l.action = 'reclaim')`,
-            )
-            .bind(targetWin.chargeId, reclaimedCredits, nowEpoch, record.id, targetWin.chargeId),
-          db
-            .prepare(`UPDATE starter_credit_batches SET revoked = 1 WHERE id = ? AND revoked = 0 AND ${appliedGuard}`)
-            .bind(targetWin.chargeId, record.id),
-          db
-            .prepare(
-              `UPDATE starter_tasks SET state = 'released', completed = ?
-                WHERE state = 'held' AND id IN (SELECT task_id FROM starter_holds WHERE batch_id = ?) AND ${appliedGuard}`,
-            )
-            .bind(nowEpoch, targetWin.chargeId, record.id),
-        )
       }
     }
 
@@ -1426,6 +1449,11 @@ export async function revokeRedeemRecord(
     )
   }
 
+  // Read exact reclaimed credits directly from starter_credit_ledger populated by starter_reclaim_batch
+  // inside the same atomic batch (eliminating any stale JS pre-read race).
+  const reclaimedSubquery =
+    "COALESCE((SELECT l.units FROM starter_credit_ledger l WHERE l.batch_id = ? AND l.action = 'reclaim'), 0)"
+
   // Run guarded code-status update and guarded audit insert BEFORE flipping record.status -> 'revoked'
   // so a concurrent second revoke sees 0 matching applied rows, writes zero duplicate audit entries, and returns 409.
   stmts.push(
@@ -1443,23 +1471,32 @@ export async function revokeRedeemRecord(
     db
       .prepare(
         `INSERT INTO starter_admin_audit(id, actor, action, target_type, target_id, detail, created)
-         SELECT ?, ?, 'redeem_record_revoke', 'redeem_record', ?, ?, ?
+         SELECT ?, ?, 'redeem_record_revoke', 'redeem_record', ?,
+                json_object(
+                  'code', ?,
+                  'batchNo', ?,
+                  'accountId', ?,
+                  'kind', ?,
+                  'reclaimedCredits', ${reclaimedSubquery},
+                  'revokedWindows', ?,
+                  'stoppedOnInUseWindow', CASE WHEN ? = 1 THEN json('true') ELSE json('false') END,
+                  'reason', ?
+                ),
+                ?
           WHERE EXISTS (SELECT 1 FROM starter_redeem_records WHERE id = ? AND status = 'applied')`,
       )
       .bind(
         auditId,
         principal.actorId,
         record.id,
-        JSON.stringify({
-          code: record.code,
-          batchNo: record.batchNo,
-          accountId: record.accountId,
-          kind: record.kind,
-          reclaimedCredits,
-          revokedWindows,
-          stoppedOnInUseWindow,
-          reason,
-        }),
+        record.code,
+        record.batchNo,
+        record.accountId,
+        record.kind,
+        record.chargeId,
+        revokedWindows,
+        stoppedOnInUseWindow ? 1 : 0,
+        reason,
         nowEpoch,
         record.id,
       ),
@@ -1473,17 +1510,35 @@ export async function revokeRedeemRecord(
                 revoked_at = ?,
                 revoked_by = ?,
                 revoke_reason = ?,
-                reclaimed_credits = ?
+                reclaimed_credits = ${reclaimedSubquery}
           WHERE id = ? AND status = 'applied'`,
       )
-      .bind(nowEpoch, principal.actorId, reason, reclaimedCredits, record.id),
+      .bind(nowEpoch, principal.actorId, reason, record.chargeId, record.id),
   )
 
-  const batchResults = await db.batch<{ meta?: { changes?: number } }>(stmts)
+  let batchResults: Array<{ meta?: { changes?: number } }>
+  try {
+    batchResults = await db.batch<{ meta?: { changes?: number } }>(stmts)
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('batch_in_use_cannot_revise')) {
+      throw new AdminOperationError(
+        'batch_in_use_retry',
+        'A subsequent service window became active while revoking; please retry.',
+        409,
+      )
+    }
+    throw error
+  }
   const updatedRows = Number(batchResults[recordUpdateIndex]?.meta?.changes ?? 0)
   if (updatedRows === 0) {
     throw new AdminOperationError('already_revoked', 'Redeem record is already revoked', 409)
   }
+
+  const persisted = await db
+    .prepare('SELECT reclaimed_credits AS reclaimedCredits FROM starter_redeem_records WHERE id = ?')
+    .bind(record.id)
+    .first<{ reclaimedCredits: number }>()
+  const reclaimedCredits = Number(persisted?.reclaimedCredits ?? 0)
 
   return {
     ok: true,

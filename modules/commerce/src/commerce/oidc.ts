@@ -40,6 +40,8 @@ function encodeBase64Url(buffer: ArrayBuffer): string {
 export class JwksCache {
   private readonly jwksUri: string
   private entry: JwksCacheEntry | null = null
+  private inflight: Promise<OidcJwk[]> | null = null
+  private lastForcedRefreshAt = 0
 
   constructor(jwksUri: string) {
     this.jwksUri = jwksUri
@@ -47,26 +49,41 @@ export class JwksCache {
 
   clear(): void {
     this.entry = null
+    this.inflight = null
+    this.lastForcedRefreshAt = 0
   }
 
   async fetchKeys(forceRefresh = false, currentEpoch = now()): Promise<OidcJwk[]> {
     if (!forceRefresh && this.entry && currentEpoch < this.entry.expiresAt) {
       return this.entry.keys
     }
-    const response = await fetch(this.jwksUri, {
-      redirect: 'error',
-      signal: AbortSignal.timeout(8000),
-    })
-    if (!response.ok) throw new CommerceError('invalid_link', 401)
-    const payload = (await response.json()) as { keys?: OidcJwk[] }
-    if (!Array.isArray(payload.keys)) throw new CommerceError('invalid_link', 401)
-    const ttl = parseCacheControlMaxAge(response.headers.get('Cache-Control'))
-    this.entry = {
-      keys: payload.keys,
-      expiresAt: currentEpoch + ttl,
-      fetchedAt: currentEpoch,
+    if (forceRefresh && this.entry && currentEpoch - this.lastForcedRefreshAt < 30) {
+      return this.entry.keys
     }
-    return this.entry.keys
+    if (this.inflight) {
+      return this.inflight
+    }
+    const work = (async () => {
+      if (forceRefresh) this.lastForcedRefreshAt = currentEpoch
+      const response = await fetch(this.jwksUri, {
+        redirect: 'error',
+        signal: AbortSignal.timeout(8000),
+      })
+      if (!response.ok) throw new CommerceError('invalid_link', 401)
+      const payload = (await response.json()) as { keys?: OidcJwk[] }
+      if (!Array.isArray(payload.keys)) throw new CommerceError('invalid_link', 401)
+      const ttl = parseCacheControlMaxAge(response.headers.get('Cache-Control'))
+      this.entry = {
+        keys: payload.keys,
+        expiresAt: currentEpoch + ttl,
+        fetchedAt: currentEpoch,
+      }
+      return this.entry.keys
+    })().finally(() => {
+      if (this.inflight === work) this.inflight = null
+    })
+    this.inflight = work
+    return work
   }
 
   async resolveSigningKey(kid: string, alg: 'RS256' = 'RS256'): Promise<OidcJwk | undefined> {

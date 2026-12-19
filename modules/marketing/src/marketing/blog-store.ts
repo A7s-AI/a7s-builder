@@ -1,4 +1,5 @@
 import { AdminOperationError, type AdminDatabase, type AdminPrincipal } from '../admin/control-plane/contracts.ts'
+import { likeSearchPattern } from '../lib/sql-like.ts'
 import type { BlogPost } from './content.ts'
 
 async function readStaticBlogPosts(): Promise<readonly BlogPost[]> {
@@ -280,8 +281,8 @@ export async function listBlogPostsAdmin(
         params.push(input.categoryId)
       }
       if (input.search?.trim()) {
-        const like = `%${input.search.trim().slice(0, 120)}%`
-        conditions.push('(p.title LIKE ? OR p.slug LIKE ? OR p.summary LIKE ?)')
+        const like = likeSearchPattern(input.search)
+        conditions.push("(p.title LIKE ? ESCAPE '\\' OR p.slug LIKE ? ESCAPE '\\' OR p.summary LIKE ? ESCAPE '\\')")
         params.push(like, like, like)
       }
       const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
@@ -295,7 +296,7 @@ export async function listBlogPostsAdmin(
              LEFT JOIN starter_blog_categories c ON c.id = p.category_id
              ${where}
             ORDER BY p.updated_at DESC, p.id DESC
-            LIMIT 200`,
+            LIMIT 5000`,
         )
         .bind(...params)
         .all<{
@@ -417,7 +418,7 @@ export async function getBlogPostAdmin(db: AdminDatabase | null, id: string): Pr
       createdAt: ts,
       updatedAt: ts,
       bodyMarkdown: post.markdown?.trim() ? post.markdown : post.summary,
-      coverUrl: null,
+      coverUrl: post.coverImage ?? null,
       readOnlyStatic: true,
     }
   }

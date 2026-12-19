@@ -196,6 +196,18 @@ export async function fetchOperations(slug, { storePath = defaultStorePath(), fe
   return data
 }
 
+const READ_OPERATION_SUFFIX_RE =
+  /(?:^|[._])(?:list|get|detail|summary|stats|health|timeline|overview|history|audit|whoami|sources|read|metrics|status|search|snapshot|catalog)$/i
+
+export function isLikelyReadOperation(operation) {
+  const op = String(operation ?? '').trim()
+  if (!op) return false
+  if (/^(?:analytics|system|health)\./i.test(op) && !/\.(?:update|write|delete|reset|test|set|create|revoke|ban|unban|adjust|refund|resolve|grant|retry|cancel|reply|toggle|export)$/i.test(op)) {
+    return true
+  }
+  return READ_OPERATION_SUFFIX_RE.test(op)
+}
+
 export async function callOperation(
   slug,
   operation,
@@ -203,7 +215,8 @@ export async function callOperation(
 ) {
   const site = await getSiteConfig(slug, storePath)
   const headers = { 'X-A7s-Channel': 'cli' }
-  const effectiveKey = idempotencyKey || (autoKey ? `cli-${randomUUID()}` : undefined)
+  const shouldAutoKey = autoKey && !isLikelyReadOperation(operation)
+  const effectiveKey = idempotencyKey || (shouldAutoKey ? `cli-${randomUUID()}` : undefined)
   if (effectiveKey) {
     if (!IDEMPOTENCY_PATTERN.test(effectiveKey)) {
       throw new Error('Idempotency key must match /^[A-Za-z0-9_.:-]{8,128}$/.')

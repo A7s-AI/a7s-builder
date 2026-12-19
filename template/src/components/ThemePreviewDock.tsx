@@ -1,5 +1,6 @@
-import { Check, ChevronUp, Copy, Moon, Palette, RotateCcw, Sun } from 'lucide-react'
+import { Check, ChevronUp, Copy, Minimize2, Moon, Palette, RotateCcw, Sun } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
+import { usePublicSiteConfig } from '../kernel/public-config-context'
 import { cn } from '../lib/cn'
 import { officialDemo, siteTheme } from '../studio/site'
 import {
@@ -23,11 +24,16 @@ import {
  * Strictly zero-DOM in production builds (unless `site.config.json` sets `theme.previewDock: true`)
  * and permanently disabled for `officialDemo: true`.
  */
+const DOCK_COLLAPSED_STORAGE_KEY = 'a7s.theme.dock.collapsed'
+
 export function ThemePreviewDock() {
   const enabled = !officialDemo && (import.meta.env.DEV || siteTheme.previewDock === true)
+  const publicConfig = usePublicSiteConfig()
+  const avoidSupportChat = publicConfig.supportChatProvider !== 'none'
   const [mounted, setMounted] = useState(false)
   const [isAdminRoute, setIsAdminRoute] = useState(false)
   const [expanded, setExpanded] = useState(false)
+  const [collapsed, setCollapsed] = useState(false)
   const [preset, setPreset] = useState<ThemePresetId>(() => normalizePreset(siteTheme.preset, 'vercel'))
   const [scheme, setScheme] = useState<'light' | 'dark'>('light')
   const [copied, setCopied] = useState(false)
@@ -35,6 +41,13 @@ export function ThemePreviewDock() {
   useEffect(() => {
     if (!enabled) return
     setMounted(true)
+    try {
+      if (window.sessionStorage?.getItem(DOCK_COLLAPSED_STORAGE_KEY) === '1') {
+        setCollapsed(true)
+      }
+    } catch {
+      // sessionStorage may be unavailable in restricted contexts.
+    }
 
     const sync = () => {
       const domPreset = document.documentElement.dataset.preset
@@ -146,12 +159,26 @@ export function ThemePreviewDock() {
     }
   }
 
+  function setDockCollapsed(next: boolean) {
+    setCollapsed(next)
+    if (next) setExpanded(false)
+    try {
+      if (next) window.sessionStorage?.setItem(DOCK_COLLAPSED_STORAGE_KEY, '1')
+      else window.sessionStorage?.removeItem(DOCK_COLLAPSED_STORAGE_KEY)
+    } catch {
+      // Ignore storage failures.
+    }
+  }
+
   return (
     <aside
       aria-label="Live theme preview dock"
-      className="fixed right-4 bottom-4 z-40 flex flex-col items-end gap-2 print:hidden"
+      className={cn(
+        'fixed bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 flex flex-col gap-2 print:hidden',
+        avoidSupportChat ? 'left-4 right-auto items-start' : 'right-4 items-end',
+      )}
     >
-      {expanded ? (
+      {expanded && !collapsed ? (
         <div className="w-72 max-w-[calc(100vw-2rem)] rounded-[var(--radius-card)] bg-popover/95 p-3 text-popover-foreground shadow-xl ring-1 ring-foreground/12 backdrop-blur-xl">
           <div className="mb-2 flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-foreground">DESIGN.md Live Preview</span>
@@ -177,7 +204,7 @@ export function ThemePreviewDock() {
                 >
                   <span
                     aria-hidden="true"
-                    className="inline-flex size-4 shrink-0 items-center justify-center rounded-full ring-1 ring-black/20"
+                    className="inline-flex size-4 shrink-0 items-center justify-center rounded-full ring-1 ring-foreground/20"
                     style={{ backgroundColor: swatch.bg }}
                   >
                     <span className="size-2 rounded-full" style={{ backgroundColor: swatch.primary }} />
@@ -214,37 +241,59 @@ export function ThemePreviewDock() {
         </div>
       ) : null}
 
-      <div className="inline-flex items-center gap-1 rounded-full bg-popover/92 p-1 text-xs text-popover-foreground shadow-lg ring-1 ring-foreground/12 backdrop-blur-xl max-sm:rounded-full">
+      {collapsed ? (
         <button
           type="button"
-          aria-expanded={expanded}
-          aria-label={expanded ? 'Collapse theme preview' : `Expand theme preview (${displayLabel})`}
-          onClick={() => setExpanded(prev => !prev)}
-          className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 font-medium text-foreground transition-colors hover:bg-accent max-sm:size-11 max-sm:justify-center max-sm:px-0"
+          aria-label={`Restore theme preview dock (${displayLabel})`}
+          title="Restore theme preview dock"
+          onClick={() => setDockCollapsed(false)}
+          className="inline-flex size-10 items-center justify-center rounded-full bg-popover/92 text-foreground shadow-lg ring-1 ring-foreground/12 backdrop-blur-xl transition-colors hover:bg-accent max-sm:size-11"
         >
-          <Palette className="size-3.5 text-primary-ink" aria-hidden="true" />
-          <span className="hidden sm:inline">{displayLabel}</span>
-          <ChevronUp
-            aria-hidden="true"
-            className={cn('hidden size-3.5 text-muted-foreground transition-transform sm:inline', expanded && 'rotate-180')}
-          />
+          <Palette className="size-4 text-primary-ink" aria-hidden="true" />
         </button>
+      ) : (
+        <div className="inline-flex items-center gap-1 rounded-full bg-popover/92 p-1 text-xs text-popover-foreground shadow-lg ring-1 ring-foreground/12 backdrop-blur-xl max-sm:rounded-full">
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-label={expanded ? 'Collapse theme preview' : `Expand theme preview (${displayLabel})`}
+            onClick={() => setExpanded(prev => !prev)}
+            className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 font-medium text-foreground transition-colors hover:bg-accent max-sm:size-11 max-sm:justify-center max-sm:px-0"
+          >
+            <Palette className="size-3.5 text-primary-ink" aria-hidden="true" />
+            <span className="hidden sm:inline">{displayLabel}</span>
+            <ChevronUp
+              aria-hidden="true"
+              className={cn('hidden size-3.5 text-muted-foreground transition-transform sm:inline', expanded && 'rotate-180')}
+            />
+          </button>
 
-        <span aria-hidden="true" className="hidden h-4 w-px bg-border sm:block" />
+          <span aria-hidden="true" className="hidden h-4 w-px bg-border sm:block" />
 
-        <button
-          type="button"
-          aria-label={scheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-          onClick={handleToggleScheme}
-          className="hidden size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:inline-flex"
-        >
-          {scheme === 'dark' ? (
-            <Sun className="size-3.5" aria-hidden="true" />
-          ) : (
-            <Moon className="size-3.5" aria-hidden="true" />
-          )}
-        </button>
-      </div>
+          <button
+            type="button"
+            aria-label={scheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            onClick={handleToggleScheme}
+            className="hidden size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:inline-flex"
+          >
+            {scheme === 'dark' ? (
+              <Sun className="size-3.5" aria-hidden="true" />
+            ) : (
+              <Moon className="size-3.5" aria-hidden="true" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            aria-label="Minimize theme preview dock"
+            title="Minimize dock"
+            onClick={() => setDockCollapsed(true)}
+            className="hidden size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:inline-flex"
+          >
+            <Minimize2 className="size-3" aria-hidden="true" />
+          </button>
+        </div>
+      )}
     </aside>
   )
 }

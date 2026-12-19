@@ -1,6 +1,8 @@
 export {
   cloudflareMailProvider,
+  cloudflareRestMailProvider,
   mailEnabled,
+  parseFromHeader,
   resendMailProvider,
   resolveMailProvider,
   sendMailWithFallback,

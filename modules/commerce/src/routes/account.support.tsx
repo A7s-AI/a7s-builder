@@ -1,9 +1,10 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { AlertCircle, ArrowLeft, CheckCircle2, Loader2, MessageSquare, Plus } from 'lucide-react'
+import { AlertCircle, ArrowLeft, ChevronRight, Loader2, Lock, MessageSquare, Plus } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { useAccountWorkspace } from '../commerce/account-context.tsx'
 import { resolveAuthErrorMessage } from '../commerce/auth/auth-errors.ts'
+import { settingsCopy } from '../commerce/settings-copy.ts'
 import { getSupportCopy, type SupportCopy } from '../commerce/support-copy.ts'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
@@ -67,9 +68,10 @@ function formatTime(unixSeconds: number, language: string): string {
 }
 
 function AccountSupportPage() {
-  const { language, request, setSupportOpenCount } = useAccountWorkspace()
+  const { language, readOnlyViewAs, request, setSupportOpenCount } = useAccountWorkspace()
   const site = usePublicSiteConfig()
   const w: SupportCopy = getSupportCopy(language)
+  const words = settingsCopy[language]
 
   const [tickets, setTickets] = useState<TicketSummary[]>([])
   const [loading, setLoading] = useState(true)
@@ -206,8 +208,14 @@ function AccountSupportPage() {
           <p className="text-sm text-muted-foreground">{w.subtitle}</p>
         </div>
         {!composing && (
-          <Button type="button" onClick={openNewForm} className="gap-1.5">
-            <Plus className="size-4" aria-hidden="true" />
+          <Button
+            type="button"
+            disabled={readOnlyViewAs}
+            title={readOnlyViewAs ? words.viewAsReadOnlyTooltip : undefined}
+            onClick={openNewForm}
+            className="gap-1.5"
+          >
+            {readOnlyViewAs ? <Lock className="size-3.5 shrink-0 opacity-75" aria-hidden="true" /> : <Plus className="size-4" aria-hidden="true" />}
             <span>{w.newTicket}</span>
           </Button>
         )}
@@ -265,8 +273,16 @@ function AccountSupportPage() {
                 />
               </div>
               <div className="flex items-center gap-2">
-                <Button type="submit" disabled={busy || subject.trim().length < 3 || body.trim().length < 5}>
-                  {busy && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+                <Button
+                  type="submit"
+                  disabled={busy || subject.trim().length < 3 || body.trim().length < 5 || readOnlyViewAs}
+                  title={readOnlyViewAs ? words.viewAsReadOnlyTooltip : undefined}
+                >
+                  {busy ? (
+                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                  ) : readOnlyViewAs ? (
+                    <Lock className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />
+                  ) : null}
                   <span>{busy ? w.submitting : w.submit}</span>
                 </Button>
                 <Button type="button" variant="outline" disabled={busy} onClick={() => setComposing(false)}>
@@ -338,8 +354,16 @@ function AccountSupportPage() {
                   aria-label={w.message}
                   onChange={event => setReplyText(event.target.value)}
                 />
-                <Button type="submit" disabled={busy || !replyText.trim()}>
-                  {busy && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+                <Button
+                  type="submit"
+                  disabled={busy || !replyText.trim() || readOnlyViewAs}
+                  title={readOnlyViewAs ? words.viewAsReadOnlyTooltip : undefined}
+                >
+                  {busy ? (
+                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                  ) : readOnlyViewAs ? (
+                    <Lock className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />
+                  ) : null}
                   <span>{busy ? w.sending : w.reply}</span>
                 </Button>
               </form>
@@ -388,7 +412,7 @@ function AccountSupportPage() {
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
                         <Badge variant={statusVariant(ticket.status)}>{w.statuses[ticket.status]}</Badge>
-                        <CheckCircle2 className="size-3.5 text-muted-foreground/50" aria-hidden="true" />
+                        <ChevronRight className="size-4 text-muted-foreground/60" aria-hidden="true" />
                       </div>
                     </button>
                   </li>

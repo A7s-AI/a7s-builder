@@ -8,11 +8,12 @@ import type { D1DatabaseLike } from './runtime-config.ts'
 
 interface CachedDbTheme {
   expiresAt: number
-  preset?: string
-  mode?: string
+  value?: { preset?: string; mode?: string }
+  inflight?: Promise<{ preset?: string; mode?: string }>
 }
 
 const dbThemeCache = new WeakMap<object, CachedDbTheme>()
+const NEGATIVE_TABLE_CACHE_TTL_MS = 20_000
 
 const HEAD_BOOTSTRAP_SCRIPT_RE =
   /(<script\b[^>]*>)\s*\/\*a7s-theme\*\/(?:(?!<\/script>)[\s\S])*?\/\*a7s-theme\*\/\s*(<\/script>)/i
@@ -33,34 +34,46 @@ async function readDbThemeSnapshot(
 ): Promise<{ preset?: string; mode?: string }> {
   const now = nowMs()
   const cached = dbThemeCache.get(db)
-  if (cached && cached.expiresAt > now) {
-    return { preset: cached.preset, mode: cached.mode }
+  if (cached) {
+    if (cached.value && cached.expiresAt > now) return cached.value
+    if (cached.inflight) return cached.inflight
   }
 
-  try {
-    const res = await db
-      .prepare(
-        "SELECT key, value FROM starter_runtime_config WHERE key IN ('THEME_PRESET', 'THEME_MODE') AND encrypted = 0",
-      )
-      .bind()
-      .all<{ key: string; value: string }>()
-    let preset: string | undefined
-    let mode: string | undefined
-    for (const row of res.results) {
-      const val = typeof row.value === 'string' ? row.value.trim() : ''
-      if (!val) continue
-      if (row.key === 'THEME_PRESET') preset = val
-      else if (row.key === 'THEME_MODE') mode = val
-    }
-    dbThemeCache.set(db, { expiresAt: now + ttlMs, preset, mode })
-    return { preset, mode }
-  } catch (error) {
-    if (error instanceof Error && /no such table:\s*(?:main\.)?starter_runtime_config/i.test(error.message)) {
+  let inflight: Promise<{ preset?: string; mode?: string }> | undefined
+  inflight = (async () => {
+    try {
+      const res = await db
+        .prepare(
+          "SELECT key, value FROM starter_runtime_config WHERE key IN ('THEME_PRESET', 'THEME_MODE') AND encrypted = 0",
+        )
+        .bind()
+        .all<{ key: string; value: string }>()
+      let preset: string | undefined
+      let mode: string | undefined
+      for (const row of res.results) {
+        const val = typeof row.value === 'string' ? row.value.trim() : ''
+        if (!val) continue
+        if (row.key === 'THEME_PRESET') preset = val
+        else if (row.key === 'THEME_MODE') mode = val
+      }
+      const value = { preset, mode }
+      dbThemeCache.set(db, { expiresAt: nowMs() + ttlMs, value })
+      return value
+    } catch (error) {
+      if (error instanceof Error && /no such table:\s*(?:main\.)?starter_runtime_config/i.test(error.message)) {
+        const empty: { preset?: string; mode?: string } = {}
+        dbThemeCache.set(db, { expiresAt: nowMs() + NEGATIVE_TABLE_CACHE_TTL_MS, value: empty })
+        return empty
+      }
+      const current = dbThemeCache.get(db)
+      if (current?.inflight === inflight) dbThemeCache.delete(db)
+      // Never block SSR rendering if D1 is temporarily unreachable.
       return {}
     }
-    // Never block SSR rendering if D1 is temporarily unreachable.
-    return {}
-  }
+  })()
+
+  dbThemeCache.set(db, { expiresAt: Number.POSITIVE_INFINITY, inflight })
+  return inflight
 }
 
 /**

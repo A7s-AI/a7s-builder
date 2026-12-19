@@ -219,13 +219,25 @@ async function shortHash(value: string) {
   return Array.from(new Uint8Array(bytes).subarray(0, 8), b => b.toString(16).padStart(2, '0')).join('')
 }
 
+const VALID_CLIENT_IP = /^[0-9a-fA-F:.,\s]{1,64}$/
+
+function sanitizeClientIp(raw: string | null | undefined): string | null {
+  if (!raw) return null
+  const trimmed = raw.trim().slice(0, 64)
+  if (!trimmed || !VALID_CLIENT_IP.test(trimmed)) return null
+  return trimmed
+}
+
 function extractClientIp(request: Request): string {
-  return (
-    request.headers.get('CF-Connecting-IP')?.trim() ||
-    request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ||
-    request.headers.get('X-Real-IP')?.trim() ||
-    'local'
-  )
+  const cfIp = sanitizeClientIp(request.headers.get('CF-Connecting-IP'))
+  if (cfIp) return cfIp
+  if (import.meta.env?.DEV) {
+    const forwarded = sanitizeClientIp(request.headers.get('X-Forwarded-For')?.split(',')[0])
+    if (forwarded) return forwarded
+    const realIp = sanitizeClientIp(request.headers.get('X-Real-IP'))
+    if (realIp) return realIp
+  }
+  return 'unknown-ip'
 }
 
 /**

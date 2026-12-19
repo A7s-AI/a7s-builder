@@ -13,7 +13,9 @@ import { createOpsNotifyDispatcher } from '../admin/ops-notify.ts'
 import { createAdminRuntimeConfigStore } from '../admin/settings-test.ts'
 import type { AdminDatabase } from '../admin/control-plane/contracts.ts'
 import { candidateSessionCookieNames } from './cookie-name.ts'
-import { CommerceError, digest, now, sql, token, type Database } from './db.ts'
+import { bytes, CommerceError, digest, hex, mac, now, sql, token, type Database } from './db.ts'
+import { getAccountDisputeSummary } from './billing/dispute.ts'
+import { clearViewAsSessionCookie, readViewAsCookie, resolveViewAsAccountContext } from './view-as.ts'
 import {
   beginGoogle, beginGoogleLink, beginGoogleOneTap, finishGoogle, finishGoogleOneTap, googleEnabled, googleOneTapClientId,
 } from './google.ts'
@@ -73,6 +75,26 @@ async function body(request: Request): Promise<Record<string, unknown>> {
     if (error instanceof CommerceError) throw error
   }
   throw new CommerceError('invalid_request')
+}
+
+/** Allowlist projection for View-As ticket reads: never expose decrypted or encrypted reply emails. */
+function sanitizeTicketForViewAs(ticket: object): Record<string, unknown> {
+  const t = ticket as Record<string, unknown>
+  return {
+    id: t.id,
+    userId: t.userId,
+    accountId: t.accountId,
+    subject: t.subject,
+    category: t.category,
+    priority: t.priority,
+    status: t.status,
+    locale: t.locale,
+    hasReplyEmail: Boolean(t.hasReplyEmail),
+    messageCount: t.messageCount,
+    createdAt: t.createdAt,
+    updatedAt: t.updatedAt,
+    lastReplyAt: t.lastReplyAt ?? null,
+  }
 }
 
 export function localPreview(request: Request, env: BillingEnv) {
@@ -143,6 +165,30 @@ export async function commerce(
       ? rawAction.slice('support/'.length)
       : rawAction
     const method = request.method
+
+    // Layer-1 View-As write lock inside the commerce router itself (defense-in-depth even when called directly).
+    if (readViewAsCookie(request, env) && !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+      try {
+        if (env.COMMERCE_DB) {
+          await sql(
+            env.COMMERCE_DB,
+            `INSERT INTO starter_admin_audit(id, actor, action, target_type, target_id, detail, created)
+             VALUES (?, 'view-as', 'view_as_write_blocked', 'http', ?, ?, unixepoch())`,
+            crypto.randomUUID(),
+            `${method} ${url.pathname}`.slice(0, 200),
+            JSON.stringify({ method, path: url.pathname }),
+          ).run().catch(() => {})
+        }
+      } catch {
+        // Audit failure never blocks the hard 403 response.
+      }
+      return json(
+        { error: 'view_as_read_only', message: 'Write operations are blocked in read-only View-As mode.' },
+        403,
+        { 'X-A7s-View-As': 'active' },
+      )
+    }
+
     if (!['GET', 'POST', 'DELETE'].includes(method) || (method === 'DELETE' && action !== 'profile/avatar')) {
       return json({ error: 'method_not_allowed' }, 405)
     }
@@ -180,6 +226,121 @@ export async function commerce(
         return json({ status: 'setup' })
       }
     }
+    // Support Chat anti-contamination gate: never mint a customer HMAC during View-As,
+    // and respond before session resolution so stale View-As cookies also stay suppressed.
+    if (action === 'support-context' && method === 'GET') {
+      if (readViewAsCookie(request, env)) {
+        return json(
+          { signedIn: false, viewingAs: true, widgetSuppressed: true },
+          200,
+          { 'X-A7s-View-As': 'active' },
+        )
+      }
+      try {
+        const ctx = await resolveAccount(request, env)
+        if (ctx.source !== 'session') {
+          return json({ signedIn: false, viewingAs: false, widgetSuppressed: false })
+        }
+        const bound = await bindEnvironment(request, env).catch(() => null)
+        if (!bound) return json({ signedIn: false, viewingAs: false, widgetSuppressed: false })
+        const [u, accessInfo, disputeInfo] = await Promise.all([
+          sql(
+            bound.db,
+            `SELECT u.email_verified AS emailVerified, COALESCE(p.display_name, '') AS displayName,
+                    (SELECT o.sku FROM starter_orders o WHERE o.account_id = ? AND o.environment = ? AND o.kind = 'subscription' AND o.status = 'paid' AND COALESCE(o.subscription_status, 'active') NOT IN ('paused', 'ended') ORDER BY o.created DESC LIMIT 1) AS activeSubSku,
+                    EXISTS (SELECT 1 FROM starter_orders o WHERE o.account_id = ? AND o.environment = ? AND o.status = 'paid') AS hasPaidOrder
+               FROM starter_users u
+               LEFT JOIN starter_preferences p ON p.user_id = u.id
+              WHERE u.id = ?`,
+            ctx.accountId,
+            bound.environment,
+            ctx.accountId,
+            bound.environment,
+            ctx.userId,
+          ).first<{ emailVerified: number; displayName: string; activeSubSku: string | null; hasPaidOrder: number }>(),
+          entitlements(bound.db, ctx).catch(() => ({ units: 0, features: [], subscriptions: [] })),
+          getAccountDisputeSummary(bound.db, ctx.accountId, bound.environment).catch(() => ({ frozenDisputeCredits: 0, openDisputes: [] })),
+        ])
+        const emailVerified = u?.emailVerified === 1
+        const envExtra = env as Record<string, unknown>
+        const crispSecret = typeof envExtra.CRISP_IDENTITY_SECRET === 'string' ? envExtra.CRISP_IDENTITY_SECRET.trim() : ''
+        const tawkSecret = typeof envExtra.TAWK_API_KEY === 'string' ? envExtra.TAWK_API_KEY.trim() : ''
+        let crispHmac: string | undefined
+        let tawkHmac: string | undefined
+        // Only mint identity HMAC for verified users when an optional signing secret is configured; never during View-As.
+        if (emailVerified && (crispSecret.length >= 16 || tawkSecret.length >= 16)) {
+          const idRow = await sql(bound.db, 'SELECT login_hash FROM starter_users WHERE id = ?', ctx.userId).first<{ login_hash: string }>()
+          if (idRow && !idRow.login_hash.startsWith('deleted:')) {
+            if (crispSecret.length >= 16) crispHmac = hex(await mac(bytes(crispSecret), ctx.userId))
+            if (tawkSecret.length >= 16) tawkHmac = hex(await mac(bytes(tawkSecret), ctx.userId))
+          }
+        }
+        const planTier = u?.activeSubSku || (u?.hasPaidOrder ? 'paid' : 'free')
+        const availableCredits = Math.max(0, Number(accessInfo.units ?? 0))
+        const hasOpenDispute = disputeInfo.openDisputes.some(d => d.stage !== 'warning')
+        const segments = [
+          u?.activeSubSku ? 'vip_subscriber' : u?.hasPaidOrder ? 'paid_customer' : 'free_user',
+          ctx.kind === 'team' ? 'team_workspace' : 'personal_workspace',
+          ...(hasOpenDispute ? ['dispute_frozen'] : []),
+          ...(!emailVerified ? ['email_unverified'] : []),
+        ]
+        return json({
+          signedIn: true,
+          viewingAs: false,
+          widgetSuppressed: false,
+          emailVerified,
+          displayName: u?.displayName ?? '',
+          planTier,
+          availableCredits,
+          accountKind: ctx.kind,
+          user: {
+            userId: ctx.userId,
+            displayName: u?.displayName ?? '',
+            emailVerified,
+          },
+          ...(crispHmac ? { hmac: crispHmac, crispHmac } : {}),
+          ...(tawkHmac ? { tawkHmac } : {}),
+          segments,
+          attributes: {
+            user_id: ctx.userId,
+            account_kind: ctx.kind,
+            account_role: ctx.role,
+            plan_tier: planTier,
+            available_credits: availableCredits,
+            email_verified: emailVerified,
+            ...(hasOpenDispute ? { dispute_status: 'open' } : {}),
+          },
+        })
+      } catch {
+        return json({ signedIn: false, viewingAs: false, widgetSuppressed: false })
+      }
+    }
+
+    if (action === 'session' && method === 'GET') {
+      if (readViewAsCookie(request, env)) {
+        try {
+          const va = await resolveViewAsAccountContext(request, env)
+          if (va) return json({ signedIn: false, viewingAs: true, viewAs: va.banner }, 200, { 'X-A7s-View-As': 'active' })
+        } catch {
+          // Fall through to clearing invalid View-As cookie below.
+        }
+        return json(
+          { signedIn: false, viewingAs: false, viewAs: { active: false } },
+          200,
+          { 'Set-Cookie': clearViewAsSessionCookie(env, url), 'X-A7s-View-As': 'inactive' },
+        )
+      }
+      try {
+        const ctx = await resolveAccount(request, env)
+        if (ctx.source === 'session') {
+          return json({ signedIn: true, userId: ctx.userId, accountId: ctx.accountId, viewAs: { active: false } })
+        }
+      } catch {
+        // Unauthenticated session probe.
+      }
+      return json({ signedIn: false, viewAs: { active: false } })
+    }
+
     const { db, environment } = await bindEnvironment(request, env)
     const channels = makeAdapters(env)
     if (action.startsWith('webhooks/') && method === 'POST') {
@@ -195,9 +356,9 @@ export async function commerce(
     }
     if (method === 'POST' && (action === 'google/one-tap/start' || action === 'google/one-tap')) {
       if (!googleOneTapClientId(env)) throw new CommerceError('not_found', 404)
+      await enforceRateLimit(db, env, request, RATE_LIMITS.googleStart)
       const data = await body(request)
       if (action === 'google/one-tap') return await finishGoogleOneTap(db, env, request, data, headers)
-      await enforceRateLimit(db, env, request, RATE_LIMITS.googleStart)
       const start = await beginGoogleOneTap(db, request, env)
       return json({ nonce: start.nonce }, 200, { 'Set-Cookie': start.cookie })
     }
@@ -225,7 +386,7 @@ export async function commerce(
       const login = token()
       await db.batch([
         sql(db, 'DELETE FROM starter_login_links WHERE login_hash = ? AND expires <= ?', 'starter-local-preview-user', now()),
-        sql(db, 'INSERT INTO starter_login_links VALUES (?, ?, ?, NULL)',
+        sql(db, 'INSERT INTO starter_login_links(token_hash, login_hash, expires, consumed_by) VALUES (?, ?, ?, NULL)',
           await digest(login), 'starter-local-preview-user', now() + 60),
       ])
       return json({ signedIn: true }, 200, { 'Set-Cookie': await redeemLogin(db, login, url, request, env) })
@@ -284,6 +445,75 @@ export async function commerce(
 
     const context = await resolveAccount(request, env)
     const teams = env.COMMERCE_TEAMS === 'true'
+
+    if (context.source === 'view_as') {
+      const va = await resolveViewAsAccountContext(request, env)
+      const banner = va?.banner ?? { active: true }
+      const viewHeaders = { 'X-A7s-View-As': 'active' }
+      const vjson = (payload: unknown, status = 200) => json(payload, status, viewHeaders)
+      if (method === 'GET') {
+        if (action === 'account') {
+          const pref = await sql(db, `SELECT COALESCE(p.display_name, '') AS name, u.email_verified AS emailVerified
+            FROM starter_users u LEFT JOIN starter_preferences p ON p.user_id = u.id WHERE u.id = ?`, context.userId)
+            .first<{ name: string; emailVerified: number }>().catch(() => null)
+          return vjson({
+            accountId: context.accountId,
+            scopeVersion: context.scopeVersion,
+            role: context.role,
+            kind: context.kind,
+            teams,
+            agent: false,
+            accounts: [{ id: context.accountId, kind: context.kind, role: context.role }],
+            readOnlyViewAs: true,
+            viewAs: banner,
+            settings: {
+              profile: { name: pref?.name ?? '', lowBalance: false, revision: 0 },
+              emailVerified: pref?.emailVerified === 1,
+              sessions: [],
+            },
+          })
+        }
+        if (action === 'dashboard') {
+          return vjson({
+            ...(await entitlements(db, context)),
+            ...(await getAccountDisputeSummary(db, context.accountId, environment)),
+            viewAs: banner,
+          })
+        }
+        if (action === 'entitlements') return vjson(await entitlements(db, context))
+        if (action === 'credits/ledger') return vjson(await creditLedger(db, context))
+        if (action === 'charges') return vjson(await chargeHistory(db, context, environment, url.searchParams.get('id')))
+        if (action === 'billing') {
+          return vjson({
+            orders: (await history(db, context, environment, teams, channels, env)).map(order => ({ ...order, canManage: false })),
+            products: catalog(env).products.map(product => ({
+              sku: product.sku,
+              amount: product.amount,
+              currency: product.currency,
+              kind: product.kind,
+              units: product.units,
+              display: product.display,
+              interval: product.interval,
+              available: false,
+            })),
+            channels: {},
+          })
+        }
+        if (action === 'tickets') {
+          return vjson({ items: (await listUserSupportTickets(db, context)).map(ticket => sanitizeTicketForViewAs(ticket)) })
+        }
+        if (action.startsWith('tickets/') && !action.endsWith('/messages')) {
+          const detail = await getUserSupportTicket(db, context, action.slice('tickets/'.length))
+          return vjson({
+            ticket: sanitizeTicketForViewAs(detail.ticket),
+            messages: detail.messages.map(m => ({ id: m.id, senderRole: m.senderRole, body: m.body, createdAt: m.createdAt })),
+          })
+        }
+        if (action === 'keys') return vjson({ items: [], more: false, viewAsSuppressed: true })
+      }
+      throw new CommerceError('view_as_read_only', 403)
+    }
+
     const marker = request.headers.get('X-Account-Session')
     const session = context.source === 'session' && (marker || action === 'account')
       ? await digest('account-view:' + context.credential) : undefined
@@ -297,6 +527,12 @@ export async function commerce(
         ...(source === 'session' && env.MEDIA_BUCKET ? { files: true, canAvatar: true } : {}),
         ...(redeemEnabled(env) ? { canRedeem: true } : {}),
         accounts: source === 'session' ? (await listAccounts(db, context, teams)).results : [] })
+    }
+    if (context.source === 'session' && action === 'dashboard' && method === 'GET') {
+      return json({
+        ...(await entitlements(db, context)),
+        ...(await getAccountDisputeSummary(db, context.accountId, environment)),
+      })
     }
     if (context.source !== 'session') throw new CommerceError('forbidden', 403)
     if (action === 'profile/avatar' && method === 'GET') {
@@ -415,7 +651,9 @@ export async function commerce(
       case 'checkout':
         await enforceRateLimit(db, env, request, RATE_LIMITS.checkout, context.accountId)
         return json(await checkout(db, env, channels, context, data.sku, data.key, locale(data.language), data.a7sVisitorId ?? data.a7s_visitor_id))
-      case 'portal': return json(await portal(db, env, channels, context, data.orderId, data.language))
+      case 'portal':
+        await enforceRateLimit(db, env, request, RATE_LIMITS.portal, context.accountId)
+        return json(await portal(db, env, channels, context, data.orderId, data.language))
       case 'auth/password/change':
         await changePassword(db, env, request, context, data)
         return json({ ok: true })
@@ -437,7 +675,10 @@ export async function commerce(
         return json({ deleted: true }, 200, { 'Set-Cookie': cleared })
       }
       case 'team':
-        if (teams) return json({ team: await createTeam(db, context, data.key) })
+        if (teams) {
+          await enforceRateLimit(db, env, request, RATE_LIMITS.teamCreate, context.userId)
+          return json({ team: await createTeam(db, context, data.key) })
+        }
         break
       case 'team/dissolve':
         if (teams) { await dissolveTeam(db, context); return json({ ok: true }) }
@@ -446,7 +687,10 @@ export async function commerce(
         if (teams) { await transferTeamOwnership(db, context, data.member); return json({ ok: true }) }
         break
       case 'invite':
-        if (teams) return json(await inviteMemberWithDelivery(db, env, context, data.email, data.language))
+        if (teams) {
+          await enforceRateLimit(db, env, request, RATE_LIMITS.teamInvite, context.accountId)
+          return json(await inviteMemberWithDelivery(db, env, context, data.email, data.language))
+        }
         break
       case 'accept':
         if (teams) {

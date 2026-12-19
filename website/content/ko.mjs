@@ -302,7 +302,7 @@ export default {
     facts: [
       "MIT 오픈 소스",
       "Cloudflare 네이티브 (cf CLI)",
-      "테이블 37개 · 트리거 26개",
+      "테이블 63개 · 트리거 37개",
       "테스트 스위트 50개 이상",
       "8개 언어",
     ],
@@ -345,7 +345,7 @@ export default {
       ],
     ],
     source: "코드 둘러보기",
-    inventory: "트리거 26개 중 5개가 크레딧을 직접 제어합니다. 별도 Owner DB와 환경 표시 테이블을 포함해 모든 모드에서 D1 테이블은 총 43개입니다.",
+    inventory: "트리거 37개 중 5개가 크레딧을 직접 제어합니다. 별도 Owner DB와 환경 표시 테이블을 포함해 모든 모드에서 D1 테이블은 총 69개입니다.",
     sourceTitle: "모듈식 구조, SOLID 확장 지점과 배포 전 검사",
     metrics: [
       "Commerce 테이블 / 트리거",

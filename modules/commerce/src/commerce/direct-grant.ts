@@ -1,5 +1,6 @@
 import { AdminOperationError, type AdminDatabase, type AdminPrincipal } from '../admin/control-plane/contracts.ts'
 import { catalog, type BillingEnv, type Mode, type Product } from './billing.ts'
+import { DEFAULT_SUBSCRIPTION_GROUP, findSubscriptionConflict, listAccountSubscriptionStates, resolveSubscriptionGroup } from './billing/subscription-guard.ts'
 
 export interface DirectGrantInput {
   readonly accountId: string
@@ -46,44 +47,181 @@ export function buildDirectGrantSubscriptionRef(accountId: string, sku: string):
 
 async function lookupExistingGrant(
   db: AdminDatabase,
-  orderId: string,
+  grantId: string,
+  environment: Mode,
+  input: DirectGrantInput,
   product: Product,
-  periods: number,
   packStartsAt: number | null,
 ): Promise<DirectGrantResult | null> {
-  const existing = await db
-    .prepare('SELECT id, sku, kind, units, subscription_ref AS subscriptionRef, created FROM starter_orders WHERE id = ? LIMIT 1')
-    .bind(orderId)
-    .first<{ id: string; sku: string; kind: string; units: number; subscriptionRef: string | null; created: number }>()
-  if (!existing) return null
-  if (existing.sku !== product.sku || existing.kind !== product.kind) {
-    throw new AdminOperationError('idempotency_conflict', 'requestId was already used for a different plan grant.', 409)
+  const newOrderId = `admin-grant-ord-${grantId}`
+  const chargePrefix = `admin-grant-chg-${grantId}`
+  const paymentRefSingle = `admin-grant-pay-${grantId}`
+  const paymentRefFirst = `admin-grant-pay-${grantId}-1`
+
+  let existing = await db
+    .prepare(
+      `SELECT id, account_id AS accountId, environment, sku, kind, units,
+              subscription_ref AS subscriptionRef, created
+         FROM starter_orders
+        WHERE id = ?
+        LIMIT 1`,
+    )
+    .bind(newOrderId)
+    .first<{
+      id: string
+      accountId: string
+      environment: string
+      sku: string
+      kind: string
+      units: number
+      subscriptionRef: string | null
+      created: number
+    }>()
+
+  if (!existing) {
+    const matchedCharge = await db
+      .prepare(
+        `SELECT order_id AS orderId
+           FROM starter_charges
+          WHERE provider = 'admin'
+            AND (payment_ref = ? OR payment_ref = ?)
+          LIMIT 1`,
+      )
+      .bind(paymentRefSingle, paymentRefFirst)
+      .first<{ orderId: string }>()
+    if (matchedCharge) {
+      existing = await db
+        .prepare(
+          `SELECT id, account_id AS accountId, environment, sku, kind, units,
+                  subscription_ref AS subscriptionRef, created
+             FROM starter_orders
+            WHERE id = ?
+            LIMIT 1`,
+        )
+        .bind(matchedCharge.orderId)
+        .first<{
+          id: string
+          accountId: string
+          environment: string
+          sku: string
+          kind: string
+          units: number
+          subscriptionRef: string | null
+          created: number
+        }>()
+    }
   }
-  const charges = await db
-    .prepare('SELECT COALESCE(SUM(units), 0) AS units FROM starter_charges WHERE order_id = ?')
-    .bind(existing.id)
-    .first<{ units: number }>()
-  const windows = await db
-    .prepare('SELECT MIN(starts_at) AS startsAt, MAX(expires_at) AS expiresAt FROM starter_active_service_windows WHERE order_id = ?')
-    .bind(existing.id)
-    .first<{ startsAt: number | null; expiresAt: number | null }>()
+  if (!existing) return null
+
+  if (
+    existing.accountId !== input.accountId ||
+    existing.environment !== environment ||
+    existing.sku !== product.sku ||
+    existing.kind !== product.kind
+  ) {
+    throw new AdminOperationError(
+      'idempotency_conflict',
+      'requestId was already used for a different account, environment, or product.',
+      409,
+    )
+  }
+
   const audit = await db
-    .prepare("SELECT id FROM starter_admin_audit WHERE action = 'direct_grant' AND json_extract(detail, '$.orderId') = ? ORDER BY created DESC, id DESC LIMIT 1")
-    .bind(existing.id)
-    .first<{ id: string }>()
+    .prepare(
+      `SELECT id, detail
+         FROM starter_admin_audit
+        WHERE action = 'direct_grant'
+          AND (
+            json_extract(detail, '$.grantId') = ?
+            OR (
+              json_extract(detail, '$.grantId') IS NULL
+              AND json_extract(detail, '$.orderId') = ?
+              AND target_id = ?
+            )
+          )
+        ORDER BY CASE WHEN json_extract(detail, '$.grantId') = ? THEN 0 ELSE 1 END ASC, created DESC, id DESC
+        LIMIT 1`,
+    )
+    .bind(grantId, existing.id, existing.accountId, grantId)
+    .first<{ id: string; detail: string }>()
     .catch(() => null)
+
+  interface GrantAuditDetail {
+    periods?: number
+    extended?: boolean
+    startsAt?: number | null
+    expiresAt?: number | null
+  }
+  let auditDetail: GrantAuditDetail | null = null
+  if (audit?.detail) {
+    try {
+      auditDetail = JSON.parse(audit.detail) as GrantAuditDetail
+    } catch {
+      auditDetail = null
+    }
+  }
+
+  const charges = await db
+    .prepare(
+      `SELECT COALESCE(SUM(CASE WHEN refunded = 0 THEN units ELSE 0 END), 0) AS activeUnits,
+              COUNT(*) AS totalCount
+         FROM starter_charges
+        WHERE order_id = ?
+          AND provider = 'admin'
+          AND (id = ? OR id LIKE ?)`,
+    )
+    .bind(existing.id, chargePrefix, `${chargePrefix}-%`)
+    .first<{ activeUnits: number; totalCount: number }>()
+
+  const recordedPeriods =
+    typeof auditDetail?.periods === 'number'
+      ? auditDetail.periods
+      : product.kind === 'pack' && product.units > 0
+        ? Math.round(Number(existing.units) / product.units)
+        : Number(charges?.totalCount ?? 0) > 0
+          ? Number(charges?.totalCount)
+          : input.periods
+  if (recordedPeriods !== input.periods) {
+    throw new AdminOperationError(
+      'idempotency_conflict',
+      'requestId was already used with a different period count.',
+      409,
+    )
+  }
+
+  const windows = await db
+    .prepare(
+      `SELECT MIN(starts_at) AS startsAt, MAX(expires_at) AS expiresAt
+         FROM starter_active_service_windows
+        WHERE order_id = ?
+          AND (charge_id = ? OR charge_id LIKE ?)`,
+    )
+    .bind(existing.id, chargePrefix, `${chargePrefix}-%`)
+    .first<{ startsAt: number | null; expiresAt: number | null }>()
+
+  const extended =
+    typeof auditDetail?.extended === 'boolean'
+      ? auditDetail.extended
+      : existing.id !== newOrderId
+
   return {
     auditId: audit?.id ?? '',
     ok: true,
     orderId: existing.id,
     sku: product.sku,
     kind: product.kind,
-    periods,
-    grantedUnits: Number(charges?.units ?? existing.units),
+    periods: recordedPeriods,
+    grantedUnits: Number(charges?.activeUnits ?? 0),
     subscriptionRef: existing.subscriptionRef ?? null,
-    startsAt: product.kind === 'subscription' ? (windows?.startsAt ?? null) : (packStartsAt ?? Number(existing.created)),
-    expiresAt: product.kind === 'subscription' ? (windows?.expiresAt ?? null) : null,
-    extended: true,
+    startsAt:
+      product.kind === 'subscription'
+        ? (windows?.startsAt ?? auditDetail?.startsAt ?? null)
+        : (packStartsAt ?? Number(existing.created)),
+    expiresAt:
+      product.kind === 'subscription'
+        ? (windows?.expiresAt ?? auditDetail?.expiresAt ?? null)
+        : null,
+    extended,
   }
 }
 
@@ -136,7 +274,7 @@ export async function grantPlanToAccount(
 
   const commitGrantBatch = async (stmts: Parameters<typeof db.batch>[0], packInfo?: { startsAt: number }): Promise<DirectGrantResult | null> => {
     if (explicitRequestId) {
-      const replay = await lookupExistingGrant(db, newOrderId, product, input.periods, packInfo?.startsAt ?? null)
+      const replay = await lookupExistingGrant(db, grantId, environment, input, product, packInfo?.startsAt ?? null)
       if (replay) return replay
     }
     try {
@@ -144,7 +282,7 @@ export async function grantPlanToAccount(
       return null
     } catch (error) {
       if (explicitRequestId && error instanceof Error && error.message.includes('UNIQUE constraint failed')) {
-        const replay = await lookupExistingGrant(db, newOrderId, product, input.periods, packInfo?.startsAt ?? null)
+        const replay = await lookupExistingGrant(db, grantId, environment, input, product, packInfo?.startsAt ?? null)
         if (replay) return replay
         throw new AdminOperationError('idempotency_conflict', 'Grant requestId conflicts with an existing order.', 409)
       }
@@ -216,11 +354,13 @@ export async function grantPlanToAccount(
           principal.actorId,
           account.id,
           JSON.stringify({
+            grantId,
             orderId,
             sku: product.sku,
             kind: product.kind,
             periods: input.periods,
             grantedUnits: totalUnits,
+            extended: false,
             reason,
           }),
           nowEpoch,
@@ -243,139 +383,187 @@ export async function grantPlanToAccount(
     }
   }
 
-  // Subscription direct grant: check existing active subscriptions for conflicts or seamless extension.
-  const activeSubs = await db
-    .prepare(
-      `SELECT o.id, o.provider, o.sku, o.subscription_ref AS subscriptionRef,
-              MAX(w.expires_at) AS maxExpires
-         FROM starter_orders o
-         LEFT JOIN starter_active_service_windows w
-           ON w.order_id = o.id AND w.status = 'active'
-        WHERE o.account_id = ?
-          AND o.environment = ?
-          AND o.kind = 'subscription'
-          AND COALESCE(o.subscription_status, 'active') NOT IN ('ended')
-          AND (
-            w.expires_at > ?
-            OR (o.provider NOT IN ('admin', 'redeem') AND o.subscription_status IN ('active', 'trialing', 'past_due', 'canceling', 'paused'))
+  // Subscription direct grant: check existing active subscriptions for conflicts or seamless extension,
+  // with optimistic CAS retry on concurrent same-SKU extensions.
+  if (explicitRequestId) {
+    const replay = await lookupExistingGrant(db, grantId, environment, input, product, null)
+    if (replay) return replay
+  }
+
+  const maxAttempts = 3
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    const catalogProducts = catalog(env).products
+    const targetGroup = product.subscriptionGroup?.trim() || DEFAULT_SUBSCRIPTION_GROUP
+    const allStates = await listAccountSubscriptionStates(db as unknown as Parameters<typeof listAccountSubscriptionStates>[0], account.id, environment, nowEpoch)
+    const conflict = findSubscriptionConflict(
+      allStates,
+      { sku: product.sku, subscriptionGroup: targetGroup, catalogProducts, mode: 'direct', nowSec: nowEpoch },
+      catalogProducts,
+    )
+    if (conflict) {
+      throw new AdminOperationError(
+        conflict.code,
+        conflict.kind === 'external_paid'
+          ? `Account already holds an active ${conflict.existingProvider} subscription (${conflict.existingSku})`
+          : `Account already has an active direct/redeem subscription for SKU '${conflict.existingSku}'`,
+        409,
+        {
+          existingOrderId: conflict.existingOrderId,
+          existingProvider: conflict.existingProvider,
+          existingSku: conflict.existingSku,
+        },
+      )
+    }
+
+    const activeSubsList = allStates.filter(
+      sub => !sub.isOpenCheckout && resolveSubscriptionGroup(catalogProducts, sub.sku) === targetGroup,
+    )
+    const sameSkuExisting = activeSubsList.find(
+      sub => sub.sku === product.sku && sub.provider === 'admin',
+    )
+    const sameSkuActiveWindows = activeSubsList.filter(
+      sub => sub.sku === product.sku && (sub.provider === 'admin' || sub.provider === 'redeem'),
+    )
+
+    const deterministicRef = buildDirectGrantSubscriptionRef(account.id, product.sku)
+    // Also look up any previously expired/ended direct-grant order holding the same deterministic
+    // (provider='admin', environment, subscription_ref) key so re-granting after expiry cleanly reactivates
+    // the existing order row instead of hitting a UNIQUE constraint violation.
+    const priorSameSkuOrder = sameSkuExisting
+      ? null
+      : await db
+          .prepare(
+            `SELECT id, subscription_ref AS subscriptionRef, revision
+               FROM starter_orders
+              WHERE provider = 'admin'
+                AND environment = ?
+                AND subscription_ref = ?
+              LIMIT 1`,
           )
-        GROUP BY o.id`,
+          .bind(environment, deterministicRef)
+          .first<{ id: string; subscriptionRef: string; revision: number }>()
+
+    const reusableOrder = sameSkuExisting ?? priorSameSkuOrder
+    const subRef = reusableOrder?.subscriptionRef || deterministicRef
+    const orderId = reusableOrder ? reusableOrder.id : `admin-grant-ord-${grantId}`
+    const periodLen = intervalSeconds(product.interval)
+    const maxWindowExpires = sameSkuActiveWindows.reduce(
+      (max, item) => Math.max(max, Number(item.maxExpires ?? 0)),
+      0,
     )
-    .bind(account.id, environment, nowEpoch)
-    .all<{
-      id: string
-      provider: string
-      sku: string
-      subscriptionRef: string | null
-      maxExpires: number | null
-    }>()
+    const baseStart = Math.max(nowEpoch, maxWindowExpires)
+    const isExtended = maxWindowExpires > nowEpoch
 
-  const externalPaid = activeSubs.results.find(sub => sub.provider !== 'admin' && sub.provider !== 'redeem')
-  if (externalPaid) {
-    throw new AdminOperationError(
-      'has_paid_subscription',
-      `Account already holds an active ${externalPaid.provider} subscription (${externalPaid.sku})`,
-      409,
-      { existingOrderId: externalPaid.id, existingProvider: externalPaid.provider, existingSku: externalPaid.sku },
-    )
-  }
+    const stmts = []
+    if (!reusableOrder) {
+      stmts.push(
+        db
+          .prepare(
+            `INSERT INTO starter_orders(
+               id, account_id, buyer_id, request_key, provider, environment, sku,
+               product_ref, kind, units, feature, minor_amount, currency, status,
+               subscription_ref, subscription_status, subscription_checked, created
+             ) VALUES (?, ?, ?, ?, 'admin', ?, ?, ?, 'subscription', ?, ?, 0, ?, 'paid', ?, 'active', ?, ?)`,
+          )
+          .bind(
+            orderId,
+            account.id,
+            account.ownerUserId,
+            `admin-grant-${grantId}`,
+            environment,
+            product.sku,
+            `admin:${product.sku}`,
+            product.units,
+            product.feature ?? null,
+            product.currency,
+            subRef,
+            nowEpoch * 1000,
+            nowEpoch,
+          ),
+      )
+    } else {
+      const expectedRevision = Number(reusableOrder.revision ?? 0)
+      stmts.push(
+        db
+          .prepare(
+            `UPDATE starter_orders
+                SET units = ?, feature = ?, currency = ?, status = 'paid',
+                    subscription_ref = ?, subscription_status = 'active',
+                    subscription_checked = ?, revision = ?
+              WHERE id = ?`,
+          )
+          .bind(
+            product.units,
+            product.feature ?? null,
+            product.currency,
+            subRef,
+            nowEpoch * 1000,
+            expectedRevision + 1,
+            orderId,
+          ),
+      )
+    }
 
-  const differentSku = activeSubs.results.find(sub => sub.sku !== product.sku)
-  if (differentSku) {
-    throw new AdminOperationError(
-      'different_plan',
-      `Account already has an active direct/redeem subscription for SKU '${differentSku.sku}'`,
-      409,
-      { existingOrderId: differentSku.id, existingSku: differentSku.sku },
-    )
-  }
+    // Create one non-overlapping charge + period + active service window + credit batch per granted period.
+    // Keep statements bounded for D1 limits: if periods > 12, collapse into a single contiguous multi-period window.
+    const totalGrantedUnits = product.units * input.periods
+    const finalExpires = baseStart + periodLen * input.periods
 
-  const sameSkuExisting = activeSubs.results.find(
-    sub => sub.sku === product.sku && sub.provider === 'admin',
-  )
-  const sameSkuInternalWindow = activeSubs.results.find(
-    sub => sub.sku === product.sku && (sub.provider === 'admin' || sub.provider === 'redeem'),
-  )
-
-  const deterministicRef = buildDirectGrantSubscriptionRef(account.id, product.sku)
-  // Also look up any previously expired/ended direct-grant order holding the same deterministic
-  // (provider='admin', environment, subscription_ref) key so re-granting after expiry cleanly reactivates
-  // the existing order row instead of hitting a UNIQUE constraint violation.
-  const priorSameSkuOrder = sameSkuExisting
-    ? null
-    : await db
-        .prepare(
-          `SELECT id, subscription_ref AS subscriptionRef
-             FROM starter_orders
-            WHERE provider = 'admin'
-              AND environment = ?
-              AND subscription_ref = ?
-            LIMIT 1`,
+    if (input.periods <= 12) {
+      for (let idx = 0; idx < input.periods; idx += 1) {
+        const segStart = baseStart + idx * periodLen
+        const segEnd = segStart + periodLen
+        const chargeId = `admin-grant-chg-${grantId}-${idx + 1}`
+        const cycleRef = `grant:${grantId}:${idx + 1}`
+        stmts.push(
+          db
+            .prepare(
+              `INSERT INTO starter_charges(
+                 id, order_id, provider, environment, payment_ref, cycle_ref,
+                 subscription_ref, minor_amount, currency, units, feature, period_start, period_end
+               ) VALUES (?, ?, 'admin', ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
+            )
+            .bind(
+              chargeId,
+              orderId,
+              environment,
+              `admin-grant-pay-${grantId}-${idx + 1}`,
+              cycleRef,
+              subRef,
+              product.currency,
+              product.units,
+              product.feature ?? null,
+              segStart,
+              segEnd,
+            ),
+          db
+            .prepare(
+              `INSERT INTO starter_subscription_periods(
+                 order_id, subscription_ref, cycle_ref, starts, expires, observed_at, source_event_ref
+               ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            )
+            .bind(orderId, subRef, cycleRef, segStart, segEnd, nowEpoch * 1000, `admin-grant:${grantId}:${idx + 1}`),
+          db
+            .prepare(
+              `INSERT INTO starter_active_service_windows(
+                 id, order_id, charge_id, cycle_ref, starts_at, expires_at, status, created_at
+               ) VALUES (?, ?, ?, ?, ?, ?, 'active', ?)`,
+            )
+            .bind(chargeId, orderId, chargeId, cycleRef, segStart, segEnd, nowEpoch),
         )
-        .bind(environment, deterministicRef)
-        .first<{ id: string; subscriptionRef: string }>()
-
-  const reusableOrder = sameSkuExisting ?? priorSameSkuOrder
-  const subRef = reusableOrder?.subscriptionRef || deterministicRef
-  const orderId = reusableOrder ? reusableOrder.id : `admin-grant-ord-${grantId}`
-  const periodLen = intervalSeconds(product.interval)
-  const baseStart =
-    sameSkuInternalWindow?.maxExpires && sameSkuInternalWindow.maxExpires > nowEpoch
-      ? sameSkuInternalWindow.maxExpires
-      : nowEpoch
-
-  const stmts = []
-  if (!reusableOrder) {
-    stmts.push(
-      db
-        .prepare(
-          `INSERT INTO starter_orders(
-             id, account_id, buyer_id, request_key, provider, environment, sku,
-             product_ref, kind, units, feature, minor_amount, currency, status,
-             subscription_ref, subscription_status, subscription_checked, created
-           ) VALUES (?, ?, ?, ?, 'admin', ?, ?, ?, 'subscription', ?, ?, 0, ?, 'paid', ?, 'active', ?, ?)`,
-        )
-        .bind(
-          orderId,
-          account.id,
-          account.ownerUserId,
-          `admin-grant-${grantId}`,
-          environment,
-          product.sku,
-          `admin:${product.sku}`,
-          product.units,
-          product.feature ?? null,
-          product.currency,
-          subRef,
-          nowEpoch * 1000,
-          nowEpoch,
-        ),
-    )
-  } else {
-    stmts.push(
-      db
-        .prepare(
-          `UPDATE starter_orders
-              SET units = ?, feature = ?, currency = ?, status = 'paid',
-                  subscription_ref = ?, subscription_status = 'active',
-                  subscription_checked = ?, revision = revision + 1
-            WHERE id = ?`,
-        )
-        .bind(product.units, product.feature ?? null, product.currency, subRef, nowEpoch * 1000, orderId),
-    )
-  }
-
-  // Create one non-overlapping charge + period + active service window + credit batch per granted period.
-  // Keep statements bounded for D1 limits: if periods > 12, collapse into a single contiguous multi-period window.
-  const totalGrantedUnits = product.units * input.periods
-  const finalExpires = baseStart + periodLen * input.periods
-
-  if (input.periods <= 12) {
-    for (let idx = 0; idx < input.periods; idx += 1) {
-      const segStart = baseStart + idx * periodLen
-      const segEnd = segStart + periodLen
-      const chargeId = `admin-grant-chg-${grantId}-${idx + 1}`
-      const cycleRef = `grant:${grantId}:${idx + 1}`
+        if (product.units > 0) {
+          stmts.push(
+            db
+              .prepare(
+                'INSERT INTO starter_credit_batches(id, account_id, units, starts, expires) VALUES (?, ?, ?, ?, ?)',
+              )
+              .bind(chargeId, account.id, product.units, segStart, segEnd),
+          )
+        }
+      }
+    } else {
+      const chargeId = `admin-grant-chg-${grantId}`
+      const cycleRef = `grant:${grantId}:span`
       stmts.push(
         db
           .prepare(
@@ -388,14 +576,14 @@ export async function grantPlanToAccount(
             chargeId,
             orderId,
             environment,
-            `admin-grant-pay-${grantId}-${idx + 1}`,
+            `admin-grant-pay-${grantId}`,
             cycleRef,
             subRef,
             product.currency,
-            product.units,
+            totalGrantedUnits,
             product.feature ?? null,
-            segStart,
-            segEnd,
+            baseStart,
+            finalExpires,
           ),
         db
           .prepare(
@@ -403,115 +591,80 @@ export async function grantPlanToAccount(
                order_id, subscription_ref, cycle_ref, starts, expires, observed_at, source_event_ref
              ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
           )
-          .bind(orderId, subRef, cycleRef, segStart, segEnd, nowEpoch * 1000, `admin-grant:${grantId}:${idx + 1}`),
+          .bind(orderId, subRef, cycleRef, baseStart, finalExpires, nowEpoch * 1000, `admin-grant:${grantId}`),
         db
           .prepare(
             `INSERT INTO starter_active_service_windows(
                id, order_id, charge_id, cycle_ref, starts_at, expires_at, status, created_at
              ) VALUES (?, ?, ?, ?, ?, ?, 'active', ?)`,
           )
-          .bind(chargeId, orderId, chargeId, cycleRef, segStart, segEnd, nowEpoch),
+          .bind(chargeId, orderId, chargeId, cycleRef, baseStart, finalExpires, nowEpoch),
       )
-      if (product.units > 0) {
+      if (totalGrantedUnits > 0) {
         stmts.push(
           db
             .prepare(
               'INSERT INTO starter_credit_batches(id, account_id, units, starts, expires) VALUES (?, ?, ?, ?, ?)',
             )
-            .bind(chargeId, account.id, product.units, segStart, segEnd),
+            .bind(chargeId, account.id, totalGrantedUnits, baseStart, finalExpires),
         )
       }
     }
-  } else {
-    const chargeId = `admin-grant-chg-${grantId}`
-    const cycleRef = `grant:${grantId}:span`
+
     stmts.push(
       db
         .prepare(
-          `INSERT INTO starter_charges(
-             id, order_id, provider, environment, payment_ref, cycle_ref,
-             subscription_ref, minor_amount, currency, units, feature, period_start, period_end
-           ) VALUES (?, ?, 'admin', ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
+          `INSERT INTO starter_admin_audit(id, actor, action, target_type, target_id, detail, created)
+           VALUES (?, ?, 'direct_grant', 'account', ?, ?, ?)`,
         )
         .bind(
-          chargeId,
-          orderId,
-          environment,
-          `admin-grant-pay-${grantId}`,
-          cycleRef,
-          subRef,
-          product.currency,
-          totalGrantedUnits,
-          product.feature ?? null,
-          baseStart,
-          finalExpires,
+          auditId,
+          principal.actorId,
+          account.id,
+          JSON.stringify({
+            grantId,
+            orderId,
+            sku: product.sku,
+            kind: product.kind,
+            periods: input.periods,
+            grantedUnits: totalGrantedUnits,
+            subscriptionRef: subRef,
+            startsAt: baseStart,
+            expiresAt: finalExpires,
+            extended: isExtended,
+            reason,
+          }),
+          nowEpoch,
         ),
-      db
-        .prepare(
-          `INSERT INTO starter_subscription_periods(
-             order_id, subscription_ref, cycle_ref, starts, expires, observed_at, source_event_ref
-           ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .bind(orderId, subRef, cycleRef, baseStart, finalExpires, nowEpoch * 1000, `admin-grant:${grantId}`),
-      db
-        .prepare(
-          `INSERT INTO starter_active_service_windows(
-             id, order_id, charge_id, cycle_ref, starts_at, expires_at, status, created_at
-           ) VALUES (?, ?, ?, ?, ?, ?, 'active', ?)`,
-        )
-        .bind(chargeId, orderId, chargeId, cycleRef, baseStart, finalExpires, nowEpoch),
     )
-    if (totalGrantedUnits > 0) {
-      stmts.push(
-        db
-          .prepare(
-            'INSERT INTO starter_credit_batches(id, account_id, units, starts, expires) VALUES (?, ?, ?, ?, ?)',
-          )
-          .bind(chargeId, account.id, totalGrantedUnits, baseStart, finalExpires),
-      )
+
+    try {
+      const replay = await commitGrantBatch(stmts)
+      if (replay) return replay
+      return {
+        ok: true,
+        orderId,
+        sku: product.sku,
+        kind: product.kind,
+        periods: input.periods,
+        grantedUnits: totalGrantedUnits,
+        subscriptionRef: subRef,
+        startsAt: baseStart,
+        expiresAt: finalExpires,
+        extended: isExtended,
+        auditId,
+      }
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : ''
+      const retryable =
+        msg.includes('order_revision_conflict') ||
+        msg.includes('overlapping_service_period') ||
+        msg.includes('overlapping_subscription_period')
+      if (attempt < maxAttempts - 1 && retryable) {
+        continue
+      }
+      throw error
     }
   }
-
-  stmts.push(
-    db
-      .prepare(
-        `INSERT INTO starter_admin_audit(id, actor, action, target_type, target_id, detail, created)
-         VALUES (?, ?, 'direct_grant', 'account', ?, ?, ?)`,
-      )
-      .bind(
-        auditId,
-        principal.actorId,
-        account.id,
-        JSON.stringify({
-          orderId,
-          sku: product.sku,
-          kind: product.kind,
-          periods: input.periods,
-          grantedUnits: totalGrantedUnits,
-          subscriptionRef: subRef,
-          startsAt: baseStart,
-          expiresAt: finalExpires,
-          extended: Boolean(sameSkuExisting),
-          reason,
-        }),
-        nowEpoch,
-      ),
-  )
-
-  const replay = await commitGrantBatch(stmts)
-  if (replay) return replay
-
-  return {
-    ok: true,
-    orderId,
-    sku: product.sku,
-    kind: product.kind,
-    periods: input.periods,
-    grantedUnits: totalGrantedUnits,
-    subscriptionRef: subRef,
-    startsAt: baseStart,
-    expiresAt: finalExpires,
-    extended: Boolean(sameSkuExisting),
-    auditId,
-  }
+  throw new AdminOperationError('grant_conflict_retry', 'Concurrent subscription grant conflict; please retry.', 409)
 }

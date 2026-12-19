@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { PublicSiteConfig } from './public-config.ts'
+import type { ViewAsPublicBanner } from './view-as-guard.ts'
 import type { AdminBootLocale } from '../admin/ui/boot-locale.ts'
 
 export interface WorkerRequestContext {
@@ -7,6 +8,7 @@ export interface WorkerRequestContext {
   readonly env: Record<string, unknown>
   readonly publicSiteConfig?: PublicSiteConfig
   readonly adminLocale?: AdminBootLocale
+  readonly viewAs?: ViewAsPublicBanner | null
 }
 
 const storage = new AsyncLocalStorage<WorkerRequestContext>()
@@ -21,10 +23,10 @@ export function runWithWorkerRequestContext<T>(
   request: Request,
   env: Record<string, unknown>,
   fn: () => T,
-  extras?: { readonly publicSiteConfig?: PublicSiteConfig; readonly adminLocale?: AdminBootLocale },
+  extras?: { readonly publicSiteConfig?: PublicSiteConfig; readonly adminLocale?: AdminBootLocale; readonly viewAs?: ViewAsPublicBanner | null },
 ): T {
   return storage.run(
-    { request, env, publicSiteConfig: extras?.publicSiteConfig, adminLocale: extras?.adminLocale },
+    { request, env, publicSiteConfig: extras?.publicSiteConfig, adminLocale: extras?.adminLocale, viewAs: extras?.viewAs ?? null },
     fn,
   )
 }
@@ -47,4 +49,8 @@ export function getWorkerPublicSiteConfig(): PublicSiteConfig | undefined {
 
 export function getWorkerAdminLocale(): AdminBootLocale | undefined {
   return storage.getStore()?.adminLocale
+}
+
+export function getWorkerViewAs(): ViewAsPublicBanner | null {
+  return storage.getStore()?.viewAs ?? null
 }

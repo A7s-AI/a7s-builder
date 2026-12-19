@@ -11,11 +11,12 @@
  *    `/admin`-only route chunk leaks into the public homepage closure.
  */
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
+import { resolveCfBin } from './cf-bin.mjs'
 
 export const SERVER_GZIP_BUDGET_BYTES = Number(process.env.BUNDLE_SERVER_GZIP_BUDGET_BYTES) || 1_600_000
 export const CLIENT_HOME_GZIP_BUDGET_BYTES = Number(process.env.BUNDLE_CLIENT_GZIP_BUDGET_BYTES) || 320 * 1024
@@ -193,22 +194,7 @@ function findPrebuiltWorkerBundle(cwd) {
 }
 
 function resolveCfCli(cwd) {
-  // Resolve cf's package.json without importing TypeScript sources.
-  const nodeModulesCf = join(cwd, 'node_modules/cf/package.json')
-  let pkgPath = existsSync(nodeModulesCf) ? nodeModulesCf : null
-  if (!pkgPath) {
-    try {
-      pkgPath = new URL(import.meta.resolve('cf/package.json', pathToFileURL(join(cwd, 'package.json')).href)).pathname
-    } catch {
-      return null
-    }
-  }
-  if (!pkgPath || !existsSync(pkgPath)) return null
-  const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'))
-  const binRel = typeof pkg.bin === 'string' ? pkg.bin : pkg.bin?.cf
-  if (!binRel) return null
-  const cli = resolve(dirname(pkgPath), binRel)
-  return existsSync(cli) ? cli : null
+  return resolveCfBin(cwd)?.cli ?? null
 }
 
 export function measureServerGzip(cwd = process.cwd(), options = {}) {
@@ -315,7 +301,7 @@ export function assertBundleBudgets(cwd = process.cwd(), options = {}) {
   return report
 }
 
-if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const args = process.argv.slice(2)
   const skipCfCheck = args.includes('--skip-cf-check')
   try {

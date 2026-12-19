@@ -52,7 +52,10 @@ export class AdminOperationRegistry {
 
   listForPrincipal(principal: AdminPrincipal): readonly ErasedAdminOperationSpec[] {
     return this.listAll().filter(spec => {
-      if (principal.kind === 'admin_agent' && spec.risk === 'human_only') return false
+      if (principal.kind === 'admin_agent') {
+        if (spec.risk === 'human_only') return false
+        if (principal.policy.readOnlyMode && spec.mode === 'write') return false
+      }
       return matchPermission(spec.capability, principal.capabilities)
     })
   }

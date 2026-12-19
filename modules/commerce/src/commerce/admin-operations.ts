@@ -55,6 +55,8 @@ import {
   type RedeemEnv,
 } from './redeem.ts'
 import { executeProactiveRefund } from './refund-claim.ts'
+import { addAdminDisputeNote, getAdminDispute, listAdminDisputes } from './billing/dispute.ts'
+import { previewEmailNormalization } from './email-normalize.ts'
 import {
   getAdminSupportTicket,
   listAdminSupportTickets,
@@ -200,6 +202,7 @@ const reviewsResolveSchema = strictObject({
   provider: str({ min: 1, max: 32 }),
   ref: str({ min: 1, max: 160 }),
   note: str({ min: 2, max: 200 }),
+  creditAction: optional(enumOf(['none', 'reclaim_unspent'] as const)),
   selectedStarts: optional(int({ min: 1 })),
   selectedExpires: optional(int({ min: 1 })),
   expectedConflictEventRef: optional(str({ min: 1, max: 160 })),
@@ -277,6 +280,30 @@ const redeemRecordsListSchema = strictObject({
 const redeemRecordRevokeSchema = strictObject({
   id: str({ min: 1, max: 128 }),
   reason: str({ min: 2, max: 200 }),
+})
+const reviewsDisputeListSchema = strictObject({
+  status: optional(enumOf(['open', 'won', 'lost', 'all'] as const)),
+  provider: optional(str({ max: 32 })),
+  search: optional(str({ max: 120 })),
+  page: optional(int({ min: 1, max: 100000 })),
+  pageSize: optional(int({ min: 1, max: 100 })),
+})
+const reviewsDisputeGetSchema = strictObject({
+  disputeRef: optional(str({ min: 1, max: 160 })),
+  paymentRef: optional(str({ max: 160 })),
+  provider: optional(str({ max: 32 })),
+})
+const reviewsDisputeNoteSchema = strictObject({
+  disputeRef: optional(str({ min: 1, max: 160 })),
+  paymentRef: optional(str({ max: 160 })),
+  ref: optional(str({ min: 1, max: 160 })),
+  provider: optional(str({ max: 32 })),
+  note: optional(str({ min: 1, max: 2000 })),
+  adminNote: optional(str({ min: 1, max: 2000 })),
+})
+const emailNormalizePreviewSchema = strictObject({
+  email: str({ min: 1, max: 254 }),
+  blockedDomains: optional(str({ max: 4000 })),
 })
 
 export const commerceAdminOperations: readonly ErasedAdminOperationSpec[] = [
@@ -735,6 +762,58 @@ export const commerceAdminOperations: readonly ErasedAdminOperationSpec[] = [
   }),
 
   defineAdminOperation({
+    id: 'reviews.dispute.list',
+    group: 'reviews',
+    mode: 'read',
+    risk: 'low',
+    capability: 'admin.reviews.read',
+    summary: 'List payment chargeback disputes',
+    description: 'List tri-state payment disputes with freeze state, reclaimed and shortfall credits, and evidence deadlines.',
+    http: { method: 'GET', path: '/api/admin/reviews/disputes' },
+    inputSchema: reviewsDisputeListSchema.jsonSchema,
+    parseInput: reviewsDisputeListSchema.parse,
+    async execute(input, ctx) {
+      const { db, environment } = requireCommerceDb(ctx.db, ctx.environment)
+      return listAdminDisputes(db, environment, input)
+    },
+  }),
+
+  defineAdminOperation({
+    id: 'reviews.dispute.get',
+    group: 'reviews',
+    mode: 'read',
+    risk: 'low',
+    capability: 'admin.reviews.read',
+    summary: 'Get payment chargeback dispute detail',
+    description: 'Read one payment dispute with frozen batch, shortfall, reclaim latch, and internal case note.',
+    http: { method: 'GET', path: '/api/admin/reviews/disputes/:disputeRef' },
+    inputSchema: reviewsDisputeGetSchema.jsonSchema,
+    parseInput: reviewsDisputeGetSchema.parse,
+    async execute(input, ctx) {
+      const { db, environment } = requireCommerceDb(ctx.db, ctx.environment)
+      return getAdminDispute(db, environment, input)
+    },
+  }),
+
+  defineAdminOperation({
+    id: 'reviews.dispute.note',
+    group: 'reviews',
+    mode: 'write',
+    risk: 'medium',
+    capability: 'admin.reviews.resolve',
+    summary: 'Add internal note to a dispute case',
+    description: 'Add an internal admin case note to a payment dispute without ever mutating upstream tri-state status.',
+    http: { method: 'POST', path: '/api/admin/reviews/disputes/note' },
+    inputSchema: reviewsDisputeNoteSchema.jsonSchema,
+    parseInput: reviewsDisputeNoteSchema.parse,
+    extractTargetId: input => input.disputeRef ?? input.paymentRef ?? input.ref ?? 'unknown',
+    async execute(input, ctx) {
+      const { db, environment } = requireCommerceDb(ctx.db, ctx.environment)
+      return addAdminDisputeNote(db, environment, ctx.principal, input, ctx.nowEpoch)
+    },
+  }),
+
+  defineAdminOperation({
     id: 'audit.list',
     group: 'audit',
     mode: 'read',
@@ -897,17 +976,18 @@ export const commerceAdminOperations: readonly ErasedAdminOperationSpec[] = [
   defineAdminOperation({
     id: 'redeem.codes.export_csv',
     group: 'redeem',
-    mode: 'read',
-    risk: 'low',
-    capability: 'admin.redeem.read',
+    mode: 'write',
+    risk: 'high',
+    capability: 'admin.redeem.export',
     summary: 'Export redeem codes CSV',
-    description: 'Export formula-injection-safe CSV containing redeem codes and direct /account/redeem?code= links.',
-    http: { method: 'GET', path: '/api/admin/redeem/codes/export' },
+    description: 'Export formula-injection-safe CSV containing redeem codes and direct /account/redeem?code= links with an immutable audit entry.',
+    http: { method: 'POST', path: '/api/admin/redeem/codes/export' },
     inputSchema: redeemCodesExportSchema.jsonSchema,
     parseInput: redeemCodesExportSchema.parse,
+    extractTargetId: input => input.batchNo ?? 'all',
     async execute(input, ctx) {
       const { db, environment } = requireCommerceDb(ctx.db, ctx.environment)
-      return exportRedeemCodesCsv(db, ctx.env as RedeemEnv, environment, input)
+      return exportRedeemCodesCsv(db, ctx.env as RedeemEnv, environment, input, ctx.principal)
     },
   }),
 
@@ -943,6 +1023,38 @@ export const commerceAdminOperations: readonly ErasedAdminOperationSpec[] = [
     async execute(input, ctx) {
       const { db, environment } = requireCommerceDb(ctx.db, ctx.environment)
       return listAdminRedeemRecords(db, environment, input)
+    },
+  }),
+
+  defineAdminOperation({
+    id: 'settings.email_normalize_preview',
+    group: 'settings',
+    mode: 'read',
+    risk: 'low',
+    capability: 'admin.settings.read',
+    summary: 'Preview email alias normalization',
+    description: 'Preview delivery vs canonical email addresses, whitelist folding, and disposable domain bonus blocking without sending mail.',
+    http: { method: 'POST', path: '/api/admin/settings/email-normalize-preview' },
+    inputSchema: emailNormalizePreviewSchema.jsonSchema,
+    parseInput: emailNormalizePreviewSchema.parse,
+    async execute(input, ctx) {
+      let savedDomains = ''
+      if (ctx.db) {
+        const row = await ctx.db
+          .prepare("SELECT value FROM starter_runtime_config WHERE key = 'AUTH_BLOCKED_EMAIL_DOMAINS' AND encrypted = 0")
+          .bind()
+          .first<{ value: string }>()
+          .catch(() => null)
+        if (row && typeof row.value === 'string') savedDomains = row.value
+      }
+      const mergedBlocked = [savedDomains, input.blockedDomains ?? ''].filter(Boolean).join(',')
+      const preview = previewEmailNormalization(input.email, mergedBlocked)
+      return {
+        ...preview,
+        preview,
+        aliasNormalizationEnabled: ctx.env.EMAIL_ALIAS_NORMALIZATION_ENABLED !== 'false' && ctx.env.EMAIL_ALIAS_NORMALIZATION_ENABLED !== false,
+        signupBonusEnabled: ctx.env.SIGNUP_BONUS_ENABLED === 'true',
+      }
     },
   }),
 

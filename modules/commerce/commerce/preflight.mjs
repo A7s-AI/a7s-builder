@@ -201,6 +201,41 @@ export const REQUIRED_0008_SCHEMA_CONTRACT = {
   triggerSources: REQUIRED_TRIGGER_SOURCES,
 }
 
+export const REQUIRED_0009_SCHEMA_CONTRACT = {
+  migration: '0009_admin_platform.sql',
+  tables: [
+    'starter_user_attributions',
+    'starter_admin_roles',
+    'starter_admin_permissions',
+    'starter_admin_user_roles',
+    'starter_admin_role_permissions',
+    'starter_user_events',
+    'starter_runtime_config',
+    'starter_support_tickets',
+    'starter_support_messages',
+    'starter_blog_categories',
+    'starter_blog_posts',
+    'starter_order_refund_claims',
+  ],
+  triggers: ['starter_guard_last_owner_unassign'],
+}
+
+export const REQUIRED_0010_SCHEMA_CONTRACT = {
+  migration: '0010_admin_agent_control_plane.sql',
+  tables: [
+    'starter_admin_agents',
+    'starter_admin_agent_keys',
+    'starter_admin_executions',
+    'starter_admin_approvals',
+  ],
+  triggers: [
+    'starter_guard_admin_agents_no_delete',
+    'starter_guard_admin_agent_keys_no_delete',
+    'starter_guard_admin_executions_no_delete',
+    'starter_guard_admin_approvals_no_delete',
+  ],
+}
+
 export const REQUIRED_0011_SCHEMA_CONTRACT = {
   migration: '0011_redeem_and_invoices.sql',
   tables: [
@@ -212,6 +247,38 @@ export const REQUIRED_0011_SCHEMA_CONTRACT = {
   ],
   triggers: ['starter_guard_redeem_record_insert'],
 }
+
+export const REQUIRED_0012_SCHEMA_CONTRACT = {
+  migration: '0012_disputes_signup_bonus_and_view_as.sql',
+  tables: [
+    'starter_payment_disputes',
+    'starter_dispute_freezes',
+    'starter_email_aliases',
+    'starter_benefit_claims',
+    'starter_admin_view_as_sessions',
+  ],
+  triggers: [
+    'starter_guard_last_owner_status_insert',
+    'starter_guard_last_owner_status_update',
+    'starter_guard_last_owner_role_status',
+    'starter_guard_last_owner_perm_delete',
+    'starter_guard_last_owner_perm_update',
+  ],
+}
+
+const POST_0008_CONTRACTS = [
+  REQUIRED_0009_SCHEMA_CONTRACT,
+  REQUIRED_0010_SCHEMA_CONTRACT,
+  REQUIRED_0011_SCHEMA_CONTRACT,
+  REQUIRED_0012_SCHEMA_CONTRACT,
+]
+
+const POST_0008_TABLE_SOURCES = Object.fromEntries(
+  POST_0008_CONTRACTS.flatMap(contract => contract.tables.map(name => [name, contract.migration])),
+)
+const POST_0008_TRIGGER_SOURCES = Object.fromEntries(
+  POST_0008_CONTRACTS.flatMap(contract => contract.triggers.map(name => [name, contract.migration])),
+)
 
 function groupMissingObjectsByMigration(report) {
   const grouped = new Map()
@@ -225,7 +292,7 @@ function groupMissingObjectsByMigration(report) {
     }
   }
   for (const table of report.missingTables ?? []) {
-    add(REQUIRED_TABLE_SOURCES[table], table)
+    add(REQUIRED_TABLE_SOURCES[table] ?? POST_0008_TABLE_SOURCES[table], table)
   }
   for (const col of report.missingColumns ?? []) {
     add(REQUIRED_COLUMN_SOURCES[col], col)
@@ -234,7 +301,7 @@ function groupMissingObjectsByMigration(report) {
     add(REQUIRED_VIEW_SOURCES[view], view)
   }
   for (const trigger of report.missingTriggers ?? []) {
-    add(REQUIRED_TRIGGER_SOURCES[trigger], trigger)
+    add(REQUIRED_TRIGGER_SOURCES[trigger] ?? POST_0008_TRIGGER_SOURCES[trigger], trigger)
   }
   const sorted = {}
   for (const key of [...grouped.keys()].sort()) {
@@ -245,9 +312,8 @@ function groupMissingObjectsByMigration(report) {
 
 /**
  * Pure read-only SELECT verification of the complete Commerce schema contract (tables + columns + views + triggers).
- * Rejects stale/incomplete same-named 0008 databases or corrupted snapshots missing core identity, session,
- * key-history, or ledger triggers (e.g. starter_member_removed, starter_session_created, starter_reclaim_batch)
- * or required views (starter_batch_balance).
+ * Always enforces the core 0001..0008 baseline contract, and additionally validates 0009..0012 objects whenever
+ * those migrations are recorded in `d1_migrations` or partially present in the database.
  */
 export function inspectRequiredSchemaContract(queryRows) {
   const tableSet = new Set(
@@ -259,6 +325,17 @@ export function inspectRequiredSchemaContract(queryRows) {
   const triggerSet = new Set(
     queryRows("SELECT name FROM sqlite_schema WHERE type = 'trigger'").flat().map(String),
   )
+
+  const appliedMigrations = new Set()
+  if (tableSet.has('d1_migrations')) {
+    try {
+      for (const name of queryRows('SELECT name FROM d1_migrations').flat()) {
+        if (name) appliedMigrations.add(String(name))
+      }
+    } catch {
+      // Ignore unexpected d1_migrations shape and fall back to object presence detection.
+    }
+  }
 
   const missingTables = REQUIRED_0008_SCHEMA_CONTRACT.tables.filter(name => !tableSet.has(name))
   const missingColumns = []
@@ -276,6 +353,21 @@ export function inspectRequiredSchemaContract(queryRows) {
   }
   const missingViews = REQUIRED_0008_SCHEMA_CONTRACT.views.filter(name => !viewSet.has(name))
   const missingTriggers = REQUIRED_0008_SCHEMA_CONTRACT.triggers.filter(name => !triggerSet.has(name))
+
+  for (const contract of POST_0008_CONTRACTS) {
+    const active =
+      appliedMigrations.has(contract.migration) ||
+      contract.tables.some(name => tableSet.has(name)) ||
+      contract.triggers.some(name => triggerSet.has(name))
+    if (!active) continue
+    for (const table of contract.tables) {
+      if (!tableSet.has(table)) missingTables.push(table)
+    }
+    for (const trigger of contract.triggers) {
+      if (!triggerSet.has(trigger)) missingTriggers.push(trigger)
+    }
+  }
+
   const missing = [...missingTables, ...missingColumns, ...missingViews, ...missingTriggers]
   const missingByMigration = groupMissingObjectsByMigration({
     missingTables,

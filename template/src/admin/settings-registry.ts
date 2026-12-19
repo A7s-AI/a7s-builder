@@ -1,4 +1,5 @@
 import type { SettingGroupSchema, SettingTestSpec } from '../kernel/contracts.ts'
+import { collectAdminTestSpecs, collectSettingGroups } from '../kernel/module-registry.ts'
 import { THEME_PRESETS } from '../theme.ts'
 
 /**
@@ -120,6 +121,51 @@ export const ADMIN_SETTING_GROUPS: readonly SettingGroupSchema[] = [
         placeholder: 'Leave blank for standard user',
       },
       { key: 'TURNSTILE_SITE_KEY', label: 'Cloudflare Turnstile Site Key', description: 'Requires TURNSTILE_SECRET_KEY and TURNSTILE_HOSTNAMES in environment bindings to activate verification.', type: 'string', publicVisible: true },
+      {
+        key: 'EMAIL_ALIAS_NORMALIZATION_ENABLED',
+        label: 'Enable canonical email alias lookup',
+        description: 'Matches Gmail dots/plus-tags and whitelisted provider +tags for login lookup without rewriting legacy login hashes. Defaults to enabled.',
+        type: 'boolean',
+        defaultValue: true,
+      },
+      {
+        key: 'AUTH_BLOCKED_EMAIL_DOMAINS',
+        label: 'Extra disposable email domains blocked from bonus',
+        description: 'Comma-separated domains merged with the built-in disposable blocklist for welcome bonus eligibility only (never blocks paid checkout).',
+        type: 'string',
+        placeholder: 'disposable1.example, disposable2.example',
+      },
+      {
+        key: 'SIGNUP_BONUS_ENABLED',
+        label: 'Enable verified signup bonus',
+        description: 'Grants a one-time welcome credit bonus after email verification (or initial Google verified sign-up). Disabled by default.',
+        type: 'boolean',
+        defaultValue: false,
+      },
+      {
+        key: 'SIGNUP_BONUS_CREDITS',
+        label: 'Signup bonus credits',
+        description: 'Number of welcome credits granted once per canonical email identity.',
+        type: 'number',
+        defaultValue: 20,
+        showWhen: { key: 'SIGNUP_BONUS_ENABLED', equals: true },
+      },
+      {
+        key: 'SIGNUP_BONUS_EXPIRY_DAYS',
+        label: 'Signup bonus expiry days',
+        description: 'Lifetime of signup bonus credit batches in days (default 30).',
+        type: 'number',
+        defaultValue: 30,
+        showWhen: { key: 'SIGNUP_BONUS_ENABLED', equals: true },
+      },
+      {
+        key: 'SIGNUP_BONUS_DAILY_CAP',
+        label: 'Signup bonus daily cap',
+        description: 'Maximum number of signup bonuses granted per UTC day (default 200).',
+        type: 'number',
+        defaultValue: 200,
+        showWhen: { key: 'SIGNUP_BONUS_ENABLED', equals: true },
+      },
     ],
   },
   {
@@ -155,7 +201,7 @@ export const ADMIN_SETTING_GROUPS: readonly SettingGroupSchema[] = [
   {
     id: 'mail',
     label: 'Transactional Email',
-    description: 'Cloudflare native Email Binding (zero third-party OAuth broker), Resend, or HTTPS SMTP relay.',
+    description: 'Cloudflare native Email Binding or REST API (zero third-party OAuth broker), Resend, or HTTPS SMTP relay.',
     order: 60,
     testAction: 'test.mail',
     fields: [
@@ -165,12 +211,29 @@ export const ADMIN_SETTING_GROUPS: readonly SettingGroupSchema[] = [
         type: 'select',
         defaultValue: 'cloudflare',
         options: [
-          { label: 'Cloudflare Email Binding (Native)', value: 'cloudflare' },
+          { label: 'Cloudflare Email (Native Binding, auto-fallback REST)', value: 'cloudflare' },
+          { label: 'Cloudflare Email REST API', value: 'cloudflare_rest' },
           { label: 'Resend API', value: 'resend' },
           { label: 'HTTPS SMTP Relay', value: 'smtp_relay' },
         ],
       },
       { key: 'COMMERCE_EMAIL_FROM', label: 'Sender address (From)', type: 'string', placeholder: 'noreply@example.com' },
+      {
+        key: 'COMMERCE_CF_EMAIL_ACCOUNT_ID',
+        label: 'Cloudflare Account ID (Email REST)',
+        description: '32-character hex Cloudflare Account ID used for Cloudflare Email Sending REST API (or automatic fallback when native binding is unbound).',
+        type: 'string',
+        placeholder: '0123456789abcdef0123456789abcdef',
+        showWhen: { key: 'COMMERCE_MAIL_PROVIDER', in: ['cloudflare', 'cloudflare_rest'] },
+      },
+      {
+        key: 'COMMERCE_CF_EMAIL_API_TOKEN',
+        label: 'Cloudflare Email Sending API Token',
+        description: 'Least-privilege Cloudflare API token scoped only to Account Email Sending: Edit (never reuse a full deployment token).',
+        type: 'secret',
+        secret: true,
+        showWhen: { key: 'COMMERCE_MAIL_PROVIDER', in: ['cloudflare', 'cloudflare_rest'] },
+      },
       {
         key: 'COMMERCE_RESEND_API_KEY',
         label: 'Resend API Key',
@@ -289,6 +352,14 @@ export const ADMIN_SETTING_GROUPS: readonly SettingGroupSchema[] = [
         showWhen: { key: 'SUPPORT_CHAT_PROVIDER', equals: 'crisp' },
       },
       {
+        key: 'CRISP_IDENTITY_SECRET',
+        label: 'Crisp Identity Verification Secret',
+        description: 'Optional HMAC-SHA256 secret from Crisp Website Settings used to cryptographically verify signed-in users with verified email.',
+        type: 'secret',
+        secret: true,
+        showWhen: { key: 'SUPPORT_CHAT_PROVIDER', equals: 'crisp' },
+      },
+      {
         key: 'TAWK_PROPERTY_ID',
         label: 'Tawk.to Property / Widget ID',
         type: 'string',
@@ -296,12 +367,20 @@ export const ADMIN_SETTING_GROUPS: readonly SettingGroupSchema[] = [
         placeholder: '64f0.../1h9abc...',
         showWhen: { key: 'SUPPORT_CHAT_PROVIDER', equals: 'tawk' },
       },
+      {
+        key: 'TAWK_API_KEY',
+        label: 'Tawk.to JavaScript API Key (HMAC)',
+        description: 'Optional Tawk.to Secure Mode secret used to sign verified user identity hashes (suppressed automatically during View-As).',
+        type: 'secret',
+        secret: true,
+        showWhen: { key: 'SUPPORT_CHAT_PROVIDER', equals: 'tawk' },
+      },
     ],
   },
   {
     id: 'ops_notify',
-    label: 'Ops Notify (Zero-Dependency)',
-    description: 'Asynchronous Cloudflare Workers notifications via Telegram, Feishu, WeCom, or signed JSON Webhook.',
+    label: 'Team & Webhook Alerts',
+    description: 'Asynchronous Cloudflare Workers notifications via Telegram, Feishu, WeCom, Discord, or signed JSON Webhook.',
     order: 90,
     testAction: 'test.ops_notify',
     fields: [
@@ -347,7 +426,7 @@ export const ADMIN_SETTING_GROUPS: readonly SettingGroupSchema[] = [
   },
   {
     id: 'custom_kv',
-    label: 'Custom Runtime KV',
+    label: 'Feature Flags & Custom Config',
     description: 'Application-specific key-value pairs under the `custom.*` namespace (protected infrastructure keys are blocked).',
     order: 100,
     customRenderer: 'custom-kv',
@@ -472,4 +551,37 @@ export function collectAllSettingFields(groups: readonly SettingGroupSchema[] = 
     }
   }
   return map
+}
+
+export function resolveEffectiveSettingGroups(
+  extraGroups: readonly SettingGroupSchema[] = [],
+): SettingGroupSchema[] {
+  const byId = new Map<string, SettingGroupSchema>()
+  for (const group of [...ADMIN_SETTING_GROUPS, ...collectSettingGroups(), ...extraGroups]) {
+    const existing = byId.get(group.id)
+    if (!existing) {
+      byId.set(group.id, { ...group, fields: [...group.fields] })
+    } else {
+      const seenKeys = new Set(existing.fields.map(f => f.key))
+      const mergedFields = [...existing.fields]
+      for (const field of group.fields) {
+        if (!seenKeys.has(field.key)) {
+          seenKeys.add(field.key)
+          mergedFields.push(field)
+        }
+      }
+      byId.set(group.id, { ...existing, ...group, fields: mergedFields })
+    }
+  }
+  return [...byId.values()].sort((a, b) =>
+    (a.order ?? 100) !== (b.order ?? 100) ? (a.order ?? 100) - (b.order ?? 100) : a.id.localeCompare(b.id),
+  )
+}
+
+export function resolveEffectiveTestSpecs(): SettingTestSpec[] {
+  const byId = new Map<string, SettingTestSpec>()
+  for (const spec of [...ADMIN_SETTING_TEST_SPECS, ...collectAdminTestSpecs()]) {
+    byId.set(spec.id, spec)
+  }
+  return [...byId.values()]
 }

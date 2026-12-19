@@ -49,18 +49,51 @@ export async function applyRefundWebhookEvent(ctx: ApplyRefundWebhookContext): P
       const refundBatch: Statement[] = [
         ...claimEvent(resolvedOrderId),
         ...(targetOrder ? [casOrder(targetOrder)] : []),
-        sql(db, `INSERT INTO starter_refunds(provider, environment, refund_ref, payment_ref, amount, currency, full_confirmed, status, created)
-          SELECT ?, ?, ?, ?, ?, ?, ?, 'review', ?
-           WHERE NOT EXISTS (
-             SELECT 1 FROM starter_refunds r
-              WHERE r.provider = ? AND r.environment = ? AND r.payment_ref = ? AND r.full_confirmed = 1 AND r.status = 'applied'
-           )
-          ON CONFLICT(provider, environment, refund_ref) DO UPDATE SET full_confirmed = excluded.full_confirmed,
-            amount = excluded.amount, currency = excluded.currency
-          WHERE starter_refunds.status = 'review' AND excluded.full_confirmed = 1
-            AND starter_refunds.payment_ref = excluded.payment_ref`, provider, environment, refundRef,
-        paymentRef, price(event.amount) ? event.amount : null, event.currency, Number(event.full), now(),
-        provider, environment, paymentRef),
+        // Deduplicate repeated full-refund webhooks once a confirmed full refund is already applied,
+        // while preserving late partial refunds (`event.full === false`) as `status = 'review'`
+        // so billing reconciliation never silently drops them (credit reclaim stays guarded by refunded 0 -> 1).
+        ...(event.full
+          ? [
+              sql(
+                db,
+                `INSERT INTO starter_refunds(provider, environment, refund_ref, payment_ref, amount, currency, full_confirmed, status, created)
+                  SELECT ?, ?, ?, ?, ?, ?, 1, 'review', ?
+                   WHERE NOT EXISTS (
+                     SELECT 1 FROM starter_refunds
+                      WHERE provider = ? AND environment = ? AND payment_ref = ?
+                        AND full_confirmed = 1 AND status = 'applied'
+                   )
+                  ON CONFLICT(provider, environment, refund_ref) DO UPDATE SET full_confirmed = excluded.full_confirmed,
+                    amount = excluded.amount, currency = excluded.currency
+                  WHERE starter_refunds.status = 'review' AND excluded.full_confirmed = 1
+                    AND starter_refunds.payment_ref = excluded.payment_ref`,
+                provider,
+                environment,
+                refundRef,
+                paymentRef,
+                price(event.amount) ? event.amount : null,
+                event.currency,
+                now(),
+                provider,
+                environment,
+                paymentRef,
+              ),
+            ]
+          : [
+              sql(
+                db,
+                `INSERT INTO starter_refunds(provider, environment, refund_ref, payment_ref, amount, currency, full_confirmed, status, created)
+                  VALUES (?, ?, ?, ?, ?, ?, 0, 'review', ?)
+                  ON CONFLICT(provider, environment, refund_ref) DO NOTHING`,
+                provider,
+                environment,
+                refundRef,
+                paymentRef,
+                price(event.amount) ? event.amount : null,
+                event.currency,
+                now(),
+              ),
+            ]),
         ...aggregate(db, charge?.order_id ?? ''),
         // Cover a charge inserted concurrently after the lookup above.
         sql(db, `UPDATE starter_charges AS c SET refunded = 1
@@ -128,18 +161,14 @@ export async function applyRefundWebhookEvent(ctx: ApplyRefundWebhookContext): P
               full: event.full,
             }, waitUntil)
           } else if (selfRow && selfRow.status !== 'applied' && priorRefundRow?.status !== 'review') {
-            const anyApplied = await sql(db, `SELECT 1 AS found FROM starter_refunds WHERE provider = ? AND environment = ? AND payment_ref = ? AND status = 'applied' LIMIT 1`,
-              provider, environment, paymentRef).first<{ found: number }>()
-            if (!anyApplied) {
-              await fireLifecycleHook('onReviewCreated', {
-                env,
-                provider,
-                environment,
-                orderId: resolvedOrderId,
-                eventRef: eventId,
-                reason: 'refund_requires_review',
-              }, waitUntil)
-            }
+            await fireLifecycleHook('onReviewCreated', {
+              env,
+              provider,
+              environment,
+              orderId: resolvedOrderId,
+              eventRef: eventId,
+              reason: 'refund_requires_review',
+            }, waitUntil)
           }
         }
         return

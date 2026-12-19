@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Copy,
   Loader2,
+  Lock,
   Plus,
   Trash2,
   UserPlus,
@@ -44,6 +45,7 @@ function AccountTeamPage() {
   const {
     language,
     dashboard,
+    readOnlyViewAs,
     pendingInvite,
     clearPendingInvite,
     request,
@@ -275,11 +277,14 @@ function AccountTeamPage() {
         <div className="flex items-center gap-2">
           <Button
             type="button"
-            disabled={Boolean(busyAction)}
+            disabled={Boolean(busyAction) || readOnlyViewAs}
+            title={readOnlyViewAs ? words.viewAsReadOnlyTooltip : undefined}
             onClick={() => void handleCreateTeam()}
           >
             {busyAction === 'create' ? (
               <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            ) : readOnlyViewAs ? (
+              <Lock className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />
             ) : (
               <Plus className="size-4" aria-hidden="true" />
             )}
@@ -289,9 +294,11 @@ function AccountTeamPage() {
             <Button
               type="button"
               variant="outline"
-              disabled={Boolean(busyAction)}
+              disabled={Boolean(busyAction) || readOnlyViewAs}
+              title={readOnlyViewAs ? words.viewAsReadOnlyTooltip : undefined}
               onClick={() => void handleLeaveSelf()}
             >
+              {readOnlyViewAs ? <Lock className="size-3.5 shrink-0 opacity-75" aria-hidden="true" /> : null}
               {copy.leave}
             </Button>
           )}
@@ -328,7 +335,13 @@ function AccountTeamPage() {
                 className="max-w-xs flex-1"
                 onChange={event => setNickname(event.target.value)}
               />
-              <Button type="submit" variant="outline" disabled={savingNickname || !nickname.trim()}>
+              <Button
+                type="submit"
+                variant="outline"
+                disabled={savingNickname || !nickname.trim() || readOnlyViewAs}
+                title={readOnlyViewAs ? words.viewAsReadOnlyTooltip : undefined}
+              >
+                {readOnlyViewAs ? <Lock className="size-3.5 shrink-0 opacity-75" aria-hidden="true" /> : null}
                 {extra.save}
               </Button>
             </form>
@@ -367,8 +380,17 @@ function AccountTeamPage() {
               className="max-w-md flex-1"
               onChange={event => setInviteCode(event.target.value)}
             />
-            <Button type="submit" variant="outline" disabled={busyAction === 'accept' || !inviteCode.trim()}>
-              {busyAction === 'accept' ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+            <Button
+              type="submit"
+              variant="outline"
+              disabled={busyAction === 'accept' || !inviteCode.trim() || readOnlyViewAs}
+              title={readOnlyViewAs ? words.viewAsReadOnlyTooltip : undefined}
+            >
+              {busyAction === 'accept' ? (
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              ) : readOnlyViewAs ? (
+                <Lock className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />
+              ) : null}
               <span>{copy.accept}</span>
             </Button>
           </form>
@@ -395,8 +417,16 @@ function AccountTeamPage() {
                   className="max-w-md flex-1"
                   onChange={event => setInviteEmail(event.target.value)}
                 />
-                <Button type="submit" disabled={busyAction === 'invite'}>
-                  {busyAction === 'invite' ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+                <Button
+                  type="submit"
+                  disabled={busyAction === 'invite' || readOnlyViewAs}
+                  title={readOnlyViewAs ? words.viewAsReadOnlyTooltip : undefined}
+                >
+                  {busyAction === 'invite' ? (
+                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                  ) : readOnlyViewAs ? (
+                    <Lock className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />
+                  ) : null}
                   <span>{copy.invite}</span>
                 </Button>
               </form>
@@ -438,19 +468,23 @@ function AccountTeamPage() {
                           type="button"
                           size="sm"
                           variant="outline"
-                          disabled={Boolean(busyAction)}
+                          disabled={Boolean(busyAction) || readOnlyViewAs}
+                          title={readOnlyViewAs ? words.viewAsReadOnlyTooltip : undefined}
                           onClick={() => void handleTransfer(member.id)}
                         >
+                          {readOnlyViewAs ? <Lock className="size-3 shrink-0 opacity-75" aria-hidden="true" /> : null}
                           {words.transferOwnership}
                         </Button>
                         <Button
                           type="button"
                           size="sm"
                           variant="ghost"
-                          disabled={Boolean(busyAction)}
+                          disabled={Boolean(busyAction) || readOnlyViewAs}
+                          title={readOnlyViewAs ? words.viewAsReadOnlyTooltip : undefined}
                           onClick={() => void handleRemove(member.id)}
                           className="text-destructive-ink hover:text-destructive-ink"
                         >
+                          {readOnlyViewAs ? <Lock className="size-3 shrink-0 opacity-75" aria-hidden="true" /> : null}
                           {copy.remove}
                         </Button>
                       </div>
@@ -465,10 +499,15 @@ function AccountTeamPage() {
                     type="button"
                     variant="destructive"
                     size="sm"
-                    disabled={Boolean(busyAction)}
+                    disabled={Boolean(busyAction) || readOnlyViewAs}
+                    title={readOnlyViewAs ? words.viewAsReadOnlyTooltip : undefined}
                     onClick={() => void handleDissolve()}
                   >
-                    <Trash2 className="size-3.5" aria-hidden="true" />
+                    {readOnlyViewAs ? (
+                      <Lock className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />
+                    ) : (
+                      <Trash2 className="size-3.5" aria-hidden="true" />
+                    )}
                     <span>{words.dissolveTeam}</span>
                   </Button>
                 </div>

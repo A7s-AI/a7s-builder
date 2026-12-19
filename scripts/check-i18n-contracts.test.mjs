@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
 import {
   checkI18nContracts,
   compareCatalogTrees,
   extractExportedLiteral,
 } from './check-i18n-contracts.mjs'
 
-const repoRoot = new URL('../', import.meta.url).pathname
+const repoRoot = fileURLToPath(new URL('../', import.meta.url))
 
 test('i18n catalogs satisfy exact key symmetry, non-empty strings, array lengths, and placeholders', () => {
   const result = checkI18nContracts(repoRoot)

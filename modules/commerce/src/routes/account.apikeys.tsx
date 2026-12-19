@@ -3,13 +3,15 @@ import { useAccountWorkspace } from '../commerce/account-context.tsx'
 import { AccountSlot, hasKeys } from '../commerce/account-slot.tsx'
 import { getAuthCopy } from '../commerce/auth/auth-copy.ts'
 import { messages } from '../commerce/messages.ts'
+import { settingsCopy } from '../commerce/settings-copy.ts'
 import { Card, CardContent } from '../components/ui/card'
 
 export const Route = createFileRoute('/account/apikeys')({ component: AccountApiKeysPage })
 
 function AccountApiKeysPage() {
-  const { language, dashboard, scope, refresh } = useAccountWorkspace()
+  const { language, dashboard, scope, readOnlyViewAs, refresh } = useAccountWorkspace()
   const copy = messages[language]
+  const words = settingsCopy[language]
   const ui = getAuthCopy(language)
   const { space } = dashboard
 
@@ -38,6 +40,8 @@ function AccountApiKeysPage() {
         language={language}
         role={space.role}
         kind={space.kind}
+        readOnlyViewAs={readOnlyViewAs}
+        readOnlyTooltip={words.viewAsReadOnlyTooltip}
         onScopeChanged={() => void refresh(copy.changed)}
       />
     </div>

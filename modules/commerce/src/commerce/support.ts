@@ -2,9 +2,10 @@ import { AdminOperationError, type AdminDatabase, type AdminPrincipal } from '..
 import { TIMELINE_KIND_RANK } from '../admin/timeline.ts'
 import type { AdminTimelineProvider, TimelineEvent } from '../kernel/contracts.ts'
 import { decryptConfigValue, encryptConfigValue } from '../kernel/runtime-config.ts'
-import { emailAddress, emailFingerprint, type AccountContext, type IdentityEnv } from './accounts.ts'
+import { likeSearchPattern } from '../lib/sql-like.ts'
+import { emailAddress, emailFingerprint, readScopeGuard, scopeGuard, type AccountContext, type IdentityEnv } from './accounts.ts'
 import { CommerceError, now, sql, type Database } from './db.ts'
-import { renderMailTemplate, resolveMailBrand, resolveMailProvider } from './mail/index.ts'
+import { renderMailTemplate, resolveMailBrand, resolveMailProvider, sendMailWithFallback } from './mail/index.ts'
 import { locale } from './messages.ts'
 
 export type TicketStatus = 'open' | 'pending' | 'resolved' | 'closed'
@@ -117,38 +118,74 @@ export async function createSupportTicket(
   const ts = now()
 
   // Strictly D1 db.batch() — never transaction().
-  await db.batch([
-    sql(
-      db,
-      `INSERT INTO starter_support_tickets(
-         id, user_id, account_id, reply_email_hash, reply_email_encrypted,
-         subject, category, priority, status, locale, created_at, updated_at, last_reply_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)`,
-      ticketId,
-      context?.userId ?? null,
-      context?.accountId ?? null,
-      hash,
-      encrypted,
-      subject,
-      category,
-      priority,
-      lang,
-      ts,
-      ts,
-      ts,
-    ),
-    sql(
-      db,
-      `INSERT INTO starter_support_messages(
-         id, ticket_id, sender_role, sender_id, body, email_notified, created_at
-       ) VALUES (?, ?, 'user', ?, ?, 0, ?)`,
-      messageId,
-      ticketId,
-      context?.userId ?? null,
-      body,
-      ts,
-    ),
-  ])
+  if (context) {
+    const guard = scopeGuard(context)
+    const results = await db.batch([
+      sql(
+        db,
+        `INSERT INTO starter_support_tickets(
+           id, user_id, account_id, reply_email_hash, reply_email_encrypted,
+           subject, category, priority, status, locale, created_at, updated_at, last_reply_at
+         ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ? WHERE ${guard.condition}`,
+        ticketId,
+        context.userId,
+        context.accountId,
+        hash,
+        encrypted,
+        subject,
+        category,
+        priority,
+        lang,
+        ts,
+        ts,
+        ts,
+        ...guard.values,
+      ),
+      sql(
+        db,
+        `INSERT INTO starter_support_messages(
+           id, ticket_id, sender_role, sender_id, body, email_notified, created_at
+         ) SELECT ?, ?, 'user', ?, ?, 0, ? WHERE EXISTS (SELECT 1 FROM starter_support_tickets WHERE id = ?)`,
+        messageId,
+        ticketId,
+        context.userId,
+        body,
+        ts,
+        ticketId,
+      ),
+    ]) as Array<{ meta: { changes: number } }>
+    if (!results[0].meta.changes) throw new CommerceError('scope_changed', 409)
+  } else {
+    await db.batch([
+      sql(
+        db,
+        `INSERT INTO starter_support_tickets(
+           id, user_id, account_id, reply_email_hash, reply_email_encrypted,
+           subject, category, priority, status, locale, created_at, updated_at, last_reply_at
+         ) VALUES (?, NULL, NULL, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)`,
+        ticketId,
+        hash,
+        encrypted,
+        subject,
+        category,
+        priority,
+        lang,
+        ts,
+        ts,
+        ts,
+      ),
+      sql(
+        db,
+        `INSERT INTO starter_support_messages(
+           id, ticket_id, sender_role, sender_id, body, email_notified, created_at
+         ) VALUES (?, ?, 'user', NULL, ?, 0, ?)`,
+        messageId,
+        ticketId,
+        body,
+        ts,
+      ),
+    ])
+  }
 
   return { ticketId, status: 'open', createdAt: ts }
 }
@@ -159,6 +196,9 @@ export async function listUserSupportTickets(
   limit = 30,
 ): Promise<SupportTicketSummary[]> {
   const capped = Math.min(Math.max(1, limit), 100)
+  const guard = readScopeGuard(context)
+  const scopeOk = await sql(db, `SELECT 1 WHERE ${guard.condition}`, ...guard.values).first()
+  if (!scopeOk) throw new CommerceError('scope_changed', 409)
   const { results } = await sql(
     db,
     `SELECT t.id, t.user_id AS userId, t.account_id AS accountId, t.subject, t.category,
@@ -167,10 +207,11 @@ export async function listUserSupportTickets(
             (SELECT COUNT(*) FROM starter_support_messages m WHERE m.ticket_id = t.id) AS messageCount,
             t.created_at AS createdAt, t.updated_at AS updatedAt, t.last_reply_at AS lastReplyAt
        FROM starter_support_tickets t
-      WHERE t.user_id = ?
+      WHERE t.user_id = ? AND ${guard.condition}
       ORDER BY t.updated_at DESC, t.id DESC
       LIMIT ?`,
     context.userId,
+    ...guard.values,
     capped,
   ).all<Omit<SupportTicketSummary, 'hasReplyEmail'> & { hasReplyEmail: number }>()
 
@@ -186,6 +227,9 @@ export async function getUserSupportTicket(
   context: AccountContext,
   ticketId: string,
 ): Promise<{ ticket: SupportTicketSummary; messages: SupportTicketMessage[] }> {
+  const guard = readScopeGuard(context)
+  const scopeOk = await sql(db, `SELECT 1 WHERE ${guard.condition}`, ...guard.values).first()
+  if (!scopeOk) throw new CommerceError('scope_changed', 409)
   const row = await sql(
     db,
     `SELECT t.id, t.user_id AS userId, t.account_id AS accountId, t.subject, t.category,
@@ -194,9 +238,10 @@ export async function getUserSupportTicket(
             (SELECT COUNT(*) FROM starter_support_messages m WHERE m.ticket_id = t.id) AS messageCount,
             t.created_at AS createdAt, t.updated_at AS updatedAt, t.last_reply_at AS lastReplyAt
        FROM starter_support_tickets t
-      WHERE t.id = ? AND t.user_id = ?`,
+      WHERE t.id = ? AND t.user_id = ? AND ${guard.condition}`,
     ticketId,
     context.userId,
+    ...guard.values,
   ).first<Omit<SupportTicketSummary, 'hasReplyEmail'> & { hasReplyEmail: number }>()
   if (!row) throw new CommerceError('not_found', 404)
 
@@ -223,11 +268,15 @@ export async function appendUserSupportMessage(
   bodyRaw: unknown,
 ): Promise<{ messageId: string; status: TicketStatus }> {
   const body = cleanText(bodyRaw, 2, 4000)
+  const guard = scopeGuard(context)
+  const scopeOk = await sql(db, `SELECT 1 WHERE ${guard.condition}`, ...guard.values).first()
+  if (!scopeOk) throw new CommerceError('scope_changed', 409)
   const ticket = await sql(
     db,
-    'SELECT id, status FROM starter_support_tickets WHERE id = ? AND user_id = ?',
+    `SELECT id, status FROM starter_support_tickets WHERE id = ? AND user_id = ? AND ${guard.condition}`,
     ticketId,
     context.userId,
+    ...guard.values,
   ).first<{ id: string; status: TicketStatus }>()
   if (!ticket) throw new CommerceError('not_found', 404)
   if (ticket.status === 'closed') throw new CommerceError('ticket_closed', 409)
@@ -236,27 +285,36 @@ export async function appendUserSupportMessage(
   const ts = now()
   const nextStatus: TicketStatus = ticket.status === 'resolved' ? 'open' : ticket.status
 
-  await db.batch([
+  const results = await db.batch([
     sql(
       db,
       `INSERT INTO starter_support_messages(
          id, ticket_id, sender_role, sender_id, body, email_notified, created_at
-       ) VALUES (?, ?, 'user', ?, ?, 0, ?)`,
+       ) SELECT ?, ?, 'user', ?, ?, 0, ?
+          WHERE ${guard.condition}
+            AND EXISTS (SELECT 1 FROM starter_support_tickets WHERE id = ? AND user_id = ? AND status <> 'closed')`,
       messageId,
       ticketId,
       context.userId,
       body,
       ts,
+      ...guard.values,
+      ticketId,
+      context.userId,
     ),
     sql(
       db,
-      'UPDATE starter_support_tickets SET status = ?, updated_at = ?, last_reply_at = ? WHERE id = ?',
+      `UPDATE starter_support_tickets SET status = ?, updated_at = ?, last_reply_at = ?
+        WHERE id = ? AND user_id = ? AND status <> 'closed' AND ${guard.condition}`,
       nextStatus,
       ts,
       ts,
       ticketId,
+      context.userId,
+      ...guard.values,
     ),
-  ])
+  ]) as Array<{ meta: { changes: number } }>
+  if (!results[0].meta.changes) throw new CommerceError('scope_changed', 409)
 
   return { messageId, status: nextStatus }
 }
@@ -298,8 +356,8 @@ export async function listAdminSupportTickets(
     params.push(filter.userId)
   }
   if (filter.search?.trim()) {
-    const q = `%${filter.search.trim().slice(0, 120)}%`
-    conditions.push('(t.subject LIKE ? OR t.id LIKE ? OR t.user_id LIKE ?)')
+    const q = likeSearchPattern(filter.search)
+    conditions.push("(t.subject LIKE ? ESCAPE '\\' OR t.id LIKE ? ESCAPE '\\' OR t.user_id LIKE ? ESCAPE '\\')")
     params.push(q, q, q)
   }
   const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
@@ -448,9 +506,9 @@ export async function replyAdminSupportTicket(
       try {
         const recipient = await decryptConfigValue(existing.replyEmailEncrypted, masterKey)
         const lang = locale(existing.locale)
-        const ticketUrl = new URL('/account', env.COMMERCE_ORIGIN)
+        const ticketUrl = new URL('/account/support', env.COMMERCE_ORIGIN)
+        ticketUrl.searchParams.set('ticket', existing.id)
         ticketUrl.searchParams.set('lang', lang)
-        ticketUrl.hash = `ticket=${existing.id}`
         const excerpt = trimmedBody.length > 280 ? `${trimmedBody.slice(0, 277)}...` : trimmedBody
         const brand = await resolveMailBrand(env as unknown as Record<string, unknown>, db as unknown as Database)
         const rendered = renderMailTemplate('ticket_reply', lang, {
@@ -460,18 +518,20 @@ export async function replyAdminSupportTicket(
           ...brand,
         })
         const safeTicketSubject = existing.subject.replace(/[\r\n\x00-\x1f\x7f]+/g, ' ').trim().slice(0, 72)
-        await provider.send({
+        const delivery = await sendMailWithFallback(env, {
           from: env.COMMERCE_EMAIL_FROM,
           to: recipient,
           subject: `${rendered.subject.replace(/[\r\n]+/g, ' ')}: ${safeTicketSubject}`,
           text: rendered.text,
           html: rendered.html,
         })
-        emailNotified = true
-        await db
-          .prepare('UPDATE starter_support_messages SET email_notified = 1 WHERE id = ?')
-          .bind(messageId)
-          .run()
+        if (delivery.delivered) {
+          emailNotified = true
+          await db
+            .prepare('UPDATE starter_support_messages SET email_notified = 1 WHERE id = ?')
+            .bind(messageId)
+            .run()
+        }
       } catch {
         // Email failure never rolls back the persisted ticket reply.
         emailNotified = false

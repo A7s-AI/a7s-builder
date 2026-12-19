@@ -5,7 +5,18 @@ import {
   dispatchAuthUserCreated,
 } from './auth-lifecycle-dispatch.ts'
 import { candidateSessionCookieNames, sessionCookieName, type CookiePrefixEnv } from './cookie-name.ts'
-import { bytes, CommerceError, digest, hex, mac, now, same, sql, token, validToken, type Database } from './db.ts'
+import { bytes, CommerceError, digest, hex, mac, now, same, sql, token, validToken, type Database, type SqlValue } from './db.ts'
+import { isDisposableEmailDomain, normalizeEmail } from './email-normalize.ts'
+import {
+  buildVerificationRewardStatements,
+  hasCommerceTable,
+  hasEmailVerificationCanonColumn,
+  hasLoginLinkCanonColumns,
+  recordBonusSkipDiagnostic,
+  resolveEmailUserIdentity,
+  resolveSignupBonusConfig,
+} from './signup-bonus.ts'
+import { resolveViewAsAccountContext } from './view-as.ts'
 
 export interface AccountCreatedEvent {
   readonly db: Database
@@ -64,6 +75,19 @@ export interface IdentityEnv extends MailEnv, CookiePrefixEnv {
   COMMERCE_TEAMS?: string
   COMMERCE_AGENT?: string
   COMMERCE_PASSWORD_AUTH?: string
+  EMAIL_ALIAS_NORMALIZATION_ENABLED?: string
+  AUTH_BLOCKED_EMAIL_DOMAINS?: string
+  SIGNUP_BONUS_ENABLED?: string
+  SIGNUP_BONUS_CREDITS?: string
+  SIGNUP_BONUS_UNITS?: string
+  SIGNUP_BONUS_EXPIRY_DAYS?: string
+  SIGNUP_BONUS_DAILY_CAP?: string
+  A7S_OWNER_EMAIL?: string
+  MEDIA_OWNER_MODE?: string
+  OFFICIAL_DEMO?: string
+  DEMO_MODE?: string
+  TEST_PROTECTION?: string
+  COMMERCE_LOCAL_PREVIEW?: string
   BRAND_NAME?: string
   BRAND_LOGO_URL?: string
   SUPPORT_EMAIL?: string
@@ -76,8 +100,9 @@ export interface AccountContext {
   readonly kind: 'personal' | 'team'
   readonly role: 'owner' | 'member'
   readonly credential: string
-  readonly source: 'session' | 'agent'
+  readonly source: 'session' | 'agent' | 'view_as'
   readonly permission?: 'read' | 'media'
+  readonly readOnlyViewAs?: boolean
 }
 
 type AccountRow = Omit<AccountContext, 'credential' | 'source'>
@@ -153,7 +178,10 @@ export async function assertUserActive(db: Database, userId: string): Promise<vo
 }
 
 // Embed this predicate in the same SQL statement as any account-owned write.
-export function scopeGuard(context: AccountContext) {
+export function scopeGuard(context: AccountContext): { condition: string; values: SqlValue[] } {
+  if (context.source === 'view_as' || context.readOnlyViewAs) {
+    return { condition: '0', values: [] }
+  }
   const { accountId, userId, scopeVersion, credential, source } = context
   const session = source === 'session'
   return {
@@ -165,9 +193,19 @@ export function scopeGuard(context: AccountContext) {
   }
 }
 
+/** Read-only scope predicate: for View-As checks target membership without requiring session credentials. */
+export function readScopeGuard(context: AccountContext): { condition: string; values: SqlValue[] } {
+  if (context.source === 'view_as' || context.readOnlyViewAs) {
+    return { condition: membership, values: [context.accountId, context.userId] }
+  }
+  return scopeGuard(context)
+}
+
 export async function resolveAccount(request: Request, env: IdentityEnv): Promise<AccountContext> {
   const db = env.COMMERCE_DB
   if (!db) throw new CommerceError('commerce_unavailable', 503)
+  const viewAs = await resolveViewAsAccountContext(request, env)
+  if (viewAs) return viewAs.context
   const authorization = request.headers.get('Authorization')
   let candidate: string | undefined
   if (authorization) {
@@ -224,10 +262,11 @@ export function owner(context: AccountContext) {
 }
 
 export function emailAddress(input: unknown) {
-  if (typeof input !== 'string' || input.length > 254 || !/^[^\s@<>]+@[^\s@<>.]+(?:\.[^\s@<>.]+)+$/.test(input)) {
+  if (typeof input !== 'string') throw new CommerceError('invalid_email')
+  const trimmed = input.trim()
+  if (trimmed.length > 254 || !/^[^\s@<>]+@[^\s@<>.]+(?:\.[^\s@<>.]+)+$/.test(trimmed)) {
     throw new CommerceError('invalid_email')
   }
-  const trimmed = input.trim()
   const at = trimmed.lastIndexOf('@')
   return trimmed.slice(0, at) + '@' + trimmed.slice(at + 1).toLowerCase()
 }
@@ -290,12 +329,13 @@ export async function issueSessionForUser(db: Database, userId: string, url: URL
 
 export async function sendLogin(db: Database, env: IdentityEnv, request: Request, email: unknown, language: unknown, returnTo?: unknown) {
   const address = emailAddress(email)
+  const identity = await resolveEmailUserIdentity(db, env, email)
   const provider = resolveMailProvider(env)
   if (!provider || !env.COMMERCE_EMAIL_FROM || !env.COMMERCE_ORIGIN) {
     throw new CommerceError('mail_unavailable', 503)
   }
   const when = now()
-  const key = await loginHash(env, 'email:' + address)
+  const key = identity.legacyHash
   const client = request.headers.get('CF-Connecting-IP') ?? 'local'
   const bucket = await loginHash(env, `ip:${Math.floor(when / 900)}:${client}`)
   const addressBucket = await loginHash(env, `email-rate:${Math.floor(when / 900)}:${key}`)
@@ -311,7 +351,26 @@ export async function sendLogin(db: Database, env: IdentityEnv, request: Request
     hit(addressBucket, 3),
   ]) as Array<{ meta: { changes: number } }>
   if (!limits[2].meta.changes || !limits[3].meta.changes) return
-  await sql(db, 'INSERT INTO starter_login_links VALUES (?, ?, ?, NULL)', hash, key, when + 900).run()
+  let linkLoginHash = key
+  if (identity.userId) {
+    const existingUser = await sql(db, 'SELECT login_hash FROM starter_users WHERE id = ?', identity.userId)
+      .first<{ login_hash: string }>()
+    if (existingUser?.login_hash) linkLoginHash = existingUser.login_hash
+  }
+  const linkCanonColumns = await hasLoginLinkCanonColumns(db)
+  const disposableFlag = isDisposableEmailDomain(
+    identity.canonicalDomain,
+    (env as Record<string, unknown>).AUTH_BLOCKED_EMAIL_DOMAINS as string | undefined,
+  ) ? 1 : 0
+  if (linkCanonColumns) {
+    await sql(
+      db,
+      'INSERT INTO starter_login_links(token_hash, login_hash, expires, consumed_by, email_canon_hash, email_disposable) VALUES (?, ?, ?, NULL, ?, ?)',
+      hash, linkLoginHash, when + 900, identity.canonHash, disposableFlag,
+    ).run()
+  } else {
+    await sql(db, 'INSERT INTO starter_login_links VALUES (?, ?, ?, NULL)', hash, linkLoginHash, when + 900).run()
+  }
   const languageKey = locale(language)
   const link = new URL('/sign-in', env.COMMERCE_ORIGIN)
   link.searchParams.set('lang', languageKey)
@@ -336,18 +395,56 @@ export async function sendLogin(db: Database, env: IdentityEnv, request: Request
   }
 }
 
-export async function redeemLogin(db: Database, login: unknown, url: URL, request?: Request, env?: IdentityEnv) {
+export async function redeemLogin(
+  db: Database,
+  login: unknown,
+  url: URL,
+  request?: Request,
+  env?: IdentityEnv,
+  options?: {
+    onBeforeEmitAccountCreated?: (info: { userId: string; accountId: string; created: boolean }) => Promise<void>
+    verifiedCanonicalEmailHash?: string
+    bonusEmailDisposable?: boolean
+  },
+) {
   if (!validToken(login)) throw new CommerceError('invalid_link', 401)
   const hash = await digest(login)
-  const existing = await sql(db, `SELECT u.id FROM starter_login_links l
-    JOIN starter_users u ON u.login_hash = l.login_hash
-    WHERE l.token_hash = ? AND l.expires > unixepoch() AND l.consumed_by IS NULL`, hash).first<{ id: string }>()
+  const linkCanonColumns = await hasLoginLinkCanonColumns(db)
+  const linkSelect = linkCanonColumns
+    ? `SELECT l.login_hash AS linkLoginHash, l.email_canon_hash AS emailCanonHash, l.email_disposable AS emailDisposable,
+              u.id AS id, u.email_verified
+         FROM starter_login_links l LEFT JOIN starter_users u ON u.login_hash = l.login_hash
+        WHERE l.token_hash = ? AND l.expires > unixepoch() AND l.consumed_by IS NULL`
+    : `SELECT l.login_hash AS linkLoginHash, NULL AS emailCanonHash, NULL AS emailDisposable,
+              u.id AS id, u.email_verified
+         FROM starter_login_links l LEFT JOIN starter_users u ON u.login_hash = l.login_hash
+        WHERE l.token_hash = ? AND l.expires > unixepoch() AND l.consumed_by IS NULL`
+  const linkRow = await sql(db, linkSelect, hash)
+    .first<{ linkLoginHash: string; emailCanonHash: string | null; emailDisposable: number | null; id: string | null; email_verified: number | null }>()
+  const existing = linkRow?.id ? { id: linkRow.id, email_verified: Number(linkRow.email_verified ?? 0) } : null
   if (existing) await assertUserActive(db, existing.id)
   const session = token()
   const claim = await digest(session)
   const account = crypto.randomUUID()
   const user = crypto.randomUUID()
   const browser = browserLabel(request)
+  const canonHashFromLink = linkRow?.emailCanonHash && /^[a-f0-9]{64}$/.test(linkRow.emailCanonHash)
+    ? linkRow.emailCanonHash
+    : null
+  const rewardCanonHash = options?.verifiedCanonicalEmailHash && /^[a-f0-9]{64}$/.test(options.verifiedCanonicalEmailHash)
+    ? options.verifiedCanonicalEmailHash
+    : canonHashFromLink
+  const disposableForBonus = options?.bonusEmailDisposable ?? Boolean(linkRow?.emailDisposable === 1)
+  const reward = await buildVerificationRewardStatements(db, {
+    env: env ?? {},
+    sessionTokenHash: claim,
+    canonHash: rewardCanonHash,
+    disposable: disposableForBonus,
+    bonusTransitionAllowed: !existing || existing.email_verified === 0,
+    source: options?.verifiedCanonicalEmailHash ? 'google_oauth' : 'magic_link',
+    extraWhereSql: 'EXISTS (SELECT 1 FROM starter_login_links l WHERE l.token_hash = ? AND l.consumed_by = ?)',
+    extraWhereParams: [hash, claim],
+  })
   await db.batch([
     sql(db, `UPDATE starter_login_links SET consumed_by = ?
       WHERE token_hash = ? AND expires > unixepoch() AND consumed_by IS NULL`, claim, hash),
@@ -366,11 +463,32 @@ export async function redeemLogin(db: Database, login: unknown, url: URL, reques
     claim, now() + sessionAge, hash, claim),
     sql(db, 'UPDATE starter_session_details SET browser = ? WHERE token_hash = ?', browser, claim),
     sql(db, 'DELETE FROM starter_sessions WHERE expires <= unixepoch()'),
+    ...reward.statements,
   ])
   const createdSession = await sql(db, 'SELECT user_id AS userId, account_id AS accountId FROM starter_sessions WHERE token_hash = ?', claim)
     .first<{ userId: string; accountId: string }>()
   if (!createdSession) throw new CommerceError('invalid_link', 401)
-  if (!existing && createdSession.userId === user) {
+  if (reward.attemptedBonus) {
+    const claimed = await sql(db, 'SELECT 1 AS found FROM starter_benefit_claims WHERE user_id = ? LIMIT 1', createdSession.userId)
+      .first<{ found: number }>()
+      .catch(() => ({ found: 1 }))
+    if (!claimed?.found) {
+      await recordBonusSkipDiagnostic(db, createdSession.userId, 'duplicate_or_daily_cap', rewardCanonHash)
+    }
+  } else if (disposableForBonus && (!existing || existing.email_verified === 0)) {
+    if (resolveSignupBonusConfig(env ?? {}).enabled) {
+      await recordBonusSkipDiagnostic(db, createdSession.userId, 'disposable_domain', rewardCanonHash)
+    }
+  }
+  const created = !existing && createdSession.userId === user
+  if (options?.onBeforeEmitAccountCreated) {
+    await options.onBeforeEmitAccountCreated({
+      userId: createdSession.userId,
+      accountId: createdSession.accountId,
+      created,
+    })
+  }
+  if (created) {
     const loginMethod = await sql(db, 'SELECT login_hash FROM starter_users WHERE id = ?', createdSession.userId)
       .first<{ login_hash: string }>()
     await emitAccountCreated({
@@ -380,6 +498,14 @@ export async function redeemLogin(db: Database, login: unknown, url: URL, reques
       accountId: createdSession.accountId,
       method: loginMethod?.login_hash.startsWith('google:') ? 'google' : 'magic_link',
       request,
+    })
+  }
+  if (created || existing?.email_verified === 0) {
+    await dispatchAuthEmailVerified({
+      db,
+      env: (env ?? {}) as unknown as Record<string, unknown>,
+      userId: createdSession.userId,
+      nowEpoch: now(),
     })
   }
   await dispatchAuthSessionIssued({
@@ -395,6 +521,16 @@ export async function redeemLogin(db: Database, login: unknown, url: URL, reques
 export async function logout(db: Database, context: AccountContext, url: URL, env?: IdentityEnv) {
   if (context.source !== 'session') throw new CommerceError('forbidden', 403)
   await sql(db, 'DELETE FROM starter_sessions WHERE token_hash = ?', context.credential).run()
+  if (await hasCommerceTable(db, 'starter_admin_view_as_sessions')) {
+    await sql(
+      db,
+      `UPDATE starter_admin_view_as_sessions
+          SET revoked_at = COALESCE(revoked_at, unixepoch()), revoked_by = ?, revoke_reason = 'admin_logout'
+        WHERE admin_session_hash = ? AND revoked_at IS NULL`,
+      context.userId,
+      context.credential,
+    ).run().catch(() => {})
+  }
   return sessionCookie('', url, env)
 }
 
@@ -458,14 +594,14 @@ export async function inviteMemberWithDelivery(
         code: invite,
         ...brand,
       })
-      await provider.send({
+      const delivery = await sendMailWithFallback(env, {
         from: env.COMMERCE_EMAIL_FROM,
         to: address,
         subject: rendered.subject,
         text: rendered.text,
         html: rendered.html,
       })
-      emailed = true
+      emailed = delivery.delivered
     }
   } catch {
     // Invitation code remains valid as fallback even if mail delivery fails.
@@ -639,9 +775,19 @@ export async function listMembers(db: Database, context: AccountContext) {
 export async function reviewAuthorized(db: Database, env: IdentityEnv, context: AccountContext, reviewer?: string) {
   if (!reviewer || context.source !== 'session' || context.kind !== 'personal') return false
   const guard = scopeGuard(context)
-  return Boolean(await sql(db, `SELECT 1 FROM starter_users
-    WHERE id = ? AND login_hash = ? AND email_verified = 1 AND ${guard.condition}`,
-  context.userId, await loginHash(env, `email:${emailAddress(reviewer)}`), ...guard.values).first())
+  const legacyHash = await loginHash(env, `email:${emailAddress(reviewer)}`)
+  if (!(await hasCommerceTable(db, 'starter_email_aliases'))) {
+    return Boolean(await sql(db, `SELECT 1 FROM starter_users
+      WHERE id = ? AND login_hash = ? AND email_verified = 1 AND ${guard.condition}`,
+    context.userId, legacyHash, ...guard.values).first())
+  }
+  const canonHash = await loginHash(env, `email:${normalizeEmail(reviewer).canonicalEmail}`)
+  return Boolean(await sql(db, `SELECT 1 FROM starter_users u
+    WHERE u.id = ? AND (u.login_hash = ? OR EXISTS (
+      SELECT 1 FROM starter_email_aliases a
+       WHERE a.user_id = u.id AND a.verified = 1 AND a.email_canon_hash = ?
+    )) AND u.email_verified = 1 AND ${guard.condition}`,
+  context.userId, legacyHash, canonHash, ...guard.values).first())
 }
 
 export async function sendVerificationEmailForUser(
@@ -660,11 +806,31 @@ export async function sendVerificationEmailForUser(
   const raw = token()
   const hash = await digest(raw)
   const when = now()
-  await db.batch([
-    sql(db, 'DELETE FROM starter_email_verifications WHERE expires <= ?', when),
-    sql(db, `INSERT INTO starter_email_verifications(token_hash, user_id, email_hash, purpose, expires, consumed_by)
-      VALUES (?, ?, ?, ?, ?, NULL)`, hash, userId, emailHash, purpose, when + 900),
-  ])
+  let canonHash = emailHash
+  let disposableFlag = 0
+  try {
+    const norm = normalizeEmail(address)
+    canonHash = await loginHash(env, 'email:' + norm.canonicalEmail)
+    disposableFlag = isDisposableEmailDomain(
+      norm.domain,
+      (env as Record<string, unknown>).AUTH_BLOCKED_EMAIL_DOMAINS as string | undefined,
+    ) ? 1 : 0
+  } catch {
+    canonHash = emailHash
+  }
+  if (await hasEmailVerificationCanonColumn(db)) {
+    await db.batch([
+      sql(db, 'DELETE FROM starter_email_verifications WHERE expires <= ?', when),
+      sql(db, `INSERT INTO starter_email_verifications(token_hash, user_id, email_hash, purpose, expires, consumed_by, email_canon_hash, email_disposable)
+        VALUES (?, ?, ?, ?, ?, NULL, ?, ?)`, hash, userId, emailHash, purpose, when + 900, canonHash, disposableFlag),
+    ])
+  } else {
+    await db.batch([
+      sql(db, 'DELETE FROM starter_email_verifications WHERE expires <= ?', when),
+      sql(db, `INSERT INTO starter_email_verifications(token_hash, user_id, email_hash, purpose, expires, consumed_by)
+        VALUES (?, ?, ?, ?, ?, NULL)`, hash, userId, emailHash, purpose, when + 900),
+    ])
+  }
   const lang = locale(language)
   const verifyLink = new URL('/verify-email', env.COMMERCE_ORIGIN)
   verifyLink.searchParams.set('lang', lang)
@@ -705,9 +871,21 @@ export async function requestEmailVerification(
     .first<{ login_hash: string; email_verified: number }>()
   if (!currentUser) throw new CommerceError('scope_changed', 409)
 
+  const norm = normalizeEmail(email)
+  const canonHash = await loginHash(env, 'email:' + norm.canonicalEmail)
   const isStandaloneGoogle = currentUser.login_hash.startsWith('google:')
   if (!isStandaloneGoogle && currentUser.login_hash !== 'starter-local-preview-user') {
-    if (!same(currentUser.login_hash, emailHash)) {
+    const directMatch = same(currentUser.login_hash, emailHash) || same(currentUser.login_hash, canonHash)
+    let aliasMatch = false
+    if (!directMatch && (await hasCommerceTable(db, 'starter_email_aliases'))) {
+      aliasMatch = Boolean(await sql(
+        db,
+        'SELECT 1 AS found FROM starter_email_aliases WHERE email_canon_hash = ? AND user_id = ? AND verified = 1 LIMIT 1',
+        canonHash,
+        context.userId,
+      ).first<{ found: number }>())
+    }
+    if (!directMatch && !aliasMatch) {
       throw new CommerceError('email_mismatch', 403)
     }
     if (purpose === 'verify_email' && currentUser.email_verified === 1) {
@@ -722,11 +900,22 @@ export async function requestEmailVerification(
   const raw = token()
   const hash = await digest(raw)
   const when = now()
-  const results = await db.batch([
-    sql(db, 'DELETE FROM starter_email_verifications WHERE expires <= ?', when),
-    sql(db, `INSERT INTO starter_email_verifications(token_hash, user_id, email_hash, purpose, expires, consumed_by)
-      SELECT ?, ?, ?, ?, ?, NULL WHERE ${guard.condition}`, hash, context.userId, emailHash, purpose, when + 900, ...guard.values),
-  ]) as Array<{ meta: { changes: number } }>
+  const disposableFlag = isDisposableEmailDomain(
+    norm.domain,
+    (env as Record<string, unknown>).AUTH_BLOCKED_EMAIL_DOMAINS as string | undefined,
+  ) ? 1 : 0
+  const results = (await (await hasEmailVerificationCanonColumn(db)
+    ? db.batch([
+        sql(db, 'DELETE FROM starter_email_verifications WHERE expires <= ?', when),
+        sql(db, `INSERT INTO starter_email_verifications(token_hash, user_id, email_hash, purpose, expires, consumed_by, email_canon_hash, email_disposable)
+          SELECT ?, ?, ?, ?, ?, NULL, ?, ? WHERE ${guard.condition}`,
+        hash, context.userId, emailHash, purpose, when + 900, canonHash, disposableFlag, ...guard.values),
+      ])
+    : db.batch([
+        sql(db, 'DELETE FROM starter_email_verifications WHERE expires <= ?', when),
+        sql(db, `INSERT INTO starter_email_verifications(token_hash, user_id, email_hash, purpose, expires, consumed_by)
+          SELECT ?, ?, ?, ?, ?, NULL WHERE ${guard.condition}`, hash, context.userId, emailHash, purpose, when + 900, ...guard.values),
+      ]))) as Array<{ meta: { changes: number } }>
   if (!results[1].meta.changes) throw new CommerceError('scope_changed', 409)
 
   const lang = locale(language)
@@ -735,15 +924,14 @@ export async function requestEmailVerification(
   verifyLink.hash = `verify-email=${raw}`
   const brand = await resolveMailBrand(env as unknown as Record<string, unknown>, db)
   const rendered = renderMailTemplate('email_verify', lang, { actionUrl: verifyLink.href, ...brand })
-  try {
-    await provider.send({
-      from: env.COMMERCE_EMAIL_FROM,
-      to: address,
-      subject: rendered.subject,
-      text: rendered.text,
-      html: rendered.html,
-    })
-  } catch {
+  const delivery = await sendMailWithFallback(env, {
+    from: env.COMMERCE_EMAIL_FROM,
+    to: address,
+    subject: rendered.subject,
+    text: rendered.text,
+    html: rendered.html,
+  })
+  if (!delivery.delivered) {
     await sql(db, 'DELETE FROM starter_email_verifications WHERE token_hash = ?', hash).run()
     throw new CommerceError('mail_unavailable', 503)
   }
@@ -755,36 +943,99 @@ export async function confirmEmailVerification(db: Database, context: AccountCon
   const guard = scopeGuard(context)
   const hash = await digest(verificationToken)
   const claim = token()
-  const row = await sql(db, `UPDATE starter_email_verifications SET consumed_by = ?
-    WHERE token_hash = ? AND user_id = ? AND expires > unixepoch() AND consumed_by IS NULL AND ${guard.condition}
-    RETURNING email_hash, purpose`, claim, hash, context.userId, ...guard.values)
-    .first<{ email_hash: string; purpose: string }>()
+  const verifyColsAvailable = await hasEmailVerificationCanonColumn(db)
+  const verifySelect = verifyColsAvailable
+    ? 'SELECT email_hash, purpose, email_canon_hash, email_disposable FROM starter_email_verifications'
+    : 'SELECT email_hash, purpose, NULL AS email_canon_hash, NULL AS email_disposable FROM starter_email_verifications'
+  const row = await sql(db, `${verifySelect}
+    WHERE token_hash = ? AND user_id = ? AND expires > unixepoch() AND consumed_by IS NULL AND ${guard.condition}`,
+  hash, context.userId, ...guard.values)
+    .first<{ email_hash: string; purpose: string; email_canon_hash: string | null; email_disposable: number | null }>()
   if (!row) throw new CommerceError('invalid_link', 401)
+
   const conflict = await sql(db, 'SELECT id FROM starter_users WHERE login_hash = ? AND id <> ?', row.email_hash, context.userId)
     .first<{ id: string }>()
   if (conflict) throw new CommerceError('email_already_in_use', 409)
-  const userRow = await sql(db, 'SELECT login_hash FROM starter_users WHERE id = ?', context.userId)
-    .first<{ login_hash: string }>()
-  if (!userRow) throw new CommerceError('sign_in_required', 401)
-  if (userRow.login_hash.startsWith('google:')) {
-    const googleSubjectHash = userRow.login_hash.slice('google:'.length)
-    await db.batch([
-      sql(db, 'UPDATE starter_users SET login_hash = ?, email_verified = 1 WHERE id = ?', row.email_hash, context.userId),
-      sql(db, `INSERT OR IGNORE INTO starter_identities(provider, subject_hash, user_id, email_hash, created_at)
-        VALUES ('google', ?, ?, ?, ?)`, googleSubjectHash, context.userId, row.email_hash, now()),
-    ])
-  } else {
-    if (userRow.login_hash !== 'starter-local-preview-user' && !same(userRow.login_hash, row.email_hash)) {
-      throw new CommerceError('email_mismatch', 403)
-    }
-    await sql(db, 'UPDATE starter_users SET email_verified = 1 WHERE id = ?', context.userId).run()
+
+  const canonHash = row.email_canon_hash && /^[a-f0-9]{64}$/.test(row.email_canon_hash)
+    ? row.email_canon_hash
+    : row.email_hash
+  if (await hasCommerceTable(db, 'starter_email_aliases')) {
+    const aliasConflict = await sql(
+      db,
+      'SELECT 1 AS found FROM starter_email_aliases WHERE email_canon_hash = ? AND user_id <> ? AND verified = 1 LIMIT 1',
+      canonHash,
+      context.userId,
+    ).first<{ found: number }>()
+    if (aliasConflict) throw new CommerceError('email_already_in_use', 409)
   }
-  await dispatchAuthEmailVerified({
-    db,
-    env: (env ?? {}) as unknown as Record<string, unknown>,
+
+  const userRow = await sql(db, `SELECT login_hash, email_verified FROM starter_users
+    WHERE id = ? AND ${guard.condition}`, context.userId, ...guard.values)
+    .first<{ login_hash: string; email_verified: number }>()
+  if (!userRow) throw new CommerceError('scope_changed', 409)
+
+  const isStandaloneGoogle = userRow.login_hash.startsWith('google:')
+  if (!isStandaloneGoogle && userRow.login_hash !== 'starter-local-preview-user' && !same(userRow.login_hash, row.email_hash)) {
+    throw new CommerceError('email_mismatch', 403)
+  }
+
+  const claimGuard = 'EXISTS (SELECT 1 FROM starter_email_verifications WHERE token_hash = ? AND consumed_by = ?)'
+  const statements = [
+    sql(db, `UPDATE starter_email_verifications SET consumed_by = ?
+      WHERE token_hash = ? AND user_id = ? AND expires > unixepoch() AND consumed_by IS NULL AND ${guard.condition}`,
+    claim, hash, context.userId, ...guard.values),
+  ]
+  if (isStandaloneGoogle) {
+    const googleSubjectHash = userRow.login_hash.slice('google:'.length)
+    statements.push(
+      sql(db, `UPDATE starter_users SET login_hash = ?, email_verified = 1
+        WHERE id = ? AND ${claimGuard}`, row.email_hash, context.userId, hash, claim),
+      sql(db, `INSERT OR IGNORE INTO starter_identities(provider, subject_hash, user_id, email_hash, created_at)
+        SELECT 'google', ?, ?, ?, ? WHERE ${claimGuard}`,
+      googleSubjectHash, context.userId, row.email_hash, now(), hash, claim),
+    )
+  } else {
+    statements.push(
+      sql(db, `UPDATE starter_users SET email_verified = 1
+        WHERE id = ? AND ${claimGuard}`, context.userId, hash, claim),
+    )
+  }
+  const reward = await buildVerificationRewardStatements(db, {
+    env: env ?? {},
     userId: context.userId,
-    nowEpoch: now(),
+    canonHash,
+    disposable: row.email_disposable === 1,
+    bonusTransitionAllowed: userRow.email_verified === 0,
+    source: isStandaloneGoogle ? 'google_oauth' : 'password_verify',
+    extraWhereSql: claimGuard,
+    extraWhereParams: [hash, claim],
   })
+  statements.push(...reward.statements)
+
+  let results: Array<{ meta: { changes: number } }>
+  try {
+    results = await db.batch(statements) as Array<{ meta: { changes: number } }>
+  } catch (error) {
+    if (error instanceof Error && /UNIQUE constraint failed.*starter_users\.login_hash/i.test(error.message)) {
+      throw new CommerceError('email_already_in_use', 409)
+    }
+    throw error
+  }
+  if (!results[0].meta.changes) throw new CommerceError('invalid_link', 401)
+  if (userRow.email_verified === 0) {
+    if (row.email_disposable === 1) {
+        if (resolveSignupBonusConfig(env ?? {}).enabled) {
+        await recordBonusSkipDiagnostic(db, context.userId, 'disposable_domain', canonHash)
+      }
+    }
+    await dispatchAuthEmailVerified({
+      db,
+      env: (env ?? {}) as unknown as Record<string, unknown>,
+      userId: context.userId,
+      nowEpoch: now(),
+    })
+  }
   return { verified: true, emailVerified: true, purpose: row.purpose }
 }
 
@@ -909,10 +1160,16 @@ export async function deleteSelfAccount(
       sql(db, 'DELETE FROM starter_password_resets WHERE user_id = ?', context.userId),
       sql(db, 'DELETE FROM starter_identities WHERE user_id = ?', context.userId),
       sql(db, 'DELETE FROM starter_email_verifications WHERE user_id = ?', context.userId),
+      ...((await hasCommerceTable(db, 'starter_email_aliases'))
+        ? [sql(db, 'DELETE FROM starter_email_aliases WHERE user_id = ?', context.userId)]
+        : []),
       sql(db, 'DELETE FROM starter_login_links WHERE login_hash = ?', currentUser.login_hash),
       sql(db, 'UPDATE starter_users SET login_hash = ?, email_verified = 0 WHERE id = ?', tombstone, context.userId),
     ])
   } catch (error) {
+    if (error instanceof Error && error.message.includes('last_owner_protected')) {
+      throw new CommerceError('last_owner_protected', 409)
+    }
     if (error instanceof Error && error.message.includes('active_subscription_exists')) {
       throw new CommerceError('active_subscription_exists', 409)
     }

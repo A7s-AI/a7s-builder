@@ -10,6 +10,7 @@ export const HUMAN_ONLY_CAPABILITIES: ReadonlySet<string> = new Set([
   'admin.rbac.write',
   'admin.agents.manage',
   'admin.approvals.decide',
+  'admin.users.view_as',
 ])
 
 /**
@@ -26,6 +27,8 @@ export const SENSITIVE_PERMISSIONS: ReadonlySet<string> = new Set([
   'admin.reviews.resolve',
   'admin.redeem.write',
   'admin.redeem.revoke',
+  'admin.redeem.export',
+  'admin.users.view_as',
   'admin.waitlist.export',
   'admin.settings.write',
   'admin.settings.test',

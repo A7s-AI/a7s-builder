@@ -13,6 +13,7 @@ export interface RateLimitEnv {
 
 export const RATE_LIMITS = {
   checkout: { scope: 'checkout', windowSeconds: 60, ipLimit: 20, subjectLimit: 10 },
+  portal: { scope: 'portal', windowSeconds: 60, ipLimit: 30, subjectLimit: 15 },
   passwordAuth: { scope: 'auth-password', windowSeconds: 300, ipLimit: 20, subjectLimit: 8 },
   keys: { scope: 'keys', windowSeconds: 60, ipLimit: 30, subjectLimit: 15 },
   ownerDirectoryRead: { scope: 'owner-dir-read', windowSeconds: 60, ipLimit: 60, subjectLimit: 40 },
@@ -20,14 +21,28 @@ export const RATE_LIMITS = {
   googleStart: { scope: 'google-start', windowSeconds: 900, ipLimit: 30 },
   accountMutation: { scope: 'account-mutation', windowSeconds: 300, ipLimit: 20, subjectLimit: 10 },
   emailVerification: { scope: 'email-verify', windowSeconds: 900, ipLimit: 20, subjectLimit: 3 },
+  teamCreate: { scope: 'team-create', windowSeconds: 300, ipLimit: 15, subjectLimit: 6 },
+  teamInvite: { scope: 'team-invite', windowSeconds: 300, ipLimit: 20, subjectLimit: 10 },
   redeemCode: { scope: 'redeem-code', windowSeconds: 600, ipLimit: 15, subjectLimit: 5 },
 } as const satisfies Record<string, RateLimitRule>
 
+const VALID_CLIENT_IP = /^[0-9a-fA-F:.,\s]{1,64}$/
+
+function sanitizeClientIp(raw: string | null | undefined): string | null {
+  if (!raw) return null
+  const trimmed = raw.trim().slice(0, 64)
+  if (!trimmed || !VALID_CLIENT_IP.test(trimmed)) return null
+  return trimmed
+}
+
 export function clientIp(request: Request): string {
-  const cfIp = request.headers.get('CF-Connecting-IP')?.trim()
+  const cfIp = sanitizeClientIp(request.headers.get('CF-Connecting-IP'))
   if (cfIp) return cfIp
-  const forwarded = request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim()
-  return forwarded || 'local'
+  if (import.meta.env?.DEV) {
+    const forwarded = sanitizeClientIp(request.headers.get('X-Forwarded-For')?.split(',')[0])
+    if (forwarded) return forwarded
+  }
+  return 'unknown-ip'
 }
 
 async function bucketHash(secret: string, key: string) {

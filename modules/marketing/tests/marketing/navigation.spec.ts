@@ -11,7 +11,7 @@ test('marketing links keep the document, locale and blog history while Studio op
   const [, response] = await Promise.all([page.waitForResponse('**/api/config'), page.goto('/landing?lang=zh')])
   expect(await response?.text()).toContain('href="/blog?lang=zh"')
 
-  const nav = page.getByRole('navigation', { name: 'Marketing navigation' })
+  const nav = page.getByRole('navigation', { name: /^(Site navigation|网站导航)$/ })
   await nav.locator('a[href="/blog?lang=zh"]').press('Enter')
   await expect(page).toHaveURL(/\/blog\?lang=zh$/)
   await expect(nav.locator('[aria-current="page"]')).toHaveAttribute('href', '/blog?lang=zh')
@@ -59,7 +59,7 @@ test('waitlist search history restores the displayed and submitted locale', asyn
   await page.route('**/api/marketing/waitlist', route => route.fulfill({ json: { ok: true, status: 'already_subscribed' } }))
   const original = '/waitlist?source=landing&lang=zh'
   await Promise.all([page.waitForResponse('**/api/config'), page.goto(original)])
-  const nav = page.getByRole('navigation', { name: 'Marketing navigation' })
+  const nav = page.getByRole('navigation', { name: /^(Site navigation|网站导航)$/ })
   const language = page.getByRole('banner').getByRole('combobox', { name: /^(Language|语言|Sprache|Langue)$/ })
   async function expectLocale(locale: 'zh' | 'de') {
     await expect(page.locator('html')).toHaveAttribute('lang', locale)

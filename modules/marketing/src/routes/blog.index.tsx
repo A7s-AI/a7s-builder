@@ -118,7 +118,7 @@ function BlogIndexPage() {
                       to="/blog/$slug"
                       params={{ slug: post.slug }}
                       {...marketingLinkProps(locale)}
-                      className="transition-colors hover:text-primary"
+                      className="transition-colors hover:text-primary-ink"
                     >
                       {post.title}
                     </Link>
@@ -146,7 +146,7 @@ function BlogIndexPage() {
                       to="/blog/$slug"
                       params={{ slug: post.slug }}
                       {...marketingLinkProps(locale)}
-                      className="inline-flex items-center gap-1.5 text-sm font-medium text-primary transition-opacity hover:opacity-80"
+                      className="inline-flex items-center gap-1.5 text-sm font-medium text-primary-ink transition-opacity hover:opacity-80"
                     >
                       <span>{copy.blog.readMore}</span>
                       <ArrowRight className="size-3.5" aria-hidden="true" />

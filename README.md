@@ -144,7 +144,7 @@ Based on public documentation as of Dec 2026. Commercial plans and pricing may c
 - **Best for** Solo builders and small teams shipping paid AI tools with Codex, Orca, Claude Code or Antigravity who need credits, agent access and revenue attribution. [Workers Paid](https://developers.cloudflare.com/workers/platform/pricing/) starts at $5/month. Extra usage and third-party services cost more.
 - **When to look elsewhere** A static page builder may suit a brochure site. For a team committed to Next.js and self-hosted PostgreSQL or Kubernetes, consider Supastarter or MakerKit.
 
-Across all modes, 43 distinct D1 tables include the separate Owner database and its deployment marker. Commerce accounts for 37 tables and 26 triggers, including five credit controls.
+Across all modes, 69 distinct D1 tables include the separate Owner database and its deployment marker. Commerce accounts for 63 tables and 37 triggers, including five credit controls.
 
 ---
 

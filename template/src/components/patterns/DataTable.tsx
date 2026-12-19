@@ -1,5 +1,6 @@
-import { ChevronLeft, ChevronRight, Loader2, Search } from 'lucide-react'
+import { AlertTriangle, ChevronLeft, ChevronRight, Loader2, Lock, RefreshCw, Search } from 'lucide-react'
 import { useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { AdminApiError } from '../../admin/ui/api'
 import { cn } from '../../lib/cn'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
@@ -30,6 +31,8 @@ export interface DataTableProps<T> {
   readonly toolbarExtra?: ReactNode
   readonly isLoading?: boolean
   readonly isFetching?: boolean
+  readonly error?: Error | null
+  readonly onRetry?: () => void
   readonly emptyTitle?: string
   readonly emptyDescription?: string
   readonly onRowClick?: (row: T) => void
@@ -58,6 +61,8 @@ export function DataTable<T>({
   toolbarExtra,
   isLoading = false,
   isFetching = false,
+  error = null,
+  onRetry,
   emptyTitle: emptyTitleProp,
   emptyDescription: emptyDescriptionProp,
   onRowClick,
@@ -176,6 +181,38 @@ export function DataTable<T>({
                   ))}
                 </TableRow>
               ))
+            ) : error ? (
+              <TableRow>
+                <TableCell colSpan={columns.length} className="p-6">
+                  {error instanceof AdminApiError && error.status === 403 ? (
+                    <EmptyState
+                      icon={Lock}
+                      title={locale === 'zh' ? '当前账号无权查看此列表' : 'Permission required'}
+                      description={
+                        locale === 'zh'
+                          ? '你的角色尚未授予此模块的只读权限，请联系站点所有者分配对应角色。'
+                          : 'Your administrator role does not include read access to this resource.'
+                      }
+                      className="border-0 bg-transparent py-6"
+                    />
+                  ) : (
+                    <EmptyState
+                      icon={AlertTriangle}
+                      title={locale === 'zh' ? '数据加载失败' : 'Failed to load data'}
+                      description={error.message || (locale === 'zh' ? '请检查网络连接后重试。' : 'Check your connection and try again.')}
+                      action={
+                        onRetry ? (
+                          <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={onRetry}>
+                            <RefreshCw className="size-3.5" aria-hidden="true" />
+                            {locale === 'zh' ? '重试' : 'Retry'}
+                          </Button>
+                        ) : undefined
+                      }
+                      className="border-0 bg-transparent py-6"
+                    />
+                  )}
+                </TableCell>
+              </TableRow>
             ) : rows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={columns.length} className="p-6">

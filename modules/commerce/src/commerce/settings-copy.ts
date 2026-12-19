@@ -16,6 +16,7 @@ type Words = {
   linkMismatch: string; linkConflict: string; linkEmailUnverified: string; linkSuccess: string
   deleteActiveSubs: string; dissolveTeam: string; transferOwnership: string; deleteTeamFirst: string
   selectedOffer: string; requestedSkuUnavailable: string
+  frozenCreditsHeld: string; frozenCreditsAction: string; welcomeBonusBadge: string; viewAsReadOnlyTooltip: string
 }
 
 export const settingsCopy: Record<Language, Words> = {
@@ -54,6 +55,10 @@ export const settingsCopy: Record<Language, Words> = {
     deleteTeamFirst: 'Leave or dissolve all team workspaces before deleting your account.',
     selectedOffer: 'Selected offer highlighted below — review price and details before checkout.',
     requestedSkuUnavailable: 'The requested plan is not currently available for checkout on this site.',
+    frozenCreditsHeld: '{amount} credits temporarily held pending payment dispute review.',
+    frozenCreditsAction: 'Contact support',
+    welcomeBonusBadge: 'Welcome Bonus',
+    viewAsReadOnlyTooltip: 'Disabled in read-only View-As mode.',
   },
   zh: {
     profile: '个人资料', name: '显示名称', method: '登录方式', save: '保存更改', saved: '已保存更改。',
@@ -90,6 +95,10 @@ export const settingsCopy: Record<Language, Words> = {
     deleteTeamFirst: '请先退出或解散所有团队空间后再注销账户。',
     selectedOffer: '已为你定位到所选方案，请核对下方价格与权益后确认结账。',
     requestedSkuUnavailable: '你选择的方案当前未开启销售或不在本站点商品目录中。',
+    frozenCreditsHeld: '另有 {amount} 积分因支付争议审核暂时冻结，结案后将自动处理。',
+    frozenCreditsAction: '联系客服',
+    welcomeBonusBadge: '新人礼遇',
+    viewAsReadOnlyTooltip: '只读排障视角（View-As）下已禁用变更操作。',
   },
   ja: {
     profile: 'プロフィール', name: '表示名', method: 'ログイン方法', save: '変更を保存', saved: '保存しました。',
@@ -126,6 +135,10 @@ export const settingsCopy: Record<Language, Words> = {
     deleteTeamFirst: 'アカウントを削除する前に、すべてのチームを退出または解散してください。',
     selectedOffer: '選択したプランを下に強調表示しました。価格と内容をご確認のうえ購入へお進みください。',
     requestedSkuUnavailable: '選択したプランは現在このサイトでは購入できません。',
+    frozenCreditsHeld: '支払い異議申し立ての確認中のため、{amount} クレジットを一時保留しています。',
+    frozenCreditsAction: 'サポートに連絡',
+    welcomeBonusBadge: 'ウェルカムボーナス',
+    viewAsReadOnlyTooltip: '読み取り専用の View-As モードでは変更操作は無効です。',
   },
   ko: {
     profile: '프로필', name: '표시 이름', method: '로그인 방법', save: '변경 사항 저장', saved: '저장했습니다.',
@@ -162,6 +175,10 @@ export const settingsCopy: Record<Language, Words> = {
     deleteTeamFirst: '계정을 삭제하기 전에 모든 팀에서 나가거나 해산하세요.',
     selectedOffer: '선택한 상품이 아래에 강조 표시되었습니다. 가격과 구성을 확인한 뒤 결제를 진행하세요.',
     requestedSkuUnavailable: '요청한 상품은 현재 이 사이트에서 결제할 수 없습니다.',
+    frozenCreditsHeld: '결제 이의 제기 검토를 위해 {amount} 크레딧이 일시 보류되어 있습니다.',
+    frozenCreditsAction: '고객 지원 문의',
+    welcomeBonusBadge: '웰컴 보너스',
+    viewAsReadOnlyTooltip: '읽기 전용 View-As 모드에서는 변경 작업이 비활성화됩니다.',
   },
   de: {
     profile: 'Profil', name: 'Anzeigename', method: 'Anmeldemethode', save: 'Speichern', saved: 'Gespeichert.',
@@ -198,6 +215,10 @@ export const settingsCopy: Record<Language, Words> = {
     deleteTeamFirst: 'Verlasse oder löse zuerst alle Teams auf, bevor du dein Konto löschst.',
     selectedOffer: 'Das gewählte Angebot ist unten hervorgehoben – prüfe Preis und Details vor dem Kauf.',
     requestedSkuUnavailable: 'Das angeforderte Angebot ist auf dieser Website derzeit nicht verfügbar.',
+    frozenCreditsHeld: '{amount} Credits sind vorübergehend wegen einer laufenden Zahlungsprüfung zurückgehalten.',
+    frozenCreditsAction: 'Support kontaktieren',
+    welcomeBonusBadge: 'Willkommensbonus',
+    viewAsReadOnlyTooltip: 'Im schreibgeschützten View-As-Modus deaktiviert.',
   },
   fr: {
     profile: 'Profil', name: 'Nom affiché', method: 'Mode de connexion', save: 'Enregistrer', saved: 'Modifications enregistrées.',
@@ -234,6 +255,10 @@ export const settingsCopy: Record<Language, Words> = {
     deleteTeamFirst: 'Quittez ou dissolvez toutes vos équipes avant de supprimer votre compte.',
     selectedOffer: 'L’offre sélectionnée est mise en évidence ci-dessous — vérifiez le prix avant de payer.',
     requestedSkuUnavailable: 'L’offre demandée n’est pas disponible à l’achat sur ce site pour le moment.',
+    frozenCreditsHeld: '{amount} crédits sont temporairement retenus pendant l’examen d’un litige de paiement.',
+    frozenCreditsAction: 'Contacter le support',
+    welcomeBonusBadge: 'Bonus de bienvenue',
+    viewAsReadOnlyTooltip: 'Désactivé en mode View-As en lecture seule.',
   },
   es: {
     profile: 'Perfil', name: 'Nombre visible', method: 'Método de acceso', save: 'Guardar cambios', saved: 'Cambios guardados.',
@@ -270,6 +295,10 @@ export const settingsCopy: Record<Language, Words> = {
     deleteTeamFirst: 'Sal o disuelve todos los equipos antes de eliminar tu cuenta.',
     selectedOffer: 'Hemos resaltado la oferta seleccionada abajo; revisa el precio y los detalles antes de pagar.',
     requestedSkuUnavailable: 'La oferta solicitada no está disponible para compra en este sitio en este momento.',
+    frozenCreditsHeld: '{amount} créditos están retenidos temporalmente mientras se revisa una disputa de pago.',
+    frozenCreditsAction: 'Contactar soporte',
+    welcomeBonusBadge: 'Bono de bienvenida',
+    viewAsReadOnlyTooltip: 'Deshabilitado en el modo View-As de solo lectura.',
   },
   pt: {
     profile: 'Perfil', name: 'Nome de exibição', method: 'Método de acesso', save: 'Salvar alterações', saved: 'Alterações salvas.',
@@ -306,5 +335,9 @@ export const settingsCopy: Record<Language, Words> = {
     deleteTeamFirst: 'Saia ou dissolva todas as equipes antes de excluir sua conta.',
     selectedOffer: 'A oferta selecionada está destacada abaixo — confira preço e detalhes antes do pagamento.',
     requestedSkuUnavailable: 'A oferta solicitada não está disponível para compra neste site no momento.',
+    frozenCreditsHeld: '{amount} créditos estão temporariamente retidos aguardando análise de disputa de pagamento.',
+    frozenCreditsAction: 'Falar com o suporte',
+    welcomeBonusBadge: 'Bônus de boas-vindas',
+    viewAsReadOnlyTooltip: 'Desativado no modo View-As só de leitura.',
   },
 }

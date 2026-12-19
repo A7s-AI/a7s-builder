@@ -103,7 +103,6 @@ export function MarketingLayout({
         primaryCta={{ label: copy.nav.studio, href: studioHref }}
         hasCommerce={hasCommerceModule}
         accountLabel={copy.nav.account}
-        navAriaLabel="Marketing navigation"
       />
 
       <main className="flex-1">{children}</main>

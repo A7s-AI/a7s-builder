@@ -155,6 +155,56 @@ export function stripeAdapter(mode: Mode, apiKey: string, signingSecret: string)
       let event: PaymentEvent | undefined
       if (['checkout.session.completed', 'checkout.session.async_payment_succeeded'].includes(type)) {
         event = await sessionPayment(id)
+      } else if (
+        [
+          'charge.dispute.created',
+          'charge.dispute.updated',
+          'charge.dispute.closed',
+          'charge.dispute.funds_withdrawn',
+          'charge.dispute.funds_reinstated',
+        ].includes(type)
+      ) {
+        const upstreamStatus = str(data.status)
+        // Stripe 'closed' is an event name, NOT a loss: always inspect dispute.status.
+        // All three warning_* statuses carry stage='warning' and never freeze credits.
+        const { status, stage } =
+          upstreamStatus === 'warning_needs_response' || upstreamStatus === 'warning_under_review'
+            ? { status: 'open' as const, stage: 'warning' }
+            : upstreamStatus === 'warning_closed'
+              ? { status: 'won' as const, stage: 'warning' }
+              : upstreamStatus === 'won' || upstreamStatus === 'prevented'
+                ? { status: 'won' as const, stage: 'closed' }
+                : upstreamStatus === 'lost'
+                  ? { status: 'lost' as const, stage: 'closed' }
+                  : { status: 'open' as const, stage: 'formal' }
+        let payment = ref(data.payment_intent)
+        if (!payment) {
+          const chargeRef = ref(data.charge)
+          if (chargeRef) {
+            try {
+              const chargeObj = await call('/charges/' + segment(chargeRef))
+              payment = ref(chargeObj.payment_intent)
+            } catch {
+              payment = ''
+            }
+          }
+        }
+        const amountRaw = num(data.amount)
+        const dueByRaw = num(nested(data, 'evidence_details').due_by)
+        const createdMs = num(message.created) * 1000
+        event = {
+          type: 'dispute',
+          payment,
+          dispute: id,
+          status,
+          stage,
+          amount: Number.isSafeInteger(amountRaw) && amountRaw >= 0 ? amountRaw : null,
+          currency: str(data.currency).toUpperCase() || undefined,
+          ...(str(data.reason) ? { reason: str(data.reason) } : {}),
+          upstreamStatus,
+          ...(Number.isSafeInteger(createdMs) && createdMs > 0 ? { at: createdMs } : {}),
+          ...(Number.isSafeInteger(dueByRaw) && dueByRaw > 0 ? { evidenceDueAt: dueByRaw } : {}),
+        }
       } else if (type === 'invoice.paid') {
         event = await invoicePayment(id)
       } else if (['refund.created', 'refund.updated'].includes(type)) {

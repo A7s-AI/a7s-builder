@@ -31,6 +31,7 @@ export const KNOWN_LEGACY_HASHES = {
     '73c5993429d4f3c364daeac60b4d3ec1e72146fd9b37b406e0f5359e938e728d',
     '3b600b606f0b8bf0c923dc2ed0c209bba7e5d1a441f0766d7e5423218b66a3dc',
     '63fd3e301457588a5e3600724bd1b79201ce8118297199ff7897dcc1aa532eac',
+    'f6ae03e8236a2f46c10267a520ce386fbd34c266264acadeca15841967c84b68',
   ]),
   'src/analytics.ts': new Set([
     'fb98f11c87f77fe431565e71048c65df918188680611dedd0cb4c0954ff2fa86',
@@ -44,6 +45,7 @@ export const KNOWN_LEGACY_HASHES = {
     'f32c7be94481c8e15eb4a6244980fc389e5a01d6b2d66ef4a99a7c2df02403b0',
     '788d796c30b852daafde42b723e510775b2c8422544170f8f758b340a3e25e19',
     '8202de98f91fd466623696d02d5811402bb252de5aa6e9c4f9ebc36b0bc9758e',
+    'a64a4ef55b9c4e9f4c282e4b39293a44da7fc89164c98924d33851a1b7bdcb58',
   ]),
   'src/rate-limit.ts': new Set([
     '4bc07970d5be0f82e12ab772268043f56b5814771fd0a278dd7aa92cc37068fd',
@@ -53,6 +55,7 @@ export const KNOWN_LEGACY_HASHES = {
     'cf21707973249c4b2859aa6058adb257972a385c4f37771cda8a1a4cb370b33e',
     '8d6122d8d558496e1be85f2a1aa8d488cb39635411652faed1166636ad141b5f',
     'ef823be0f8c4fa7023e2ba9eae477104140881cc23e670b8e28dc33f982c8154',
+    '359eb0d7d9fed9492543d9d9fa3c181d8fa77fa380870bb956e5e4fe9b028e3c',
   ]),
   'src/routes/__root.tsx': new Set([
     '56d436bb2e320725a87c8a380f5efc6325c44d620d62b2013357e5d607f9c278',
@@ -61,18 +64,22 @@ export const KNOWN_LEGACY_HASHES = {
     '6f90c5d09c5a4046389b685e376cf56f5083c7aefaeee43a778cf9202ba305f',
     '3acf1a85be64988ca1e520af123967c09a8c3e8cfa73c586d8f8d8d16feebbff',
     'a9838804a8d04b1c29541714c8b8065fdfdd60709247a8105d73015e465fcb0a',
+    '5d40293236867b9b462e53c3d65a1fc8be09a3d58d9ce8f09c9c6b26282460e2',
   ]),
-  // v1.1.0–v1.1.2. Upgrade only the stock router and URL rewriting code.
+  // v1.1.0–v1.2.0. Upgrade only the stock router and URL rewriting code.
   'src/router.tsx': new Set([
     'ed4112e3f539401d4983dabbc1bf82565020d478fedda20a2ae0effa672a8247',
+    'f512ee81b60a5af24bdc7d5350216feb0d12133a808ab2e809dce1012e208425',
   ]),
   'src/locale-paths.ts': new Set([
     '579c7bb52e48e1f5ae25029eb1af00d16dfd7f56e08c0bfa74ddd0f748cd29ea',
+    '777672d4de9aba9db4f6e03965bcee2ddb8c882508ba2047876948c6484e2e32',
   ]),
   'src/routeTree.gen.ts': new Set([
     '0614ca2c12cbdaee196fdc0f10944485a469647ec74ade78df03767adcc00c75',
     '7364fd923809f54ae61eda163249cc3d29630b2270f9ba8f5324b169770a8edf',
     'f4a843c61899ede2abbc4a7153e6a00557765f737b724b152463c533c4e0ddb0',
+    'f37857401c69306f19b6d22c8fa63c2e860fc151c511b290fd24bdf04bbfff40',
   ]),
   'src/server.ts': new Set([
     '6f9c43bd73304ad79d47fe6d554762368b416145a648543463eade965da2d837',
@@ -91,6 +98,7 @@ export const KNOWN_LEGACY_HASHES = {
     'c06614ef1976eecb5bbebd22008c94deb79ae7470110316dddb63a7c44a7ee78',
     '06e6162e96df391d4813e147c10a43afbaa4c67af4058979be53ce54ab481e72',
     'bbcb4588f1738221ca060ea77c794a4228da54c0f6d1b5b218484a5aaf953077',
+    'ca09756edc8d4589f1262d15294a00bccb3bb960c9fed057051f8c9fe21c4ab0',
   ]),
 }
 
@@ -537,6 +545,22 @@ const COMMERCE_PAIRING_TRIAD = [
  */
 const HISTORICAL_COMMERCE_TRIAD_RELEASES = [
   {
+    label: 'v1.0.3–v1.0.5',
+    digests: {
+      'src/commerce/billing.ts': '0fe360c7f696a5208975bc776166eb796d6f6aebce5bc83d54a0b6a558b40d2b',
+      'commerce/migrations/0007_integrity_and_verification.sql': '9e578b07d4072b31772ace181ba9259e10f541a9d51e1ca82f178a7f1e502e61',
+      'commerce/migrations/0008_consistency_and_hardening.sql': 'bf8753f44d188daa1aeb4af6184ea933f2203ff67b45ac9fb04e30c1cc742c31',
+    },
+  },
+  {
+    label: 'v1.0.6–v1.0.7',
+    digests: {
+      'src/commerce/billing.ts': '6e22e02eb9cff4997e37df6a4a732e1e5813c4f656c2ddf2eb2cf351799ba907',
+      'commerce/migrations/0007_integrity_and_verification.sql': '9e578b07d4072b31772ace181ba9259e10f541a9d51e1ca82f178a7f1e502e61',
+      'commerce/migrations/0008_consistency_and_hardening.sql': 'bf8753f44d188daa1aeb4af6184ea933f2203ff67b45ac9fb04e30c1cc742c31',
+    },
+  },
+  {
     label: 'v1.0.8–v1.1.3',
     digests: {
       'src/commerce/billing.ts': '104e5ea9e5c3ad45ffa7b007178bc4b3e6fa0e869b0f6afed8643ccf528d3ddc',
@@ -548,6 +572,14 @@ const HISTORICAL_COMMERCE_TRIAD_RELEASES = [
     label: 'v1.1.3-hardened',
     digests: {
       'src/commerce/billing.ts': 'e1a1a52e158b90a300ac95088284f2ff1900db1dcdb3fcb1a08d615460892c83',
+      'commerce/migrations/0007_integrity_and_verification.sql': '9e578b07d4072b31772ace181ba9259e10f541a9d51e1ca82f178a7f1e502e61',
+      'commerce/migrations/0008_consistency_and_hardening.sql': 'bf8753f44d188daa1aeb4af6184ea933f2203ff67b45ac9fb04e30c1cc742c31',
+    },
+  },
+  {
+    label: 'v1.2.0–v1.2.1',
+    digests: {
+      'src/commerce/billing.ts': '257c8bf58b1c2d497d8e9bd92c87f247f9f59aaef5bc5ab2b41e353854393257',
       'commerce/migrations/0007_integrity_and_verification.sql': '9e578b07d4072b31772ace181ba9259e10f541a9d51e1ca82f178a7f1e502e61',
       'commerce/migrations/0008_consistency_and_hardening.sql': 'bf8753f44d188daa1aeb4af6184ea933f2203ff67b45ac9fb04e30c1cc742c31',
     },
@@ -689,7 +721,8 @@ export async function checkCommerceMigrationPairing({
   if (!hasCommerceTrace) return conflicts
 
   let anyExistingTriadFile = false
-  let allTriadRegularFilesOnDisk = true
+  let allExistingTriadFilesRegular = true
+  const onDiskPaths = new Set()
   const effectiveDigests = {}
   const pendingConflicts = []
 
@@ -704,7 +737,7 @@ export async function checkCommerceMigrationPairing({
     if (stat) {
       anyExistingTriadFile = true
       if (!stat.isFile()) {
-        allTriadRegularFilesOnDisk = false
+        allExistingTriadFilesRegular = false
         pendingConflicts.push({
           path: filePath,
           missing: [
@@ -715,13 +748,13 @@ export async function checkCommerceMigrationPairing({
         })
         continue
       }
+      onDiskPaths.add(filePath)
       if (replacements.has(filePath) && expectedText !== null) {
         effectiveText = expectedText
       } else {
         effectiveText = (await readFile(join(target, filePath))).toString('utf8')
       }
     } else {
-      allTriadRegularFilesOnDisk = false
       if (expectedText !== null) {
         effectiveText = expectedText
       }
@@ -744,7 +777,7 @@ export async function checkCommerceMigrationPairing({
     })
   }
 
-  if (allowHistoricalReleaseSet && allTriadRegularFilesOnDisk && pendingConflicts.length > 0) {
+  if (allowHistoricalReleaseSet && allExistingTriadFilesRegular && onDiskPaths.has('src/commerce/billing.ts') && pendingConflicts.length > 0) {
     const matchedHistorical = HISTORICAL_COMMERCE_TRIAD_RELEASES.find(release =>
       COMMERCE_PAIRING_TRIAD.every(filePath => effectiveDigests[filePath] === release.digests[filePath]),
     )

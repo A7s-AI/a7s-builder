@@ -41,10 +41,12 @@ import {
   type LivePeriodGateResult,
   type PendingOverlapRevision,
 } from './period-reconciler.ts'
+import { applyDisputeWebhookEvent } from './dispute.ts'
 import { applyRefundWebhookEvent } from './refund.ts'
 import type {
   BillingEnv,
   ChargePaymentEvent,
+  DisputePaymentEvent,
   ExistingChargeRow,
   Mode,
   Order,
@@ -126,7 +128,7 @@ export async function applyEvent(db: Database, env: BillingEnv, provider: Provid
     Number(targetOrder.revision ?? 0) + 1,
     targetOrder.id,
   )
-  const reviewMeta = new WeakMap<Statement, { reason: string; orderId: string | null }>()
+  const reviewMeta = new WeakMap<Statement, { reason: string; orderId: string | null; eventRef: string; evidenceDueAt?: number | null }>()
   let lastBatchStatements: Statement[] = []
   let lastBatchResults: unknown[] = []
   let lastBatchReviewInserts = 0
@@ -154,8 +156,9 @@ export async function applyEvent(db: Database, env: BillingEnv, provider: Provid
             provider,
             environment,
             orderId: meta.orderId,
-            eventRef: eventId,
+            eventRef: meta.eventRef,
             reason: meta.reason,
+            ...(meta.evidenceDueAt !== undefined ? { evidenceDueAt: meta.evidenceDueAt } : {}),
           }, waitUntil))
         }
       }
@@ -174,11 +177,30 @@ export async function applyEvent(db: Database, env: BillingEnv, provider: Provid
       throw error
     }
   }
-  const review = (reason: string, orderId?: string) => {
-    const stmt = sql(db, 'INSERT OR IGNORE INTO starter_billing_reviews VALUES (?, ?, ?, ?, ?, ?)',
-      provider, environment, eventId, orderId ?? null, reason, now())
-    reviewMeta.set(stmt, { reason, orderId: orderId ?? null })
+  const trackReviewStatement = (
+    stmt: Statement,
+    reason: string,
+    orderId?: string | null,
+    targetEventRef = eventId,
+    evidenceDueAt?: number | null,
+  ): Statement => {
+    reviewMeta.set(stmt, {
+      reason,
+      orderId: orderId ?? null,
+      eventRef: targetEventRef,
+      ...(evidenceDueAt !== undefined ? { evidenceDueAt } : {}),
+    })
     return stmt
+  }
+  const review = (
+    reason: string,
+    orderId?: string,
+    options?: { eventRef?: string; createdAt?: number },
+  ) => {
+    const targetEventRef = options?.eventRef ?? eventId
+    const stmt = sql(db, 'INSERT OR IGNORE INTO starter_billing_reviews VALUES (?, ?, ?, ?, ?, ?)',
+      provider, environment, targetEventRef, orderId ?? null, reason, options?.createdAt ?? now())
+    return trackReviewStatement(stmt, reason, orderId, targetEventRef)
   }
   const findOrder = (id: string) => sql(db, `SELECT * FROM starter_orders WHERE id = ? AND provider = ? AND environment = ?`,
     id, provider, environment).first<Order>()
@@ -191,6 +213,21 @@ export async function applyEvent(db: Database, env: BillingEnv, provider: Provid
     await applyRefundWebhookEvent({
       db, env, provider, environment, eventId, event, waitUntil,
       claimEvent, casOrder, commitEventBatch, findOrder,
+    })
+    return
+  }
+  if (event.type === 'dispute') {
+    await applyDisputeWebhookEvent({
+      db,
+      env,
+      provider,
+      environment,
+      eventId,
+      event: event as DisputePaymentEvent,
+      waitUntil,
+      claimEvent,
+      commitEventBatch,
+      trackReviewStatement,
     })
     return
   }
@@ -524,8 +561,10 @@ export async function applyEvent(db: Database, env: BillingEnv, provider: Provid
                       for (const charge of overlappingCharges) {
                         const conflictEventRef = await resolveConflictEventRef(db, provider, environment, charge.payment_ref)
                         latePeriodStatements.push(
-                          sql(db, `INSERT OR IGNORE INTO starter_billing_reviews VALUES (?, ?, ?, ?, 'overlapping_period_review', ?)`,
-                            provider, environment, conflictEventRef, order.id, lateAppliedAt),
+                          review('overlapping_period_review', order.id, {
+                            eventRef: conflictEventRef,
+                            createdAt: lateAppliedAt,
+                          }),
                         )
                       }
                     } else {
@@ -725,40 +764,50 @@ export async function applyEvent(db: Database, env: BillingEnv, provider: Provid
             WHERE id = ? AND status = 'pending'
               AND EXISTS (SELECT 1 FROM starter_orders WHERE id = ? AND (${NORMALIZED_CHECKED_MS_SQL}) < ?)`,
           eventId, appliedAt, pending.id, order.id, eventAtMs),
-          // R6-3 & R16-2: Write conflict review ONLY when THIS eventId actually claimed and moved the
+          // Write conflict review ONLY when THIS eventId actually claimed and moved the
           // pending row to 'review'. If a legacy DB already has a resolution for `pending.event_ref`,
           // preserve that row untouched and open a fresh unresolved exception row under `fallbackConflictRef`.
-          sql(db, `INSERT INTO starter_billing_reviews(provider, environment, event_ref, order_id, reason, created)
-            SELECT ?, ?, ?, ?, ?, ?
-             WHERE EXISTS (
-               SELECT 1 FROM starter_pending_renewals
-                WHERE id = ? AND status = 'review' AND claimed_event_ref = ?
-             )
-               AND NOT EXISTS (
-                 SELECT 1 FROM starter_review_resolutions rr
-                  WHERE rr.kind = 'exception'
-                    AND rr.provider = ?
-                    AND rr.environment = ?
-                    AND rr.ref = ?
+          trackReviewStatement(
+            sql(db, `INSERT INTO starter_billing_reviews(provider, environment, event_ref, order_id, reason, created)
+              SELECT ?, ?, ?, ?, ?, ?
+               WHERE EXISTS (
+                 SELECT 1 FROM starter_pending_renewals
+                  WHERE id = ? AND status = 'review' AND claimed_event_ref = ?
                )
-            ON CONFLICT(provider, environment, event_ref) DO UPDATE SET reason = excluded.reason`,
-          pending.provider, pending.environment, pending.event_ref, order.id, reason, appliedAt,
-          pending.id, eventId, pending.provider, pending.environment, pending.event_ref),
-          sql(db, `INSERT OR IGNORE INTO starter_billing_reviews(provider, environment, event_ref, order_id, reason, created)
-            SELECT ?, ?, ?, ?, ?, ?
-             WHERE EXISTS (
-               SELECT 1 FROM starter_pending_renewals
-                WHERE id = ? AND status = 'review' AND claimed_event_ref = ?
-             )
-               AND EXISTS (
-                 SELECT 1 FROM starter_review_resolutions rr
-                  WHERE rr.kind = 'exception'
-                    AND rr.provider = ?
-                    AND rr.environment = ?
-                    AND rr.ref = ?
-               )`,
-          pending.provider, pending.environment, fallbackConflictRef, order.id, reason, appliedAt,
-          pending.id, eventId, pending.provider, pending.environment, pending.event_ref),
+                 AND NOT EXISTS (
+                   SELECT 1 FROM starter_review_resolutions rr
+                    WHERE rr.kind = 'exception'
+                      AND rr.provider = ?
+                      AND rr.environment = ?
+                      AND rr.ref = ?
+                 )
+              ON CONFLICT(provider, environment, event_ref) DO UPDATE SET reason = excluded.reason`,
+            pending.provider, pending.environment, pending.event_ref, order.id, reason, appliedAt,
+            pending.id, eventId, pending.provider, pending.environment, pending.event_ref),
+            reason,
+            order.id,
+            pending.event_ref,
+          ),
+          trackReviewStatement(
+            sql(db, `INSERT OR IGNORE INTO starter_billing_reviews(provider, environment, event_ref, order_id, reason, created)
+              SELECT ?, ?, ?, ?, ?, ?
+               WHERE EXISTS (
+                 SELECT 1 FROM starter_pending_renewals
+                  WHERE id = ? AND status = 'review' AND claimed_event_ref = ?
+               )
+                 AND EXISTS (
+                   SELECT 1 FROM starter_review_resolutions rr
+                    WHERE rr.kind = 'exception'
+                      AND rr.provider = ?
+                      AND rr.environment = ?
+                      AND rr.ref = ?
+                 )`,
+            pending.provider, pending.environment, fallbackConflictRef, order.id, reason, appliedAt,
+            pending.id, eventId, pending.provider, pending.environment, pending.event_ref),
+            reason,
+            order.id,
+            fallbackConflictRef,
+          ),
         )
       }
 
@@ -1017,8 +1066,10 @@ export async function applyEvent(db: Database, env: BillingEnv, provider: Provid
       for (const conflict of reconciliation.conflictingExistingCharges) {
         const conflictEventRef = await resolveConflictEventRef(db, provider, environment, conflict.paymentRef)
         conflictReviewStatements.push(
-          sql(db, `INSERT OR IGNORE INTO starter_billing_reviews VALUES (?, ?, ?, ?, 'overlapping_period_review', ?)`,
-            provider, environment, conflictEventRef, order.id, appliedAt),
+          review('overlapping_period_review', order.id, {
+            eventRef: conflictEventRef,
+            createdAt: appliedAt,
+          }),
         )
       }
 
@@ -1374,10 +1425,15 @@ export async function applyEvent(db: Database, env: BillingEnv, provider: Provid
             AND (customer_ref IS NULL OR ? IS NULL OR customer_ref = ?)`,
         subscription, effective.customer ?? null, order.id, subscription, effective.customer ?? null, effective.customer ?? null),
         insertChargeStmt,
-        sql(db, `INSERT OR IGNORE INTO starter_billing_reviews
-          SELECT ?, ?, ?, ?, 'payment_or_cycle_conflict', ? WHERE NOT EXISTS (SELECT 1 FROM starter_charges
-          WHERE order_id = ? AND payment_ref = ? AND minor_amount = ?)`,
-        provider, environment, eventId, order.id, now(), order.id, payment, effective.amount),
+        trackReviewStatement(
+          sql(db, `INSERT OR IGNORE INTO starter_billing_reviews
+            SELECT ?, ?, ?, ?, 'payment_or_cycle_conflict', ? WHERE NOT EXISTS (SELECT 1 FROM starter_charges
+            WHERE order_id = ? AND payment_ref = ? AND minor_amount = ?)`,
+          provider, environment, eventId, order.id, now(), order.id, payment, effective.amount),
+          'payment_or_cycle_conflict',
+          order.id,
+          eventId,
+        ),
         sql(db, `UPDATE starter_orders SET status = 'paid' WHERE id = ? AND status <> 'refunded'
           AND EXISTS (SELECT 1 FROM starter_charges WHERE order_id = ? AND payment_ref = ?)`, order.id, order.id, payment),
         ...extraStatements,

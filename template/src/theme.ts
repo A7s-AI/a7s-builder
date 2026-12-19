@@ -442,12 +442,10 @@ export function resolveInitialTheme(
 
 export function resolveModeForPresetSwitch(
   currentMode: ThemeMode,
-  targetPreset: ThemePresetId,
+  _targetPreset: ThemePresetId,
 ): ThemeMode {
-  const meta = THEME_PRESETS.find(item => item.id === targetPreset)
-  if (meta?.defaultMode === 'dark') return 'dark'
-  if (currentMode === 'dark') return 'light'
-  return currentMode
+  // Always preserve the user's explicit polarity choice ('light' | 'dark' | 'system') across preset switches.
+  return normalizeMode(currentMode, 'system')
 }
 
 function readCookie(name: string): string | null {

@@ -21,7 +21,7 @@ export function AccountSlot(props: Props) {
   return <Resources key={props.scope + '/' + props.section} {...props} />
 }
 
-function Resources({ section, scope, session, language, kind, role, onScopeChanged }: Props) {
+function Resources({ section, scope, session, language, kind, role, readOnlyViewAs = false, readOnlyTooltip, onScopeChanged }: Props) {
   const lang = locale(language)
   const t = resourceCopy(lang)
   const fileTypes = { image: 'PNG / JPEG', film: 'MP4', clean: 'MP4 · ' + t.clean, clip: 'MP4 · ' + t.clip,
@@ -155,12 +155,12 @@ function Resources({ section, scope, session, language, kind, role, onScopeChang
       </div> : <>
         <p>{copy[kind]} · {t[role]} · {t.duration}</p>
         <form onSubmit={e => { e.preventDefault(); if (name.trim() && !busy) void run('keys', { label: name, permission }) }}>
-          <fieldset disabled={busy || !list}>
+          <fieldset disabled={busy || !list || readOnlyViewAs} title={readOnlyViewAs ? readOnlyTooltip : undefined}>
             <label>{t.label}<input value={name} maxLength={48} required autoComplete="off" onChange={e => setName(e.target.value)} /></label>
             <label>{t.scope}<select value={permission} onChange={e => setPermission(e.target.value)}>
               <option value="read">{t.read}</option><option value="media">{t.media}</option>
             </select></label>
-            <button type="submit" className="res-primary" disabled={!name.trim()}>{t.create}</button>
+            <button type="submit" className="res-primary" disabled={!name.trim() || readOnlyViewAs} title={readOnlyViewAs ? readOnlyTooltip : undefined}>{t.create}</button>
           </fieldset>
         </form>
       </>}
@@ -172,13 +172,13 @@ function Resources({ section, scope, session, language, kind, role, onScopeChang
           <div className="res-item"><strong>{item.name}</strong><small>{date(item.created)} · {item.task.slice(0, 8)}</small></div>
           <div className="res-actions">
             {!item.pending && <button type="button" disabled={busy} onClick={() => void run('files/download' + locationOf(item), undefined, item)}>{t.download}</button>}
-            {item.canDelete && <button type="button" disabled={busy} onClick={() => item.pending ? remove(item) : setConfirm(item)}>{item.pending ? t.pending : t.delete}</button>}
+            {item.canDelete && <button type="button" disabled={busy || readOnlyViewAs} title={readOnlyViewAs ? readOnlyTooltip : undefined} onClick={() => item.pending ? remove(item) : setConfirm(item)}>{item.pending ? t.pending : t.delete}</button>}
           </div>
         </> : <>
           <div className="res-item"><strong>{title(item)}</strong> · {t[item.status]}
             <small>{t[item.permission]} · {t.created} {date(item.created * 1000)}</small>
             <small>{t.last} {item.lastUsed ? date(item.lastUsed * 1000) : '—'}</small></div>
-          {item.status === 'active' && <button type="button" disabled={busy} onClick={() => setConfirm(item)}>{t.revoke}</button>}
+          {item.status === 'active' && <button type="button" disabled={busy || readOnlyViewAs} title={readOnlyViewAs ? readOnlyTooltip : undefined} onClick={() => setConfirm(item)}>{t.revoke}</button>}
         </>}
       </li>)}</ul>
       {(page > 0 || list?.more) && <div className="res-bar">

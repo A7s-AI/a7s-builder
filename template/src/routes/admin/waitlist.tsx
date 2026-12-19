@@ -162,24 +162,6 @@ function AdminWaitlistPage() {
         </div>
       ) : null}
 
-      {revealEmail ? (
-        <div className="rounded-[var(--radius-card)] bg-warning/10 px-3.5 py-2.5 text-xs text-warning-ink ring-1 ring-warning/25">
-          {zh ? '当前正在查看邮箱明文（敏感个人信息）。请勿在公共屏幕展示；导出 CSV 将记录到审计日志。' : 'Plaintext email mode is active (sensitive PII). CSV exports are written to the audit log.'}
-        </div>
-      ) : null}
-
-      {revealEmail ? (
-        <div className="rounded-[var(--radius-card)] bg-warning/10 px-3.5 py-2.5 text-xs text-warning-ink ring-1 ring-warning/25">
-          {zh ? '当前正在查看邮箱明文（敏感个人信息）。请勿在公共屏幕展示；导出 CSV 将记录到审计日志。' : 'Plaintext email mode is active (sensitive PII). CSV exports are written to the audit log.'}
-        </div>
-      ) : null}
-
-      {revealEmail ? (
-        <div className="rounded-[var(--radius-card)] bg-warning/10 px-3.5 py-2.5 text-xs text-warning-ink ring-1 ring-warning/25">
-          {zh ? '当前正在查看邮箱明文（敏感个人信息）。请勿在公共屏幕展示；导出 CSV 将记录到审计日志。' : 'Plaintext email mode is active (sensitive PII). CSV exports are written to the audit log.'}
-        </div>
-      ) : null}
-
       {sources.length > 0 ? (
         <div className="space-y-2.5 rounded-2xl bg-card p-4 ring-1 ring-foreground/8">
           <div className="flex flex-wrap gap-2">
@@ -255,6 +237,8 @@ function AdminWaitlistPage() {
         searchPlaceholder={zh ? '搜索邮箱或渠道…' : 'Search email or source…'}
         isLoading={listQuery.isLoading}
         isFetching={listQuery.isFetching}
+        error={listQuery.error}
+        onRetry={() => void listQuery.refetch()}
       />
     </div>
   )

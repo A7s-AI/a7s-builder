@@ -11,7 +11,7 @@ This guide is the authoritative, reverse-chronological upgrade ledger for projec
    ```
    Inspect `autoUpgrade` (unmodified stock base files), `userOwned` (never overwritten), `needsAgentMerge` (customized shared base files), `conflicts`, and `upgradingVersions`.
 3. **Apply version entries oldest-to-newest**: Follow every `## vX.Y.Z` entry below strictly greater than `starter.json.version` up to your target version. Keep every listed **Files that move together** group synchronized in the same commit. Always copy binary assets such as `.woff2` font files and images byte-for-byte with `cp` or `copyFileSync` (plus their license directories such as `src/assets/fonts/LICENSES/`), never with text editing or text merge tools.
-4. **Never break D1 ledger invariants**: Never edit historical Commerce migrations (`commerce/migrations/0001..0010`). Always upgrade Commerce runtime code and numbered migrations as a complete matched release set.
+4. **Never break D1 ledger invariants**: Never edit published historical Commerce migrations (`commerce/migrations/0001..0011`); `0012_disputes_signup_bonus_and_view_as.sql` is additive for `v1.3.0`. Always upgrade Commerce runtime code and numbered migrations as a complete matched release set.
 5. **Run full verification gates**:
    ```sh
    pnpm install --frozen-lockfile && pnpm run lint && pnpm run typecheck && pnpm run build && pnpm run test:core
@@ -20,6 +20,28 @@ This guide is the authoritative, reverse-chronological upgrade ledger for projec
 6. **Deliver an exact-value Human Handoff Checklist**: At the end of the upgrade, list every manual action required by the site owner using exact command names, migration filenames, and environment variable keys (never fabricate cloud IDs or secrets).
 
 ---
+
+## v1.3.0
+
+Released 2026-12-19
+
+- **Action required**: Update template scripts and shared sidebar components, optionally adopt the dual-tier Commerce E2E runner, and verify D1 counts against migration 0012.
+- **Files that move together**:
+  - `template/scripts/db-pull-local.mjs`
+  - `template/scripts/db-pull/source-d1.mjs`
+  - `template/scripts/db-pull/redactor.mjs`
+  - `template/scripts/db-pull/shadow-builder.mjs`
+  - `template/scripts/db-pull/sql-lexer.mjs`
+  - `template/playwright.commerce.config.ts`
+  - `template/src/components/ui/sidebar.tsx`
+  - `template/src/components/shell/AppShell.tsx`
+  - `template/src/routes/admin/route.tsx`
+  - `template/src/routes/admin/settings.tsx`
+  - `template/src/routes/admin/roles.tsx`
+  - `template/src/admin/ui/agents/AgentsTab.tsx`
+  - `modules/commerce/src/routes/account.tsx`
+- **Manual handoff**:
+  - Keep published migrations 0001..0011 immutable, run `node scripts/db-pull-local.mjs --plan --from-db <uuid> --profile <profile>` before pulling remote data locally, and run `pnpm run test:e2e:commerce:mock` inside Commerce-enabled projects.
 
 ## v1.2.1
 
@@ -98,7 +120,7 @@ Released 2026-12-18
   - Admin console localization supports English and Chinese via cookie and URL persistence with offline-ready zh-CN labels for all settings fields, groups, and connectivity tests.
   - External admin agents connect over Streamable HTTP MCP at /api/owner/agent/mcp using scoped API keys with capability ceiling enforcement, idempotency keys, approval queues, and human-only capability restrictions.
   - Apply commerce/migrations/0009_admin_platform.sql, 0010_admin_agent_control_plane.sql, and 0011_redeem_and_invoices.sql against COMMERCE_DB after backup and node commerce/preflight.mjs before serving live traffic on the new code.
-  - Never modify historical migrations 0001 through 0008 or edit already applied migration files.
+  - Never modify published historical migrations `0001` through `0011` or edit already applied migration files; append new migrations starting at `0012+`.
   - Enable redeem code redemption only when desired with COMMERCE_REDEEM_ENABLED=true (or STARTER_COMMERCE_REDEEM=true at build time), and set COMMERCE_COOKIE_PREFIX to customize session cookie names.
   - Customize white-label transactional emails with BRAND_NAME, BRAND_LOGO_URL (PNG or WebP only), and SUPPORT_EMAIL.
   - Use cp or copyFileSync to copy all .woff2 binaries from src/assets/fonts/ and their OFL.txt licenses from src/assets/fonts/LICENSES/ rather than text editors or line-based merge tools.

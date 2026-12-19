@@ -1,3 +1,4 @@
+import { ScrollReveal } from '../components/ui/scroll-reveal'
 import type { MarketingStepItem } from '../marketing/types'
 
 export function WorkflowBlock({
@@ -20,26 +21,27 @@ export function WorkflowBlock({
         </div>
 
         <div className="mt-12 grid gap-5 md:grid-cols-3">
-          {steps.map(item => (
-            <article
-              key={item.step}
-              className="flex flex-col gap-3 bg-card p-6 text-card-foreground"
-              style={{
-                borderRadius: 'var(--radius-card)',
-                borderWidth: 'var(--card-border-width)',
-                borderStyle: 'solid',
-                borderColor: 'var(--card-border-color)',
-                boxShadow: 'var(--card-shadow)',
-              }}
-            >
-              <span className="font-mono text-xs font-semibold tracking-widest text-primary-ink tabular-nums">
-                {item.step}
-              </span>
-              <h3 className="font-display text-lg font-[var(--heading-weight)] tracking-tight text-foreground">
-                {item.title}
-              </h3>
-              <p className="text-sm leading-relaxed text-muted-foreground">{item.description}</p>
-            </article>
+          {steps.map((item, idx) => (
+            <ScrollReveal key={item.step} staggerIndex={idx}>
+              <article
+                className="flex h-full flex-col gap-3 bg-card p-6 text-card-foreground"
+                style={{
+                  borderRadius: 'var(--radius-card)',
+                  borderWidth: 'var(--card-border-width)',
+                  borderStyle: 'solid',
+                  borderColor: 'var(--card-border-color)',
+                  boxShadow: 'var(--card-shadow)',
+                }}
+              >
+                <span className="font-mono text-xs font-semibold tracking-widest text-primary-ink tabular-nums">
+                  {item.step}
+                </span>
+                <h3 className="font-display text-lg font-[var(--heading-weight)] tracking-tight text-foreground">
+                  {item.title}
+                </h3>
+                <p className="text-sm leading-relaxed text-muted-foreground">{item.description}</p>
+              </article>
+            </ScrollReveal>
           ))}
         </div>
       </div>

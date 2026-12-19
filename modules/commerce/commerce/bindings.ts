@@ -22,15 +22,17 @@ export function commerceBindings() {
   const oneTap = url.protocol === 'https:' && vars.STARTER_COMMERCE_GOOGLE_ONE_TAP === 'true'
   const mailProvider = vars.STARTER_COMMERCE_MAIL_PROVIDER?.trim().toLowerCase()
   const useCloudflareMail = (vars.STARTER_COMMERCE_EMAIL === 'true' && (!mailProvider || mailProvider === 'cloudflare')) || mailProvider === 'cloudflare'
+  const useCloudflareRestMail = vars.STARTER_COMMERCE_CF_EMAIL_REST === 'true' || mailProvider === 'cloudflare_rest'
   const useResend = vars.STARTER_COMMERCE_RESEND === 'true' || mailProvider === 'resend'
   const useSmtpRelay = vars.STARTER_COMMERCE_SMTP_RELAY === 'true' || mailProvider === 'smtp_relay'
-  const hasAnyMail = useCloudflareMail || useResend || useSmtpRelay
+  const hasAnyMail = useCloudflareMail || useCloudflareRestMail || useResend || useSmtpRelay
   return {
     DEMO_MODE: bindings.text('false'),
     COMMERCE_MODE: bindings.text(mode),
     COMMERCE_ORIGIN: bindings.text(origin),
     COMMERCE_DB: bindings.d1({ id }),
     COMMERCE_AUTH_SECRET: bindings.secret(),
+    ...(vars.STARTER_RUNTIME_CONFIG_MASTER === 'true' ? { RUNTIME_CONFIG_MASTER_KEY: bindings.secret() } : {}),
     ...(mode === 'test' && url.protocol === 'http:' && vars.STARTER_COMMERCE_LOCAL_PREVIEW === 'true'
       ? { COMMERCE_LOCAL_PREVIEW: bindings.text('true') } : {}),
     COMMERCE_TEAMS: bindings.text(String(vars.STARTER_COMMERCE_TEAMS === 'true')),
@@ -48,6 +50,10 @@ export function commerceBindings() {
       COMMERCE_EMAIL_FROM: bindings.secret(),
       ...(mailProvider ? { COMMERCE_MAIL_PROVIDER: bindings.text(mailProvider) } : {}),
       ...(useCloudflareMail ? { COMMERCE_EMAIL: bindings.sendEmail() } : {}),
+      ...(useCloudflareRestMail ? {
+        COMMERCE_CF_EMAIL_ACCOUNT_ID: bindings.secret(),
+        COMMERCE_CF_EMAIL_API_TOKEN: bindings.secret(),
+      } : {}),
       ...(useResend ? { COMMERCE_RESEND_API_KEY: bindings.secret() } : {}),
       ...(useSmtpRelay ? {
         COMMERCE_SMTP_RELAY_URL: bindings.secret(),

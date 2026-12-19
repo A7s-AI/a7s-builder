@@ -1,5 +1,14 @@
 import { repo } from './locales.mjs'
 
+export const SCHEMA_INVENTORY = Object.freeze({
+  commerceTables: 63,
+  triggers: 37,
+  creditTriggers: 5,
+  sqlTables: 68,
+  totalTables: 69,
+  views: 1,
+})
+
 const source = path => repo + '/blob/main/' + path
 const sql = 'modules/commerce/commerce/migrations/0008_consistency_and_hardening.sql'
 const references = [
@@ -75,7 +84,7 @@ export function renderEngineering(t, kicker) {
   </section>
   <section class="sheet section a7s-engineering" id="source" tabindex="-1" aria-labelledby="source-title">
     ${kicker(5, t.source)}<h2 id="source-title">${t.sourceTitle}</h2>
-    <dl class="a7s-metrics">${['37 / 26', '50+', '4', '$0'].map((number,i) =>
+    <dl class="a7s-metrics">${[`${SCHEMA_INVENTORY.commerceTables} / ${SCHEMA_INVENTORY.triggers}`, '50+', '4', '$0'].map((number,i) =>
       `<div><dt>${t.metrics[i]}</dt><dd>${number}</dd></div>`).join('')}</dl>
     <p class="a7s-inventory">${t.inventory}</p>
     <div class="split">

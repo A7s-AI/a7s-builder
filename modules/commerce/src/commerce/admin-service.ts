@@ -20,6 +20,7 @@ import {
   type BillingEnv,
   type Mode,
 } from './billing.ts'
+import { toDisputeDto } from './billing/dispute.ts'
 import { AVAILABLE_CREDIT_BATCH_PREDICATES } from './credit-balance.ts'
 import type { Database } from './db.ts'
 import { hashPassword, validatePasswordStrength } from './password.ts'
@@ -206,7 +207,7 @@ export async function getAdminOverview(
            FROM starter_orders o
           WHERE o.environment = ?
             AND o.kind = 'subscription'
-            AND o.provider NOT IN ('admin', 'redeem')
+            AND o.provider NOT IN ('admin', 'redeem', 'bonus')
             AND COALESCE(o.subscription_status, 'active') IN ('active', 'trialing', 'canceling')
             AND EXISTS (
               SELECT 1 FROM starter_active_service_windows w
@@ -215,7 +216,7 @@ export async function getAdminOverview(
       )
       .bind(environment, nowEpoch)
       .first<{ cnt: number }>(),
-    // Strictly exclude provider IN ('admin', 'redeem') from net paid revenue.
+    // Strictly exclude provider IN ('admin', 'redeem', 'bonus') from net paid revenue.
     db
       .prepare(
         `SELECT c.currency,
@@ -226,8 +227,8 @@ export async function getAdminOverview(
           WHERE c.environment = ?
             AND c.refunded = 0
             AND c.minor_amount > 0
-            AND c.provider NOT IN ('admin', 'redeem')
-            AND o.provider NOT IN ('admin', 'redeem')
+            AND c.provider NOT IN ('admin', 'redeem', 'bonus')
+            AND o.provider NOT IN ('admin', 'redeem', 'bonus')
             AND COALESCE(c.period_start, o.created) >= ?
           GROUP BY c.currency
           ORDER BY totalMinor DESC`,
@@ -242,8 +243,8 @@ export async function getAdminOverview(
           WHERE c.environment = ?
             AND c.refunded = 0
             AND c.minor_amount > 0
-            AND c.provider NOT IN ('admin', 'redeem')
-            AND o.provider NOT IN ('admin', 'redeem')
+            AND c.provider NOT IN ('admin', 'redeem', 'bonus')
+            AND o.provider NOT IN ('admin', 'redeem', 'bonus')
             AND COALESCE(c.period_start, o.created) >= ?
             AND COALESCE(c.period_start, o.created) < ?
           GROUP BY c.currency`,
@@ -270,8 +271,8 @@ export async function getAdminOverview(
           WHERE c.environment = ?
             AND c.refunded = 0
             AND c.minor_amount > 0
-            AND c.provider NOT IN ('admin', 'redeem')
-            AND o.provider NOT IN ('admin', 'redeem')
+            AND c.provider NOT IN ('admin', 'redeem', 'bonus')
+            AND o.provider NOT IN ('admin', 'redeem', 'bonus')
             AND COALESCE(c.period_start, o.created) >= ?
           GROUP BY day ORDER BY day ASC`,
       )
@@ -450,7 +451,7 @@ export async function getAdminFunnel(
            JOIN starter_orders o ON o.buyer_id = a.user_id
           WHERE ${attrWhere}
             AND o.environment = ?
-            AND o.provider NOT IN ('admin', 'redeem')`,
+            AND o.provider NOT IN ('admin', 'redeem', 'bonus')`,
       )
       .bind(...attrParams, environment)
       .first<{ cnt: number }>(),
@@ -463,8 +464,8 @@ export async function getAdminFunnel(
            JOIN starter_charges c ON c.order_id = o.id
           WHERE ${attrWhere}
             AND o.environment = ?
-            AND o.provider NOT IN ('admin', 'redeem')
-            AND c.provider NOT IN ('admin', 'redeem')
+            AND o.provider NOT IN ('admin', 'redeem', 'bonus')
+            AND c.provider NOT IN ('admin', 'redeem', 'bonus')
             AND c.minor_amount > 0`,
       )
       .bind(...attrParams, environment)
@@ -494,7 +495,7 @@ export async function getAdminFunnel(
                 COUNT(DISTINCT CASE
                   WHEN EXISTS (
                     SELECT 1 FROM starter_orders o
-                     WHERE o.buyer_id = a.user_id AND o.environment = ? AND o.provider NOT IN ('admin', 'redeem')
+                     WHERE o.buyer_id = a.user_id AND o.environment = ? AND o.provider NOT IN ('admin', 'redeem', 'bonus')
                   )
                   THEN a.user_id END) AS checkouts,
                 COUNT(DISTINCT CASE
@@ -503,8 +504,8 @@ export async function getAdminFunnel(
                     JOIN starter_charges c ON c.order_id = o.id
                      WHERE o.buyer_id = a.user_id
                        AND o.environment = ?
-                       AND o.provider NOT IN ('admin', 'redeem')
-                       AND c.provider NOT IN ('admin', 'redeem')
+                       AND o.provider NOT IN ('admin', 'redeem', 'bonus')
+                       AND c.provider NOT IN ('admin', 'redeem', 'bonus')
                        AND c.minor_amount > 0
                   )
                   THEN a.user_id END) AS paid
@@ -704,7 +705,7 @@ export async function getOpsHealthSummary(
       db
         .prepare(
           `SELECT COUNT(*) AS cnt FROM starter_orders
-            WHERE environment = ? AND status = 'paid' AND provider NOT IN ('admin', 'redeem') AND created >= ?`,
+            WHERE environment = ? AND status = 'paid' AND provider NOT IN ('admin', 'redeem', 'bonus') AND created >= ?`,
         )
         .bind(environment, dayAgo)
         .first<{ cnt: number }>(),
@@ -725,7 +726,7 @@ export async function getOpsHealthSummary(
                   SUM(CASE WHEN status IN ('failed', 'canceled', 'expired') THEN 1 ELSE 0 END) AS failed
              FROM starter_orders
             WHERE environment = ?
-              AND provider NOT IN ('admin', 'redeem')
+              AND provider NOT IN ('admin', 'redeem', 'bonus')
               AND created >= ?
               AND created < ?`,
         )
@@ -967,9 +968,9 @@ export async function listAdminUsers(
          ),
          user_spend AS (
            SELECT o.buyer_id AS user_id,
-                  COUNT(DISTINCT CASE WHEN c.refunded = 0 AND c.minor_amount > 0 AND c.provider NOT IN ('admin', 'redeem') THEN o.id END) AS paid_orders,
-                  COALESCE(SUM(CASE WHEN c.refunded = 0 AND c.minor_amount > 0 AND c.provider NOT IN ('admin', 'redeem') THEN c.minor_amount ELSE 0 END), 0) AS paid_minor,
-                  MAX(CASE WHEN c.refunded = 0 AND c.minor_amount > 0 AND c.provider NOT IN ('admin', 'redeem') THEN c.currency END) AS paid_currency
+                  COUNT(DISTINCT CASE WHEN c.refunded = 0 AND c.minor_amount > 0 AND c.provider NOT IN ('admin', 'redeem', 'bonus') THEN o.id END) AS paid_orders,
+                  COALESCE(SUM(CASE WHEN c.refunded = 0 AND c.minor_amount > 0 AND c.provider NOT IN ('admin', 'redeem', 'bonus') THEN c.minor_amount ELSE 0 END), 0) AS paid_minor,
+                  MAX(CASE WHEN c.refunded = 0 AND c.minor_amount > 0 AND c.provider NOT IN ('admin', 'redeem', 'bonus') THEN c.currency END) AS paid_currency
              FROM starter_orders o
              LEFT JOIN starter_charges c ON c.order_id = o.id
             WHERE o.environment = ?
@@ -1216,6 +1217,20 @@ export async function getAdminUserDetail(
     catalogProducts = []
   }
 
+  const [claimRow, aliasCountRow, rootOwnerInfo] = await Promise.all([
+    db
+      .prepare('SELECT benefit_code, units, order_id, charge_id, created_at FROM starter_benefit_claims WHERE user_id = ? ORDER BY created_at DESC LIMIT 1')
+      .bind(userId)
+      .first<{ benefit_code: string; units: number; order_id: string; charge_id: string; created_at: number }>()
+      .catch(() => null),
+    db
+      .prepare('SELECT COUNT(*) AS aliasCount FROM starter_email_aliases WHERE user_id = ?')
+      .bind(userId)
+      .first<{ aliasCount: number }>()
+      .catch(() => null),
+    isConfiguredRootOwner(db, env as Record<string, unknown>, userId).catch(() => ({ isRootOwner: false, ownerHash: null })),
+  ])
+
   const nowSec = Math.floor(Date.now() / 1000)
   const isDeleted = user.deletedAt !== null || user.authKind === 'deleted'
   const isBanned = !isDeleted && user.bannedAt !== null && (user.bannedUntil === null || user.bannedUntil > nowSec)
@@ -1233,6 +1248,7 @@ export async function getAdminUserDetail(
       bannedUntil: user.bannedUntil,
       banReason: user.banReason,
       deletedAt: user.deletedAt,
+      isRootOwner: rootOwnerInfo.isRootOwner,
     },
     accounts: accountsRes.results.map(a => ({ ...a, balance: Number(a.balance ?? 0) })),
     roles: rolesRes.results,
@@ -1241,6 +1257,20 @@ export async function getAdminUserDetail(
     recentOrders: ordersRes.results,
     ticketCount: Number(ticketsCount?.cnt ?? 0),
     catalogProducts,
+    antiAbuse: {
+      aliasNormalizationEnabled: env.EMAIL_ALIAS_NORMALIZATION_ENABLED !== 'false',
+      emailVerified: user.emailVerified === 1,
+      aliasCount: Number(aliasCountRow?.aliasCount ?? 0),
+    },
+    welcomeBonus: {
+      enabled: env.SIGNUP_BONUS_ENABLED === 'true',
+      claimed: Boolean(claimRow),
+      benefitCode: claimRow?.benefit_code ?? 'signup_bonus_v1',
+      units: Number(claimRow?.units ?? 0),
+      orderId: claimRow?.order_id ?? null,
+      chargeId: claimRow?.charge_id ?? null,
+      claimedAt: claimRow?.created_at ?? null,
+    },
   }
 }
 
@@ -1386,43 +1416,54 @@ export async function adminBanOrUnbanUser(
   }
 
   const auditId = crypto.randomUUID()
-  if (input.action === 'ban') {
-    await db.batch([
-      db
-        .prepare(
-          `INSERT INTO starter_user_status(user_id, banned_at, banned_until, ban_reason)
-           VALUES (?, ?, ?, ?)
-           ON CONFLICT(user_id) DO UPDATE SET
-             banned_at = excluded.banned_at,
-             banned_until = excluded.banned_until,
-             ban_reason = excluded.ban_reason`,
-        )
-        .bind(target.id, ts, expiresAt, reason),
-      db.prepare('DELETE FROM starter_sessions WHERE user_id = ?').bind(target.id),
-      db.prepare('DELETE FROM starter_agent_tokens WHERE user_id = ?').bind(target.id),
-      db
-        .prepare(
-          `INSERT INTO starter_admin_audit(id, actor, action, target_type, target_id, detail, created)
-           VALUES (?, ?, 'user_ban', 'user', ?, ?, ?)`,
-        )
-        .bind(auditId, principal.actorId, target.id, JSON.stringify({ reason, expiresAt }), ts),
-    ])
-  } else {
-    await db.batch([
-      db
-        .prepare(
-          `INSERT INTO starter_user_status(user_id, banned_at, banned_until, ban_reason)
-           VALUES (?, NULL, NULL, NULL)
-           ON CONFLICT(user_id) DO UPDATE SET banned_at = NULL, banned_until = NULL, ban_reason = NULL`,
-        )
-        .bind(target.id),
-      db
-        .prepare(
-          `INSERT INTO starter_admin_audit(id, actor, action, target_type, target_id, detail, created)
-           VALUES (?, ?, 'user_unban', 'user', ?, ?, ?)`,
-        )
-        .bind(auditId, principal.actorId, target.id, JSON.stringify({ reason }), ts),
-    ])
+  try {
+    if (input.action === 'ban') {
+      await db.batch([
+        db
+          .prepare(
+            `INSERT INTO starter_user_status(user_id, banned_at, banned_until, ban_reason)
+             VALUES (?, ?, ?, ?)
+             ON CONFLICT(user_id) DO UPDATE SET
+               banned_at = excluded.banned_at,
+               banned_until = excluded.banned_until,
+               ban_reason = excluded.ban_reason`,
+          )
+          .bind(target.id, ts, expiresAt, reason),
+        db.prepare('DELETE FROM starter_sessions WHERE user_id = ?').bind(target.id),
+        db.prepare('DELETE FROM starter_agent_tokens WHERE user_id = ?').bind(target.id),
+        db
+          .prepare(
+            `INSERT INTO starter_admin_audit(id, actor, action, target_type, target_id, detail, created)
+             VALUES (?, ?, 'user_ban', 'user', ?, ?, ?)`,
+          )
+          .bind(auditId, principal.actorId, target.id, JSON.stringify({ reason, expiresAt }), ts),
+      ])
+    } else {
+      await db.batch([
+        db
+          .prepare(
+            `INSERT INTO starter_user_status(user_id, banned_at, banned_until, ban_reason)
+             VALUES (?, NULL, NULL, NULL)
+             ON CONFLICT(user_id) DO UPDATE SET banned_at = NULL, banned_until = NULL, ban_reason = NULL`,
+          )
+          .bind(target.id),
+        db
+          .prepare(
+            `INSERT INTO starter_admin_audit(id, actor, action, target_type, target_id, detail, created)
+             VALUES (?, ?, 'user_unban', 'user', ?, ?, ?)`,
+          )
+          .bind(auditId, principal.actorId, target.id, JSON.stringify({ reason }), ts),
+      ])
+    }
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('last_owner_protected')) {
+      throw new AdminOperationError(
+        'last_owner_protected',
+        'Cannot suspend the last active verified super_admin user.',
+        409,
+      )
+    }
+    throw error
   }
 
   return { ok: true, userId: target.id, status: input.action === 'ban' ? 'banned' : 'active', auditId }
@@ -1672,9 +1713,9 @@ export async function listAdminOrders(
     conditions.push("o.provider <> 'admin'")
   }
   if (input.provider === 'paid') {
-    conditions.push("o.provider NOT IN ('admin', 'redeem')")
+    conditions.push("o.provider NOT IN ('admin', 'redeem', 'bonus')")
   } else if (input.provider === 'internal') {
-    conditions.push("o.provider IN ('admin', 'redeem')")
+    conditions.push("o.provider IN ('admin', 'redeem', 'bonus')")
   } else if (input.provider) {
     conditions.push('o.provider = ?')
     params.push(input.provider)
@@ -1791,9 +1832,9 @@ export async function listAdminSubscriptions(
     params.push(input.status)
   }
   if (input.provider === 'paid') {
-    conditions.push("o.provider NOT IN ('admin', 'redeem')")
+    conditions.push("o.provider NOT IN ('admin', 'redeem', 'bonus')")
   } else if (input.provider === 'internal') {
-    conditions.push("o.provider IN ('admin', 'redeem')")
+    conditions.push("o.provider IN ('admin', 'redeem', 'bonus')")
   } else if (input.provider) {
     conditions.push('o.provider = ?')
     params.push(input.provider)
@@ -1929,6 +1970,12 @@ export async function listAdminReviews(
     SELECT o.buyer_id AS userId, o.account_id AS accountId, o.id AS orderId, r.created,
            r.provider, r.status, COALESCE(b.spent, 0) AS spent, NULL AS reason,
            r.amount, r.currency,
+           c.minor_amount AS chargeMinorAmount,
+           (SELECT COALESCE(SUM(COALESCE(r2.amount, 0)), 0)
+              FROM starter_refunds r2
+             WHERE r2.provider = r.provider AND r2.environment = r.environment AND r2.payment_ref = r.payment_ref) AS cumulativeRefundedAmount,
+           COALESCE(b.available, 0) + COALESCE(b.held, 0) AS unspentCredits,
+           COALESCE(c.refunded, 0) AS chargeRefunded,
            (SELECT SUM(l.units) FROM starter_credit_ledger l WHERE l.batch_id = b.id AND l.action = 'reclaim') AS reclaimed,
            'refund' AS reviewKind, r.refund_ref AS ref,
            rr.resolved_at AS resolvedAt, rr.resolved_by AS resolvedBy, rr.note AS resolutionNote
@@ -1945,6 +1992,10 @@ export async function listAdminReviews(
            r.provider, 'review' AS status, 0 AS spent, r.reason,
            json_extract(ped.details, '$.amount') AS amount,
            json_extract(ped.details, '$.currency') AS currency,
+           NULL AS chargeMinorAmount,
+           NULL AS cumulativeRefundedAmount,
+           0 AS unspentCredits,
+           0 AS chargeRefunded,
            NULL AS reclaimed,
            'exception' AS reviewKind, r.event_ref AS ref,
            CASE
@@ -2039,11 +2090,75 @@ export async function listAdminReviews(
     }),
   )
 
+  // Attach dispute counts and nested dispute DTOs (purely additive fields on existing review items).
+  const disputeCounts = { total: 0, open: 0, won: 0, lost: 0, warning: 0 }
+  let disputesForPage: Record<string, unknown>[] = []
+  try {
+    const countsRows = await db
+      .prepare(
+        `SELECT status, stage, COUNT(*) AS cnt FROM starter_payment_disputes WHERE environment = ? GROUP BY status, stage`,
+      )
+      .bind(environment)
+      .all<{ status: string; stage: string; cnt: number }>()
+      .catch(() => ({ results: [] as Array<{ status: string; stage: string; cnt: number }> }))
+    for (const r of countsRows.results) {
+      disputeCounts.total += Number(r.cnt)
+      if (r.status === 'open') disputeCounts.open += Number(r.cnt)
+      else if (r.status === 'won') disputeCounts.won += Number(r.cnt)
+      else if (r.status === 'lost') disputeCounts.lost += Number(r.cnt)
+      if (r.stage === 'warning') disputeCounts.warning += Number(r.cnt)
+    }
+
+    const orderIds = [...new Set(enriched.map(item => item.orderId).filter((v): v is string => typeof v === 'string' && v.length > 0))].slice(0, 50)
+    const refs = [...new Set(enriched.map(item => item.ref).filter((v): v is string => typeof v === 'string' && v.length > 0))].slice(0, 50)
+    const clauses: string[] = []
+    const params: (string | number)[] = [environment]
+    if (orderIds.length) {
+      clauses.push(`o.id IN (${orderIds.map(() => '?').join(', ')})`)
+      params.push(...orderIds)
+    }
+    if (refs.length) {
+      clauses.push(`(d.dispute_ref IN (${refs.map(() => '?').join(', ')}) OR d.source_event_ref IN (${refs.map(() => '?').join(', ')}))`)
+      params.push(...refs, ...refs)
+    }
+    if (clauses.length) {
+      const res = await db
+        .prepare(
+          `SELECT d.*, o.sku AS sku FROM starter_payment_disputes d
+             LEFT JOIN starter_orders o ON o.id = d.order_id
+            WHERE d.environment = ? AND (${clauses.join(' OR ')})`,
+        )
+        .bind(...params)
+        .all<Record<string, unknown>>()
+        .catch(() => ({ results: [] as Record<string, unknown>[] }))
+      disputesForPage = res.results
+    }
+  } catch {
+    disputesForPage = []
+  }
+
+  const itemsWithDispute = enriched.map(item => {
+    let matched: Record<string, unknown> | undefined
+    if (disputesForPage.length) {
+      const byRef = disputesForPage.find(d => d.dispute_ref === item.ref || d.source_event_ref === item.ref)
+      if (byRef) matched = byRef
+      else if (item.orderId) {
+        const sameOrder = disputesForPage.filter(d => d.order_id === item.orderId)
+        matched = sameOrder.find(d => d.status === 'open') ?? sameOrder[0]
+      }
+    }
+    return {
+      ...item,
+      dispute: matched ? toDisputeDto(matched) : null,
+    }
+  })
+
   return {
-    items: enriched,
+    items: itemsWithDispute,
     total: Number(countRow?.total ?? 0),
     page,
     pageSize,
+    disputeCounts,
   }
 }
 
@@ -2056,6 +2171,7 @@ export async function resolveAdminReview(
     provider: string
     ref: string
     note: string
+    creditAction?: 'none' | 'reclaim_unspent'
     selectedStarts?: number
     selectedExpires?: number
     expectedConflictEventRef?: string
@@ -2065,29 +2181,212 @@ export async function resolveAdminReview(
   const ts = Math.floor(Date.now() / 1000)
 
   if (input.kind === 'refund') {
-    const exists = await db
-      .prepare('SELECT 1 FROM starter_refunds WHERE provider = ? AND environment = ? AND refund_ref = ?')
+    const creditAction = input.creditAction ?? 'none'
+    const refundRow = await db
+      .prepare(
+        `SELECT r.payment_ref AS paymentRef, c.id AS chargeId, c.order_id AS orderId,
+                c.refunded AS chargeRefunded, o.revision AS orderRevision
+           FROM starter_refunds r
+           LEFT JOIN starter_charges c
+             ON c.provider = r.provider AND c.environment = r.environment AND c.payment_ref = r.payment_ref
+           LEFT JOIN starter_orders o ON o.id = c.order_id
+          WHERE r.provider = ? AND r.environment = ? AND r.refund_ref = ?`,
+      )
       .bind(input.provider, environment, input.ref)
-      .first()
-    if (!exists) throw new AdminOperationError('review_not_found', 'Refund review record not found', 404)
-    const auditId = crypto.randomUUID()
-    await db.batch([
-      db
+      .first<{
+        paymentRef: string
+        chargeId: string | null
+        orderId: string | null
+        chargeRefunded: number | null
+        orderRevision: number | null
+      }>()
+    if (!refundRow) throw new AdminOperationError('review_not_found', 'Refund review record not found', 404)
+
+    const existingRes = await db
+      .prepare(
+        `SELECT resolved_at AS resolvedAt
+           FROM starter_review_resolutions
+          WHERE kind = 'refund' AND provider = ? AND environment = ? AND ref = ?
+            AND resolved_at IS NOT NULL`,
+      )
+      .bind(input.provider, environment, input.ref)
+      .first<{ resolvedAt: number }>()
+    if (existingRes) {
+      const existingAudit = await db
         .prepare(
-          `INSERT INTO starter_review_resolutions(kind, provider, environment, ref, resolved_by, note, resolved_at)
-           VALUES ('refund', ?, ?, ?, ?, ?, ?)
-           ON CONFLICT(kind, provider, environment, ref) DO UPDATE SET
-             resolved_by = excluded.resolved_by, note = excluded.note, resolved_at = excluded.resolved_at`,
+          `SELECT id FROM starter_admin_audit
+            WHERE action = 'review_resolve' AND target_type = 'refund' AND target_id = ?
+            ORDER BY created DESC, id DESC LIMIT 1`,
         )
-        .bind(input.provider, environment, input.ref, principal.actorId, note, ts),
-      db
-        .prepare(
-          `INSERT INTO starter_admin_audit(id, actor, action, target_type, target_id, detail, created)
-           VALUES (?, ?, 'review_resolve', 'refund', ?, ?, ?)`,
+        .bind(`${input.provider}:${input.ref}`)
+        .first<{ id: string }>()
+        .catch(() => null)
+      return {
+        ok: true,
+        auditId: existingAudit?.id ?? '',
+        resolvedAt: Number(existingRes.resolvedAt),
+        idempotent: true,
+        creditAction,
+        reclaimedCredits: 0,
+      }
+    }
+
+    const maxAttempts = 3
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      const latestOrder = refundRow.orderId
+        ? await db
+            .prepare('SELECT id, revision FROM starter_orders WHERE id = ?')
+            .bind(refundRow.orderId)
+            .first<{ id: string; revision: number }>()
+        : null
+      const auditId = crypto.randomUUID()
+      const notYetResolvedGuard = `NOT EXISTS (
+        SELECT 1 FROM starter_review_resolutions rr
+         WHERE rr.kind = 'refund' AND rr.provider = ? AND rr.environment = ? AND rr.ref = ?
+           AND rr.resolved_at IS NOT NULL
+      )`
+      const stmts = []
+      if (latestOrder) {
+        stmts.push(
+          db
+            .prepare('UPDATE starter_orders SET revision = ? WHERE id = ?')
+            .bind(Number(latestOrder.revision ?? 0) + 1, latestOrder.id),
         )
-        .bind(auditId, principal.actorId, `${input.provider}:${input.ref}`, JSON.stringify({ note }), ts),
-    ])
-    return { ok: true, auditId, resolvedAt: ts }
+      }
+      if (creditAction === 'reclaim_unspent' && refundRow.chargeId) {
+        stmts.push(
+          db
+            .prepare(
+              `UPDATE starter_charges
+                  SET refunded = 1
+                WHERE id = ? AND refunded = 0 AND ${notYetResolvedGuard}`,
+            )
+            .bind(refundRow.chargeId, input.provider, environment, input.ref),
+          db
+            .prepare(
+              `UPDATE starter_refunds
+                  SET status = 'applied'
+                WHERE provider = ? AND environment = ? AND payment_ref = ? AND status = 'review'
+                  AND EXISTS (SELECT 1 FROM starter_charges WHERE id = ? AND refunded = 1)`,
+            )
+            .bind(input.provider, environment, refundRow.paymentRef, refundRow.chargeId),
+        )
+        if (refundRow.orderId) {
+          stmts.push(
+            db
+              .prepare(
+                `UPDATE starter_orders
+                    SET status = 'refunded'
+                  WHERE id = ? AND kind <> 'subscription'
+                    AND EXISTS (SELECT 1 FROM starter_charges WHERE id = ? AND refunded = 1)`,
+              )
+              .bind(refundRow.orderId, refundRow.chargeId),
+          )
+        }
+      }
+      const auditReclaimedExpr =
+        creditAction === 'reclaim_unspent' && refundRow.chargeId
+          ? "COALESCE((SELECT l.units FROM starter_credit_ledger l WHERE l.batch_id = ? AND l.action = 'reclaim'), 0)"
+          : '0'
+      const resInsertIdx = stmts.length
+      stmts.push(
+        db
+          .prepare(
+            `INSERT OR IGNORE INTO starter_review_resolutions(kind, provider, environment, ref, resolved_by, note, resolved_at)
+             VALUES ('refund', ?, ?, ?, ?, ?, ?)`,
+          )
+          .bind(input.provider, environment, input.ref, principal.actorId, note, ts),
+        creditAction === 'reclaim_unspent' && refundRow.chargeId
+          ? db
+              .prepare(
+                `INSERT INTO starter_admin_audit(id, actor, action, target_type, target_id, detail, created)
+                 SELECT ?, ?, 'review_resolve', 'refund', ?,
+                        json_object('note', ?, 'creditAction', ?, 'reclaimedCredits', ${auditReclaimedExpr}),
+                        ?
+                  WHERE EXISTS (
+                    SELECT 1 FROM starter_review_resolutions rr
+                     WHERE rr.kind = 'refund' AND rr.provider = ? AND rr.environment = ? AND rr.ref = ?
+                       AND rr.resolved_by = ? AND rr.resolved_at = ?
+                  )`,
+              )
+              .bind(
+                auditId,
+                principal.actorId,
+                `${input.provider}:${input.ref}`,
+                note,
+                creditAction,
+                refundRow.chargeId,
+                ts,
+                input.provider,
+                environment,
+                input.ref,
+                principal.actorId,
+                ts,
+              )
+          : db
+              .prepare(
+                `INSERT INTO starter_admin_audit(id, actor, action, target_type, target_id, detail, created)
+                 SELECT ?, ?, 'review_resolve', 'refund', ?,
+                        json_object('note', ?, 'creditAction', ?, 'reclaimedCredits', 0),
+                        ?
+                  WHERE EXISTS (
+                    SELECT 1 FROM starter_review_resolutions rr
+                     WHERE rr.kind = 'refund' AND rr.provider = ? AND rr.environment = ? AND rr.ref = ?
+                       AND rr.resolved_by = ? AND rr.resolved_at = ?
+                  )`,
+              )
+              .bind(
+                auditId,
+                principal.actorId,
+                `${input.provider}:${input.ref}`,
+                note,
+                creditAction,
+                ts,
+                input.provider,
+                environment,
+                input.ref,
+                principal.actorId,
+                ts,
+              ),
+      )
+
+      try {
+        const results = await db.batch<{ meta?: { changes?: number } }>(stmts)
+        const inserted = Number(results[resInsertIdx]?.meta?.changes ?? 0) > 0
+        if (!inserted) {
+          const raceRes = await db
+            .prepare(
+              `SELECT resolved_at AS resolvedAt FROM starter_review_resolutions
+                WHERE kind = 'refund' AND provider = ? AND environment = ? AND ref = ?`,
+            )
+            .bind(input.provider, environment, input.ref)
+            .first<{ resolvedAt: number }>()
+          return {
+            ok: true,
+            auditId: '',
+            resolvedAt: Number(raceRes?.resolvedAt ?? ts),
+            idempotent: true,
+            creditAction,
+            reclaimedCredits: 0,
+          }
+        }
+        let reclaimedCredits = 0
+        if (creditAction === 'reclaim_unspent' && refundRow.chargeId) {
+          const ledger = await db
+            .prepare("SELECT COALESCE(units, 0) AS units FROM starter_credit_ledger WHERE batch_id = ? AND action = 'reclaim'")
+            .bind(refundRow.chargeId)
+            .first<{ units: number }>()
+          reclaimedCredits = Number(ledger?.units ?? 0)
+        }
+        return { ok: true, auditId, resolvedAt: ts, creditAction, reclaimedCredits }
+      } catch (error) {
+        if (attempt < maxAttempts - 1 && error instanceof Error && error.message.includes('order_revision_conflict')) {
+          continue
+        }
+        throw error
+      }
+    }
+    throw new AdminOperationError('review_conflict_retry', 'Concurrent review resolution conflict; please retry.', 409)
   }
 
   const reviewRow = await db
@@ -2139,24 +2438,109 @@ export async function resolveAdminReview(
     })
   }
 
-  const auditId = crypto.randomUUID()
-  await db.batch([
-    db
+  const existingExceptionRes = await db
+    .prepare(
+      `SELECT resolved_at AS resolvedAt
+         FROM starter_review_resolutions
+        WHERE kind = 'exception' AND provider = ? AND environment = ? AND ref = ?
+          AND resolved_at IS NOT NULL`,
+    )
+    .bind(input.provider, environment, input.ref)
+    .first<{ resolvedAt: number }>()
+  if (existingExceptionRes) {
+    const existingAudit = await db
       .prepare(
-        `INSERT INTO starter_review_resolutions(kind, provider, environment, ref, resolved_by, note, resolved_at)
-         VALUES ('exception', ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(kind, provider, environment, ref) DO UPDATE SET
-           resolved_by = excluded.resolved_by, note = excluded.note, resolved_at = excluded.resolved_at`,
+        `SELECT id FROM starter_admin_audit
+          WHERE action IN ('review_resolve', 'period_conflict_resolve')
+            AND target_id = ?
+          ORDER BY created DESC, id DESC LIMIT 1`,
       )
-      .bind(input.provider, environment, input.ref, principal.actorId, note, ts),
-    db
-      .prepare(
-        `INSERT INTO starter_admin_audit(id, actor, action, target_type, target_id, detail, created)
-         VALUES (?, ?, 'review_resolve', 'exception', ?, ?, ?)`,
+      .bind(`${input.provider}:${input.ref}`)
+      .first<{ id: string }>()
+      .catch(() => null)
+    return {
+      ok: true,
+      auditId: existingAudit?.id ?? '',
+      resolvedAt: Number(existingExceptionRes.resolvedAt),
+      idempotent: true,
+    }
+  }
+
+  const maxAttempts = 3
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    const latestOrder = reviewRow.order_id
+      ? await db
+          .prepare('SELECT id, revision FROM starter_orders WHERE id = ?')
+          .bind(reviewRow.order_id)
+          .first<{ id: string; revision: number }>()
+      : null
+    const auditId = crypto.randomUUID()
+    const stmts = []
+    if (latestOrder) {
+      stmts.push(
+        db
+          .prepare('UPDATE starter_orders SET revision = ? WHERE id = ?')
+          .bind(Number(latestOrder.revision ?? 0) + 1, latestOrder.id),
       )
-      .bind(auditId, principal.actorId, `${input.provider}:${input.ref}`, JSON.stringify({ note }), ts),
-  ])
-  return { ok: true, auditId, resolvedAt: ts }
+    }
+    const resInsertIdx = stmts.length
+    stmts.push(
+      db
+        .prepare(
+          `INSERT OR IGNORE INTO starter_review_resolutions(kind, provider, environment, ref, resolved_by, note, resolved_at)
+           VALUES ('exception', ?, ?, ?, ?, ?, ?)`,
+        )
+        .bind(input.provider, environment, input.ref, principal.actorId, note, ts),
+      db
+        .prepare(
+          `INSERT INTO starter_admin_audit(id, actor, action, target_type, target_id, detail, created)
+           SELECT ?, ?, 'review_resolve', 'exception', ?, ?, ?
+            WHERE EXISTS (
+              SELECT 1 FROM starter_review_resolutions rr
+               WHERE rr.kind = 'exception' AND rr.provider = ? AND rr.environment = ? AND rr.ref = ?
+                 AND rr.resolved_by = ? AND rr.resolved_at = ?
+            )`,
+        )
+        .bind(
+          auditId,
+          principal.actorId,
+          `${input.provider}:${input.ref}`,
+          JSON.stringify({ note }),
+          ts,
+          input.provider,
+          environment,
+          input.ref,
+          principal.actorId,
+          ts,
+        ),
+    )
+    try {
+      const results = await db.batch<{ meta?: { changes?: number } }>(stmts)
+      const inserted = Number(results[resInsertIdx]?.meta?.changes ?? 0) > 0
+      if (!inserted) {
+        const raceRes = await db
+          .prepare(
+            `SELECT resolved_at AS resolvedAt FROM starter_review_resolutions
+              WHERE kind = 'exception' AND provider = ? AND environment = ? AND ref = ?`,
+          )
+          .bind(input.provider, environment, input.ref)
+          .first<{ resolvedAt: number }>()
+        return {
+          ok: true,
+          auditId: '',
+          resolvedAt: Number(raceRes?.resolvedAt ?? ts),
+          idempotent: true,
+        }
+      }
+      return { ok: true, auditId, resolvedAt: ts }
+    } catch (error) {
+      if (attempt < maxAttempts - 1 && error instanceof Error && error.message.includes('order_revision_conflict')) {
+        continue
+      }
+      throw error
+    }
+  }
+  throw new AdminOperationError('review_conflict_retry', 'Concurrent review resolution conflict; please retry.', 409)
 }
 
 export async function listAdminAuditLogs(

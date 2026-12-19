@@ -9,9 +9,9 @@
  * - Commerce 8 locales (modules/commerce/src/commerce/messages.ts)
  * - Admin 2 locales (template/src/admin/ui/i18n.ts) and settings-zh.ts maps
  */
-import { readFileSync } from 'node:fs'
+import { readFileSync, realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 
 const EIGHT_LOCALES = ['en', 'zh', 'ja', 'ko', 'de', 'fr', 'es', 'pt']
 // Studio hero renders an optional accent phrase after the title; CJK titles are
@@ -165,13 +165,56 @@ class LiteralParser {
     const match = pattern.exec(this.src)
     if (!match) throw new Error(`Constant ${name} not found for literal resolution`)
     let cursor = match.index + match[0].length
-    // Skip TS type annotation `: Type` until `=`.
+    // Skip TS type annotation `: Type` until `=` while ignoring comments, strings, and `=>`.
     let angleDepth = 0
+    let parenDepth = 0
+    let braceDepth = 0
+    let bracketDepth = 0
     while (cursor < this.src.length) {
       const c = this.src[cursor]
+      if (c === '/' && this.src[cursor + 1] === '/') {
+        cursor += 2
+        while (cursor < this.src.length && this.src[cursor] !== '\n') cursor += 1
+        continue
+      }
+      if (c === '/' && this.src[cursor + 1] === '*') {
+        cursor += 2
+        while (cursor < this.src.length && !(this.src[cursor] === '*' && this.src[cursor + 1] === '/')) cursor += 1
+        cursor += 2
+        continue
+      }
+      if (c === "'" || c === '"' || c === '`') {
+        const quote = c
+        cursor += 1
+        while (cursor < this.src.length && this.src[cursor] !== quote) {
+          if (this.src[cursor] === '\\') cursor += 2
+          else cursor += 1
+        }
+        cursor += 1
+        continue
+      }
+      if (c === '=' && this.src[cursor + 1] === '>') {
+        cursor += 2
+        continue
+      }
       if (c === '<') angleDepth += 1
-      else if (c === '>') angleDepth -= 1
-      else if (c === '=' && angleDepth === 0) break
+      else if (c === '>') angleDepth = Math.max(0, angleDepth - 1)
+      else if (c === '(') parenDepth += 1
+      else if (c === ')') parenDepth = Math.max(0, parenDepth - 1)
+      else if (c === '{') braceDepth += 1
+      else if (c === '}') braceDepth = Math.max(0, braceDepth - 1)
+      else if (c === '[') bracketDepth += 1
+      else if (c === ']') bracketDepth = Math.max(0, bracketDepth - 1)
+      else if (
+        c === '=' &&
+        this.src[cursor + 1] !== '=' &&
+        angleDepth === 0 &&
+        parenDepth === 0 &&
+        braceDepth === 0 &&
+        bracketDepth === 0
+      ) {
+        break
+      }
       cursor += 1
     }
     const saved = this.pos
@@ -446,8 +489,8 @@ function assertNonEmptyExceptAccent(value, label, errors, allowEmpty = true) {
   }
 }
 
-if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
-  const result = checkI18nContracts(process.cwd())
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+  const result = checkI18nContracts(resolve(fileURLToPath(new URL('../', import.meta.url))))
   if (!result.ok) {
     console.error(`i18n contract check failed with ${result.errors.length} error(s):`)
     for (const line of result.errors.slice(0, 200)) console.error('  - ' + line)

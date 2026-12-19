@@ -27,6 +27,12 @@ const turnstileBindings = turnstileSiteKey
       TURNSTILE_SECRET_KEY: bindings.secret(),
     }
   : {}
+const runtimeConfigMasterBindings =
+  (site as { officialDemo?: boolean }).officialDemo === true ||
+  site.testProtection ||
+  process.env.STARTER_RUNTIME_CONFIG_MASTER !== 'true'
+    ? {}
+    : { RUNTIME_CONFIG_MASTER_KEY: bindings.secret() }
 
 export default defineConfig({
   containers: media.containers,
@@ -44,6 +50,7 @@ export default defineConfig({
       ...media.env,
       ...rateLimitBindings,
       ...turnstileBindings,
+      ...runtimeConfigMasterBindings,
       ...adminBindings(existsSync(new URL('./src/features/installed/a7s.ts', import.meta.url))
         ? (site as { analyticsAdmin?: AdminSettings }).analyticsAdmin : undefined),
       ASSETS: bindings.assets(),

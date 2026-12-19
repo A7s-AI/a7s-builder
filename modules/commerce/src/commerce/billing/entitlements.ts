@@ -1,14 +1,22 @@
-import { owner, scopeGuard, type AccountContext } from '../accounts.ts'
+import { owner, readScopeGuard, scopeGuard, type AccountContext } from '../accounts.ts'
 import { AVAILABLE_CREDIT_BATCH_PREDICATES } from '../credit-balance.ts'
 import { now, sql, type Database } from '../db.ts'
+import { hasCommerceTable } from '../signup-bonus.ts'
 import { mode, secureReceiptUrl } from './catalog.ts'
 import type { Adapters, BillingEnv, Mode, Order } from './types.ts'
 
 export async function entitlements(db: Database, context: AccountContext) {
-  const guard = scopeGuard(context)
+  const guard = readScopeGuard(context)
+  const disputePredicate = (await hasCommerceTable(db, 'starter_payment_disputes'))
+    ? `AND NOT EXISTS (
+          SELECT 1 FROM starter_payment_disputes d
+           WHERE d.charge_id = c.id AND d.status = 'open' AND d.stage <> 'warning'
+        )`
+    : ''
   const current = `FROM starter_charges c JOIN starter_orders o ON o.id = c.order_id
     LEFT JOIN starter_active_service_windows w ON w.charge_id = c.id AND w.status = 'active'
     WHERE o.account_id = ? AND c.refunded = 0 AND ${guard.condition}
+      ${disputePredicate}
       AND (o.kind <> 'subscription' OR (
         COALESCE(o.subscription_status, 'active') NOT IN ('paused', 'ended')
         AND c.subscription_ref = o.subscription_ref
@@ -112,6 +120,7 @@ export async function backfillChargeReceipts(
          AND o.environment = ?
          AND o.provider <> 'admin'
          AND o.provider <> 'redeem'
+         AND o.provider <> 'bonus'
          AND i.charge_id IS NULL
          AND ${guard.condition}${orderFilter}
        ORDER BY o.created DESC, c.id DESC
@@ -222,7 +231,7 @@ export async function creditLedger(db: Database, context: AccountContext): Promi
   batches: CreditBatchView[]
   ledger: CreditLedgerEntryView[]
 }> {
-  const guard = scopeGuard(context)
+  const guard = readScopeGuard(context)
   const soonCutoff = now() + 14 * 86400
   const [summaryRow, expiringRow, batchesRes, ledgerRes] = await Promise.all([
     sql(

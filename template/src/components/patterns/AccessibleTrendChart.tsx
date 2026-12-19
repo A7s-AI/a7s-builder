@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { useAdminLocale } from '../../admin/ui/i18n'
 import { cn } from '../../lib/cn'
+import { useUiLocale } from '../../lib/ui-locale'
 
 export interface TrendPoint {
   readonly label: string
@@ -44,7 +44,7 @@ export function AccessibleTrendChart({
   axisValueFormatter = defaultAxisFormat,
   className,
 }: AccessibleTrendChartProps) {
-  const { locale } = useAdminLocale()
+  const locale = useUiLocale()
   const gradientId = useId()
   const containerRef = useRef<HTMLDivElement | null>(null)
   const [chartWidth, setChartWidth] = useState(760)

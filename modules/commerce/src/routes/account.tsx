@@ -3,6 +3,8 @@ import { createFileRoute, Outlet, useNavigate, useRouterState } from '@tanstack/
 import {
   AlertCircle,
   ArrowLeft,
+  ArrowUpRight,
+  ChevronDown,
   Coins,
   CreditCard,
   FolderOpen,
@@ -19,6 +21,7 @@ import {
   Ticket,
   User,
   Users,
+  X,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -52,8 +55,11 @@ import { settingsCopy } from '../commerce/settings-copy.ts'
 import { AppShell, type AppShellNavGroup, type AppShellNavItem } from '../components/shell/AppShell'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
+import { SidebarMeter } from '../components/ui/sidebar'
 import { languageNames } from '../i18n'
 import { usePublicSiteConfig } from '../kernel/public-config-context'
+import { avatarInitials, avatarToneClass } from '../lib/avatar'
+import { cn } from '../lib/cn'
 import { officialDemo } from '../studio/site'
 import { applyThemeMode, resolveEffectiveColorScheme } from '../theme'
 
@@ -238,18 +244,31 @@ function AccountLayout() {
       try {
         const readiness: CommerceStatusResponse = officialDemo
           ? { status: 'protected_demo' }
-          : await commerceApi<CommerceStatusResponse>('status', { signal })
+          : await commerceApi<CommerceStatusResponse>('status?session=1', { signal })
         if (signal.aborted) return
         setService(readiness)
         if (readiness.status === 'setup' || readiness.status === 'protected_demo') {
           setDashboard(undefined)
           return
         }
+        if (readiness.status === 'ready' && readiness.signedIn === false) {
+          setDashboard(undefined)
+          setRedirectingToAuth(true)
+          const lang = resolveInitialAuthLocale()
+          const target = destination(window.location.pathname + window.location.search + window.location.hash)
+          const signInUrl = new URL('/sign-in', window.location.origin)
+          signInUrl.searchParams.set('lang', lang)
+          if (target !== '/account') signInUrl.searchParams.set('returnTo', target)
+          const authParam = urlAuthParam()
+          if (authParam) signInUrl.searchParams.set('auth', authParam)
+          window.location.replace(signInUrl.pathname + signInUrl.search)
+          return
+        }
 
         const space = await commerceApi<AccountState>('account?settings=1', { signal })
         const reqOpts = { signal, scope: `${space.accountId}:${space.scopeVersion}`, session: space.session }
         const [access, billing, memberRows] = await Promise.all([
-          commerceApi<AccountAccess>('entitlements', reqOpts),
+          commerceApi<AccountAccess>('dashboard', reqOpts),
           commerceApi<AccountBilling>('billing', reqOpts),
           space.kind === 'team' && space.role === 'owner'
             ? commerceApi<AccountMember[]>('members', reqOpts)
@@ -315,8 +334,16 @@ function AccountLayout() {
     const resetToken = hashParams.get('reset')
     const verifyToken = hashParams.get('verify-email')
     const inviteToken = hashParams.get('invite')
+    const ticketHash = hashParams.get('ticket')
     const authResult = url.searchParams.get('auth')
     const skuParam = url.searchParams.get('sku')?.trim() ?? ''
+
+    if (ticketHash && (url.pathname === '/account' || url.pathname === '/account/')) {
+      window.location.replace(
+        `/account/support?ticket=${encodeURIComponent(ticketHash)}&lang=${initialLang}`,
+      )
+      return
+    }
 
     if (loginToken) {
       const returnParam = url.searchParams.get('returnTo')
@@ -454,10 +481,10 @@ function AccountLayout() {
       if (busy || !dashboard) return
       setBusy(true)
       try {
+        await request('switch', { form: { accountId } })
         forgetCheckout()
         clearCheckoutSnapshots()
         await clearPrivateForTransition()
-        await request('switch', { form: { accountId } })
         announceChange()
         await refreshRef.current()
       } catch (err) {
@@ -561,11 +588,22 @@ function AccountLayout() {
 
   const numberFormatter = useMemo(() => new Intl.NumberFormat(language), [language])
 
+  const navigateTo = useCallback(
+    (subpath: string) => {
+      void navigate({ to: subpath as never, search: { lang: language } as never })
+    },
+    [navigate, language],
+  )
+
   const productName = useCallback(
     (sku: string) => {
+      const matched = dashboard?.billing.products.find(item => item.sku === sku)
+      const localized = matched?.display?.[language]?.name ?? matched?.display?.en?.name
+      if (localized) return localized
       if (sku === 'pro-monthly') return copy.proName
       if (sku === 'credits-100') return copy.packName
       if (sku === 'watermark-removal') return copy.featureName
+      if (sku === 'signup-bonus' || sku === 'welcome-bonus') return words.welcomeBonusBadge
       if (sku.startsWith('redeem:')) {
         const tag = sku.slice('redeem:'.length).trim()
         const prefix = REDEEM_SKU_LABELS[language] ?? REDEEM_SKU_LABELS.en
@@ -573,7 +611,7 @@ function AccountLayout() {
       }
       return sku.replace(/[-_]+/g, ' ')
     },
-    [copy, language],
+    [dashboard?.billing.products, copy, language, words.welcomeBonusBadge],
   )
 
   const displayProduct = useCallback(
@@ -604,7 +642,7 @@ function AccountLayout() {
 
   const navGroups = useMemo<AppShellNavGroup[]>(() => {
     if (!dashboard || !service) return []
-    const { space, access } = dashboard
+    const { space } = dashboard
     const generalItems: AppShellNavItem[] = [
       { id: 'overview', label: ui.navOverview, href: '/account', icon: LayoutDashboard },
       { id: 'profile', label: ui.navProfile, href: '/account/profile', icon: User },
@@ -625,8 +663,6 @@ function AccountLayout() {
         label: ui.navCredits,
         href: '/account/credits',
         icon: Coins,
-        badge: numberFormatter.format(access.units),
-        badgeVariant: 'secondary',
       },
     ]
     if (service.canRedeem || space.canRedeem) {
@@ -651,6 +687,7 @@ function AccountLayout() {
       icon: LifeBuoy,
       badge: supportOpenCount > 0 ? numberFormatter.format(supportOpenCount) : undefined,
       badgeVariant: 'secondary',
+      badgeStyle: 'quiet',
     })
 
     return [
@@ -717,7 +754,9 @@ function AccountLayout() {
   const { space, access } = dashboard
   const settings = space.settings
   const displayName = settings?.profile.name?.trim() || copy[space.kind]
-  const avatarInitial = Array.from(displayName)[0]?.toUpperCase() || 'A'
+  const avatarInitial = avatarInitials(displayName, space.accountId)
+  const avatarTone = avatarToneClass(space.accountId)
+  const readOnlyViewAs = space.readOnlyViewAs === true
   const showUnverifiedBanner = Boolean(settings && settings.method === 'email' && !settings.emailVerified)
 
   const contextValue: AccountContextValue = {
@@ -728,6 +767,7 @@ function AccountLayout() {
     scope,
     local: service.status === 'local',
     busy,
+    readOnlyViewAs,
     banner,
     clearBanner: () => setBanner(undefined),
     retryPayment,
@@ -746,6 +786,7 @@ function AccountLayout() {
     openPortal,
     backfillReceipts,
     updateSettingsLocal,
+    navigateTo,
     productName,
     displayProduct,
   }
@@ -775,21 +816,21 @@ function AccountLayout() {
               <span className="block truncate font-display text-sm font-[var(--heading-weight)] tracking-tight text-foreground">
                 {brandName}
               </span>
-              <span className="block truncate text-[10px] text-muted-foreground">{copy.title}</span>
+              <span className="block truncate text-[11px] text-muted-foreground">{copy.title}</span>
             </div>
           </a>
         }
         topbarLeft={
           <div className="flex min-w-0 items-center gap-2">
             {space.accounts.length > 1 ? (
-              <label className="inline-flex h-8 items-center rounded-[var(--radius-button)] border border-border bg-card px-2.5 text-xs">
+              <label className="relative inline-flex h-8 items-center rounded-[var(--radius-button)] border border-border bg-card px-2.5 text-xs">
                 <span className="sr-only">{ui.workspaceSwitchLabel}</span>
                 <select
                   aria-label={ui.workspaceSwitchLabel}
                   disabled={busy}
                   value={space.accountId}
                   onChange={event => void switchSpace(event.target.value)}
-                  className="max-w-44 cursor-pointer appearance-none bg-transparent pr-1 font-medium text-foreground outline-none"
+                  className="max-w-44 cursor-pointer appearance-none bg-transparent pr-5 font-medium text-foreground outline-none"
                 >
                   {space.accounts.map(acct => (
                     <option key={acct.id} value={acct.id} className="bg-popover text-popover-foreground">
@@ -798,6 +839,7 @@ function AccountLayout() {
                     </option>
                   ))}
                 </select>
+                <ChevronDown className="pointer-events-none absolute right-2 size-3.5 text-muted-foreground" aria-hidden="true" />
               </label>
             ) : (
               <Badge variant="secondary" className="text-[11px]">
@@ -816,14 +858,14 @@ function AccountLayout() {
               <span>{ui.backToWorkspace}</span>
             </a>
 
-            <label className="inline-flex h-8 items-center rounded-[var(--radius-button)] border border-border bg-card px-2 text-xs text-muted-foreground">
-              <Globe className="mr-1 size-3.5" aria-hidden="true" />
+            <label className="relative inline-flex h-8 items-center rounded-[var(--radius-button)] border border-border bg-card px-2 text-xs text-muted-foreground">
+              <Globe className="mr-1 size-3.5 shrink-0" aria-hidden="true" />
               <span className="sr-only">{copy.language}</span>
               <select
                 aria-label={copy.language}
                 value={language}
                 onChange={event => setLanguage(locale(event.target.value))}
-                className="cursor-pointer appearance-none bg-transparent pr-1 text-xs font-medium text-foreground outline-none"
+                className="cursor-pointer appearance-none bg-transparent pr-5 text-xs font-medium text-foreground outline-none"
               >
                 {Object.entries(languageNames).map(([code, label]) => (
                   <option key={code} value={code} className="bg-popover text-popover-foreground">
@@ -831,6 +873,7 @@ function AccountLayout() {
                   </option>
                 ))}
               </select>
+              <ChevronDown className="pointer-events-none absolute right-2 size-3.5 text-muted-foreground" aria-hidden="true" />
             </label>
 
             <Button
@@ -847,7 +890,8 @@ function AccountLayout() {
               type="button"
               variant="ghost"
               size="sm"
-              disabled={busy}
+              disabled={busy || readOnlyViewAs}
+              title={readOnlyViewAs ? words.viewAsReadOnlyTooltip : undefined}
               onClick={() => void logout()}
               className="gap-1.5 text-xs"
             >
@@ -855,6 +899,25 @@ function AccountLayout() {
               <span className="hidden sm:inline">{copy.signOut}</span>
             </Button>
           </>
+        }
+        sidebarBottomCard={
+          <SidebarMeter
+            label={copy.credits}
+            value={numberFormatter.format(access.units)}
+            progress={access.units <= 0 ? 0 : Math.min(100, Math.round((access.units / Math.max(access.units, 100)) * 100))}
+            warning={access.units <= 10}
+            action={
+              <button
+                type="button"
+                aria-label={ui.navBilling}
+                title={ui.navBilling}
+                onClick={() => void navigate({ to: '/account/billing' as never, search: { lang: language } as never })}
+                className="inline-flex size-6 shrink-0 items-center justify-center rounded-[var(--radius-button)] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <ArrowUpRight className="size-3.5" aria-hidden="true" />
+              </button>
+            }
+          />
         }
         sidebarFooter={
           <div className="flex items-center justify-between gap-2.5 rounded-[var(--radius-card)] bg-muted/45 px-2.5 py-2 ring-1 ring-foreground/6">
@@ -868,21 +931,24 @@ function AccountLayout() {
               ) : (
                 <span
                   aria-hidden="true"
-                  className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/12 text-xs font-semibold text-primary-ink"
+                  className={cn(
+                    'flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold ring-1 ring-inset',
+                    avatarTone,
+                  )}
                 >
                   {avatarInitial}
                 </span>
               )}
               <div className="min-w-0 leading-tight">
                 <div className="truncate text-xs font-medium text-foreground">{displayName}</div>
-                <div className="truncate text-[11px] text-muted-foreground tabular-nums">
-                  {numberFormatter.format(access.units)} {copy.credits}
+                <div className="truncate text-[11px] text-muted-foreground">
+                  {copy[space.kind]} · {words[space.role]}
                 </div>
               </div>
             </div>
           </div>
         }
-        contentClassName="max-w-5xl"
+        contentClassName="max-w-5xl pb-20 sm:pb-6"
       >
         {service.status === 'local' && (
           <div className="rounded-[var(--radius-card)] border border-border bg-muted/40 px-4 py-3 text-xs text-muted-foreground">
@@ -934,9 +1000,10 @@ function AccountLayout() {
             <button
               type="button"
               onClick={() => setBanner(undefined)}
-              className="text-muted-foreground hover:text-foreground"
+              aria-label={language === 'zh' ? '关闭提示' : 'Dismiss'}
+              className="inline-flex size-7 shrink-0 items-center justify-center rounded-[var(--radius-button)] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground max-sm:size-11"
             >
-              ×
+              <X className="size-3.5" aria-hidden="true" />
             </button>
           </div>
         )}
@@ -950,8 +1017,13 @@ function AccountLayout() {
             <Button type="button" size="sm" variant="outline" onClick={() => void refresh()}>
               {words.retry}
             </Button>
-            <button type="button" onClick={() => setNotice(undefined)} className="px-1 text-muted-foreground hover:text-foreground" aria-label="Dismiss">
-              ×
+            <button
+              type="button"
+              onClick={() => setNotice(undefined)}
+              aria-label={language === 'zh' ? '关闭提示' : 'Dismiss'}
+              className="inline-flex size-7 shrink-0 items-center justify-center rounded-[var(--radius-button)] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground max-sm:size-11"
+            >
+              <X className="size-3.5" aria-hidden="true" />
             </button>
           </div>
         )}

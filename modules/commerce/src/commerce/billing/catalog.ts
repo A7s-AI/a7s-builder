@@ -1,5 +1,8 @@
+import { isPaymentChannelCheckoutReady } from '../../kernel/payment-channel.ts'
 import { bytes, CommerceError, hex, mac, sql, type Database } from '../db.ts'
 import type { BillingEnv, Mode, Order, Product, Provider } from './types.ts'
+
+export { isPaymentChannelCheckoutReady }
 
 export const identifier = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$/
 export const providerName = /^[a-z][a-z0-9_-]{1,31}$/
@@ -26,6 +29,9 @@ export function catalog(env: BillingEnv): { defaultProvider?: Provider; products
           (product.provider !== undefined && !isProvider(product.provider)) || !product.refs) throw new Error()
       if (product.interval !== undefined && (product.kind !== 'subscription' ||
           !['monthly', 'yearly', 'weekly', 'quarterly'].includes(product.interval))) throw new Error()
+      if (product.subscriptionGroup !== undefined && (product.kind !== 'subscription' ||
+          typeof product.subscriptionGroup !== 'string' ||
+          !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(product.subscriptionGroup))) throw new Error()
       if (product.display !== undefined) {
         if (!product.display || typeof product.display !== 'object' || Array.isArray(product.display)) throw new Error()
         for (const [language, copy] of Object.entries(product.display)) {

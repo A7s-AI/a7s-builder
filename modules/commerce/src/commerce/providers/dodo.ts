@@ -84,6 +84,26 @@ export const dodoPolicy: ProviderPolicy = {
 }
 registerProviderPolicy('dodo', dodoPolicy)
 
+/** Dodo Dispute amount is a string of minor units (or safe integer); never pass strings to num(). */
+export function parseDisputeAmount(raw: unknown): number | null {
+  if (typeof raw === 'number') return Number.isSafeInteger(raw) && raw >= 0 ? raw : null
+  if (typeof raw === 'string' && /^\d{1,15}$/.test(raw.trim())) {
+    const value = Number(raw.trim())
+    return Number.isSafeInteger(value) && value >= 0 ? value : null
+  }
+  return null
+}
+
+const dodoDisputeEventStatus: Record<string, string> = {
+  'dispute.opened': 'dispute_opened',
+  'dispute.challenged': 'dispute_challenged',
+  'dispute.accepted': 'dispute_accepted',
+  'dispute.cancelled': 'dispute_cancelled',
+  'dispute.expired': 'dispute_expired',
+  'dispute.won': 'dispute_won',
+  'dispute.lost': 'dispute_lost',
+}
+
 export function dodoAdapter(mode: Mode, apiKey: string, secret: string, business: string, env: BillingEnv): PaymentAdapter {
   const base = mode === 'test' ? 'https://test.dodopayments.com' : 'https://live.dodopayments.com'
   const call = (path: string, body?: object, key?: string) => api(base, path, {
@@ -200,6 +220,39 @@ export function dodoAdapter(mode: Mode, apiKey: string, secret: string, business
       let event: PaymentEvent | undefined
       if (type === 'payment.succeeded') {
         event = await readPayment(str(data.payment_id))
+      } else if (Object.hasOwn(dodoDisputeEventStatus, type)) {
+        const disputeStatus = str(data.dispute_status).trim().toLowerCase() || dodoDisputeEventStatus[type]!
+        // Official Dodo dispute semantics:
+        // opened/challenged -> open; won/cancelled (withdrawn by cardholder) -> won;
+        // accepted/expired (no response -> resolves against merchant)/lost -> lost.
+        const status = ['dispute_won', 'dispute_cancelled'].includes(disputeStatus)
+          ? ('won' as const)
+          : ['dispute_accepted', 'dispute_lost', 'dispute_expired'].includes(disputeStatus)
+            ? ('lost' as const)
+            : ('open' as const)
+        const paymentId = str(data.payment_id)
+        if (!paymentId) {
+          event = { type: 'review', reason: 'dispute_charge_pending_match' }
+        } else {
+          const respondByRaw = data.respond_by
+          const dueMs = typeof respondByRaw === 'number' && Number.isFinite(respondByRaw)
+            ? (respondByRaw < 1e11 ? respondByRaw * 1000 : respondByRaw)
+            : epochMs(respondByRaw)
+          const tsMs = epochMs(message.timestamp)
+          event = {
+            type: 'dispute',
+            payment: paymentId,
+            dispute: str(data.dispute_id) || eventId,
+            status,
+            stage: str(data.dispute_stage),
+            amount: parseDisputeAmount(data.amount),
+            currency: str(data.currency).toUpperCase() || undefined,
+            reason: str(data.reason || data.remarks) || undefined,
+            upstreamStatus: disputeStatus,
+            ...(Number.isFinite(tsMs) && tsMs > 0 ? { at: tsMs } : {}),
+            ...(Number.isFinite(dueMs) && dueMs > 0 ? { evidenceDueAt: dueMs } : {}),
+          }
+        }
       } else if (type === 'payment.failed' || type === 'payment.cancelled') {
         const dataLatest = await call('/payments/' + segment(str(data.payment_id)))
         if (dataLatest.business_id !== business) throw invalid()
@@ -215,6 +268,7 @@ export function dodoAdapter(mode: Mode, apiKey: string, secret: string, business
         const id = str(data.subscription_id)
         if (id) {
           const latest = await call('/subscriptions/' + segment(id))
+          if (latest.business_id !== business) throw invalid()
           const state = str(latest.status)
           if (state) event = {
             type: 'subscription', order: link(latest.metadata), subscription: id, at: epochMs(message.timestamp),

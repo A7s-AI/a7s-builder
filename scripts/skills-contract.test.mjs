@@ -405,7 +405,10 @@ test('P0-U1: upgrade:starter --plan accepts unmodified real v1.1.3 (a4aa4dc) Com
     }
 
     if (label !== 'base') {
-      assert.ok(plan.needsAgentMerge.includes('src/commerce/billing.ts'))
+      assert.ok(
+        plan.autoUpgrade.includes('src/commerce/billing.ts'),
+        `v1.1.3 ${label} unmodified billing.ts should fast-forward in autoUpgrade`,
+      )
       assert.ok(
         plan.newFiles.includes('commerce/migrations/0009_admin_platform.sql') &&
           plan.autoUpgrade.includes('commerce/migrations/0009_admin_platform.sql'),

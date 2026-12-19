@@ -275,8 +275,10 @@ async function create() {
   const retainHome = fromStarter && (await exists(join(target, home)))?.isFile() &&
     !(await readFile(join(target, home))).equals(await readFile(join(template, home)))
   const homepageChecks = new Set(['appearance', 'entry-links', 'handoff'].map(name => posix.join('tests', name + '.spec.ts')))
+  const commerceE2eScripts = ['test:e2e:commerce', 'test:e2e:commerce:mock', 'test:e2e:commerce:sandbox', 'test:e2e:commerce:cleanup']
   for (const relative of await filesUnder(template)) {
     if (retainHome && homepageChecks.has(relative)) continue
+    if (!withCommerce && (relative === 'playwright.commerce.config.ts' || relative.startsWith('tests/e2e-commerce/'))) continue
     if (['starter.json', 'src/starter-meta.ts', 'media/route.tsx.template'].includes(relative) || relative.startsWith('src/features/installed/')) continue
     if (['media/render.py', 'media/Dockerfile', 'media/.dockerignore', 'tests/media/render_test.py'].includes(relative) && !(withMedia && withLaunch)) continue
     if (relative.startsWith('public/sample/') && !assets.has(relative.slice('public/sample/'.length))) continue
@@ -284,6 +286,9 @@ async function create() {
     if (relative === 'package.json') {
       const value = JSON.parse(input.toString('utf8'))
       value.name = name
+      if (!withCommerce && value.scripts) {
+        for (const scriptKey of commerceE2eScripts) delete value.scripts[scriptKey]
+      }
       outputs.set(relative, JSON.stringify(value, null, 2) + '\n')
     } else {
       outputs.set(relative, input)

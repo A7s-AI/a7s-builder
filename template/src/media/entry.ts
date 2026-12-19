@@ -1,5 +1,6 @@
 import starterWorker from '../server'
 import { withBaselineSecurityHeaders } from '../kernel/security-headers'
+import { withViewAsGuard } from '../kernel/view-as-guard'
 import { json, readJson } from '../request'
 import { checkRateLimit, rateLimitResponse } from '../rate-limit'
 import { installed } from '../features'
@@ -74,7 +75,14 @@ async function handleMediaFetch(request: Request, env: Env, ctx?: unknown): Prom
 
 export default {
   async fetch(request: Request, env: Env, ctx?: unknown) {
-    return withBaselineSecurityHeaders(await handleMediaFetch(request, env, ctx))
+    const reqEnv = await resolveEffectiveRuntimeEnv(env)
+    const waitUntil =
+      ctx && typeof ctx === 'object' && 'waitUntil' in ctx && typeof (ctx as { waitUntil?: unknown }).waitUntil === 'function'
+        ? (promise: Promise<unknown>) => (ctx as { waitUntil: (p: Promise<unknown>) => void }).waitUntil(promise)
+        : undefined
+    return withBaselineSecurityHeaders(
+      await withViewAsGuard(request, reqEnv, () => handleMediaFetch(request, reqEnv, ctx), waitUntil),
+    )
   },
 
   async queue(batch: { messages: { body: unknown; ack(): void; retry(options?: { delaySeconds: number }): void }[] }, env: Env) {

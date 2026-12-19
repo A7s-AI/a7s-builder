@@ -10,6 +10,7 @@ import { Badge } from '../../components/ui/badge'
 import { Button } from '../../components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card'
 import { Skeleton } from '../../components/ui/skeleton'
+import { starter } from '../../starter-meta'
 
 export const Route = createFileRoute('/admin/updates')({
   component: AdminUpdatesPage,
@@ -92,7 +93,7 @@ function AdminUpdatesPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              <span>{zh ? `当前安装版本：v${data?.currentVersion ?? '1.1.4'}` : `Installed version: v${data?.currentVersion ?? '1.1.4'}`}</span>
+              <span>{zh ? `当前安装版本：v${data?.currentVersion ?? starter.version}` : `Installed version: v${data?.currentVersion ?? starter.version}`}</span>
               <Badge variant="secondary">{zh ? '本地已知版本' : 'Local version'}</Badge>
             </div>
             {data?.upgradeCommand ? (

@@ -33,6 +33,7 @@ export interface ExecuteControlPlaneRequest {
   readonly origin: string
   readonly idempotencyKey?: string | null
   readonly request?: Request
+  readonly writeRateLimitApplied?: boolean
   readonly waitUntil?: (promise: Promise<unknown>) => void
   readonly fetchImpl?: typeof fetch
   readonly nowEpoch?: number
@@ -193,6 +194,7 @@ export async function executeAdminControlPlane(
     req.principal.kind === 'admin_agent' &&
     spec.mode === 'write' &&
     req.request &&
+    !req.writeRateLimitApplied &&
     reservation.outcome !== 'replayed'
   ) {
     try {

@@ -329,15 +329,8 @@ export async function handleOwnerControlPlaneRequest(
         assertOriginAllowed(request, url, true)
       }
 
-      const body = await readBoundedRpcBody(request)
-      const operationId = typeof body.operation === 'string' ? body.operation.trim() : ''
-      if (!operationId) {
-        throw new AdminOperationError('invalid_input', 'Field "operation" is required.', 400)
-      }
-      const spec = registry.get(operationId)
-      const isWrite = !spec || spec.mode === 'write'
-
-      if (auth.principal.kind === 'admin_agent' && !isWrite) {
+      const enforceAgentRead = async () => {
+        if (auth.principal.kind !== 'admin_agent') return
         await enforceAdminRateLimit({
           db: auth.db,
           env,
@@ -347,7 +340,41 @@ export async function handleOwnerControlPlaneRequest(
           subjectLimitOverride: auth.principal.policy.readRateLimitPerMin,
           nowEpoch,
         })
-      } else if (auth.principal.kind !== 'admin_agent' && isWrite) {
+      }
+
+      let body: Record<string, unknown>
+      try {
+        body = await readBoundedRpcBody(request)
+      } catch (error) {
+        await enforceAgentRead()
+        throw error
+      }
+      const operationId = typeof body.operation === 'string' ? body.operation.trim() : ''
+      if (!operationId) {
+        await enforceAgentRead()
+        throw new AdminOperationError('invalid_input', 'Field "operation" is required.', 400)
+      }
+      const spec = registry.get(operationId)
+      const isWrite = !spec || spec.mode === 'write'
+      let writeRateLimitApplied = false
+
+      if (auth.principal.kind === 'admin_agent') {
+        if (spec && spec.mode === 'write') {
+          await enforceAdminRateLimit({
+            db: auth.db,
+            env,
+            request,
+            bucket: ADMIN_RATE_LIMIT_BUCKETS.agentWrite,
+            subject: auth.principal.keyId,
+            subjectLimitOverride: auth.principal.policy.writeRateLimitPerMin,
+            nowEpoch,
+          })
+          writeRateLimitApplied = true
+        } else {
+          // Covers read operations AND unknown operations so probes/replays never bypass rate limits.
+          await enforceAgentRead()
+        }
+      } else if (isWrite) {
         const token = request.headers.get('X-Owner-Confirm-Token')
         const valid = await verifyAdminConfirmToken(env, auth.principal.actorId, token, nowEpoch)
         if (!valid) {
@@ -386,6 +413,7 @@ export async function handleOwnerControlPlaneRequest(
         origin: auth.origin,
         idempotencyKey,
         request,
+        writeRateLimitApplied,
         waitUntil,
         fetchImpl,
         nowEpoch,

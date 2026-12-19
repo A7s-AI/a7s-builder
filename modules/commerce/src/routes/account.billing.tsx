@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { AlertCircle, CheckCircle2, Loader2, Sparkles } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Loader2, Lock, Sparkles } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useAccountWorkspace } from '../commerce/account-context.tsx'
 import { getAuthCopy } from '../commerce/auth/auth-copy.ts'
@@ -20,6 +20,7 @@ function AccountBillingPage() {
     language,
     dashboard,
     local,
+    readOnlyViewAs,
     request,
     refresh,
     startCheckout,
@@ -158,10 +159,15 @@ function AccountBillingPage() {
                           <Button
                             type="button"
                             size="sm"
-                            disabled={Boolean(busySku)}
+                            disabled={Boolean(busySku) || readOnlyViewAs}
+                            title={readOnlyViewAs ? words.viewAsReadOnlyTooltip : undefined}
                             onClick={() => void handleBuy(product.sku)}
                           >
-                            {isBusy ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : null}
+                            {isBusy ? (
+                              <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                            ) : readOnlyViewAs ? (
+                              <Lock className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />
+                            ) : null}
                             <span>{copy.checkout}</span>
                           </Button>
                         </div>

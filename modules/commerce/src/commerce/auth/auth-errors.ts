@@ -48,6 +48,7 @@ const enErrors = {
   sign_in_required: 'Please sign in to continue.',
   forbidden: 'You do not have permission to perform this action.',
   active_subscription_exists: 'Please cancel your active subscription before closing your account.',
+  last_owner_protected: 'The last active owner account cannot be deleted while no other owner is active.',
   team_has_members: 'Please remove all team members before dissolving the team.',
   team_membership_active: 'Please leave all team workspaces before deleting your account.',
   invite_account_mismatch: 'You are signed in with a different account than the invited email. Switch accounts or bind the invited email first.',
@@ -58,6 +59,9 @@ const enErrors = {
   invalid_request: 'The submitted details are invalid. Please check and try again.',
   body_too_large: 'The uploaded content is too large.',
   fallback: 'Something went wrong. Please try again.',
+  subscription_already_active: 'You already have an active or pending subscription in this group. Manage or cancel it before starting a new one.',
+  view_as_read_only: 'Write operations are blocked in read-only View-As mode.',
+  view_as_expired: 'This read-only support view has ended. Please sign in again to continue.',
 } as const
 
 type ErrorKey = keyof typeof enErrors
@@ -109,6 +113,7 @@ const zhErrors: ErrorDictionary = {
   sign_in_required: '请先登录后再继续。',
   forbidden: '你没有执行此操作的权限。',
   active_subscription_exists: '请先取消当前生效中的订阅后再注销账户。',
+  last_owner_protected: '当前没有其他活跃所有者账户，无法注销最后一个所有者账户。',
   team_has_members: '请先移除全部团队成员后再解散团队。',
   team_membership_active: '请先退出所有团队空间后再注销个人账户。',
   invite_account_mismatch: '当前登录账号与受邀邮箱不一致，请切换账号或先绑定受邀邮箱。',
@@ -119,6 +124,9 @@ const zhErrors: ErrorDictionary = {
   invalid_request: '提交的信息格式不正确，请检查后重试。',
   body_too_large: '提交的内容过大，请缩减后重试。',
   fallback: '操作失败，请稍后重试。',
+  subscription_already_active: '当前账户在该分组下已有生效中或待完成的订阅，请先管理或取消现有订阅后再购买新订阅。',
+  view_as_read_only: '只读排障视角（View-As）下禁止一切写操作。',
+  view_as_expired: '本次只读排障视角已失效或已退出，请重新登录后继续。',
 }
 
 const jaErrors: ErrorDictionary = {
@@ -167,6 +175,7 @@ const jaErrors: ErrorDictionary = {
   sign_in_required: '続行するにはログインしてください。',
   forbidden: 'この操作を実行する権限がありません。',
   active_subscription_exists: 'アカウントを削除する前に有効なサブスクリプションを解約してください。',
+  last_owner_protected: '他に有効なオーナーアカウントが存在しないため、最後のオーナーアカウントは削除できません。',
   team_has_members: 'チームを解散する前にすべてのメンバーを削除してください。',
   team_membership_active: 'アカウントを削除する前にすべてのチームワークスペースから退出してください。',
   invite_account_mismatch: '招待されたメールアドレスとは別のアカウントでログインしています。アカウントを切り替えるか、メールアドレスを連携してください。',
@@ -177,6 +186,9 @@ const jaErrors: ErrorDictionary = {
   invalid_request: '入力内容が正しくありません。確認してもう一度お試しください。',
   body_too_large: 'アップロードする内容が大きすぎます。',
   fallback: 'エラーが発生しました。もう一度お試しください。',
+  subscription_already_active: 'このグループには既に有効または処理中のサブスクリプションがあります。既存のサブスクリプションを確認・解約してからご購入ください。',
+  view_as_read_only: '読み取り専用の View-As モードでは書き込み操作はブロックされます。',
+  view_as_expired: '読み取り専用のサポート表示は終了しました。再度サインインしてください。',
 }
 
 const koErrors: ErrorDictionary = {
@@ -225,6 +237,7 @@ const koErrors: ErrorDictionary = {
   sign_in_required: '계속하려면 로그인해 주세요.',
   forbidden: '이 작업을 수행할 권한이 없습니다.',
   active_subscription_exists: '계정을 삭제하기 전에 활성 구독을 해지해 주세요.',
+  last_owner_protected: '다른 활성 소유자 계정이 없어 마지막 소유자 계정을 삭제할 수 없습니다.',
   team_has_members: '팀을 해산하기 전에 모든 구성원을 제거해 주세요.',
   team_membership_active: '계정을 삭제하기 전에 모든 팀 워크스페이스에서 탈퇴해 주세요.',
   invite_account_mismatch: '초대된 이메일과 다른 계정으로 로그인했습니다. 계정을 전환하거나 초대된 이메일을 연결해 주세요.',
@@ -235,6 +248,9 @@ const koErrors: ErrorDictionary = {
   invalid_request: '입력한 정보가 올바르지 않습니다. 확인 후 다시 시도해 주세요.',
   body_too_large: '제출한 내용이 너무 큽니다.',
   fallback: '문제가 발생했습니다. 다시 시도해 주세요.',
+  subscription_already_active: '이 그룹에 이미 활성화되었거나 진행 중인 구독이 있습니다. 기존 구독을 확인하거나 해지한 후 새로 구매해 주세요.',
+  view_as_read_only: '읽기 전용 View-As 모드에서는 쓰기 작업이 차단됩니다.',
+  view_as_expired: '읽기 전용 지원 보기가 종료되었습니다. 다시 로그인해 주세요.',
 }
 
 const deErrors: ErrorDictionary = {
@@ -283,6 +299,7 @@ const deErrors: ErrorDictionary = {
   sign_in_required: 'Bitte melde dich an, um fortzufahren.',
   forbidden: 'Du hast keine Berechtigung für diese Aktion.',
   active_subscription_exists: 'Bitte kündige dein aktives Abo, bevor du dein Konto löschst.',
+  last_owner_protected: 'Das letzte aktive Eigentümerkonto kann nicht gelöscht werden, solange kein anderes Eigentümerkonto aktiv ist.',
   team_has_members: 'Bitte entferne alle Mitglieder, bevor du das Team auflöst.',
   team_membership_active: 'Bitte verlasse alle Team-Arbeitsbereiche, bevor du dein Konto löschst.',
   invite_account_mismatch: 'Du bist mit einem anderen Konto angemeldet als der eingeladenen E-Mail entspricht. Wechsle das Konto oder verknüpfe die E-Mail-Adresse.',
@@ -293,6 +310,9 @@ const deErrors: ErrorDictionary = {
   invalid_request: 'Die übermittelten Daten sind ungültig. Bitte prüfe sie erneut.',
   body_too_large: 'Der Inhalt ist zu groß.',
   fallback: 'Etwas ist schiefgelaufen. Bitte versuche es erneut.',
+  subscription_already_active: 'In dieser Gruppe besteht bereits ein aktives oder ausstehendes Abonnement. Bitte verwalten oder kündigen Sie es zuerst.',
+  view_as_read_only: 'Schreibvorgänge sind im schreibgeschützten View-As-Modus blockiert.',
+  view_as_expired: 'Diese schreibgeschützte Support-Ansicht ist beendet. Bitte melden Sie sich erneut an.',
 }
 
 const frErrors: ErrorDictionary = {
@@ -341,6 +361,7 @@ const frErrors: ErrorDictionary = {
   sign_in_required: 'Veuillez vous connecter pour continuer.',
   forbidden: 'Vous n’avez pas l’autorisation d’effectuer cette action.',
   active_subscription_exists: 'Veuillez résilier votre abonnement actif avant de supprimer votre compte.',
+  last_owner_protected: 'Le dernier compte propriétaire actif ne peut pas être supprimé tant qu’aucun autre propriétaire n’est actif.',
   team_has_members: 'Veuillez retirer tous les membres avant de dissoudre l’équipe.',
   team_membership_active: 'Veuillez quitter tous les espaces d’équipe avant de supprimer votre compte.',
   invite_account_mismatch: 'Vous êtes connecté avec un compte différent de l’e-mail invité. Changez de compte ou associez cet e-mail.',
@@ -351,6 +372,9 @@ const frErrors: ErrorDictionary = {
   invalid_request: 'Les informations saisies sont invalides. Vérifiez puis réessayez.',
   body_too_large: 'Le contenu envoyé est trop volumineux.',
   fallback: 'Une erreur est survenue. Veuillez réessayer.',
+  subscription_already_active: 'Vous avez déjà un abonnement actif ou en attente dans ce groupe. Gérez-le ou annulez-le avant d’en souscrire un nouveau.',
+  view_as_read_only: 'Les opérations d’écriture sont bloquées en mode View-As en lecture seule.',
+  view_as_expired: 'Cette vue d’assistance en lecture seule a pris fin. Veuillez vous reconnecter.',
 }
 
 const esErrors: ErrorDictionary = {
@@ -399,6 +423,7 @@ const esErrors: ErrorDictionary = {
   sign_in_required: 'Inicia sesión para continuar.',
   forbidden: 'No tienes permiso para realizar esta acción.',
   active_subscription_exists: 'Cancela tu suscripción activa antes de eliminar tu cuenta.',
+  last_owner_protected: 'No se puede eliminar la última cuenta de propietario activa mientras no haya otro propietario activo.',
   team_has_members: 'Elimina a todos los miembros antes de disolver el equipo.',
   team_membership_active: 'Sal de todos los equipos antes de eliminar tu cuenta.',
   invite_account_mismatch: 'Has iniciado sesión con una cuenta distinta del correo invitado. Cambia de cuenta o vincula ese correo.',
@@ -409,6 +434,9 @@ const esErrors: ErrorDictionary = {
   invalid_request: 'Los datos enviados no son válidos. Revísalos e inténtalo de nuevo.',
   body_too_large: 'El contenido enviado es demasiado grande.',
   fallback: 'Algo salió mal. Inténtalo de nuevo.',
+  subscription_already_active: 'Ya tienes una suscripción activa o pendiente en este grupo. Gestiónala o cancélala antes de contratar otra.',
+  view_as_read_only: 'Las operaciones de escritura están bloqueadas en el modo View-As de solo lectura.',
+  view_as_expired: 'Esta vista de soporte de solo lectura ha finalizado. Vuelve a iniciar sesión.',
 }
 
 const ptErrors: ErrorDictionary = {
@@ -457,6 +485,7 @@ const ptErrors: ErrorDictionary = {
   sign_in_required: 'Inicia sessão para continuar.',
   forbidden: 'Não tens permissão para executar esta ação.',
   active_subscription_exists: 'Cancela a tua subscrição ativa antes de eliminar a conta.',
+  last_owner_protected: 'Não é possível eliminar a última conta de proprietário ativa enquanto não houver outro proprietário ativo.',
   team_has_members: 'Remove todos os membros antes de dissolver a equipa.',
   team_membership_active: 'Sai de todas as equipas antes de eliminar a tua conta.',
   invite_account_mismatch: 'Tens sessão iniciada com uma conta diferente do e-mail convidado. Muda de conta ou associa esse e-mail.',
@@ -467,6 +496,9 @@ const ptErrors: ErrorDictionary = {
   invalid_request: 'Os dados enviados são inválidos. Verifica e tenta novamente.',
   body_too_large: 'O conteúdo enviado é demasiado grande.',
   fallback: 'Algo correu mal. Tenta novamente.',
+  subscription_already_active: 'Já possui uma subscrição ativa ou pendente neste grupo. Gira ou cancele a subscrição existente antes de adquirir outra.',
+  view_as_read_only: 'As operações de escrita estão bloqueadas no modo View-As só de leitura.',
+  view_as_expired: 'Esta visualização de suporte só de leitura terminou. Inicie sessão novamente.',
 }
 
 const ERROR_MESSAGES: Record<Language, ErrorDictionary> = {

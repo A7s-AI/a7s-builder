@@ -124,3 +124,13 @@ The optional runtime overrides below work in local `.dev.vars` or when you expli
 | `BRAND_NAME` / `BRAND_LOGO_URL` / `SUPPORT_EMAIL` | unset | Optional `v1.2.0` white-label branding and transactional support identity (`BRAND_LOGO_URL` allows PNG/WebP only) |
 | `SUPPORT_CHAT_PROVIDER` / `CRISP_WEBSITE_ID` / `TAWK_PROPERTY_ID` | `'none'` / unset | Optional `v1.2.0` live-chat widget provider (`none` \| `crisp` \| `tawk`) and corresponding site/property identifier |
 | `OPS_NOTIFY_DISCORD_WEBHOOK_URL` | unset | Optional `v1.2.0` Discord webhook URL for rich embed operational alerts (also configurable encrypted in Admin Settings) |
+| `COMMERCE_CF_EMAIL_ACCOUNT_ID` | unset | Optional `v1.3.0` 32-hex Cloudflare Account ID for Email Sending REST API fallback (pair with `COMMERCE_CF_EMAIL_API_TOKEN`) |
+| `COMMERCE_CF_EMAIL_API_TOKEN` | unset | Optional `v1.3.0` least-privilege Cloudflare API token (`Account · Email Sending · Edit` only; never reuse `CLOUDFLARE_API_TOKEN`) |
+| `EMAIL_ALIAS_NORMALIZATION_ENABLED` | `true` | Optional `v1.3.0` whitelist email alias normalization (`gmail.com`/`googlemail.com` dots + `+tag` folding; preserves legacy `login_hash` rows) |
+| `AUTH_BLOCKED_EMAIL_DOMAINS` | unset | Optional `v1.3.0` comma-separated extra disposable domains blocked from claiming signup bonuses (never blocks paid checkout) |
+| `SIGNUP_BONUS_ENABLED` | `false` | Optional `v1.3.0` opt-in one-time welcome credit grant committed atomically upon email verification |
+| `SIGNUP_BONUS_CREDITS` | `20` | Optional `v1.3.0` credits granted per verified canonical email identity |
+| `SIGNUP_BONUS_EXPIRY_DAYS` | `30` | Optional `v1.3.0` expiration window in days for welcome bonus credit batches |
+| `SIGNUP_BONUS_DAILY_CAP` | `200` | Optional `v1.3.0` UTC daily cap on welcome bonus grants (`0` disables the cap) |
+| `CRISP_IDENTITY_SECRET` | unset | Optional `v1.3.0` Crisp HMAC-SHA256 secret (minted only for verified real sessions, never during View-As) |
+| `TAWK_API_KEY` | unset | Optional `v1.3.0` Tawk.to Secure Mode HMAC key (minted only for verified real sessions, never during View-As) |

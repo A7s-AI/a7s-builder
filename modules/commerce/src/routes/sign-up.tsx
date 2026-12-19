@@ -65,8 +65,13 @@ function SignUpPage() {
       try {
         const status: CommerceStatusResponse = officialDemo
           ? { status: 'protected_demo' }
-          : await commerceApi<CommerceStatusResponse>('status', { signal: controller.signal })
-        if (!controller.signal.aborted) setService(status)
+          : await commerceApi<CommerceStatusResponse>('status?session=1', { signal: controller.signal })
+        if (controller.signal.aborted) return
+        if (status.status === 'ready' && status.signedIn === true) {
+          window.location.replace(destinationWithLocale(target, initialLang))
+          return
+        }
+        setService(status)
       } catch (err) {
         if (!controller.signal.aborted) setErrorMsg(resolveAuthErrorMessage(initialLang, err))
       } finally {

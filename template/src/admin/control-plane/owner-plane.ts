@@ -360,6 +360,7 @@ export async function updateAdminAgent(
   },
   nowEpoch = Math.floor(Date.now() / 1000),
   knownWhitelist: ReadonlySet<string> = KNOWN_AGENT_CAPABILITIES,
+  registry?: AdminOperationRegistry,
 ): Promise<{ readonly ok: true; readonly agent: AdminAgentSummary; readonly auditId: string }> {
   const existing = await getAgentOrThrow(db, agentId, nowEpoch)
   const nextName = input.name !== undefined ? cleanAgentName(input.name) : existing.name
@@ -390,7 +391,15 @@ export async function updateAdminAgent(
     input.policy !== undefined ? normalizeAdminAgentPolicy(input.policy, existing.policy) : existing.policy
   const auditId = crypto.randomUUID()
 
-  await db.batch([
+  const nextCapSet = new Set(nextCaps)
+  const enabledReadOnly = !existing.policy.readOnlyMode && nextPolicy.readOnlyMode === true
+  const removedCaps = existing.capabilities.filter(cap => !nextCapSet.has(cap))
+  const policyChangedPayload = JSON.stringify({
+    error: 'agent_policy_changed',
+    reason: enabledReadOnly ? 'read_only_mode_enabled' : 'capability_removed',
+  })
+
+  const statements = [
     db
       .prepare(
         `UPDATE starter_admin_agents
@@ -398,6 +407,60 @@ export async function updateAdminAgent(
           WHERE id = ?`,
       )
       .bind(nextName, nextDesc, JSON.stringify(nextCaps), JSON.stringify(nextPolicy), nowEpoch, agentId),
+  ]
+
+  if (enabledReadOnly) {
+    statements.push(
+      db
+        .prepare(
+          `UPDATE starter_admin_approvals
+              SET status = 'rejected', decided_by = ?, decision_note = 'agent_policy_changed', decided_at = ?
+            WHERE agent_id = ? AND status = 'pending'`,
+        )
+        .bind(actor.actorId, nowEpoch, agentId),
+      db
+        .prepare(
+          `UPDATE starter_admin_executions
+              SET status = 'failed', http_status = 409, response_json = ?, completed_at = ?
+            WHERE agent_id = ? AND status = 'awaiting_approval'`,
+        )
+        .bind(policyChangedPayload, nowEpoch, agentId),
+    )
+  } else if (removedCaps.length > 0) {
+    const pendingRes = await db
+      .prepare(
+        `SELECT id, execution_id AS executionId, operation_id AS operationId
+           FROM starter_admin_approvals
+          WHERE agent_id = ? AND status = 'pending'`,
+      )
+      .bind(agentId)
+      .all<{ id: string; executionId: string; operationId: string }>()
+    const affected = pendingRes.results.filter(row => {
+      if (!registry) return true
+      const spec = registry.get(row.operationId)
+      return !spec || !nextCapSet.has(spec.capability)
+    })
+    for (const row of affected) {
+      statements.push(
+        db
+          .prepare(
+            `UPDATE starter_admin_approvals
+                SET status = 'rejected', decided_by = ?, decision_note = 'agent_policy_changed', decided_at = ?
+              WHERE id = ? AND status = 'pending'`,
+          )
+          .bind(actor.actorId, nowEpoch, row.id),
+        db
+          .prepare(
+            `UPDATE starter_admin_executions
+                SET status = 'failed', http_status = 409, response_json = ?, completed_at = ?
+              WHERE id = ? AND status = 'awaiting_approval'`,
+          )
+          .bind(policyChangedPayload, nowEpoch, row.executionId),
+      )
+    }
+  }
+
+  statements.push(
     db
       .prepare(
         `INSERT INTO starter_admin_audit(id, actor, action, target_type, target_id, detail, created)
@@ -410,7 +473,9 @@ export async function updateAdminAgent(
         JSON.stringify({ name: nextName, capabilities: nextCaps, policy: nextPolicy }),
         nowEpoch,
       ),
-  ])
+  )
+
+  await db.batch(statements)
 
   return { ok: true, agent: await getAgentOrThrow(db, agentId, nowEpoch), auditId }
 }
@@ -838,6 +903,7 @@ export async function handleHumanOwnerControlPlaneRequest(options: {
               },
               nowEpoch,
               knownWhitelist,
+              registry,
             ),
           )
         }

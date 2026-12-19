@@ -4,6 +4,7 @@ import { locales } from '../messages.ts'
 import { normalizeA7sVisitorId } from '../providers/http.ts'
 import { catalog, checkedRef, mode, paymentProof, secureUrl } from './catalog.ts'
 import { getProviderPolicy } from './hooks.ts'
+import { assertSubscriptionCheckoutAllowed } from './subscription-guard.ts'
 import type { Adapters, BillingEnv, CheckoutLink, Order } from './types.ts'
 
 type CheckoutSnapshot = { language: string; a7sVisitorId?: string }
@@ -41,6 +42,9 @@ export async function checkout(db: Database, env: BillingEnv, adapters: Adapters
     const provider = product?.provider ?? settings.defaultProvider
     const reference = provider && product?.refs[provider]
     if (!product || !provider || !reference || !adapters[provider] || adapters[provider]?.checkoutEnabled === false) throw new CommerceError('provider_unavailable', 503)
+    if (product.kind === 'subscription') {
+      await assertSubscriptionCheckoutAllowed(db, settings.products, context.accountId, environment, product)
+    }
     order = await sql(db, `INSERT INTO starter_orders(id, account_id, buyer_id, request_key, provider,
       environment, sku, product_ref, kind, units, feature, minor_amount, currency, allow_discount, created, checkout_lock)
       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${guard.condition}
@@ -63,6 +67,10 @@ export async function checkout(db: Database, env: BillingEnv, adapters: Adapters
       AND ${guard.condition} RETURNING id`, lease, now() + 45, order.id, ...guard.values).first()
   if (!claim) throw new CommerceError('checkout_pending', 409)
   try {
+    if (order.kind === 'subscription') {
+      await assertSubscriptionCheckoutAllowed(db, catalog(env).products, context.accountId, environment,
+        { sku: order.sku }, { excludeOrderId: order.id })
+    }
     const returnUrl = new URL('/account', env.COMMERCE_ORIGIN)
     returnUrl.searchParams.set('lang', locked.language)
     const binding: CheckoutLink = locked.a7sVisitorId

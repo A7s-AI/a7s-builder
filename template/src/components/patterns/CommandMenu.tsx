@@ -1,5 +1,6 @@
 import { Loader2, Search } from 'lucide-react'
 import { useEffect, useMemo, useState, type ComponentType } from 'react'
+import { useAdminLocale } from '../../admin/ui/i18n'
 import { cn } from '../../lib/cn'
 import { Dialog, DialogContent, DialogTitle } from '../ui/dialog'
 import { Input } from '../ui/input'
@@ -28,10 +29,14 @@ export function CommandMenu({
   open,
   onOpenChange,
   items,
-  placeholder = 'Jump to page, settings, or search user / order…',
+  placeholder,
   onQueryChange,
   isSearching = false,
 }: CommandMenuProps) {
+  const { locale } = useAdminLocale()
+  const zh = locale === 'zh'
+  const effectivePlaceholder =
+    placeholder ?? (zh ? '跳转到页面、配置，或搜索用户 / 订单…' : 'Jump to page, settings, or search user / order…')
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
 
@@ -82,7 +87,7 @@ export function CommandMenu({
       }}
     >
       <DialogContent showCloseButton={false} className="gap-0 overflow-hidden p-0 sm:max-w-lg">
-        <DialogTitle className="sr-only">Command Menu</DialogTitle>
+        <DialogTitle className="sr-only">{zh ? '命令菜单' : 'Command Menu'}</DialogTitle>
         <div className="flex items-center gap-2 border-b border-border/80 px-3.5 py-2.5">
           {isSearching ? (
             <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden="true" />
@@ -108,7 +113,7 @@ export function CommandMenu({
                 execute(filtered[boundedIndex])
               }
             }}
-            placeholder={placeholder}
+            placeholder={effectivePlaceholder}
             role="combobox"
             aria-autocomplete="list"
             aria-expanded={open}
@@ -119,10 +124,10 @@ export function CommandMenu({
           <kbd className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">ESC</kbd>
         </div>
 
-        <div id="admin-command-listbox" className="max-h-80 overflow-y-auto p-1.5" role="listbox" aria-label="Commands">
+        <div id="admin-command-listbox" className="max-h-80 overflow-y-auto p-1.5" role="listbox" aria-label={zh ? '命令列表' : 'Commands'}>
           {filtered.length === 0 ? (
             <div className="px-3 py-8 text-center text-xs text-muted-foreground">
-              {isSearching ? 'Searching…' : 'No matching commands or records'}
+              {isSearching ? (zh ? '搜索中…' : 'Searching…') : zh ? '未找到匹配的命令或记录' : 'No matching commands or records'}
             </div>
           ) : (
             filtered.map((item, idx) => {

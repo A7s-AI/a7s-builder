@@ -22,14 +22,16 @@ import {
   runAdminSettingTest,
   updateAdminSettings,
 } from '../template/src/admin/settings-test.ts'
-import { catalog } from '../modules/commerce/src/commerce/billing/catalog.ts'
 
 const rootSrc = new URL('../template/src/', import.meta.url)
 const hooks = registerHooks({
   resolve(id, context, next) {
     const parent = context.parentURL ?? ''
-    if ((parent.includes('/modules/commerce/src/commerce/') || parent.includes('/modules/marketing/src/marketing/')) && (id.startsWith('../admin/') || id.startsWith('../kernel/') || id.startsWith('../media/'))) {
-      return { url: new URL(id.slice(3), rootSrc).href, shortCircuit: true }
+    if (parent.includes('/modules/commerce/src/commerce/') || parent.includes('/modules/marketing/src/marketing/')) {
+      const m = /^(?:\.\.\/)+((?:admin|kernel|lib|media)\/.+)$/.exec(id)
+      if (m) {
+        return { url: new URL(m[1], rootSrc).href, shortCircuit: true }
+      }
     }
     if (parent.includes('/modules/commerce/src/commerce/') && id === '../server') {
       return { url: new URL('server.ts', rootSrc).href, shortCircuit: true }
@@ -50,6 +52,7 @@ const hooks = registerHooks({
   },
 })
 
+const { catalog } = await import('../modules/commerce/src/commerce/billing/catalog.ts')
 const { adapters } = await import('../modules/commerce/src/commerce/providers/index.ts')
 await import('../modules/commerce/src/commerce/admin-operations.ts')
 hooks.deregister()

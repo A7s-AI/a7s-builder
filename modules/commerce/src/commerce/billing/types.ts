@@ -19,6 +19,8 @@ export interface Product {
   discount?: boolean
   display?: Partial<Record<string, { name: string; description?: string }>>
   interval?: 'monthly' | 'yearly' | 'weekly' | 'quarterly'
+  /** Optional OCP subscription group (default 'default') allowing independent subscription families. */
+  subscriptionGroup?: string
 }
 
 export interface Order {
@@ -123,10 +125,34 @@ export type SubscriptionPaymentEvent = {
   currency?: string
 }
 
+export type DisputeTriState = 'open' | 'won' | 'lost'
+
+export interface DisputePaymentEvent {
+  type: 'dispute'
+  /** Authoritative payment reference stored in starter_charges.payment_ref. */
+  payment: string
+  /** Upstream dispute / chargeback reference (du_..., CHB_..., Dodo dispute_id). */
+  dispute: string
+  status: DisputeTriState
+  /** Upstream sub-stage (e.g. 'warning' for non-freezing pre-dispute warnings, or provider lifecycle). */
+  stage?: string
+  /** Disputed amount in currency minor units (null when upstream omits it -> treated as full for loss rules). */
+  amount?: number | null
+  currency?: string
+  reason?: string
+  upstreamStatus?: string
+  /** Upstream event timestamp (Unix ms preferred; seconds normalized via normalizeEpochMs). */
+  at?: number
+  /** Evidence submission deadline (Unix seconds or ms). */
+  evidenceDueAt?: number | null
+  order?: OrderLink
+}
+
 export type PaymentEvent =
   | ChargePaymentEvent
   | { type: 'refund'; refund: string; payment: string; currency: string; amount: number | null; full: boolean }
   | SubscriptionPaymentEvent
+  | DisputePaymentEvent
   | { type: 'failed'; order: OrderLink; at: number }
   | { type: 'review'; order?: OrderLink; reason: string }
 
@@ -193,6 +219,7 @@ export interface PaymentLifecycleHooks {
     orderId: string | null
     eventRef: string
     reason: string
+    evidenceDueAt?: number | null
   }): Promise<void> | void
 }
 

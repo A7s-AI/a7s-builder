@@ -38,7 +38,7 @@ try {
   const local = (...args) => cf('d1', 'raw', dbId, '--local', ...args)
   local('--batch', JSON.stringify([
     { sql: "INSERT OR IGNORE INTO starter_environment VALUES (1, ?, 'test')", params: [origin] },
-    { sql: "INSERT INTO starter_login_links VALUES (?, 'synthetic-login', unixepoch() + 300, NULL)", params: [hashed] },
+    { sql: "INSERT INTO starter_login_links(token_hash, login_hash, expires, consumed_by) VALUES (?, 'synthetic-login', unixepoch() + 300, NULL)", params: [hashed] },
   ]))
   server = spawn('pnpm', ['exec', 'cf', 'dev', '--profile', profile, '--', '--port', String(port), '--strictPort'], { env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
   let startup = ''

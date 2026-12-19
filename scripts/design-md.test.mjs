@@ -561,7 +561,8 @@ test('SSR runtime theme hook, strict .bind() D1 queries, protected keys, SSR aut
 
   const accountCss = await readFile(join(repoRoot, 'modules/commerce/src/commerce/account.css'), 'utf8')
   assert.doesNotMatch(accountCss, /:has\(\.starter-account\)/, 'account.css must not hijack global dark tokens')
-  assert.ok(accountCss.includes('color: var(--destructive'), 'commerce-danger must bind semantic --destructive')
+  assert.doesNotMatch(accountCss, /\.commerce-auth-spread\b/, 'unused legacy account spread CSS must stay removed')
+  assert.ok(accountCss.includes('var(--primary-ink') && accountCss.includes('var(--foreground'), 'account.css must bind semantic tokens')
 
   const cardTsx = await readFile(join(templateDir, 'src/components/ui/card.tsx'), 'utf8')
   assert.ok(cardTsx.includes('rounded-[var(--radius-card)]') && cardTsx.includes('[box-shadow:var(--card-shadow)]'))
@@ -636,9 +637,10 @@ test('single-source data-theme bootstrap persists explicit system mode, resolves
   assert.ok(themeSource.includes('window.localStorage.setItem(THEME_MODE_STORAGE_KEY, normalized)'))
   assert.ok(!themeSource.includes('localStorage.removeItem(THEME_MODE_STORAGE_KEY)'))
 
-  assert.equal(resolveModeForPresetSwitch('system', 'supabase'), 'dark')
-  assert.equal(resolveModeForPresetSwitch('system', 'clickhouse'), 'dark')
-  assert.equal(resolveModeForPresetSwitch('dark', 'apple'), 'light')
+  // Switching presets preserves explicit polarity ('light' | 'dark' | 'system') without forcing mode flips.
+  assert.equal(resolveModeForPresetSwitch('system', 'supabase'), 'system')
+  assert.equal(resolveModeForPresetSwitch('system', 'clickhouse'), 'system')
+  assert.equal(resolveModeForPresetSwitch('dark', 'apple'), 'dark')
   assert.equal(resolveModeForPresetSwitch('light', 'claude'), 'light')
   assert.equal(resolveModeForPresetSwitch('system', 'vercel'), 'system')
 

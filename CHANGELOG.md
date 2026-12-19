@@ -4,6 +4,137 @@ All notable user-visible changes to **A7s Builder** are documented in this file.
 
 Format: [Semantic Versioning](https://semver.org/) · Release notes are generated from `.changesets/` cards via `pnpm release:prepare`.
 
+## v1.3.0
+
+Released 2026-12-19 · [Compare with v1.2.1](https://github.com/A7s-AI/a7s-builder/compare/v1.2.1...v1.3.0)
+
+**A7s Builder v1.3.0 hardens production billing, trust, and local developer workflows end to end — introducing tri-state payment dispute freezing and reclamation, verified email alias normalization with an opt-in single-claim welcome bonus, human-only 15-minute read-only View-As sessions, a zero-dependency sanitized shadow `db:pull-local` CLI, dual-tier Commerce Playwright E2E suites, refined collapsible sidebar primitives, and single-source verified schema metrics.**
+
+> **Quick Upgrade Snapshot (v1.2.x → v1.3.0)**: Run `pnpm upgrade:starter --target <dir> --plan`, keep published migrations `0001..0011` untouched, back up D1 and apply the purely additive `0012_disputes_signup_bonus_and_view_as.sql` alongside the updated Commerce runtime, and verify with `pnpm run test:e2e:commerce:mock` and `pnpm run deploy:check`. Powered exclusively by Cloudflare's official `cf@1.0.0` CLI.
+
+---
+
+### 1. Tri-State Payment Dispute Engine & Reversible Credit Freezing
+
+![A7s Builder v1.3.0 — Tri-State Payment Disputes & Batch Freeze Accounting](https://raw.githubusercontent.com/A7s-AI/a7s-builder/v1.3.0/docs/releases/v1.3.0/commerce-dispute-tristate-freeze.png)
+
+Chargebacks and payment disputes now follow a strict, webhook-authoritative tri-state machine (`open` → `won` or `lost`) across **Waffo Pancake**, **Dodo Payments**, and **Stripe**, backed by the new additive Commerce migration `0012_disputes_signup_bonus_and_view_as.sql` with **zero changes to historical migrations `0001..0011`**.
+
+| Dispute State | Accounting & Entitlement Behavior | Operator & Customer Visibility |
+| :--- | :--- | :--- |
+| **`open` (Amber · Frozen)** | Formal disputes record a lock in `starter_dispute_freezes` and hold linked credit batches and service windows without mutating balances. Proactive refunds are blocked with **`409 charge_dispute_open`**. | Tiered `evidenceDueAt` SLA countdown badges (`<=48h` crimson, `<=5d` amber), live tab counts (`Disputes` / `Refunds & Exceptions` / `All`), and an amber held-credits notice inside `/account/credits`. |
+| **`won` (Emerald · Restored)** | Removes the freeze lock and restores the original credit batch and service window status seamlessly with zero credit leakage. | Read-only upstream status projection with full audit note history. |
+| **`lost` (Crimson · Reclaimed)** | Sets an irreversible `reclaim_applied` latch and delegates full-loss reclamation to the existing `starter_reclaim_batch` trigger. Subsequent refund events converge without double debit. | Case detail drawer surfaces batch units, pre-dispute spent credits, reclaimed vs. shortfall credits, and links directly to the user's 360° profile without auto-banning. |
+
+- **Webhook Scope Discipline**: Waffo Pancake ingestion handles formal `chargeback.filed` and `chargeback.updated` events only (customer complaint tickets are ignored). Partial losses and post-reclaim reversals route cleanly to manual review rather than guessing ledger adjustments.
+- **Unified Subscription Conflict Guard**: Checkout, redeem codes, and direct grants share one conflict guard returning **`409 subscription_already_active`** for duplicate active or open subscriptions while supporting optional catalog `subscriptionGroup` coexistence.
+- **Sensitive Permission Split & Last-Owner Guards**: Plaintext redeem CSV export (`redeem.codes.export_csv`) now requires `admin.redeem.export`, View-As requires `admin.users.view_as`, and five SQLite triggers in `0012` prevent concurrent bans, soft-deletes, role deactivations, or wildcard removals from leaving zero active owners.
+
+---
+
+### 2. Verified Signup Bonus, Email Alias Normalization & Semantic Status Dots
+
+![A7s Builder v1.3.0 — Verified Signup Bonus & Email Anti-Abuse Guardrails](https://raw.githubusercontent.com/A7s-AI/a7s-builder/v1.3.0/docs/releases/v1.3.0/signup-bonus-anti-abuse-settings.png)
+
+Acquire and activate genuine users safely without bloating revenue metrics or opening automated farming vectors.
+
+| Capability | What Ships in v1.3.0 |
+| :--- | :--- |
+| **Zero-Dependency Email Normalization** | Whitelist-only Gmail/Googlemail dot and `+tag` folding plus `+tag` stripping on supported consumer providers; corporate domains and Yahoo `-` suffixes stay untouched. Legacy logins resolve via a two-step lookup without rewriting `starter_users.login_hash`. |
+| **Opt-In Single-Claim Welcome Bonus** | `SIGNUP_BONUS_ENABLED` defaults **off**. When enabled, verified accounts atomically receive a `provider='bonus'` batch (default `20` credits, `30`-day expiry, `200`/day UTC cap) locked permanently in `starter_benefit_claims` and **strictly excluded from paid revenue KPIs**. |
+| **Risk Guardrail Health Card & Live Tester** | `/admin/settings?group=auth` calculates max daily UTC credit exposure from unsaved drafts, warns when public bonuses are enabled without Cloudflare Turnstile, and includes a zero-side-effect live email normalizer (`A.lice+promo@googlemail.com` → `alice@gmail.com`). |
+| **6px Semantic Settings Status Dots** | Integration groups display instant emerald (`Configured`), amber (`Needs attention`), and neutral (`Optional / unconfigured`) 6px status dots in the left settings rail. |
+| **Customer Credit Transparency** | `/account/credits` distinguishes `Welcome Bonus` grants with an emerald badge and clearly separates available spendable balance from temporarily held dispute credits. |
+
+---
+
+### 3. Human-Only 15-Minute Read-Only View-As Mode
+
+![A7s Builder v1.3.0 — Human-Only 15-Minute Read-Only View-As Session](https://raw.githubusercontent.com/A7s-AI/a7s-builder/v1.3.0/docs/releases/v1.3.0/admin-view-as-readonly-banner.png)
+
+Debug customer billing and credit states without password impersonation, credential sharing, or accidental writes.
+
+- **Four-Layer Read-Only Enforcement**: View-As sessions (`/api/admin/view-as/start`, `/exit`, `/status`) are strictly human-only (Admin Agents are rejected), capped at **15 non-renewable minutes**, audited on start/stop with a mandatory reason, and protected by server-side HTTP 403 mutation blocking, live D1 revocation/demotion re-checks, and `scopeGuard` zero-row write rules.
+- **Zero-Trust Customer Surface**: During View-As, the `/api/commerce/billing` endpoint forces `available: false` on catalog offers and `canManage: false` on orders, sign-out controls disable cleanly, sensitive emails/tokens are redacted, and Support Chat HMAC signing is suppressed so third-party widgets never impersonate the customer.
+- **Zero-FOUC Sticky Amber Chrome**: The sticky amber banner (`Read-Only View-As · MM:SS remaining · Mutations disabled · Exit View-As`) shifts headers and sidebars smoothly using `--top-banner-h` with zero overlap, paired with a compact available-credit meter card above the sidebar footer.
+
+---
+
+### 4. Sanitized Shadow `db:pull-local` CLI (`cf@1.0.0` Only)
+
+![A7s Builder v1.3.0 — Sanitized Shadow db:pull-local Pipeline](https://raw.githubusercontent.com/A7s-AI/a7s-builder/v1.3.0/docs/releases/v1.3.0/db-pull-local-shadow-sanitized.png)
+
+Reproduce production bugs locally without risking live customer PII, gateway keys, or sibling local storage.
+
+| Safety Layer | Guarantee |
+| :--- | :--- |
+| **Mandatory Tier-0 Stripping** | **30 Tier-0 sensitive tables** (sessions, agent keys, password credentials, encrypted runtime config, audit trails, approvals, View-As sessions, email aliases) are forced to **`0 rows`** before fetch. Bypass flags such as `--no-redact` are permanently rejected. |
+| **Consistent Pseudonymization** | Linked `payment_ref`, `dispute_ref`, `dispute_payment_ref`, `subscription_ref`, and `redeem_code` values map consistently via per-run HMAC (`local-pay-...`, `local-dsp-...`, `local-sub-...`, `LOCAL-...`) while clearing free-text PII fields such as `dispute.admin_note`. |
+| **Same-Volume Shadow Swap** | Loads rows trigger-free into `.cloudflare/v3/d1/.pull-staging-<runId>`, restores indexes/views/triggers, verifies `PRAGMA foreign_key_check = 0`, rebinds `starter_environment` to `http://127.0.0.1:5173` (`test`), and atomically swaps only the target SQLite shard with `swap-journal.json` crash recovery (`--recover`). Adjacent `v3/r2/` buckets and sibling D1 databases stay untouched. |
+| **Official CLI Only** | Built strictly on `cf@1.0.0 d1 raw` with zero `wrangler` dependency. Preview safely anytime with `node scripts/db-pull-local.mjs --plan --from-db <uuid> --profile <profile>`. |
+
+*Snapshot notice: paginated D1 reads are non-atomic point-in-time snapshots intended for local debugging only, never financial reconciliation.*
+
+---
+
+### 5. Dual-Tier Commerce Payment E2E & Orphan-Free Cleanup
+
+![A7s Builder v1.3.0 — Commerce Payment E2E Contract & Sandbox Matrix](https://raw.githubusercontent.com/A7s-AI/a7s-builder/v1.3.0/docs/releases/v1.3.0/payment-sandbox-e2e-report.png)
+
+Commerce-enabled starters now ship `playwright.commerce.config.ts` with both offline real-signature contract verification and opt-in live sandbox specs.
+
+| Tier | Command | Live Verification Status for v1.3.0 |
+| :--- | :--- | :--- |
+| **Tier 1 · Mock Contract Suite** | `pnpm run test:e2e:commerce:mock` | **9/9 PASS (`12.6s`)** against a freshly migrated `0001..0012` local D1 database using genuine Stripe HMAC, Dodo Svix HMAC, and Waffo RSA-2048 webhook signatures. Covers failed/expired checkouts, pack checkout on all 3 gateways, tri-state dispute + `lost → refund` convergence, redeem email-verification gate & revocation, partial/full refund review, parallel subscription `409` guard, and webhook idempotency replay. |
+| **Tier 2 · Live Provider Sandboxes** | `pnpm run test:e2e:commerce:sandbox` | **Ready · Skipped** (awaiting sandbox credentials and a public HTTPS webhook tunnel for Stripe, Dodo Payments, and Waffo Pancake — zero fabricated passes). |
+| **Orphan-Free Cleanup** | `pnpm run test:e2e:commerce:cleanup` | Idempotent CLI tracking created sandbox artifacts and owner-marked Miniflare persist directories so failed runs leave no residue. |
+
+---
+
+### 6. Collapsible Sidebar Polish, Cloudflare Email REST & Single-Source Schema Metrics
+
+- **Sidebar & Design Primitives**: Shared `AppShell` and `sidebar.tsx` primitives add collapsible groups with active-route auto-expansion and collapsed badge aggregation, an embedded `⌘K` command-palette trigger keeping `Updates` visible inside a `1440×900` viewport, a compact account credit meter card, `11px` minimum micro-labels, and `--radius-card` alignment so `IBM Carbon` (`0px`) keeps razor-sharp corners across Admin Agent cards.
+- **Cloudflare Email Sending REST & Security Hardening**: Adds Cloudflare Email Sending REST API transport fallback alongside the native `COMMERCE_EMAIL` binding, fixes browser avatar loading scope & ETag 304, hardens `RUNTIME_CONFIG_MASTER_KEY` deployment validation, strips FQDN trailing dots and IPv4-mapped IPv6 ranges in SSRF guards, removes lingering agent tokens on password reset, and fixes Windows `cf-bin.mjs` path handling.
+- **Single-Source Verified Schema Inventory (`SCHEMA_INVENTORY`)**: Website, READMEs, `START.md`, and docs now share one contract-tested constant (`scripts/schema-inventory.test.mjs`):
+  - **Commerce schema (`0001..0012`)**: **`63` tables / `37` triggers** (`5` core credit triggers, `1` balance view)
+  - **All SQL migrations combined**: **`68` tables / `37` triggers** (with **`0` foreign-key errors**)
+  - **Total distinct D1 tables across all modes**: **`69` tables** (`68` SQL migration tables + `1` runtime-created `starter_owner_environment` marker table)
+
+---
+
+### Features
+
+- Adds tri-state payment dispute handling with credit and entitlement freezing, verified email alias normalization with an opt-in single-claim signup bonus, and human-only 15-minute read-only View-As sessions.
+  - Purely additive Commerce migration `0012_disputes_signup_bonus_and_view_as.sql` (`0001..0011` immutable) adding dispute/freeze tables, canonical email aliases, irreversible signup benefit locks, scoped View-As session storage, `admin.redeem.export` and `admin.users.view_as` permissions, and five Last-Owner concurrency guard triggers covering bans and soft-deletes.
+  - Waffo Pancake (`chargeback.filed` / `chargeback.updated` only), Dodo Payments, and Stripe dispute webhook projection with LWW ordering, `reclaim_applied` latch, `starter_reclaim_batch` delegation, manual review routing for partial losses/reversals, and `409 charge_dispute_open` refund blocking.
+  - Unified `409 subscription_already_active` conflict guard across checkout, redeem, and direct grant with optional `subscriptionGroup` coexistence.
+  - Zero-dependency whitelist email normalization, legacy-safe two-step lookup without mutating `starter_users.login_hash`, and opt-in post-verification signup bonus batches (`SIGNUP_BONUS_ENABLED=false` default, `20` credits, `30`-day expiry, `200`/day UTC cap) excluded from paid revenue KPIs.
+  - Scoped View-As endpoints `/api/admin/view-as/start`, `/api/admin/view-as/exit`, and `/api/admin/view-as/status` with four-layer write blocking, live D1 revalidation, `scopeGuard` zero-row enforcement, email/token redaction, and Support Chat HMAC suppression.
+  - Exported `REQUIRED_0012_SCHEMA_CONTRACT` from `commerce/preflight.mjs` separate from the `0008` contract.
+- Adds sanitized shadow `db:pull-local`, dual-tier Commerce Playwright E2E with orphan-free cleanup, collapsible sidebar polish, Cloudflare Email REST fallback, and single-source `SCHEMA_INVENTORY` metrics (`63/37` Commerce, `68/37` SQL migrations, `69` total across all modes).
+- Resolves avatar `GET` scope headers and ETag 304, password-reset agent token revocation, SSRF FQDN trailing-dot and relay host checks, `RUNTIME_CONFIG_MASTER_KEY` deployment validation, Windows `cf-bin.mjs` invocation, cross-version upgrader hashes, GFM blockquote radius, theme mode preservation, floating dock placement, and `SupportChatWidget` fail-closed handling.
+
+### Upgrading from v1.2.x
+
+1. **Plan your non-destructive upgrade** from an up-to-date `a7s-builder` checkout:
+   ```sh
+   pnpm upgrade:starter --target /path/to/your-project --plan
+   ```
+2. **Back up D1 and apply additive migration `0012`**: Never edit published historical migrations `0001..0011`. Run `node commerce/preflight.mjs` and apply `commerce/migrations/0012_disputes_signup_bonus_and_view_as.sql` together with the updated Commerce runtime.
+3. **Sync shared UI & operational scripts** if adopting the new sidebar, `db:pull-local`, or dual-tier E2E runner:
+   - `scripts/db-pull-local.mjs` and `scripts/db-pull/{source-d1,redactor,shadow-builder,sql-lexer}.mjs`
+   - `playwright.commerce.config.ts` and `tests/e2e-commerce/`
+   - `src/components/ui/sidebar.tsx`, `src/components/shell/AppShell.tsx`, `src/routes/admin/{route,settings,roles,reviews}.tsx`, `src/admin/ui/agents/AgentsTab.tsx`, and `src/routes/account.tsx`
+4. **Optional new environment variables** (all safe defaults off):
+   - `SIGNUP_BONUS_ENABLED=true`, `SIGNUP_BONUS_CREDITS=20`, `SIGNUP_BONUS_EXPIRY_DAYS=30`, `SIGNUP_BONUS_DAILY_CAP=200` (pair with Cloudflare Turnstile keys before enabling publicly)
+   - `EMAIL_ALIAS_NORMALIZATION_ENABLED` (defaults on; set `false` only if you need raw exact-match lookups)
+   - `AUTH_BLOCKED_EMAIL_DOMAINS` (comma-separated disposable domains blocked from welcome bonuses only)
+   - `COMMERCE_MAIL_PROVIDER=cloudflare_rest`, `COMMERCE_CF_EMAIL_ACCOUNT_ID`, `COMMERCE_CF_EMAIL_API_TOKEN` (optional REST fallback for Cloudflare Email Sending)
+5. **Run verification gates**:
+   ```sh
+   pnpm install --frozen-lockfile && pnpm run lint && pnpm run typecheck && pnpm run build && pnpm run test:core && pnpm run test:commerce && pnpm run test:e2e:commerce:mock && pnpm run deploy:check
+   ```
+
 ## v1.2.1
 
 Released 2026-12-19 · [Compare with v1.2.0](https://github.com/A7s-AI/a7s-builder/compare/v1.2.0...v1.2.1)

@@ -1,4 +1,4 @@
-import { owner, scopeGuard, type AccountContext } from './accounts.ts'
+import { owner, readScopeGuard, type AccountContext } from './accounts.ts'
 import { getProviderPolicy, type Adapters, type BillingEnv, type Mode, type Order, type Provider } from './billing.ts'
 import { CommerceError, sql, type Database } from './db.ts'
 
@@ -13,8 +13,8 @@ export interface Charge {
 }
 
 export async function history(db: Database, context: AccountContext, mode: Mode, teams: boolean, adapters: Adapters, env: BillingEnv = {}) {
-  if (context.role !== 'owner') return []
-  const guard = scopeGuard(context)
+  if (context.role !== 'owner' && context.source !== 'view_as') return []
+  const guard = readScopeGuard(context)
   const orders = await sql(db, `SELECT *
     FROM starter_orders o WHERE account_id = ? AND environment = ? AND provider <> 'admin' AND ${guard.condition}
     ORDER BY created DESC, id DESC LIMIT 50`, context.accountId, mode, ...guard.values).all<Order & { subscription_status?: string | null }>()
@@ -54,9 +54,9 @@ function formatChargeRows(rows: RawChargeRow[]): Charge[] {
 }
 
 export async function chargeHistory(db: Database, context: AccountContext, mode: Mode, id: string | null) {
-  owner(context)
+  if (context.source !== 'view_as') owner(context)
   if (!id || id.length > 128) throw new CommerceError('invalid_request')
-  const guard = scopeGuard(context)
+  const guard = readScopeGuard(context)
   try {
     const records = await sql(db, `SELECT c.minor_amount AS amount, c.currency, COALESCE(b.units, 0) AS units, c.refunded,
         COALESCE(w.starts_at, c.period_start, p.starts) AS starts, COALESCE(w.expires_at, c.period_end, p.expires) AS expires,

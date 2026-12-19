@@ -135,11 +135,24 @@ export async function readSecrets(path) {
 
 export function validateSecrets(plan, values, existing = []) {
   const supplied = Object.keys(values)
-  if (supplied.some(key => !plan.secrets.includes(key))) throw new Error('Remove undeclared keys from --secrets-file.')
-  const lengths = { DEMO_ACCESS_CODE: 24, SESSION_SECRET: 32, VERSION_READ_TOKEN: 32, COMMERCE_AUTH_SECRET: 32, MEDIA_OWNER_LOGIN_HASH: 32 }
-  for (const key of plan.secrets) {
+  const optionalAllowed = plan.protected || plan.official ? [] : ['RUNTIME_CONFIG_MASTER_KEY']
+  if (supplied.some(key => !plan.secrets.includes(key) && !optionalAllowed.includes(key))) {
+    throw new Error('Remove undeclared keys from --secrets-file.')
+  }
+  const lengths = {
+    DEMO_ACCESS_CODE: 24,
+    SESSION_SECRET: 32,
+    VERSION_READ_TOKEN: 32,
+    COMMERCE_AUTH_SECRET: 32,
+    MEDIA_OWNER_LOGIN_HASH: 32,
+    RUNTIME_CONFIG_MASTER_KEY: 32,
+  }
+  const toCheck = new Set([...plan.secrets, ...supplied])
+  for (const key of toCheck) {
     if (!Object.hasOwn(values, key)) {
-      if (!existing.includes(key)) throw new Error('Missing Worker secret ' + key + '. Use --secrets-file.')
+      if (plan.secrets.includes(key) && !existing.includes(key)) {
+        throw new Error('Missing Worker secret ' + key + '. Use --secrets-file.')
+      }
     } else if (typeof values[key] !== 'string' || values[key].trim().length < (lengths[key] ?? 1)) {
       throw new Error('Check secret ' + key + ' (minimum ' + (lengths[key] ?? 1) + ' characters).')
     }

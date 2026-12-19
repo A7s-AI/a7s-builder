@@ -23,17 +23,17 @@ export function Toaster({ position = 'top-center', ...props }: ToasterProps) {
     <SonnerToaster
       theme={scheme}
       position={position}
-      offset={{ top: '4.5rem' }}
-      mobileOffset={{ top: '4rem' }}
+      offset={{ top: 'calc(4.5rem + var(--top-banner-h, 0px))' }}
+      mobileOffset={{ top: 'calc(4rem + var(--top-banner-h, 0px))' }}
       closeButton
       toastOptions={{
         classNames: {
           toast:
-            'rounded-xl bg-popover/95 text-popover-foreground ring-1 ring-foreground/10 shadow-lg backdrop-blur-md font-sans text-sm',
+            'rounded-[var(--radius-card)] bg-popover/95 text-popover-foreground ring-1 ring-foreground/10 shadow-lg backdrop-blur-md font-sans text-sm',
           title: 'font-medium text-foreground',
           description: 'text-muted-foreground text-xs',
-          actionButton: 'bg-primary text-primary-foreground rounded-md text-xs font-medium px-2.5 py-1',
-          cancelButton: 'bg-secondary text-secondary-foreground rounded-md text-xs font-medium px-2.5 py-1',
+          actionButton: 'bg-primary text-primary-foreground rounded-[var(--radius-button)] text-xs font-medium px-2.5 py-1',
+          cancelButton: 'bg-secondary text-secondary-foreground rounded-[var(--radius-button)] text-xs font-medium px-2.5 py-1',
         },
       }}
       {...props}

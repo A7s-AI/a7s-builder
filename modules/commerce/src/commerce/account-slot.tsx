@@ -7,6 +7,8 @@ export interface AccountSlotProps {
   language: ReturnType<typeof locale>
   role: 'owner' | 'member'
   kind: 'personal' | 'team'
+  readOnlyViewAs?: boolean
+  readOnlyTooltip?: string
   onScopeChanged: () => void
 }
 

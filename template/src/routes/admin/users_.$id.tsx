@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { ArrowLeft, Ban, Coins, Gift, KeyRound, Shield, UserCheck } from 'lucide-react'
+import { ArrowLeft, Ban, Coins, Eye, Gift, KeyRound, Shield, ShieldAlert, UserCheck } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
@@ -51,6 +51,21 @@ interface UserDetailResponse {
     bannedAt: number | null
     bannedUntil: number | null
     banReason: string | null
+    isRootOwner?: boolean
+  }
+  antiAbuse?: {
+    aliasNormalizationEnabled: boolean
+    emailVerified: boolean
+    aliasCount: number
+  }
+  welcomeBonus?: {
+    enabled: boolean
+    claimed: boolean
+    benefitCode: string
+    units: number
+    orderId: string | null
+    chargeId: string | null
+    claimedAt: number | null
   }
   accounts: Array<{ accountId: string; kind: string; role: string; balance: number }>
   roles: Array<{ id: string; code: string; name: string }>
@@ -102,7 +117,22 @@ function toViewItem(item: TimelineApiItem): TimelineViewItem {
   }
 }
 
-const TIMELINE_KINDS = ['user_signup', 'order_paid', 'order_created', 'credit_adjust', 'media_job', 'support_ticket', 'redeem_applied', 'redeem_revoked', 'user_event', 'admin_audit']
+const TIMELINE_KINDS = [
+  'user_signup',
+  'signup_bonus_granted',
+  'order_paid',
+  'order_created',
+  'credit_adjust',
+  'media_job',
+  'support_ticket',
+  'redeem_applied',
+  'redeem_revoked',
+  'view_as_started',
+  'view_as_ended',
+  'view_as_write_blocked',
+  'user_event',
+  'admin_audit',
+]
 
 function AdminUserDetailPage() {
   const { id } = Route.useParams()
@@ -148,6 +178,10 @@ function AdminUserDetailPage() {
 
   const [roleToAssign, setRoleToAssign] = useState('')
   const [revokeRoleTarget, setRevokeRoleTarget] = useState<{ id: string; name: string } | null>(null)
+
+  const [viewAsOpen, setViewAsOpen] = useState(false)
+  const [viewAsAccountId, setViewAsAccountId] = useState('')
+  const [viewAsReason, setViewAsReason] = useState('')
 
   const detailQuery = useQuery({
     queryKey: ['admin-user-detail', id, session.principal.actorId],
@@ -315,6 +349,24 @@ function AdminUserDetailPage() {
     onError: err => toast.error(err.message),
   })
 
+  const viewAsMutation = useMutation({
+    mutationFn: () =>
+      adminFetch<{ ok: true; redirectTo?: string }>('/api/admin/view-as/start', {
+        method: 'POST',
+        body: {
+          targetUserId: id,
+          ...(viewAsAccountId ? { targetAccountId: viewAsAccountId } : {}),
+          reason: viewAsReason.trim(),
+        },
+      }),
+    onSuccess: async res => {
+      await queryClient.cancelQueries()
+      queryClient.clear()
+      window.location.assign(res.redirectTo || '/account')
+    },
+    onError: err => toast.error(err.message),
+  })
+
   async function handleLoadMoreTimeline() {
     if (!effectiveCursor || loadingMore) return
     setLoadingMore(true)
@@ -356,6 +408,15 @@ function AdminUserDetailPage() {
 
   const mergedTimeline = [...(timelineQuery.data?.items ?? []), ...extraItems]
   const isBanned = data.user.status === 'banned'
+  const canStartViewAs =
+    session.principal.kind !== 'admin_agent' &&
+    hasAdminCapability(session, 'admin.users.view_as') &&
+    data.user.userId !== session.principal.userId &&
+    data.user.status !== 'deleted' &&
+    !data.user.isRootOwner &&
+    !data.user.authKind.startsWith('owner')
+  const effectiveViewAsAccount =
+    accounts.find(a => a.accountId === viewAsAccountId) ?? personalAccount
   const activeRoles = (rolesListQuery.data?.roles ?? []).filter(r => r.status === 'active')
   const selectedGrantProduct = data.catalogProducts.find(p => p.sku === grantSku) ?? data.catalogProducts[0]
   const parsedGrantPeriods = Math.min(120, Math.max(1, Number.parseInt(grantPeriods, 10) || 1))
@@ -392,6 +453,25 @@ function AdminUserDetailPage() {
                 {translateStatus(data.user.status, locale)}
               </Badge>
               {data.user.emailVerified ? <Badge variant="info">{zh ? '邮箱已验证' : 'Verified Email'}</Badge> : null}
+              {data.welcomeBonus?.claimed ? (
+                <Badge variant="success" className="gap-1">
+                  <Gift className="size-3" aria-hidden="true" />
+                  {zh
+                    ? `新人礼遇已领取 (+${data.welcomeBonus.units})`
+                    : `Welcome Bonus Claimed (+${data.welcomeBonus.units})`}
+                </Badge>
+              ) : data.welcomeBonus?.enabled ? (
+                <Badge variant="outline" className="text-[11px]">
+                  {zh ? '新人礼遇未领取' : 'Welcome Bonus: Not Claimed'}
+                </Badge>
+              ) : null}
+              {data.antiAbuse && data.antiAbuse.aliasCount > 0 ? (
+                <Badge variant="secondary" className="text-[11px] tabular-nums">
+                  {zh
+                    ? `归一化别名记录：${data.antiAbuse.aliasCount}`
+                    : `Canonical aliases: ${data.antiAbuse.aliasCount}`}
+                </Badge>
+              ) : null}
             </div>
             <div className="mt-0.5 flex items-center gap-1 font-mono text-xs text-muted-foreground">
               <span>{data.user.userId}</span>
@@ -414,6 +494,22 @@ function AdminUserDetailPage() {
 
         {/* 5 Rescue Actions Bar */}
         <div className="flex flex-wrap items-center gap-2">
+          {canStartViewAs && personalAccount ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="gap-1.5 border-warning/45 text-warning-ink hover:bg-warning/12"
+              onClick={() => {
+                setViewAsAccountId(personalAccount.accountId)
+                setViewAsReason('')
+                setViewAsOpen(true)
+              }}
+            >
+              <Eye className="size-3.5" aria-hidden="true" />
+              {zh ? '只读排障 (15 分钟)' : 'View-As (15m Read-Only)'}
+            </Button>
+          ) : null}
           {hasAdminCapability(session, 'admin.credits.adjust') && personalAccount ? (
             <Button
               type="button"
@@ -1063,6 +1159,87 @@ function AdminUserDetailPage() {
               </Button>
             </DialogFooter>
           ) : null}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={viewAsOpen} onOpenChange={open => { if (!open && !viewAsMutation.isPending) setViewAsOpen(false) }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Eye className="size-4 text-warning-ink" aria-hidden="true" />
+              {zh ? '开启只读排障视角（15 分钟）' : 'Start Read-Only View-As Session (15m)'}
+            </DialogTitle>
+            <DialogDescription>
+              {zh
+                ? '15 分钟不可续期只读会话。所有变更操作均会被后端 HTTP 403 硬拦截。你的管理员登录态保持不变，启动与退出全程写入不可变审计日志。'
+                : '15-minute non-renewable read-only session. All mutations return HTTP 403. Your admin session stays intact and start/stop are logged to the immutable audit trail.'}
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            className="space-y-3"
+            onSubmit={e => {
+              e.preventDefault()
+              if (viewAsReason.trim().length < 2 || viewAsMutation.isPending) return
+              viewAsMutation.mutate()
+            }}
+          >
+            <div className="flex items-start gap-2 rounded-[var(--radius-card)] border border-warning/35 bg-warning/12 px-3 py-2.5 text-xs text-warning-ink">
+              <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              <span>
+                {zh
+                  ? `目标用户：${data.user.displayName || data.user.userId}。排障期间不会向第三方客服组件签发身份签名。`
+                  : `Target user: ${data.user.displayName || data.user.userId}. Support chat identity signing is suppressed throughout View-As.`}
+              </span>
+            </div>
+
+            {accounts.length > 1 ? (
+              <div className="space-y-1">
+                <label htmlFor="view-as-target-account" className="text-xs font-medium text-foreground">
+                  {zh ? '锁定目标账户空间（15 分钟内不可切换）' : 'Target Account / Workspace (Locked for 15m)'}
+                </label>
+                <NativeSelect
+                  id="view-as-target-account"
+                  value={effectiveViewAsAccount?.accountId ?? ''}
+                  onChange={e => setViewAsAccountId(e.target.value)}
+                  disabled={viewAsMutation.isPending}
+                >
+                  {accounts.map(acc => (
+                    <option key={acc.accountId} value={acc.accountId}>
+                      {acc.kind === 'personal' ? (zh ? '个人空间' : 'Personal') : (zh ? '团队空间' : 'Team')} · {acc.accountId} ({acc.balance.toLocaleString()} {zh ? '积分' : 'cr'})
+                    </option>
+                  ))}
+                </NativeSelect>
+              </div>
+            ) : null}
+
+            <div className="space-y-1">
+              <label htmlFor="view-as-reason-input" className="text-xs font-medium text-foreground">
+                {zh ? '审计原因（必填，2–200 字符）' : 'Audit reason (required, 2–200 chars)'}
+              </label>
+              <Input
+                id="view-as-reason-input"
+                maxLength={200}
+                value={viewAsReason}
+                onChange={e => setViewAsReason(e.target.value)}
+                disabled={viewAsMutation.isPending}
+                placeholder={zh ? '例如：排查工单 #T-209 冻结余额显示异常' : 'e.g. Investigating ticket #T-209 frozen credit display'}
+              />
+            </div>
+
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setViewAsOpen(false)} disabled={viewAsMutation.isPending}>
+                {zh ? '取消' : 'Cancel'}
+              </Button>
+              <Button
+                type="submit"
+                disabled={viewAsReason.trim().length < 2 || viewAsMutation.isPending}
+              >
+                {viewAsMutation.isPending
+                  ? (zh ? '正在启动…' : 'Starting…')
+                  : (zh ? '进入只读排障视角' : 'Start View-As')}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
     </div>

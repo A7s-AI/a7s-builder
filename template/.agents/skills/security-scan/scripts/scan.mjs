@@ -18,7 +18,7 @@ const { values } = parseArgs({
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.git', '.cloudflare', 'test-results', 'playwright-report', '__pycache__'])
 const TEXT_EXT_RE = /\.(?:ts|tsx|js|jsx|mjs|cjs|json|jsonc|toml|yaml|yml|css|html|md|sql|txt)$/i
-const IMMUTABLE_COMMERCE_MIGRATION_RE = /^commerce\/migrations\/00(?:0[1-9]|1[01])_[^/]+\.sql$/
+const IMMUTABLE_COMMERCE_MIGRATION_RE = /^commerce\/migrations\/00(?:0[1-9]|1[0-2])_[^/]+\.sql$/
 const FORBIDDEN_LEGACY_CF_FILES = new Set(['wrangler' + '.toml', 'wrangler' + '.jsonc', 'wrangler' + '.json'])
 const FORBIDDEN_LEGACY_CLI_NAME = 'wran' + 'gler'
 const VERIFIED_STATIC_HTML_ROUTES = new Set([
@@ -287,7 +287,7 @@ function checkImmutableMigrations(rootDir, findings) {
             severity: 'HIGH',
             rule: 'immutable-commerce-migration',
             file: candidate,
-            message: 'Historical Commerce migration 0001..0011 was modified, renamed, or removed. Add new custom tables under app-migrations/ instead.',
+            message: 'Historical Commerce migration 0001..0012 was modified, renamed, or removed. Add new custom tables under app-migrations/ instead.',
           })
         }
       }

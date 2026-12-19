@@ -1,8 +1,10 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
+import { realpathSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import { resolveCfBinOrThrow } from '../scripts/cf-bin.mjs'
 import { assertRequiredSchemaContract, runCommerceMigrationPreflight } from './preflight.mjs'
 
 /**
@@ -230,15 +232,21 @@ async function main() {
     COMMERCE_AUTH_SECRET: identity.auth, DEMO_ACCESS_CODE: identity.demo, SESSION_SECRET: identity.session,
   })
 
+  const { cli: cfCli } = resolveCfBinOrThrow()
+
   function d1(operation, args, apply = false) {
-    const cli = spawnSync('pnpm', ['exec', 'cf', 'd1', ...operation, identity.database, '--profile', values.profile, '--local', ...args], {
+    const cli = spawnSync(process.execPath, [cfCli, 'd1', ...operation, identity.database, '--profile', values.profile, '--local', ...args], {
       stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', env: apply ? { ...env, CI: 'true' } : env,
     })
     if (cli.error || cli.status !== 0) {
       const diagnostic = cli.stderr?.trim().split('\n').filter(Boolean).slice(0, 2).join(' ')
       throw new Error('Local cf D1 ' + operation.join(' ') + ' failed.' + (diagnostic ? ' ' + diagnostic : ''))
     }
-    return JSON.parse(cli.stdout.slice(cli.stdout.indexOf('[')))
+    const jsonStart = cli.stdout.indexOf('[')
+    if (jsonStart < 0) {
+      throw new Error('Expected JSON array output from local cf D1 ' + operation.join(' ') + '.')
+    }
+    return JSON.parse(cli.stdout.slice(jsonStart))
   }
 
   const queryLocalD1 = (query, params = []) => {
@@ -340,12 +348,12 @@ async function main() {
 
   if (!values['migrate-only']) {
     console.log('Open ' + origin + '/account. Local test sign-in and samples are available. Real checkout stays off.')
-    const dev = spawn('pnpm', ['exec', 'cf', 'dev', '--profile', values.profile, '--', '--host', '127.0.0.1', '--port', String(port), '--strictPort'],
+    const dev = spawn(process.execPath, [cfCli, 'dev', '--profile', values.profile, '--', '--host', '127.0.0.1', '--port', String(port), '--strictPort'],
       { env, stdio: 'inherit' })
     dev.on('exit', code => { process.exitCode = code ?? 0 })
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   await main()
 }

@@ -2,7 +2,7 @@ import { Dialog as BaseDialog } from '@base-ui/react/dialog'
 import { X } from 'lucide-react'
 import { useRef, type ComponentProps } from 'react'
 import { cn } from '../../lib/cn'
-import { useAdminLocale } from '../../admin/ui/i18n'
+import { useUiLocale } from '../../lib/ui-locale'
 
 export const Sheet = BaseDialog.Root
 export const SheetTrigger = BaseDialog.Trigger
@@ -36,7 +36,7 @@ export function SheetContent({
   children,
   ...props
 }: SheetContentProps) {
-  const { locale } = useAdminLocale()
+  const locale = useUiLocale()
   const closeLabel = closeLabelProp ?? (locale === 'zh' ? '关闭' : 'Close')
   const popupRef = useRef<HTMLDivElement | null>(null)
   return (
@@ -62,7 +62,7 @@ export function SheetContent({
         {showCloseButton ? (
           <BaseDialog.Close
             aria-label={closeLabel}
-            className="absolute top-4 right-4 z-10 inline-flex size-8 items-center justify-center rounded-[var(--radius-input)] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="absolute top-4 right-4 z-10 inline-flex size-8 items-center justify-center rounded-[var(--radius-input)] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:size-11"
           >
             <X className="size-4" aria-hidden="true" />
           </BaseDialog.Close>

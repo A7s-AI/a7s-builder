@@ -21,7 +21,6 @@ import {
   Moon,
   Palette,
   Repeat,
-  Search,
   Settings,
   Shield,
   ShieldAlert,
@@ -44,10 +43,11 @@ import { AdminSessionContext } from '../../admin/ui/context'
 import { AdminLocaleProvider, useAdminLocale, type AdminMessageKey } from '../../admin/ui/i18n'
 import { translateRoleCode } from '../../admin/ui/labels'
 import { CommandMenu, type CommandItem } from '../../components/patterns/CommandMenu'
-import { avatarInitials, avatarToneClass } from '../../components/patterns/UserCell'
+import { avatarInitials, avatarToneClass } from '../../lib/avatar'
 import { AppShell, type AppShellNavGroup, type AppShellNavItem } from '../../components/shell/AppShell'
 import { Badge } from '../../components/ui/badge'
 import { Button } from '../../components/ui/button'
+import { SidebarSearchTrigger } from '../../components/ui/sidebar'
 import { Skeleton } from '../../components/ui/skeleton'
 import { installed } from '../../features'
 import { normalizeAdminNavGroup, type AdminNavGroup } from '../../kernel/contracts'
@@ -110,11 +110,16 @@ const BUILTIN_NAV_ITEMS: readonly StaticNavDef[] = [
   { id: 'updates', group: 'system', labelKey: 'nav.updates', keywords: ['release', 'upgrade', 'version', '更新', '版本'], href: '/admin/updates', icon: ArrowUpCircle, capability: 'admin.system.read' },
 ]
 
-const GROUP_META: ReadonlyArray<{ id: AdminNavGroup; labelKey: AdminMessageKey }> = [
+const GROUP_META: ReadonlyArray<{
+  id: AdminNavGroup
+  labelKey: AdminMessageKey
+  collapsible?: boolean
+  defaultOpen?: boolean
+}> = [
   { id: 'insights', labelKey: 'group.insights' },
-  { id: 'users', labelKey: 'group.users' },
+  { id: 'users', labelKey: 'group.users', collapsible: true, defaultOpen: false },
   { id: 'billing', labelKey: 'group.billing' },
-  { id: 'content', labelKey: 'group.content' },
+  { id: 'content', labelKey: 'group.content', collapsible: true, defaultOpen: false },
   { id: 'system', labelKey: 'group.system' },
 ]
 
@@ -132,8 +137,8 @@ const SETTINGS_QUICK_JUMPS: ReadonlyArray<{
   { id: 'mail', en: 'Settings · Transactional Email', zh: '设置 · 事务邮件与预览', keywords: ['email', 'resend', 'smtp', 'cloudflare', '邮件'] },
   { id: 'storage_ai', en: 'Settings · Storage (R2) & AI', zh: '设置 · R2 存储与 AI 模型', keywords: ['r2', 'bf16', 'evolink', 'openrouter', 'ai', '存储', '模型'] },
   { id: 'support_widget', en: 'Settings · Support & Chat Widget', zh: '设置 · 客服与浮窗', keywords: ['crisp', 'tawk', 'chat', 'ticket', '客服', '浮窗'] },
-  { id: 'ops_notify', en: 'Settings · Ops Notify', zh: '设置 · 运营通知机器人', keywords: ['telegram', 'feishu', 'wecom', 'webhook', '飞书', '企微', '通知'] },
-  { id: 'custom_kv', en: 'Settings · Custom Runtime KV', zh: '设置 · 自定义 KV 与绑定', keywords: ['kv', 'flags', 'bindings', '自定义'] },
+  { id: 'ops_notify', en: 'Settings · Team & Webhook Alerts', zh: '设置 · 运营通知机器人', keywords: ['telegram', 'feishu', 'wecom', 'webhook', '飞书', '企微', '通知'] },
+  { id: 'custom_kv', en: 'Settings · Feature Flags & Custom Config', zh: '设置 · 自定义 KV 与绑定', keywords: ['kv', 'flags', 'bindings', '自定义'] },
 ]
 
 function buildNavGroups(
@@ -162,6 +167,7 @@ function buildNavGroups(
         href: def.href,
         icon: def.icon,
         badge: badgeVal && badgeVal > 0 ? badgeVal : undefined,
+        badgeStyle: def.badgeKey ? 'pill' : undefined,
         badgeVariant:
           def.badgeKey === 'pendingReviews' ||
           def.badgeKey === 'failedMediaJobs' ||
@@ -183,7 +189,13 @@ function buildNavGroups(
         icon: Activity,
       })
     }
-    return { id: groupMeta.id, label: t(groupMeta.labelKey), items }
+    return {
+      id: groupMeta.id,
+      label: t(groupMeta.labelKey),
+      items,
+      collapsible: groupMeta.collapsible,
+      defaultOpen: groupMeta.defaultOpen,
+    }
   }).filter(group => group.items.length > 0)
 }
 
@@ -439,10 +451,10 @@ function AdminLayoutInner({
         <Skeleton className="h-10 w-56" />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
           {['a', 'b', 'c', 'd'].map(k => (
-            <Skeleton key={k} className="h-28 rounded-2xl" />
+            <Skeleton key={k} className="h-28 rounded-[var(--radius-card)]" />
           ))}
         </div>
-        <Skeleton className="h-72 rounded-2xl" />
+        <Skeleton className="h-72 rounded-[var(--radius-card)]" />
       </div>
     )
   }
@@ -450,7 +462,7 @@ function AdminLayoutInner({
   if (sessionQuery.isError || !session) {
     return (
       <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
-        <div className="flex size-12 items-center justify-center rounded-2xl bg-destructive/10 text-destructive-ink ring-1 ring-destructive/20">
+        <div className="flex size-12 items-center justify-center rounded-[var(--radius-card)] bg-destructive/10 text-destructive-ink ring-1 ring-destructive/20">
           <ShieldAlert className="size-6" aria-hidden="true" />
         </div>
         <h1 className="font-display text-xl font-semibold tracking-tight text-foreground">
@@ -495,7 +507,7 @@ function AdminLayoutInner({
             onClick={() => void navigate({ to: '/admin' })}
             className="flex min-w-0 items-center gap-2.5 text-left"
           >
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary text-xs font-bold text-primary-foreground shadow-2xs">
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-[var(--radius-button)] bg-primary text-xs font-bold text-primary-foreground shadow-2xs">
               {brandInitials}
             </span>
             <div className="min-w-0">
@@ -503,11 +515,18 @@ function AdminLayoutInner({
                 {brandName}
               </span>
               {session.site?.brandName ? (
-                <span className="block truncate text-[10px] text-muted-foreground">{t('adminConsole')}</span>
+                <span className="block truncate text-[11px] text-muted-foreground">{t('adminConsole')}</span>
               ) : null}
             </div>
           </button>
         }
+        sidebarTop={
+          <SidebarSearchTrigger
+            label={t('quickJump')}
+            onClick={() => setCommandOpen(true)}
+          />
+        }
+        groupCollapseStorageKey="a7s:admin-sidebar-groups"
         groups={navGroups}
         activePath={pathname}
         onNavigate={href => navigateInternalHref(navigate, href)}
@@ -517,12 +536,12 @@ function AdminLayoutInner({
             {session.environment ? (
               <Badge
                 variant={session.environment === 'live' ? 'success' : 'warning'}
-                className="uppercase text-[10px]"
+                className="text-[11px] uppercase"
               >
                 {session.environment === 'live' ? (locale === 'zh' ? '正式环境' : 'LIVE') : (locale === 'zh' ? '测试环境' : 'TEST')}
               </Badge>
             ) : (
-              <Badge variant="outline" className="text-[10px]">
+              <Badge variant="outline" className="text-[11px]">
                 {t('readOnlyEnv')}
               </Badge>
             )}
@@ -557,17 +576,6 @@ function AdminLayoutInner({
           <>
             <Button
               type="button"
-              variant="outline"
-              size="sm"
-              className="h-8 gap-2 px-2.5 text-xs text-muted-foreground"
-              onClick={() => setCommandOpen(true)}
-            >
-              <Search className="size-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">{t('quickJump')}</span>
-              <kbd className="rounded bg-muted px-1 font-mono text-[10px]">⌘K</kbd>
-            </Button>
-            <Button
-              type="button"
               variant="ghost"
               size="sm"
               aria-label={t('switchLang')}
@@ -593,7 +601,7 @@ function AdminLayoutInner({
           </>
         }
         sidebarFooter={
-          <div className="flex items-center justify-between gap-2 rounded-xl bg-muted/45 px-2.5 py-2 ring-1 ring-foreground/6">
+          <div className="flex items-center justify-between gap-2 rounded-[var(--radius-card)] bg-muted/45 px-2.5 py-2 ring-1 ring-foreground/6">
             <div className="flex min-w-0 items-center gap-2">
               <span
                 aria-hidden="true"
@@ -606,13 +614,13 @@ function AdminLayoutInner({
               </span>
               <div className="min-w-0 leading-tight">
                 <div className="truncate text-xs font-medium text-foreground">{actorLabel}</div>
-                <div className="truncate text-[10px] text-muted-foreground">{actorRole}</div>
+                <div className="truncate text-[11px] text-muted-foreground">{actorRole}</div>
               </div>
             </div>
             <a
               href="/"
               title={t('visitSite')}
-              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-[var(--radius-button)] px-1.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             >
               <ExternalLink className="size-3.5" aria-hidden="true" />
             </a>

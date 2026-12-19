@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { KNOWN_LEGACY_HASHES } from './base-upgrade.mjs'
 import { planStarterUpgrade } from './upgrade.mjs'
 import {
@@ -21,7 +22,7 @@ import {
   measureClientHomeClosure,
 } from '../template/scripts/bundle-budget.mjs'
 
-const repoRoot = new URL('../', import.meta.url).pathname
+const repoRoot = fileURLToPath(new URL('../', import.meta.url))
 const v114 = 'fa50fe975dd556203b3d71c1d836d518ee42dbe5'
 const v114ServerHash = 'bbcb4588f1738221ca060ea77c794a4228da54c0f6d1b5b218484a5aaf953077'
 
@@ -407,5 +408,36 @@ test('real v1.1.4 snapshot upgrades to plan with zero conflicts and accurate new
       // Customized files are never listed as pure new files.
       assert.ok(!plan.newFiles.includes('starter.json'))
     }
+  }
+})
+
+test('historical v1.0.6, v1.0.7, and v1.2.0 snapshots upgrade via --plan with zero conflicts and accurate fast-forward classification', async t => {
+  const work = mkdtempSync(join(tmpdir(), 'upg-hist-test-'))
+  t.after(() => rmSync(work, { recursive: true, force: true }))
+
+  for (const [ver, rev] of [
+    ['1.0.6', '028afaf'],
+    ['1.0.7', 'c01e6bc'],
+    ['1.2.0', 'fc3a397'],
+  ]) {
+    const hasRev = spawnSync('git', ['-C', repoRoot, 'cat-file', '-e', `${rev}^{commit}`], { stdio: 'ignore' }).status === 0
+    if (!hasRev) continue
+    const tarPath = join(work, `${ver}.tar`)
+    const srcDir = join(work, `src-${ver}`)
+    mkdirSync(srcDir, { recursive: true })
+    execFileSync('git', ['-C', repoRoot, 'archive', '-o', tarPath, rev])
+    execFileSync('tar', ['-xf', tarPath, '-C', srcDir])
+
+    const appDir = join(work, `app-${ver}`)
+    execFileSync(process.execPath, [join(srcDir, 'scripts', 'create.mjs'), '--target', appDir, '--add', 'commerce'], {
+      stdio: 'pipe',
+    })
+    const cli = spawnSync(process.execPath, [join(repoRoot, 'scripts', 'upgrade.mjs'), '--target', appDir, '--plan'], {
+      encoding: 'utf8',
+    })
+    assert.equal(cli.status, 0, `v${ver} upgrade --plan must exit 0: ${cli.stderr}`)
+    const plan = JSON.parse(cli.stdout)
+    assert.deepEqual(plan.conflicts, [], `v${ver} unmodified commerce project must have 0 conflicts`)
+    assert.ok(plan.needsAgentMerge.length <= 10, `v${ver} unmodified files should fast-forward into autoUpgrade instead of flooding needsAgentMerge (got ${plan.needsAgentMerge.length})`)
   }
 })

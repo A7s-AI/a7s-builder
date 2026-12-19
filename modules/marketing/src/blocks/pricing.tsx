@@ -1,5 +1,6 @@
 import { Check } from 'lucide-react'
 import { useState } from 'react'
+import { ScrollReveal } from '../components/ui/scroll-reveal'
 import type { Locale } from '../i18n'
 import { cn } from '../lib/cn'
 import { publicHref } from '../locale-paths'
@@ -126,19 +127,20 @@ export function PricingBlock({
           </div>
         )}
 
-        <div
-          className={cn(
-            'mt-10 grid gap-6',
-            [derived.visibleOffers.subscription, derived.visibleOffers.credits, derived.visibleOffers.feature].filter(Boolean)
-              .length === 1
-              ? 'mx-auto max-w-md grid-cols-1'
-              : [derived.visibleOffers.subscription, derived.visibleOffers.credits, derived.visibleOffers.feature].filter(Boolean)
-                    .length === 2
-                ? 'mx-auto max-w-4xl md:grid-cols-2'
-                : 'lg:grid-cols-3',
-          )}
-        >
-          {derived.visibleOffers.subscription && subscriptionOffer && (
+        <ScrollReveal staggerIndex={1}>
+          <div
+            className={cn(
+              'mt-10 grid gap-6',
+              [derived.visibleOffers.subscription, derived.visibleOffers.credits, derived.visibleOffers.feature].filter(Boolean)
+                .length === 1
+                ? 'mx-auto max-w-md grid-cols-1'
+                : [derived.visibleOffers.subscription, derived.visibleOffers.credits, derived.visibleOffers.feature].filter(Boolean)
+                      .length === 2
+                  ? 'mx-auto max-w-4xl md:grid-cols-2'
+                  : 'lg:grid-cols-3',
+            )}
+          >
+            {derived.visibleOffers.subscription && subscriptionOffer && (
             <article
               className="relative flex flex-col bg-card p-7 text-card-foreground ring-1 ring-primary/25"
               style={{
@@ -284,7 +286,8 @@ export function PricingBlock({
               </a>
             </article>
           )}
-        </div>
+          </div>
+        </ScrollReveal>
 
         <p className="mt-8 text-center text-xs leading-relaxed text-muted-foreground">
           {liveCheckoutEnabled ? copy.commerceReadyNote : copy.commercePendingNote}

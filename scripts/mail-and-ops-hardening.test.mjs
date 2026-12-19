@@ -6,15 +6,21 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { fixture, seedIdentity } from '../modules/commerce/commerce/tests/fixture.ts'
 import { createOpsNotifyDispatcher, assertSafeOutboundUrl } from '../template/src/admin/ops-notify.ts'
-import { createAdminRuntimeConfigStore } from '../template/src/admin/settings-test.ts'
-import { sendMailWithFallback } from '../modules/commerce/src/commerce/mail/providers.ts'
+import { createAdminRuntimeConfigStore, runAdminSettingTest, AGENT_FORBIDDEN_SETTING_KEYS } from '../template/src/admin/settings-test.ts'
+import {
+  cloudflareRestMailProvider,
+  parseFromHeader,
+  resolveMailProvider,
+  sendMailWithFallback,
+} from '../modules/commerce/src/commerce/mail/providers.ts'
 
 const rootSrc = new URL('../template/src/', import.meta.url)
 const hooks = registerHooks({
   resolve(id, context, next) {
     const parent = context.parentURL ?? ''
     if (parent.includes('/modules/') && id.startsWith('../')) {
-      const candidate = new URL(id.slice(3), rootSrc)
+      const stripped = id.replace(/^(?:\.\.\/)+/, '')
+      const candidate = new URL(stripped, rootSrc)
       try {
         if (existsSync(fileURLToPath(candidate))) return { url: candidate.href, shortCircuit: true }
       } catch {
@@ -346,4 +352,172 @@ test('React Query private cache isolation cancels in-flight queries before remov
   assert.ok(cancelIdx > -1 && removeIdx > cancelIdx, 'account clearPrivateAccountQueries must await cancelQueries before removeQueries')
   const accountRoute = readFileSync(new URL('../modules/commerce/src/routes/account.tsx', import.meta.url), 'utf8')
   assert.ok(accountRoute.includes('viewKey(') && accountRoute.includes('clearPrivateForTransition'))
+})
+
+test('Cloudflare Email REST dual-mode driver validates accountId, parses From, rejects HTTP 200 success:false, and auto-falls back from native binding', async () => {
+  const validAccountId = '0123456789abcdef0123456789abcdef'
+
+  // 1. Display-name parsing & CRLF sanitization
+  assert.deepEqual(parseFromHeader('"Acme Studio" <noreply@example.test>'), {
+    address: 'noreply@example.test',
+    name: 'Acme Studio',
+  })
+  assert.deepEqual(parseFromHeader('noreply@example.test'), {
+    address: 'noreply@example.test',
+  })
+
+  // 2. Invalid accountId rejected fail-closed (no SSRF/path traversal)
+  assert.throws(
+    () => cloudflareRestMailProvider('../evil/path', 'cf_token_123'),
+    err => err?.code === 'mail_provider_misconfigured' && err?.status === 503,
+  )
+  assert.throws(
+    () => cloudflareRestMailProvider('not-32-hex-chars', 'cf_token_123'),
+    err => err?.code === 'mail_provider_misconfigured',
+  )
+
+  // 3. Valid REST send checks official Cloudflare endpoint, redirect:'error', and JSON payload schema
+  const calls = []
+  const okProvider = cloudflareRestMailProvider(validAccountId, 'cf_mail_token_ok', async (url, init) => {
+    calls.push({ url: String(url), init, body: JSON.parse(String(init.body)) })
+    return Response.json({ success: true, result: { message_id: 'msg_1' } })
+  })
+  await okProvider.send({
+    from: '"Acme Studio" <noreply@example.test>',
+    to: 'user@example.test',
+    subject: 'Verify email',
+    text: 'Hello',
+    html: '<p>Hello</p>',
+  })
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].url, `https://api.cloudflare.com/client/v4/accounts/${validAccountId}/email/sending/send`)
+  assert.equal(calls[0].init.redirect, 'error')
+  assert.equal(calls[0].init.headers.Authorization, 'Bearer cf_mail_token_ok')
+  assert.deepEqual(calls[0].body, {
+    from: { address: 'noreply@example.test', name: 'Acme Studio' },
+    to: { address: 'user@example.test' },
+    subject: 'Verify email',
+    text: 'Hello',
+    html: '<p>Hello</p>',
+  })
+
+  // 4. HTTP 200 with { success: false } MUST be treated as failure
+  const failBodyProvider = cloudflareRestMailProvider(validAccountId, 'cf_mail_token_ok', async () =>
+    Response.json({ success: false, errors: [{ code: 10000, message: 'Authentication error' }] }, { status: 200 }),
+  )
+  await assert.rejects(
+    () => failBodyProvider.send({ from: 'noreply@example.test', to: 'user@example.test', subject: 'Hi', text: 'Body' }),
+    err => err?.code === 'mail_unavailable' && err?.status === 503,
+  )
+
+  // 5. Dual-mode automatic fallback: COMMERCE_MAIL_PROVIDER='cloudflare' without native binding uses cloudflare_rest
+  const resolved = resolveMailProvider(
+    {
+      COMMERCE_MAIL_PROVIDER: 'cloudflare',
+      COMMERCE_EMAIL_FROM: 'noreply@example.test',
+      COMMERCE_CF_EMAIL_ACCOUNT_ID: validAccountId,
+      COMMERCE_CF_EMAIL_API_TOKEN: 'cf_mail_token_ok',
+    },
+    async () => Response.json({ success: true }),
+  )
+  assert.equal(resolved?.channel, 'cloudflare_rest')
+
+  // 6. sendMailWithFallback fails over from broken native binding to cloudflare_rest
+  let bindingAttempts = 0
+  let restCalls = 0
+  const fallbackRes = await sendMailWithFallback(
+    {
+      COMMERCE_MAIL_PROVIDER: 'cloudflare',
+      COMMERCE_EMAIL_FROM: 'noreply@example.test',
+      COMMERCE_EMAIL: {
+        async send() {
+          bindingAttempts += 1
+          throw new Error('binding transient error')
+        },
+      },
+      COMMERCE_CF_EMAIL_ACCOUNT_ID: validAccountId,
+      COMMERCE_CF_EMAIL_API_TOKEN: 'cf_mail_token_ok',
+    },
+    { from: 'noreply@example.test', to: 'buyer@example.test', subject: 'Hello', text: 'World' },
+    {
+      sleep: async () => {},
+      fetcher: async () => {
+        restCalls += 1
+        return Response.json({ success: true })
+      },
+    },
+  )
+  assert.equal(fallbackRes.delivered, true)
+  assert.equal(fallbackRes.channel, 'cloudflare_rest')
+  assert.equal(bindingAttempts, 3)
+  assert.equal(restCalls, 1)
+
+  // 7. Admin settings-test supports cloudflare_rest and cloudflare native->REST fallback + Agent lock
+  assert.ok(AGENT_FORBIDDEN_SETTING_KEYS.has('COMMERCE_CF_EMAIL_ACCOUNT_ID'))
+  assert.ok(AGENT_FORBIDDEN_SETTING_KEYS.has('COMMERCE_CF_EMAIL_API_TOKEN'))
+  const adminTestOk = await runAdminSettingTest(
+    {},
+    null,
+    {
+      testId: 'test.mail',
+      params: { to: 'owner@example.test' },
+      configOverrides: {
+        COMMERCE_MAIL_PROVIDER: 'cloudflare',
+        COMMERCE_EMAIL_FROM: 'Acme <noreply@example.test>',
+        COMMERCE_CF_EMAIL_ACCOUNT_ID: validAccountId,
+        COMMERCE_CF_EMAIL_API_TOKEN: 'cf_secret_tok',
+      },
+    },
+    async () => Response.json({ success: true }),
+  )
+  assert.equal(adminTestOk.ok, true)
+  assert.equal(adminTestOk.details?.transport, 'cloudflare_rest')
+
+  const adminTestReject = await runAdminSettingTest(
+    {},
+    null,
+    {
+      testId: 'test.mail',
+      params: { to: 'owner@example.test' },
+      configOverrides: {
+        COMMERCE_MAIL_PROVIDER: 'cloudflare_rest',
+        COMMERCE_EMAIL_FROM: 'noreply@example.test',
+        COMMERCE_CF_EMAIL_ACCOUNT_ID: validAccountId,
+        COMMERCE_CF_EMAIL_API_TOKEN: 'cf_secret_tok',
+      },
+    },
+    async () => Response.json({ success: false }, { status: 200 }),
+  )
+  assert.equal(adminTestReject.ok, false)
+
+  // 8. smtp_relay blocks private/reserved hosts (matching ops-notify SSRF rules), while keeping test loopback allowed.
+  for (const blocked of [
+    'https://127.0.0.1/send',
+    'https://169.254.169.254/latest',
+    'https://[::ffff:169.254.169.254]/send',
+    'https://[64:ff9b::10.0.0.1]/send',
+    'https://[2002:7f00:1::]/send',
+    'https://localhost./send',
+    'https://relay.local/send',
+    'https://relay.internal/send',
+  ]) {
+    assert.throws(
+      () => resolveMailProvider({
+        COMMERCE_MAIL_PROVIDER: 'smtp_relay',
+        COMMERCE_EMAIL_FROM: 'noreply@example.test',
+        COMMERCE_SMTP_RELAY_URL: blocked,
+      }),
+      /mail_provider_misconfigured/,
+      `expected SSRF block for ${blocked}`,
+    )
+  }
+  assert.equal(
+    resolveMailProvider({
+      COMMERCE_MODE: 'test',
+      COMMERCE_MAIL_PROVIDER: 'smtp_relay',
+      COMMERCE_EMAIL_FROM: 'noreply@example.test',
+      COMMERCE_SMTP_RELAY_URL: 'http://127.0.0.1:8080/send',
+    })?.channel,
+    'smtp_relay',
+  )
 })

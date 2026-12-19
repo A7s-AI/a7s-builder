@@ -7,6 +7,7 @@ import {
   ExternalLink,
   Laptop,
   Loader2,
+  Lock,
   Shield,
   Trash2,
 } from 'lucide-react'
@@ -29,6 +30,7 @@ function AccountSecurityPage() {
     service,
     dashboard,
     local,
+    readOnlyViewAs,
     request,
     logout,
     notifyChanged,
@@ -220,8 +222,17 @@ function AccountSecurityPage() {
                     onChange={event => setLinkEmail(event.target.value)}
                   />
                 </div>
-                <Button type="submit" variant="outline" disabled={busyAction === 'link-google'}>
-                  {busyAction === 'link-google' ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+                <Button
+                  type="submit"
+                  variant="outline"
+                  disabled={busyAction === 'link-google' || readOnlyViewAs}
+                  title={readOnlyViewAs ? words.viewAsReadOnlyTooltip : undefined}
+                >
+                  {busyAction === 'link-google' ? (
+                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                  ) : readOnlyViewAs ? (
+                    <Lock className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />
+                  ) : null}
                   <span>{words.linkGoogle}</span>
                 </Button>
               </form>
@@ -300,8 +311,16 @@ function AccountSecurityPage() {
                 </div>
               </div>
 
-              <Button type="submit" disabled={busyAction === 'password' || !strong}>
-                {busyAction === 'password' ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+              <Button
+                type="submit"
+                disabled={busyAction === 'password' || !strong || readOnlyViewAs}
+                title={readOnlyViewAs ? words.viewAsReadOnlyTooltip : undefined}
+              >
+                {busyAction === 'password' ? (
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                ) : readOnlyViewAs ? (
+                  <Lock className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />
+                ) : null}
                 <span>{hasPassword ? words.changePassword : ui.setPasswordCta}</span>
               </Button>
             </form>
@@ -338,11 +357,14 @@ function AccountSecurityPage() {
                   type="button"
                   size="sm"
                   variant="outline"
-                  disabled={Boolean(busyAction)}
+                  disabled={Boolean(busyAction) || readOnlyViewAs}
+                  title={readOnlyViewAs ? words.viewAsReadOnlyTooltip : undefined}
                   onClick={() => void handleRevokeSession(session.id)}
                 >
                   {busyAction === `revoke-${session.id}` ? (
                     <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                  ) : readOnlyViewAs ? (
+                    <Lock className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />
                   ) : null}
                   <span>{words.revoke}</span>
                 </Button>
@@ -384,9 +406,11 @@ function AccountSecurityPage() {
                         type="button"
                         size="sm"
                         variant="outline"
-                        disabled={Boolean(busyAction)}
+                        disabled={Boolean(busyAction) || readOnlyViewAs}
+                        title={readOnlyViewAs ? words.viewAsReadOnlyTooltip : undefined}
                         onClick={() => void openPortal(order.id)}
                       >
+                        {readOnlyViewAs ? <Lock className="size-3 shrink-0 opacity-75" aria-hidden="true" /> : null}
                         <span>{copy.manage}</span>
                         <ExternalLink className="size-3" aria-hidden="true" />
                       </Button>
@@ -408,9 +432,14 @@ function AccountSecurityPage() {
               <Button
                 type="submit"
                 variant="destructive"
-                disabled={busyAction === 'delete' || deleteConfirm !== 'DELETE' || hasTeams || hasBlockingSubs}
+                disabled={busyAction === 'delete' || deleteConfirm !== 'DELETE' || hasTeams || hasBlockingSubs || readOnlyViewAs}
+                title={readOnlyViewAs ? words.viewAsReadOnlyTooltip : undefined}
               >
-                {busyAction === 'delete' ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+                {busyAction === 'delete' ? (
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                ) : readOnlyViewAs ? (
+                  <Lock className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />
+                ) : null}
                 <span>{words.deleteAccount}</span>
               </Button>
             </form>

@@ -403,13 +403,23 @@ export function AgentsTab() {
                   onClick={() => setSelectedAgentId(agent.id)}
                   className={
                     selected
-                      ? 'flex w-full flex-col gap-2 rounded-xl bg-card p-3.5 text-left ring-2 ring-ring shadow-xs transition-shadow'
-                      : 'flex w-full flex-col gap-2 rounded-xl bg-card/75 p-3.5 text-left ring-1 ring-foreground/8 hover:bg-card transition-colors'
+                      ? 'flex w-full flex-col gap-2 rounded-[var(--radius-card)] bg-card p-3.5 text-left ring-2 ring-ring shadow-xs transition-shadow'
+                      : 'flex w-full flex-col gap-2 rounded-[var(--radius-card)] bg-card/75 p-3.5 text-left ring-1 ring-foreground/8 hover:bg-card transition-colors'
                   }
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                        <span
+                          aria-hidden="true"
+                          className={
+                            disabled
+                              ? 'size-1.5 shrink-0 rounded-full bg-muted-foreground/40'
+                              : agent.policy.readOnlyMode
+                                ? 'size-1.5 shrink-0 rounded-full bg-warning'
+                                : 'size-1.5 shrink-0 rounded-full bg-success'
+                          }
+                        />
                         <Bot className="size-3.5 shrink-0 text-primary-ink" aria-hidden="true" />
                         <span className="truncate">{agent.name}</span>
                       </div>
@@ -417,17 +427,19 @@ export function AgentsTab() {
                         <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{agent.description}</p>
                       ) : null}
                     </div>
-                    <Badge variant={disabled ? 'outline' : 'secondary'} className="shrink-0 text-[10px]">
+                    <Badge variant={disabled ? 'outline' : 'secondary'} className="shrink-0 text-[11px]">
                       {disabled ? (zh ? '已停用' : 'Disabled') : agent.policy.readOnlyMode ? (zh ? '只读' : 'Read-Only') : (zh ? '生效中' : 'Active')}
                     </Badge>
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground tabular-nums">
-                    <span>{agent.capabilities.length} {zh ? '项权限' : 'caps'}</span>
-                    <span>{agent.activeKeyCount} {zh ? '把活跃密钥' : 'active keys'}</span>
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-muted-foreground tabular-nums">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <span>{agent.capabilities.length} {zh ? '项权限' : 'caps'}</span>
+                      <span>{agent.activeKeyCount} {zh ? '把活跃密钥' : 'active keys'}</span>
+                    </div>
                     {agent.pendingApprovalCount > 0 ? (
-                      <span className="font-medium text-warning-ink">
-                        {agent.pendingApprovalCount} {zh ? '条待审批' : 'pending'}
-                      </span>
+                      <Badge variant="warning" className="h-4 px-1.5 text-[11px] leading-none tabular-nums">
+                        {agent.pendingApprovalCount} {zh ? '待审批' : 'pending'}
+                      </Badge>
                     ) : null}
                   </div>
                 </button>

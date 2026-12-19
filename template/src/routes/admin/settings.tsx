@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   BarChart3,
   Bell,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Cpu,
@@ -12,16 +13,19 @@ import {
   FlaskConical,
   KeyRound,
   LifeBuoy,
+  Lock,
   Mail,
   Palette,
   Plus,
   Save,
   Settings2,
+  ShieldAlert,
+  ShieldCheck,
   Sliders,
   Sparkles,
   Trash2,
 } from 'lucide-react'
-import { useCallback, useMemo, useState, type ComponentType } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ComponentType } from 'react'
 import { toast } from 'sonner'
 import { CUSTOM_KV_KEY_RE } from '../../admin/settings-registry'
 import type { SettingTestResult, SettingsSnapshot } from '../../admin/settings-test'
@@ -73,6 +77,90 @@ const GROUP_ICONS: Readonly<Record<string, ComponentType<{ className?: string }>
   support_widget: LifeBuoy,
   ops_notify: Bell,
   custom_kv: Sliders,
+}
+
+type GroupConfigTone = 'ready' | 'attention' | 'optional'
+
+const STATUS_DOT_GROUPS = new Set([
+  'analytics',
+  'auth',
+  'payments',
+  'mail',
+  'storage_ai',
+  'support_widget',
+  'ops_notify',
+])
+
+function resolveGroupConfigTone(
+  groupId: string,
+  data: SettingsSnapshot,
+  val: (key: string) => string,
+): GroupConfigTone | null {
+  if (!STATUS_DOT_GROUPS.has(groupId)) return null
+  const nonEmpty = (key: string) => val(key).trim().length > 0 && data.values[key]?.corrupted !== true
+
+  if (groupId === 'analytics') {
+    if (val('A7S_ENABLED') !== 'true') return 'optional'
+    return nonEmpty('A7S_SITE_KEY') && nonEmpty('A7S_DOMAIN') ? 'ready' : 'attention'
+  }
+  if (groupId === 'auth') {
+    const bonusNoTurnstile = val('SIGNUP_BONUS_ENABLED') === 'true' && !data.infraStatus.turnstileSecretConfigured
+    const partialGoogle =
+      (nonEmpty('COMMERCE_GOOGLE_ID') && !nonEmpty('COMMERCE_GOOGLE_SECRET')) ||
+      (!nonEmpty('COMMERCE_GOOGLE_ID') && nonEmpty('COMMERCE_GOOGLE_SECRET'))
+    if (bonusNoTurnstile || partialGoogle) return 'attention'
+    if (
+      val('COMMERCE_PASSWORD_AUTH') === 'true' ||
+      (nonEmpty('COMMERCE_GOOGLE_ID') && nonEmpty('COMMERCE_GOOGLE_SECRET')) ||
+      data.infraStatus.turnstileSecretConfigured
+    ) {
+      return 'ready'
+    }
+    return 'optional'
+  }
+  if (groupId === 'payments') {
+    const channels = [
+      { on: val('WAFFO_ENABLED') === 'true', ok: nonEmpty('WAFFO_MERCHANT_ID') && nonEmpty('WAFFO_STORE_ID') && nonEmpty('WAFFO_PRIVATE_KEY') },
+      { on: val('DODO_ENABLED') === 'true', ok: nonEmpty('DODO_API_KEY') && nonEmpty('DODO_WEBHOOK_SECRET') && nonEmpty('DODO_BUSINESS_ID') },
+      { on: val('STRIPE_ENABLED') === 'true', ok: nonEmpty('STRIPE_SECRET_KEY') && nonEmpty('STRIPE_WEBHOOK_SECRET') },
+    ]
+    const active = channels.filter(c => c.on)
+    if (active.length === 0) return 'optional'
+    return active.every(c => c.ok) ? 'ready' : 'attention'
+  }
+  if (groupId === 'mail') {
+    const provider = val('COMMERCE_MAIL_PROVIDER') || 'cloudflare'
+    const restReady = /^[a-f0-9]{32}$/i.test(val('COMMERCE_CF_EMAIL_ACCOUNT_ID').trim()) && nonEmpty('COMMERCE_CF_EMAIL_API_TOKEN')
+    if (provider === 'resend') return nonEmpty('COMMERCE_RESEND_API_KEY') ? 'ready' : 'attention'
+    if (provider === 'smtp_relay') return nonEmpty('COMMERCE_SMTP_RELAY_URL') ? 'ready' : 'attention'
+    if (provider === 'cloudflare_rest') return restReady ? 'ready' : 'attention'
+    if (data.infraStatus.cloudflareMailBinding || restReady) return 'ready'
+    return nonEmpty('COMMERCE_EMAIL_FROM') ? 'attention' : 'optional'
+  }
+  if (groupId === 'storage_ai') {
+    const hasAi = nonEmpty('BF16_API_KEY') || nonEmpty('OPENROUTER_API_KEY') || nonEmpty('EVOLINK_API_KEY')
+    if (val('MEDIA_LIVE') === 'true' && !hasAi) return 'attention'
+    if (data.infraStatus.r2Connected || hasAi) return 'ready'
+    return 'optional'
+  }
+  if (groupId === 'support_widget') {
+    const chat = val('SUPPORT_CHAT_PROVIDER')
+    if (chat === 'crisp' && !nonEmpty('CRISP_WEBSITE_ID')) return 'attention'
+    if (chat === 'tawk' && !nonEmpty('TAWK_PROPERTY_ID')) return 'attention'
+    if (val('SUPPORT_TICKETS_ENABLED') === 'true' || chat === 'crisp' || chat === 'tawk') return 'ready'
+    return 'optional'
+  }
+  if (groupId === 'ops_notify') {
+    if (val('OPS_NOTIFY_ENABLED') !== 'true') return 'optional'
+    const hasChannel =
+      nonEmpty('OPS_NOTIFY_TELEGRAM_BOT_TOKEN') ||
+      nonEmpty('OPS_NOTIFY_FEISHU_WEBHOOK_URL') ||
+      nonEmpty('OPS_NOTIFY_WECOM_WEBHOOK_URL') ||
+      nonEmpty('OPS_NOTIFY_DISCORD_WEBHOOK_URL') ||
+      nonEmpty('OPS_NOTIFY_WEBHOOK_URL')
+    return hasChannel ? 'ready' : 'attention'
+  }
+  return null
 }
 
 interface OwnerGuideContent {
@@ -154,6 +242,45 @@ function matchesShowWhen(
   return true
 }
 
+const CF_ACCOUNT_ID_HEX_RE = /^[a-f0-9]{32}$/i
+
+type CloudflareMailTransportMode = 'native_binding' | 'rest_api' | 'rest_api_fallback' | 'not_configured' | 'other'
+
+function resolveCloudflareMailTransport(args: {
+  provider: string
+  nativeBinding: boolean
+  accountId: string
+  tokenReady: boolean
+}): CloudflareMailTransportMode {
+  const normalized = (args.provider || 'cloudflare').trim().toLowerCase()
+  const restReady = CF_ACCOUNT_ID_HEX_RE.test(args.accountId.trim()) && args.tokenReady
+  if (normalized === 'cloudflare_rest') {
+    return restReady ? 'rest_api' : 'not_configured'
+  }
+  if (normalized === 'cloudflare') {
+    if (args.nativeBinding) return 'native_binding'
+    if (restReady) return 'rest_api_fallback'
+    return 'not_configured'
+  }
+  return 'other'
+}
+
+interface EmailNormalizePreviewResponse {
+  readonly valid: boolean
+  readonly error?: string
+  readonly deliveryEmail: string | null
+  readonly canonicalEmail: string | null
+  readonly domain: string | null
+  readonly canonicalDomain: string | null
+  readonly isDisposable: boolean
+  readonly blockedForBonus: boolean
+  readonly bonusReason: string | null
+  readonly foldedGoogle: boolean
+  readonly strippedPlusTag: boolean
+  readonly aliasNormalizationEnabled: boolean
+  readonly signupBonusEnabled: boolean
+}
+
 function AdminSettingsPage() {
   const queryClient = useQueryClient()
   const { session, refreshSession } = useAdminSession()
@@ -162,6 +289,11 @@ function AdminSettingsPage() {
   const zh = locale === 'zh'
   const canWrite = hasAdminCapability(session, 'admin.settings.write')
   const canTest = hasAdminCapability(session, 'admin.settings.test')
+  const isOwnerPrincipal =
+    session.principal.isEnvOwner ||
+    session.principal.kind === 'human_owner' ||
+    session.principal.roles.includes('super_admin') ||
+    session.principal.capabilities.includes('*')
 
   const searchStr = useRouterState({ select: state => state.location.searchStr })
   const urlGroup = new URLSearchParams(searchStr).get('group')?.trim() || ''
@@ -186,6 +318,12 @@ function AdminSettingsPage() {
   // 8-language mail sandbox preview state
   const [mailPreviewKind, setMailPreviewKind] = useState<MailPreviewKind>('login')
   const [mailPreviewLocale, setMailPreviewLocale] = useState<MailPreviewLocale>(locale === 'zh' ? 'zh' : 'en')
+
+  // Interactive email normalization live tester (auth group)
+  const [normTestEmail, setNormTestEmail] = useState('A.lice+promo@googlemail.com')
+  const [normTestResult, setNormTestResult] = useState<EmailNormalizePreviewResponse | null>(null)
+  const [normTestLoading, setNormTestLoading] = useState(false)
+  const [normTestError, setNormTestError] = useState<string | null>(null)
 
   const settingsQuery = useQuery({
     queryKey: ['admin-settings', session.principal.actorId],
@@ -262,7 +400,27 @@ function AdminSettingsPage() {
       items.push({ label: zh ? '域名' : 'Domain', value: effectiveValue('A7S_DOMAIN') || (zh ? '未设置' : '(unset)') })
       items.push({ label: zh ? '站点 ID' : 'Site ID', value: effectiveValue('A7S_SITE_ID') || (zh ? '未设置' : '(unset)') })
     } else if (activeTestSpec.id === 'test.mail') {
-      items.push({ label: zh ? '发信通道' : 'Provider', value: effectiveValue('COMMERCE_MAIL_PROVIDER') || 'cloudflare' })
+      const mailProvider = effectiveValue('COMMERCE_MAIL_PROVIDER') || 'cloudflare'
+      const cfMode = resolveCloudflareMailTransport({
+        provider: mailProvider,
+        nativeBinding: data.infraStatus.cloudflareMailBinding,
+        accountId: effectiveValue('COMMERCE_CF_EMAIL_ACCOUNT_ID'),
+        tokenReady:
+          Boolean(effectiveValue('COMMERCE_CF_EMAIL_API_TOKEN').trim()) &&
+          data.values.COMMERCE_CF_EMAIL_API_TOKEN?.corrupted !== true,
+      })
+      items.push({ label: zh ? '发信通道' : 'Provider', value: mailProvider })
+      if (cfMode !== 'other') {
+        const modeLabel =
+          cfMode === 'native_binding'
+            ? (zh ? '原生 Binding' : 'Native Binding')
+            : cfMode === 'rest_api'
+              ? 'REST API'
+              : cfMode === 'rest_api_fallback'
+                ? (zh ? 'REST API（自动回退）' : 'REST API (Auto Fallback)')
+                : (zh ? '未配置' : 'Not Configured')
+        items.push({ label: zh ? 'Cloudflare 传输模式' : 'CF Transport', value: modeLabel })
+      }
       items.push({ label: zh ? '发件人' : 'From', value: effectiveValue('COMMERCE_EMAIL_FROM') || (zh ? '未设置' : '(unset)') })
     } else if (activeTestSpec.id === 'test.storage_ai') {
       items.push({ label: zh ? '文本模型供应商' : 'Text LLM', value: effectiveValue('MEDIA_TEXT_PROVIDER') || 'bf16' })
@@ -313,6 +471,46 @@ function AdminSettingsPage() {
   ])
 
   const mailPreview = serverMailPreviewQuery.data ?? localMailPreview
+
+  const draftBlockedDomains = effectiveValue('AUTH_BLOCKED_EMAIL_DOMAINS')
+  useEffect(() => {
+    if (currentGroup?.id !== 'auth' || !data) return
+    const trimmed = normTestEmail.trim()
+    if (!trimmed) {
+      setNormTestResult(null)
+      setNormTestError(null)
+      setNormTestLoading(false)
+      return
+    }
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      setNormTestLoading(true)
+      setNormTestError(null)
+      adminFetch<EmailNormalizePreviewResponse>('/api/admin/settings/email-normalize-preview', {
+        method: 'POST',
+        body: {
+          email: trimmed,
+          ...(draftBlockedDomains.trim() ? { blockedDomains: draftBlockedDomains.trim() } : {}),
+        },
+      })
+        .then(res => {
+          if (!cancelled) setNormTestResult(res)
+        })
+        .catch(err => {
+          if (!cancelled) {
+            setNormTestResult(null)
+            setNormTestError(err instanceof Error ? err.message : (zh ? '预览失败' : 'Preview failed'))
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setNormTestLoading(false)
+        })
+    }, 240)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [currentGroup?.id, data, normTestEmail, draftBlockedDomains, zh])
 
   function updateDraft(key: string, value: string | null) {
     setDraftValues(prev => ({ ...prev, [key]: value }))
@@ -376,6 +574,9 @@ function AdminSettingsPage() {
         ? settingValue('WAFFO_ENABLED') !== 'true' &&
           (settingValue('DODO_ENABLED') === 'true' || settingValue('STRIPE_ENABLED') === 'true')
         : false
+  const ownerOnlyKeySet = new Set(data.ownerOnlyKeys ?? [])
+  const paymentEnv = session.environment ?? (settingValue('COMMERCE_MODE') === 'live' ? 'live' : 'test')
+
   const envSourcedCount = Object.values(data.values).filter(e => e.source === 'env').length
 
   const isGuideCollapsed = currentGroup
@@ -451,20 +652,27 @@ function AdminSettingsPage() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:items-start">
         <nav
           aria-label={zh ? '配置分组' : 'Settings groups'}
-          className="flex gap-1.5 overflow-x-auto pb-1 lg:sticky lg:top-20 lg:flex-col lg:overflow-visible lg:pb-0"
+          className="flex gap-1.5 overflow-x-auto pb-1 lg:sticky lg:top-[calc(5rem+var(--top-banner-h,0px))] lg:flex-col lg:overflow-visible lg:pb-0"
         >
           {groups.map(group => {
             const active = currentGroup?.id === group.id
             const Icon = GROUP_ICONS[group.id] ?? Settings2
             const groupDirty = dirtyCountByGroup.get(group.id) ?? 0
             const label = localizeSettingGroupLabel(group.id, group.label, locale)
+            const tone = resolveGroupConfigTone(group.id, data, effectiveValue)
+            const toneLabel =
+              tone === 'ready'
+                ? (zh ? '已配置' : 'Configured')
+                : tone === 'attention'
+                  ? (zh ? '待补全' : 'Needs attention')
+                  : (zh ? '可选/未配置' : 'Optional / unconfigured')
             return (
               <button
                 key={group.id}
                 type="button"
                 onClick={() => selectGroup(group.id)}
                 className={cn(
-                  'flex shrink-0 items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors lg:w-full',
+                  'flex shrink-0 items-center justify-between gap-2 rounded-[var(--radius-button)] px-3 py-2 text-left text-xs font-medium transition-colors lg:w-full',
                   active
                     ? 'bg-sidebar-accent text-sidebar-accent-foreground shadow-2xs ring-1 ring-inset ring-foreground/10'
                     : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground',
@@ -475,9 +683,27 @@ function AdminSettingsPage() {
                   <span className="truncate">{label}</span>
                 </span>
                 {groupDirty > 0 ? (
-                  <Badge variant="warning" className="h-4 min-w-4 justify-center px-1 text-[10px]">
+                  <Badge variant="warning" className="h-4 min-w-4 justify-center px-1 text-[11px] leading-none">
                     {groupDirty}
                   </Badge>
+                ) : tone ? (
+                  <span
+                    title={toneLabel}
+                    className="inline-flex shrink-0 items-center"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        'size-1.5 rounded-full',
+                        tone === 'ready'
+                          ? 'bg-success'
+                          : tone === 'attention'
+                            ? 'bg-warning'
+                            : 'bg-muted-foreground/35',
+                      )}
+                    />
+                    <span className="sr-only">{toneLabel}</span>
+                  </span>
                 ) : null}
               </button>
             )
@@ -574,6 +800,70 @@ function AdminSettingsPage() {
               />
             ) : null}
 
+            {/* Active Cloudflare Email transport mode indicator */}
+            {currentGroup.id === 'mail' ? (() => {
+              const mailProvider = effectiveValue('COMMERCE_MAIL_PROVIDER') || 'cloudflare'
+              const tokenReady =
+                Boolean(effectiveValue('COMMERCE_CF_EMAIL_API_TOKEN').trim()) &&
+                data.values.COMMERCE_CF_EMAIL_API_TOKEN?.corrupted !== true
+              const cfMode = resolveCloudflareMailTransport({
+                provider: mailProvider,
+                nativeBinding: data.infraStatus.cloudflareMailBinding,
+                accountId: effectiveValue('COMMERCE_CF_EMAIL_ACCOUNT_ID'),
+                tokenReady,
+              })
+              if (cfMode === 'other') return null
+              const modeBadgeVariant =
+                cfMode === 'native_binding'
+                  ? 'success'
+                  : cfMode === 'rest_api' || cfMode === 'rest_api_fallback'
+                    ? 'info'
+                    : 'warning'
+              const modeLabel =
+                cfMode === 'native_binding'
+                  ? (zh ? 'Native Binding（原生绑定）' : 'Native Binding')
+                  : cfMode === 'rest_api'
+                    ? 'REST API'
+                    : cfMode === 'rest_api_fallback'
+                      ? (zh ? 'REST API（自动回退）' : 'REST API (Auto Fallback)')
+                      : (zh ? 'Not Configured（未配置）' : 'Not Configured')
+              const modeDesc =
+                cfMode === 'native_binding'
+                  ? (zh
+                      ? '当前通过 Worker 原生 COMMERCE_EMAIL 绑定直连发信；如后续移除绑定且填好 REST 凭证，将自动无缝回退至 REST API。'
+                      : 'Dispatching directly through the attached Worker COMMERCE_EMAIL native binding; REST credentials act as automatic fallback.')
+                  : cfMode === 'rest_api'
+                    ? (zh
+                        ? '当前通过官方 Cloudflare Email Sending REST API 发信（请使用仅授予 Account Email Sending: Edit 权限的最小权限令牌）。'
+                        : 'Dispatching via the official Cloudflare Email Sending REST API. Use a least-privilege token scoped only to Email Sending: Edit.')
+                    : cfMode === 'rest_api_fallback'
+                      ? (zh
+                          ? '未检测到原生 COMMERCE_EMAIL 绑定，已自动切换至 Cloudflare Email REST API 模式发送邮件。'
+                          : 'No native COMMERCE_EMAIL binding is attached; automatically falling back to the Cloudflare Email REST API.')
+                      : (zh
+                          ? '当前未检测到原生 COMMERCE_EMAIL 绑定，且尚未填齐 32 位 Account ID 与最小权限 API Token。'
+                          : 'Neither a native COMMERCE_EMAIL binding nor complete REST credentials (32-hex Account ID + API token) are configured.')
+              return (
+                <div className="flex flex-col gap-2 rounded-[var(--radius-card)] bg-muted/35 px-4 py-3 text-xs ring-1 ring-foreground/8 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2 font-medium text-foreground">
+                      <span>{zh ? '当前 Cloudflare 邮件传输模式' : 'Active Cloudflare Email Transport'}</span>
+                      <Badge variant={modeBadgeVariant}>{modeLabel}</Badge>
+                    </div>
+                    <p className="text-[11px] leading-relaxed text-muted-foreground">{modeDesc}</p>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                    <Badge variant={data.infraStatus.cloudflareMailBinding ? 'success' : 'secondary'} className="text-[10px]">
+                      {zh ? '原生绑定' : 'Binding'}: {data.infraStatus.cloudflareMailBinding ? (zh ? '已挂载' : 'Attached') : (zh ? '未挂载' : 'Unbound')}
+                    </Badge>
+                    <Badge variant={CF_ACCOUNT_ID_HEX_RE.test(effectiveValue('COMMERCE_CF_EMAIL_ACCOUNT_ID').trim()) && tokenReady ? 'info' : 'secondary'} className="text-[10px]">
+                      REST: {CF_ACCOUNT_ID_HEX_RE.test(effectiveValue('COMMERCE_CF_EMAIL_ACCOUNT_ID').trim()) && tokenReady ? (zh ? '就绪' : 'Ready') : (zh ? '未就绪' : 'Incomplete')}
+                    </Badge>
+                  </div>
+                </div>
+              )
+            })() : null}
+
             <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
               {currentGroup.fields
                 .filter(field => {
@@ -590,12 +880,184 @@ function AdminSettingsPage() {
                     draftValue={draftValues[field.key]}
                     canPersist={data.canPersist && canWrite}
                     hasMasterSecret={data.hasMasterSecret}
+                    ownerOnlyLocked={!isOwnerPrincipal && ownerOnlyKeySet.has(field.key)}
                     requiredByEndpointKey={requiredSecretMap.get(field.key) ?? null}
                     locale={locale}
                     onChange={updateDraft}
                   />
                 ))}
             </div>
+
+            {/* Risk Guardrail Health Card & Live Email Normalization Tester under Auth Group */}
+            {currentGroup.id === 'auth' ? (() => {
+              const bonusEnabled = effectiveValue('SIGNUP_BONUS_ENABLED').toLowerCase() === 'true'
+              const aliasNormEnabled = effectiveValue('EMAIL_ALIAS_NORMALIZATION_ENABLED').toLowerCase() !== 'false'
+              const rawCredits = Number.parseInt(effectiveValue('SIGNUP_BONUS_CREDITS') || '20', 10)
+              const rawDailyCap = Number.parseInt(effectiveValue('SIGNUP_BONUS_DAILY_CAP') || '200', 10)
+              const bonusCredits = Number.isFinite(rawCredits) && rawCredits >= 0 ? rawCredits : 20
+              const bonusDailyCap = Number.isFinite(rawDailyCap) && rawDailyCap >= 0 ? rawDailyCap : 200
+              const maxDailyExposure = bonusCredits * bonusDailyCap
+              const missingTurnstileWarning = bonusEnabled && !data.infraStatus.turnstileSecretConfigured
+              return (
+                <Card>
+                  <CardHeader className="pb-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <CardTitle className="flex items-center gap-2 text-sm">
+                        {missingTurnstileWarning ? (
+                          <ShieldAlert className="size-4 text-warning-ink" aria-hidden="true" />
+                        ) : (
+                          <ShieldCheck className="size-4 text-success-ink" aria-hidden="true" />
+                        )}
+                        {zh ? '风控护栏健康卡与邮箱归一化试测' : 'Risk Guardrail Health & Email Normalization Tester'}
+                      </CardTitle>
+                      {!canWrite ? (
+                        <Badge variant="outline" className="gap-1 text-[10px]">
+                          <Lock className="size-3" aria-hidden="true" />
+                          {zh ? '只读权限' : 'Read-Only'}
+                        </Badge>
+                      ) : null}
+                    </div>
+                    <CardDescription className="text-xs leading-relaxed">
+                      {zh
+                        ? '随未保存草稿实时测算新人礼遇单日最大积分敞口，并预览白名单邮箱归一化与一次性域名拦截判定（零副作用、不发邮件）。'
+                        : 'Live preview of welcome bonus exposure and whitelist email canonicalization + disposable-domain bonus checks without sending mail.'}
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    {missingTurnstileWarning ? (
+                      <div
+                        role="alert"
+                        className="flex items-start gap-2.5 rounded-[var(--radius-card)] bg-warning/14 px-3.5 py-2.5 text-xs text-foreground ring-1 ring-warning/35"
+                      >
+                        <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning-ink" aria-hidden="true" />
+                        <div className="space-y-0.5">
+                          <div className="font-semibold text-warning-ink">
+                            {zh ? '已开启新人礼遇，但尚未配置 Cloudflare Turnstile' : 'Signup bonus is enabled without Cloudflare Turnstile'}
+                          </div>
+                          <p className="text-[11px] leading-relaxed text-muted-foreground">
+                            {zh
+                              ? '强烈建议先在环境变量中绑定 TURNSTILE_SECRET_KEY 与 TURNSTILE_HOSTNAMES 并填写 TURNSTILE_SITE_KEY，以防止自动化批量注册套取体验积分。'
+                              : 'Configure TURNSTILE_SECRET_KEY, TURNSTILE_HOSTNAMES, and TURNSTILE_SITE_KEY before enabling public welcome bonuses to deter automated abuse.'}
+                          </p>
+                        </div>
+                      </div>
+                    ) : null}
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      <div className="rounded-[var(--radius-card)] bg-muted/35 p-3 ring-1 ring-foreground/8">
+                        <div className="text-[11px] text-muted-foreground">
+                          {zh ? '单日最大礼遇敞口（UTC）' : 'Max Daily Bonus Exposure (UTC)'}
+                        </div>
+                        <div className="mt-1 font-display text-xl font-semibold text-foreground tabular-nums">
+                          {bonusEnabled
+                            ? bonusDailyCap === 0
+                              ? (zh ? '无上限' : 'Uncapped')
+                              : maxDailyExposure.toLocaleString()
+                            : '0'}
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
+                          {bonusEnabled
+                            ? bonusDailyCap === 0
+                              ? (zh ? '建议设置正整数每日熔断阀' : 'Set a positive daily cap for safety')
+                              : `${bonusCredits.toLocaleString()} × ${bonusDailyCap.toLocaleString()} ${zh ? '积分/天' : 'credits/day'}`
+                            : (zh ? '新人礼遇当前已关闭' : 'Welcome bonus currently disabled')}
+                        </div>
+                      </div>
+
+                      <div className="rounded-[var(--radius-card)] bg-muted/35 p-3 ring-1 ring-foreground/8">
+                        <div className="text-[11px] text-muted-foreground">
+                          {zh ? 'Turnstile 人机校验' : 'Cloudflare Turnstile'}
+                        </div>
+                        <div className="mt-1.5">
+                          <Badge variant={data.infraStatus.turnstileSecretConfigured ? 'success' : bonusEnabled ? 'warning' : 'secondary'}>
+                            {data.infraStatus.turnstileSecretConfigured
+                              ? (zh ? '已配置' : 'Configured')
+                              : (zh ? '未配置' : 'Not Configured')}
+                          </Badge>
+                        </div>
+                        <div className="mt-1 text-[11px] text-muted-foreground">
+                          {zh ? '守护登录、注册与魔法链接' : 'Protects sign-up, login & magic links'}
+                        </div>
+                      </div>
+
+                      <div className="rounded-[var(--radius-card)] bg-muted/35 p-3 ring-1 ring-foreground/8">
+                        <div className="text-[11px] text-muted-foreground">
+                          {zh ? '邮箱别名归一化防刷' : 'Alias Normalization'}
+                        </div>
+                        <div className="mt-1.5">
+                          <Badge variant={aliasNormEnabled ? 'success' : 'warning'}>
+                            {aliasNormEnabled ? (zh ? '已启用' : 'Enabled') : (zh ? '已关闭' : 'Disabled')}
+                          </Badge>
+                        </div>
+                        <div className="mt-1 text-[11px] text-muted-foreground">
+                          {zh ? '同规范指纹终生仅发 1 次体验分' : 'One welcome claim per canonical fingerprint'}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2 rounded-[var(--radius-card)] bg-muted/25 p-3.5 ring-1 ring-foreground/8">
+                      <label htmlFor="email-normalize-tester" className="block text-xs font-medium text-foreground">
+                        {zh ? '邮箱归一化实时测试条' : 'Email Normalization Live Tester'}
+                      </label>
+                      <Input
+                        id="email-normalize-tester"
+                        type="text"
+                        value={normTestEmail}
+                        onChange={e => setNormTestEmail(e.target.value)}
+                        placeholder="A.lice+promo@googlemail.com"
+                        className="font-mono text-xs"
+                      />
+                      {normTestLoading ? (
+                        <p className="text-[11px] text-muted-foreground">{zh ? '正在计算归一化结果…' : 'Calculating preview…'}</p>
+                      ) : normTestError ? (
+                        <p className="text-[11px] text-destructive-ink">{normTestError}</p>
+                      ) : normTestResult ? (
+                        normTestResult.valid ? (
+                          <div className="space-y-1.5 pt-1 text-xs">
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                              <span className="text-muted-foreground">
+                                {zh ? '投递地址' : 'Delivery'}: <code className="font-mono text-foreground">{normTestResult.deliveryEmail}</code>
+                              </span>
+                              <span className="text-muted-foreground">→</span>
+                              <span className="text-muted-foreground">
+                                {zh ? '规范指纹地址' : 'Canonical'}: <code className="font-mono font-semibold text-foreground">{normTestResult.canonicalEmail}</code>
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {normTestResult.isDisposable ? (
+                                <Badge variant="destructive" className="text-[10px]">
+                                  <AlertTriangle className="size-3" aria-hidden="true" />
+                                  {zh ? '一次性域名 · 拦截体验积分' : 'Disposable domain · Bonus blocked'}
+                                </Badge>
+                              ) : (
+                                <Badge variant="success" className="text-[10px]">
+                                  <CheckCircle2 className="size-3" aria-hidden="true" />
+                                  {zh ? '域名允许（非已知临时邮箱）' : 'Domain eligible (not disposable)'}
+                                </Badge>
+                              )}
+                              {normTestResult.foldedGoogle ? (
+                                <Badge variant="info" className="text-[10px]">
+                                  {zh ? '已折叠 Gmail/Googlemail 点号' : 'Google dot/domain folded'}
+                                </Badge>
+                              ) : null}
+                              {normTestResult.strippedPlusTag ? (
+                                <Badge variant="info" className="text-[10px]">
+                                  {zh ? '已剥离 +tag 别名' : '+tag alias stripped'}
+                                </Badge>
+                              ) : null}
+                            </div>
+                          </div>
+                        ) : (
+                          <p className="text-[11px] text-warning-ink">
+                            {zh ? '请输入有效的邮箱格式以预览归一化结果。' : 'Enter a valid email address to preview canonicalization.'}
+                          </p>
+                        )
+                      ) : null}
+                    </div>
+                  </CardContent>
+                </Card>
+              )
+            })() : null}
 
             {/* Live 8-Language Transactional Mail HTML Sandbox Preview under Mail Group */}
             {currentGroup.id === 'mail' && mailPreview ? (
@@ -756,8 +1218,8 @@ function AdminSettingsPage() {
                       {zh ? '上游 Webhook 与密钥核对清单' : 'Upstream Webhook & Key Verification Checklist'}
                     </CardTitle>
                     <div className="flex items-center gap-2">
-                      <Badge variant={settingValue('COMMERCE_MODE') === 'live' ? 'success' : 'warning'}>
-                        {zh ? '环境' : 'Env'}: {settingValue('COMMERCE_MODE') || 'test'}
+                      <Badge variant={paymentEnv === 'live' ? 'success' : 'warning'}>
+                        {zh ? '环境' : 'Env'}: {paymentEnv}
                       </Badge>
                       {canTest && data.testSpecs.some(spec => spec.id === 'test.payments') ? (
                         <Button
@@ -845,7 +1307,7 @@ function AdminSettingsPage() {
 
       {/* Floating Frosted Sticky Save Bar */}
       {dirtyCount > 0 && canWrite && data.canPersist ? (
-        <div className="fixed inset-x-0 bottom-4 z-40 mx-auto flex w-[min(36rem,calc(100%-2rem))] items-center justify-between gap-3 rounded-2xl bg-popover/92 px-4 py-2.5 shadow-xl ring-1 ring-foreground/12 backdrop-blur-xl">
+        <div className="fixed inset-x-0 bottom-4 z-40 mx-auto flex w-[min(36rem,calc(100%-2rem))] items-center justify-between gap-3 rounded-[var(--radius-card)] bg-popover/92 px-4 py-2.5 shadow-xl ring-1 ring-foreground/12 backdrop-blur-xl">
           <div className="flex items-center gap-2 text-xs font-medium text-foreground">
             <Badge variant="warning" className="text-[10px]">
               {dirtyCount}

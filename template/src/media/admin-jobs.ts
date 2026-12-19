@@ -8,6 +8,7 @@ import {
 import { enumOf, int, optional, str, strictObject } from '../admin/control-plane/schema.ts'
 import { TIMELINE_KIND_RANK } from '../admin/timeline.ts'
 import type { AdminTimelineProvider, TimelineEvent } from '../kernel/contracts.ts'
+import { likeSearchPattern } from '../lib/sql-like.ts'
 import type { D1, MediaEnv, MediaStatus } from './contracts.ts'
 import { MediaStore, type Job } from './store.ts'
 
@@ -112,8 +113,8 @@ export async function listAdminMediaJobs(
       params.push(input.accountId.trim())
     }
     if (input.search?.trim()) {
-      const like = `%${input.search.trim().slice(0, 120)}%`
-      conditions.push('(id LIKE ? OR task_id LIKE ? OR account_id LIKE ? OR task_key LIKE ?)')
+      const like = likeSearchPattern(input.search.trim().slice(0, 120))
+      conditions.push("(id LIKE ? ESCAPE '\\' OR task_id LIKE ? ESCAPE '\\' OR account_id LIKE ? ESCAPE '\\' OR task_key LIKE ? ESCAPE '\\')")
       params.push(like, like, like, like)
     }
     const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''

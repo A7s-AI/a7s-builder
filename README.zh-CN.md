@@ -144,7 +144,7 @@ A7s Builder 推荐四家官方赞助商。AI 模型默认用 **BF16.ai** 和 **E
 - **最适合谁** 用 Codex、Orca、Claude Code 或 Antigravity 做收费 AI 产品的独立开发者和小团队，尤其是需要积分计费、对外开放 Agent 接口、追踪收入来源的团队。 [Workers Paid](https://developers.cloudflare.com/workers/platform/pricing/) 每月 $5 起，超量使用及第三方服务另计。
 - **不适合谁** 只想拖拽做静态展示页，或已确定沿用 Next.js、自建 Kubernetes 和 PostgreSQL 的团队，可以考虑静态建站工具或 Supastarter、MakerKit 的 Next.js 方案。
 
-跨模式共 43 种 D1 应用表，包含独立 Owner 库及部署时创建的标记表。 其中 Commerce 有 37 张表、26 个触发器，5 个直接管积分。
+跨模式共 69 种 D1 应用表，包含独立 Owner 库及部署时创建的标记表。 其中 Commerce 有 63 张表、37 个触发器，5 个直接管积分。
 
 ---
 

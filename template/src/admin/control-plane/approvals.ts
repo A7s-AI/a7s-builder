@@ -10,7 +10,11 @@ import {
 } from './contracts.ts'
 import { computeInputHash, constantTimeEquals } from './crypto.ts'
 import type { OpsNotifyDispatcher } from './notify-port.ts'
-import { assertApprovalInputContainsNoSecrets } from './policy.ts'
+import {
+  assertApprovalInputContainsNoSecrets,
+  parseStoredAgentCapabilities,
+  parseStoredAgentPolicy,
+} from './policy.ts'
 import type { AdminOperationRegistry } from './registry.ts'
 
 export type ApprovalStatus =
@@ -355,7 +359,62 @@ export async function approveAndExecuteApproval(options: {
   const parsedPayload = safeParseJson(existing.inputJson)
   assertApprovalInputContainsNoSecrets(existing.operationId, parsedPayload)
 
-  // Atomic single-statement claim prevents double execution under concurrent approve clicks and blocks disabled-agent races.
+  // Re-verify latest agent policy & capabilities before claiming: if readOnlyMode was enabled or the
+  // required capability was revoked since enqueue, converge the pending approval to rejected (409).
+  const latestAgent = await db
+    .prepare(
+      `SELECT capabilities_json AS capabilitiesJson, policy_json AS policyJson, disabled_at AS disabledAt
+         FROM starter_admin_agents
+        WHERE id = ?
+        LIMIT 1`,
+    )
+    .bind(existing.agentId)
+    .first<{ capabilitiesJson: string; policyJson: string; disabledAt: number | null }>()
+
+  if (!latestAgent || latestAgent.disabledAt !== null) {
+    throw new AdminOperationError(
+      'agent_disabled',
+      'Cannot approve a proposal originated by a disabled Admin Agent.',
+      409,
+    )
+  }
+
+  const latestCaps = parseStoredAgentCapabilities(latestAgent.capabilitiesJson)
+  const latestPolicy = parseStoredAgentPolicy(latestAgent.policyJson)
+  if (latestPolicy.readOnlyMode || !latestCaps.has(spec.capability)) {
+    const changedPayload = JSON.stringify({
+      error: 'agent_policy_changed',
+      reason: latestPolicy.readOnlyMode ? 'read_only_mode_enabled' : 'capability_removed',
+    })
+    await db
+      .batch([
+        db
+          .prepare(
+            `UPDATE starter_admin_approvals
+                SET status = 'rejected', decided_by = ?, decision_note = 'agent_policy_changed', decided_at = ?
+              WHERE id = ? AND status = 'pending'`,
+          )
+          .bind(approver.actorId, nowEpoch, approvalId),
+        db
+          .prepare(
+            `UPDATE starter_admin_executions
+                SET status = 'failed', http_status = 409, response_json = ?, completed_at = ?
+              WHERE id = ? AND status = 'awaiting_approval'`,
+          )
+          .bind(changedPayload, nowEpoch, existing.executionId),
+      ])
+      .catch(() => {})
+    throw new AdminOperationError(
+      'agent_policy_changed',
+      latestPolicy.readOnlyMode
+        ? 'Originating Admin Agent is now in read-only mode; pending approval was rejected.'
+        : `Originating Admin Agent no longer holds required capability '${spec.capability}'; pending approval was rejected.`,
+      409,
+    )
+  }
+
+  // Atomic single-statement claim prevents double execution under concurrent approve clicks and blocks
+  // disabled-agent, revoked-key, or concurrent policy/capability downgrade races.
   const claim = await db
     .prepare(
       `UPDATE starter_admin_approvals
@@ -367,6 +426,8 @@ export async function approveAndExecuteApproval(options: {
             SELECT 1 FROM starter_admin_agents ag
              WHERE ag.id = starter_admin_approvals.agent_id
                AND ag.disabled_at IS NULL
+               AND ag.capabilities_json = ?
+               AND ag.policy_json = ?
           )
           AND EXISTS (
             SELECT 1 FROM starter_admin_agent_keys k
@@ -375,18 +436,37 @@ export async function approveAndExecuteApproval(options: {
                AND (k.expires_at IS NULL OR k.expires_at > ?)
           )`,
     )
-    .bind(approver.actorId, decisionNote || 'Approved by owner', nowEpoch, approvalId, nowEpoch, nowEpoch)
+    .bind(
+      approver.actorId,
+      decisionNote || 'Approved by owner',
+      nowEpoch,
+      approvalId,
+      nowEpoch,
+      latestAgent.capabilitiesJson,
+      latestAgent.policyJson,
+      nowEpoch,
+    )
     .run()
 
   if ((claim.meta?.changes ?? 0) !== 1) {
     const agentState = await db
-      .prepare('SELECT disabled_at AS disabledAt FROM starter_admin_agents WHERE id = ? LIMIT 1')
+      .prepare('SELECT capabilities_json AS capabilitiesJson, policy_json AS policyJson, disabled_at AS disabledAt FROM starter_admin_agents WHERE id = ? LIMIT 1')
       .bind(existing.agentId)
-      .first<{ disabledAt: number | null }>()
-    if (agentState?.disabledAt !== null && agentState?.disabledAt !== undefined) {
+      .first<{ capabilitiesJson: string; policyJson: string; disabledAt: number | null }>()
+    if (!agentState || agentState.disabledAt !== null) {
       throw new AdminOperationError(
         'agent_disabled',
         'Cannot approve a proposal originated by a disabled Admin Agent.',
+        409,
+      )
+    }
+    if (
+      agentState.capabilitiesJson !== latestAgent.capabilitiesJson ||
+      agentState.policyJson !== latestAgent.policyJson
+    ) {
+      throw new AdminOperationError(
+        'agent_policy_changed',
+        'Originating Admin Agent policy or capabilities changed concurrently; please refresh.',
         409,
       )
     }
@@ -451,6 +531,19 @@ export async function approveAndExecuteApproval(options: {
       ? { ...(parsedPayload as Record<string, unknown>), requestId: existing.executionId }
       : parsedPayload
 
+  const approvedQuotaUnits = (() => {
+    if (existing.operationId === 'users.credits.adjust' && parsedPayload && typeof parsedPayload === 'object') {
+      const p = parsedPayload as { delta?: unknown; previewOnly?: unknown }
+      if (p.previewOnly === true) return 0
+      const magnitude = Math.abs(Number(p.delta ?? 0))
+      return Number.isFinite(magnitude) && magnitude > 0 ? Math.trunc(magnitude) : 0
+    }
+    if (existing.operationId === 'users.ban' || existing.operationId === 'users.unban') {
+      return 1
+    }
+    return 0
+  })()
+
   try {
     const { output } = await spec.parseAndRun(execInput, execCtx)
     const resultJson = JSON.stringify(output ?? { ok: true })
@@ -465,10 +558,11 @@ export async function approveAndExecuteApproval(options: {
       db
         .prepare(
           `UPDATE starter_admin_executions
-              SET status = 'completed', http_status = 200, response_json = ?, completed_at = ?
+              SET status = 'completed', http_status = 200, response_json = ?,
+                  quota_units = MAX(quota_units, ?), completed_at = ?
             WHERE id = ?`,
         )
-        .bind(resultJson, nowEpoch, existing.executionId),
+        .bind(resultJson, approvedQuotaUnits, nowEpoch, existing.executionId),
       db
         .prepare(
           `INSERT INTO starter_admin_audit(id, actor, action, target_type, target_id, detail, created)
@@ -630,15 +724,15 @@ export async function rejectApproval(options: {
     decisionNote,
   })
 
-  // Single atomic D1 batch: conditional claim + execution convergence + immutable audit log (zero state split).
+  // Single atomic D1 batch: conditional claim (including expiry check) + execution convergence + immutable audit log.
   const batchRes = await db.batch([
     db
       .prepare(
         `UPDATE starter_admin_approvals
             SET status = 'rejected', decided_by = ?, decision_note = ?, decided_at = ?, audit_id = ?
-          WHERE id = ? AND status = 'pending'`,
+          WHERE id = ? AND status = 'pending' AND expires_at > ?`,
       )
-      .bind(approver.actorId, decisionNote, nowEpoch, auditId, approvalId),
+      .bind(approver.actorId, decisionNote, nowEpoch, auditId, approvalId, nowEpoch),
     db
       .prepare(
         `UPDATE starter_admin_executions
@@ -667,6 +761,14 @@ export async function rejectApproval(options: {
       ? Number((batchRes[0] as { meta?: { changes?: number } }).meta?.changes ?? 0)
       : 0
   if (firstChanges !== 1) {
+    if (existing.status === 'pending' && existing.expiresAt <= nowEpoch) {
+      await db
+        .prepare("UPDATE starter_admin_approvals SET status = 'expired' WHERE id = ? AND status = 'pending' AND expires_at <= ?")
+        .bind(approvalId, nowEpoch)
+        .run()
+        .catch(() => {})
+      throw new AdminOperationError('approval_expired', 'Approval request has expired.', 409)
+    }
     throw new AdminOperationError('approval_already_decided', 'Approval request is no longer pending.', 409)
   }
 

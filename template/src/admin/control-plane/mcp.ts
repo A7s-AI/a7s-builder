@@ -202,9 +202,7 @@ export async function handleAdminMcpRequest(options: {
   }
 
   const params = asRecord(message.params)
-  const permittedSpecs = registry
-    .listForPrincipal(agent.principal)
-    .filter(spec => !(agent.principal.policy.readOnlyMode && spec.mode === 'write'))
+  const permittedSpecs = registry.listForPrincipal(agent.principal)
   const permittedByToolName = new Map(permittedSpecs.map(spec => [spec.mcpName, spec]))
 
   switch (method) {

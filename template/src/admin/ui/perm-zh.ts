@@ -20,6 +20,8 @@ export const PERM_ZH_TITLES: Readonly<Record<string, string>> = {
   "admin.redeem.read": "查看兑换码批次与记录",
   "admin.redeem.write": "生成与启停兑换码批次",
   "admin.redeem.revoke": "撤销已核销的兑换记录",
+  "admin.redeem.export": "导出明文兑换码 CSV（敏感）",
+  "admin.users.view_as": "只读排障视角 View-As（仅限人类）",
   "admin.blog.read": "查看博客文章与分类",
   "admin.blog.write": "管理博客文章与分类",
   "admin.waitlist.read": "查看候补名单线索",

@@ -55,10 +55,11 @@ interface TicketMessage {
 
 interface CustomerAssetsSummary {
   readonly accounts?: Array<{ readonly balance?: number }>
-  readonly subscriptions?: Array<{ readonly status?: string }>
+  readonly subscriptions?: Array<{ readonly subscriptionStatus?: string; readonly status?: string }>
   readonly recentOrders?: Array<{
     readonly id?: string
     readonly sku?: string
+    readonly minorAmount?: number
     readonly minor_amount?: number
     readonly currency?: string
     readonly status?: string
@@ -114,6 +115,7 @@ function AdminTicketsPage() {
   const zh = locale === 'zh'
   const canReply = hasAdminCapability(session, 'admin.tickets.reply')
   const canUpdateStatus = hasAdminCapability(session, 'admin.tickets.write')
+  const canReadUsers = hasAdminCapability(session, 'admin.users.read')
 
   const { ticket: urlTicketParam = '', id: legacyId = '', search: urlSearch = '' } = Route.useSearch()
   const selectedTicketId = urlTicketParam || legacyId || null
@@ -170,10 +172,10 @@ function AdminTicketsPage() {
   const activeTicket = detailQuery.data?.ticket
   const activeTicketUserId = activeTicket?.userId ?? null
 
-  // Customer assets snapshot from user 360 endpoint
+  // Customer assets snapshot from user 360 endpoint (only when principal holds admin.users.read)
   const assetsQuery = useQuery({
     queryKey: ['admin-ticket-customer-assets', activeTicketUserId],
-    enabled: Boolean(activeTicketUserId),
+    enabled: Boolean(activeTicketUserId) && canReadUsers,
     queryFn: () =>
       adminFetch<CustomerAssetsSummary>(`/api/admin/users/${encodeURIComponent(activeTicketUserId!)}`),
   })
@@ -284,7 +286,9 @@ function AdminTicketsPage() {
   ]
 
   const totalCredits = (assetsQuery.data?.accounts ?? []).reduce((sum, a) => sum + Number(a.balance ?? 0), 0)
-  const activeSubs = (assetsQuery.data?.subscriptions ?? []).filter(s => s.status === 'active').length
+  const activeSubs = (assetsQuery.data?.subscriptions ?? []).filter(
+    s => (s.subscriptionStatus ?? s.status) === 'active',
+  ).length
 
   return (
     <div className="space-y-5">
@@ -331,6 +335,8 @@ function AdminTicketsPage() {
         searchPlaceholder={zh ? '搜索主题或用户 ID…' : 'Search subject or user ID…'}
         isLoading={listQuery.isLoading}
         isFetching={listQuery.isFetching}
+        error={listQuery.error}
+        onRetry={() => void listQuery.refetch()}
         onRowClick={row => openTicket(row.id)}
       />
 
@@ -401,7 +407,7 @@ function AdminTicketsPage() {
               </div>
 
               {/* Customer Assets Mini-Card */}
-              {activeTicketUserId ? (
+              {activeTicketUserId && canReadUsers ? (
                 <div className="rounded-[var(--radius-card)] bg-card p-3 ring-1 ring-foreground/8">
                   <div className="mb-2 flex items-center justify-between text-xs">
                     <span className="font-medium text-foreground">{zh ? '客户资产速览' : 'Customer Assets'}</span>
@@ -443,9 +449,10 @@ function AdminTicketsPage() {
                   {assetsQuery.data?.recentOrders?.length ? (
                     <div className="mt-2 truncate text-[11px] text-muted-foreground">
                       {zh ? '最近订单：' : 'Recent orders: '}
-                      {assetsQuery.data.recentOrders.slice(0, 2).map(o =>
-                        `${o.sku ?? ''} ${typeof o.minor_amount === 'number' && o.currency ? formatMoney(o.minor_amount, o.currency, locale) : ''}`.trim(),
-                      ).join(' · ')}
+                      {assetsQuery.data.recentOrders.slice(0, 2).map(o => {
+                        const amount = o.minorAmount ?? o.minor_amount
+                        return `${o.sku ?? ''} ${typeof amount === 'number' && o.currency ? formatMoney(amount, o.currency, locale) : ''}`.trim()
+                      }).join(' · ')}
                     </div>
                   ) : null}
                 </div>

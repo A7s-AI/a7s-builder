@@ -174,23 +174,34 @@ export async function updateRole(
   const nextStatus = input.status ?? role.status
   const auditId = crypto.randomUUID()
 
-  await db.batch([
-    db
-      .prepare('UPDATE starter_admin_roles SET name = ?, description = ?, status = ?, updated_at = ? WHERE id = ?')
-      .bind(nextName, nextDesc, nextStatus, nowSec, role.id),
-    db
-      .prepare(
-        `INSERT INTO starter_admin_audit(id, actor, action, target_type, target_id, detail, created)
-         VALUES (?, ?, 'rbac_role_update', 'role', ?, ?, ?)`,
+  try {
+    await db.batch([
+      db
+        .prepare('UPDATE starter_admin_roles SET name = ?, description = ?, status = ?, updated_at = ? WHERE id = ?')
+        .bind(nextName, nextDesc, nextStatus, nowSec, role.id),
+      db
+        .prepare(
+          `INSERT INTO starter_admin_audit(id, actor, action, target_type, target_id, detail, created)
+           VALUES (?, ?, 'rbac_role_update', 'role', ?, ?, ?)`,
+        )
+        .bind(
+          auditId,
+          principal.actorId,
+          role.id,
+          JSON.stringify({ code: role.code, name: nextName, status: nextStatus }),
+          nowSec,
+        ),
+    ])
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('last_owner_protected')) {
+      throw new AdminOperationError(
+        'last_owner_protected',
+        'Cannot deactivate the last active super_admin or wildcard owner role.',
+        409,
       )
-      .bind(
-        auditId,
-        principal.actorId,
-        role.id,
-        JSON.stringify({ code: role.code, name: nextName, status: nextStatus }),
-        nowSec,
-      ),
-  ])
+    }
+    throw error
+  }
   return { ok: true, id: role.id, auditId }
 }
 
@@ -281,27 +292,44 @@ export async function setRolePermissions(
   }
 
   const auditId = crypto.randomUUID()
-  await db.batch([
-    db.prepare('DELETE FROM starter_admin_role_permissions WHERE role_id = ?').bind(role.id),
-    ...nextPerms.map(perm =>
-      db
-        .prepare('INSERT INTO starter_admin_role_permissions(role_id, permission_code) VALUES (?, ?)')
-        .bind(role.id, perm),
-    ),
-    db.prepare('UPDATE starter_admin_roles SET updated_at = ? WHERE id = ?').bind(nowSec, role.id),
-    db
-      .prepare(
-        `INSERT INTO starter_admin_audit(id, actor, action, target_type, target_id, detail, created)
-         VALUES (?, ?, 'rbac_role_permissions_set', 'role', ?, ?, ?)`,
-      )
-      .bind(
-        auditId,
-        principal.actorId,
-        role.id,
-        JSON.stringify({ code: role.code, before: currentPerms, after: nextPerms }),
-        nowSec,
+  const nextPermSet = new Set(nextPerms)
+  const removedPerms = currentPerms.filter(perm => !nextPermSet.has(perm))
+  try {
+    await db.batch([
+      ...removedPerms.map(perm =>
+        db
+          .prepare('DELETE FROM starter_admin_role_permissions WHERE role_id = ? AND permission_code = ?')
+          .bind(role.id, perm),
       ),
-  ])
+      ...nextPerms.map(perm =>
+        db
+          .prepare('INSERT INTO starter_admin_role_permissions(role_id, permission_code) VALUES (?, ?)')
+          .bind(role.id, perm),
+      ),
+      db.prepare('UPDATE starter_admin_roles SET updated_at = ? WHERE id = ?').bind(nowSec, role.id),
+      db
+        .prepare(
+          `INSERT INTO starter_admin_audit(id, actor, action, target_type, target_id, detail, created)
+           VALUES (?, ?, 'rbac_role_permissions_set', 'role', ?, ?, ?)`,
+        )
+        .bind(
+          auditId,
+          principal.actorId,
+          role.id,
+          JSON.stringify({ code: role.code, before: currentPerms, after: nextPerms }),
+          nowSec,
+        ),
+    ])
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('last_owner_protected')) {
+      throw new AdminOperationError(
+        'last_owner_protected',
+        'Cannot strip root privileges from the last active super_admin role.',
+        409,
+      )
+    }
+    throw error
+  }
 
   return { ok: true, roleId: role.id, permissions: nextPerms, auditId }
 }
@@ -318,6 +346,21 @@ export async function assignUserRole(
     db.prepare('SELECT id, code, status FROM starter_admin_roles WHERE id = ?').bind(input.roleId).first<{ id: string; code: string; status: string }>(),
   ])
   if (!user) throw new AdminOperationError('not_found', 'User not found.', 404)
+  if (user.loginHash.startsWith('deleted:')) {
+    throw new AdminOperationError('user_deleted', 'Cannot assign roles to a deleted user.', 409)
+  }
+  try {
+    const statusRow = await db
+      .prepare('SELECT deleted_at AS deletedAt FROM starter_user_status WHERE user_id = ? LIMIT 1')
+      .bind(user.id)
+      .first<{ deletedAt: number | null }>()
+    if (statusRow && statusRow.deletedAt !== null) {
+      throw new AdminOperationError('user_deleted', 'Cannot assign roles to a deleted user.', 409)
+    }
+  } catch (error) {
+    if (error instanceof AdminOperationError) throw error
+    if (!(error instanceof Error && /no such table/i.test(error.message))) throw error
+  }
   if (role?.status !== 'active') throw new AdminOperationError('not_found', 'Active role not found.', 404)
 
   const rolePerms = await getRolePermissionCodes(db, role.id)

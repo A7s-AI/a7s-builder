@@ -124,3 +124,13 @@ A7s Builder 严格区分 **构建期配置**（由 `site.config.json` 与 Shell 
 | `BRAND_NAME` / `BRAND_LOGO_URL` / `SUPPORT_EMAIL` | 未设 | 可选 `v1.2.0` 白标品牌名、Logo 地址（仅支持 PNG/WebP）与客服邮箱 |
 | `SUPPORT_CHAT_PROVIDER` / `CRISP_WEBSITE_ID` / `TAWK_PROPERTY_ID` | `'none'` / 未设 | 可选 `v1.2.0` 在线客服插件提供方（`none` \| `crisp` \| `tawk`）及对应站点/属性 ID |
 | `OPS_NOTIFY_DISCORD_WEBHOOK_URL` | 未设 | 可选 `v1.2.0` Discord 频道 Webhook 地址，以嵌入卡片发送运营告警（亦可在后台动态设置中加密保存） |
+| `COMMERCE_CF_EMAIL_ACCOUNT_ID` | 未设 | 可选 `v1.3.0` 32 位十六进制 Cloudflare Account ID，用于 Email Sending REST API 回退发信（需与 `COMMERCE_CF_EMAIL_API_TOKEN` 配对） |
+| `COMMERCE_CF_EMAIL_API_TOKEN` | 未设 | 可选 `v1.3.0` 最小权限 Cloudflare API 令牌（仅授予 `Account · Email Sending · Edit`，切勿复用 `CLOUDFLARE_API_TOKEN`） |
+| `EMAIL_ALIAS_NORMALIZATION_ENABLED` | `true` | 可选 `v1.3.0` 白名单邮箱别名归一化（折叠 Gmail/Googlemail 点号与 `+tag`，保留老用户原 `login_hash`） |
+| `AUTH_BLOCKED_EMAIL_DOMAINS` | 未设 | 可选 `v1.3.0` 逗号分隔额外一次性邮箱域名，仅拦截免费迎新积分（绝不拦截付费结账） |
+| `SIGNUP_BONUS_ENABLED` | `false` | 可选 `v1.3.0` 默认关闭的验邮后终生单次新人积分礼遇开关 |
+| `SIGNUP_BONUS_CREDITS` | `20` | 可选 `v1.3.0` 每个已验证规范邮箱指纹发放的新人礼遇积分数 |
+| `SIGNUP_BONUS_EXPIRY_DAYS` | `30` | 可选 `v1.3.0` 新人礼遇积分批次有效天数 |
+| `SIGNUP_BONUS_DAILY_CAP` | `200` | 可选 `v1.3.0` 新人礼遇每日（UTC）发放上限（`0` 为不限） |
+| `CRISP_IDENTITY_SECRET` | 未设 | 可选 `v1.3.0` Crisp HMAC-SHA256 身份签名密钥（仅对已验邮真实会话签发，View-As 下自动屏蔽） |
+| `TAWK_API_KEY` | 未设 | 可选 `v1.3.0` Tawk.to Secure Mode 签名密钥（仅对已验邮真实会话签发，View-As 下自动屏蔽） |

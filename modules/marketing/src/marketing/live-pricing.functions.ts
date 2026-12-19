@@ -1,4 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
+import { isPaymentChannelCheckoutReady } from '../kernel/payment-channel'
 import { getWorkerEnv } from '../kernel/request-env'
 import {
   deriveOffersFromCatalogProducts,
@@ -8,10 +9,7 @@ import {
 } from './pricing-config'
 
 function channelEnabledInEnv(env: Record<string, unknown>, provider: string): boolean {
-  if (provider === 'waffo') return env.WAFFO_ENABLED === 'true'
-  if (provider === 'dodo') return env.DODO_ENABLED === 'true'
-  if (provider === 'stripe') return env.STRIPE_ENABLED === 'true'
-  return false
+  return isPaymentChannelCheckoutReady(env, provider)
 }
 
 /**

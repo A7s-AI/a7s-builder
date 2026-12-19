@@ -310,7 +310,7 @@ export default {
     facts: [
       "MIT Open Source",
       "Cloudflare-nativ (cf CLI)",
-      "37 Tabellen · 26 Trigger",
+      "63 Tabellen · 37 Trigger",
       "50+ Testsuiten",
       "8 Sprachen",
     ],
@@ -353,7 +353,7 @@ export default {
       ],
     ],
     source: "Im Repository",
-    inventory: "5 der 26 Trigger steuern das Guthaben. Alle Modi zusammen nutzen 43 D1-Tabellen inklusive separater Owner-Datenbank und Markertabelle.",
+    inventory: "5 der 37 Trigger steuern das Guthaben. Alle Modi zusammen nutzen 69 D1-Tabellen inklusive separater Owner-Datenbank und Markertabelle.",
     sourceTitle: "Modularer Aufbau, SOLID-Schnittstellen und Prüfungen vor dem Release",
     metrics: [
       "Commerce-Tabellen / Trigger",

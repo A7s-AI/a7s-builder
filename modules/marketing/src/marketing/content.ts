@@ -243,7 +243,11 @@ async function fetchAllD1RowsForList(env?: Record<string, unknown>): Promise<D1B
           `SELECT b.slug, b.locale, b.title, b.summary, b.body_markdown, b.cover_url, b.tags_json, b.status,
                   b.author_id, p.display_name AS author_display_name, b.published_at, b.created_at, b.updated_at
              FROM starter_blog_posts b
-             LEFT JOIN starter_preferences p ON p.user_id = b.author_id
+             LEFT JOIN starter_preferences p
+               ON p.user_id = CASE
+                 WHEN instr(b.author_id, ':') > 0 THEN substr(b.author_id, instr(b.author_id, ':') + 1)
+                 ELSE b.author_id
+               END
             ORDER BY COALESCE(b.published_at, b.created_at) DESC, b.slug ASC, b.locale ASC
             LIMIT 2000`,
         )
@@ -304,7 +308,11 @@ async function fetchD1RowsForSlug(
             `SELECT b.slug, b.locale, b.title, b.summary, b.body_markdown, b.cover_url, b.tags_json, b.status,
                     b.author_id, p.display_name AS author_display_name, b.published_at, b.created_at, b.updated_at
                FROM starter_blog_posts b
-               LEFT JOIN starter_preferences p ON p.user_id = b.author_id
+               LEFT JOIN starter_preferences p
+                 ON p.user_id = CASE
+                   WHEN instr(b.author_id, ':') > 0 THEN substr(b.author_id, instr(b.author_id, ':') + 1)
+                   ELSE b.author_id
+                 END
               WHERE b.slug = ?
               ORDER BY b.locale ASC
               LIMIT 32`,

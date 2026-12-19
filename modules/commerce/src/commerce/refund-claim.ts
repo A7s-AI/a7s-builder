@@ -10,6 +10,7 @@ import type { Database } from './db.ts'
 import { ensureCommerceRuntimeHooks } from './lifecycle-hooks.ts'
 
 export const REFUND_CLAIM_TIMEOUT_SECONDS = 300
+export const REFUND_PENDING_COOLDOWN_SECONDS = 900
 
 export interface ProactiveRefundInput {
   readonly orderId: string
@@ -118,7 +119,35 @@ export async function executeProactiveRefund(
     throw new AdminOperationError('zero_amount_charge', 'Zero-amount charges cannot be refunded upstream', 409)
   }
 
+  // Never initiate a proactive refund while a formal (non-warning) dispute is open for this charge.
+  if (charge.refunded !== 1) {
+    const openDispute = await db
+      .prepare(
+        `SELECT dispute_ref AS disputeRef
+           FROM starter_payment_disputes
+          WHERE provider = ? AND environment = ? AND payment_ref = ?
+            AND status = 'open' AND stage <> 'warning'
+          LIMIT 1`,
+      )
+      .bind(order.provider, environment, charge.payment_ref)
+      .first<{ disputeRef: string }>()
+      .catch(error => {
+        if (error instanceof Error && /no such table: (?:main\.)?starter_payment_disputes\b/.test(error.message)) {
+          return null
+        }
+        throw error
+      })
+    if (openDispute) {
+      throw new AdminOperationError(
+        'charge_dispute_open',
+        'A chargeback dispute is currently open for this charge; proactive refunds are blocked to prevent double loss.',
+        409,
+      )
+    }
+  }
+
   const idempotencyKey = `starter-refund-${charge.id}`
+  const deterministicAuditId = `audit-${idempotencyKey}`
 
   // Check if already refunded or claimed.
   const existingClaim = await db
@@ -141,24 +170,85 @@ export async function executeProactiveRefund(
       .bind(charge.id)
       .first<{ spent: number; reclaimed: number }>()
     const spentUnits = Number(balance?.spent ?? 0)
+    const reclaimedUnits = Number(balance?.reclaimed ?? 0)
+    const resolvedRefundRef = existingClaim?.refund_ref ?? 'already_refunded'
+    let recoveredAuditId = ''
+    if (existingClaim && existingClaim.status !== 'succeeded') {
+      // Previous proactive refund settled charge.refunded = 1 before claim/audit convergence completed.
+      await db.batch([
+        db
+          .prepare(
+            `UPDATE starter_order_refund_claims
+                SET status = 'succeeded', refund_ref = COALESCE(refund_ref, ?), updated_at = ?
+              WHERE charge_id = ? AND status <> 'succeeded'`,
+          )
+          .bind(resolvedRefundRef, nowEpoch, charge.id),
+        db
+          .prepare(
+            `INSERT OR IGNORE INTO starter_admin_audit(id, actor, action, target_type, target_id, detail, created)
+             VALUES (?, ?, 'proactive_refund', 'order', ?, ?, ?)`,
+          )
+          .bind(
+            deterministicAuditId,
+            principal.actorId,
+            order.id,
+            JSON.stringify({
+              chargeId: charge.id,
+              provider: order.provider,
+              paymentRef: charge.payment_ref,
+              refundRef: resolvedRefundRef,
+              status: 'succeeded',
+              reclaimedUnits,
+              spentUnits,
+              subscriptionCanceled: false,
+              recoveredFromPartialCommit: true,
+              reason,
+            }),
+            nowEpoch,
+          ),
+      ])
+      recoveredAuditId = deterministicAuditId
+    } else {
+      const existingAudit = await db
+        .prepare(
+          `SELECT id FROM starter_admin_audit
+            WHERE action = 'proactive_refund' AND target_type = 'order' AND target_id = ?
+            ORDER BY created DESC, id DESC LIMIT 1`,
+        )
+        .bind(order.id)
+        .first<{ id: string }>()
+        .catch(() => null)
+      recoveredAuditId = existingAudit?.id ?? ''
+    }
     return {
       ok: true,
       orderId: order.id,
       chargeId: charge.id,
       provider: order.provider,
       paymentRef: charge.payment_ref,
-      refundRef: existingClaim?.refund_ref ?? 'already_refunded',
+      refundRef: resolvedRefundRef,
       status: 'succeeded',
       idempotent: true,
-      reclaimedUnits: Number(balance?.reclaimed ?? 0),
+      reclaimedUnits,
       spentUnits,
       partialReclaimWarning:
         spentUnits > 0
           ? `${spentUnits} credits from this batch were already spent before refund; please review manual settlement.`
           : null,
       subscriptionCanceled: false,
-      auditId: '',
+      auditId: recoveredAuditId,
     }
+  }
+
+  if (
+    existingClaim?.status === 'pending' &&
+    existingClaim.updated_at > nowEpoch - REFUND_PENDING_COOLDOWN_SECONDS
+  ) {
+    throw new AdminOperationError(
+      'refund_pending',
+      'An upstream refund is already pending settlement. Wait for the webhook or retry after the cooldown window.',
+      409,
+    )
   }
 
   if (
@@ -171,6 +261,8 @@ export async function executeProactiveRefund(
       409,
     )
   }
+
+  const wasPending = existingClaim?.status === 'pending'
 
   const adapter = channels[order.provider]
   if (!adapter || typeof adapter.refund !== 'function') {
@@ -194,7 +286,9 @@ export async function executeProactiveRefund(
          reason = excluded.reason,
          error_code = NULL,
          updated_at = excluded.updated_at
-       WHERE starter_order_refund_claims.status IN ('failed', 'pending')
+       WHERE starter_order_refund_claims.status = 'failed'
+          OR (starter_order_refund_claims.status = 'pending'
+              AND starter_order_refund_claims.updated_at <= ?)
           OR (starter_order_refund_claims.status = 'in_progress'
               AND starter_order_refund_claims.updated_at <= ?)`,
     )
@@ -208,6 +302,7 @@ export async function executeProactiveRefund(
       reason,
       nowEpoch,
       nowEpoch,
+      nowEpoch - REFUND_PENDING_COOLDOWN_SECONDS,
       nowEpoch - REFUND_CLAIM_TIMEOUT_SECONDS,
     )
     .run()
@@ -231,13 +326,15 @@ export async function executeProactiveRefund(
       error && typeof error === 'object' && 'code' in error
         ? String((error as { code: unknown }).code)
         : 'provider_refund_failed'
+    // Never overwrite a previously accepted upstream `pending` refund back to `failed` on transient network errors.
+    const fallbackStatus = wasPending ? 'pending' : 'failed'
     await db
       .prepare(
         `UPDATE starter_order_refund_claims
-            SET status = 'failed', error_code = ?, updated_at = ?
+            SET status = ?, error_code = ?, updated_at = ?
           WHERE charge_id = ?`,
       )
-      .bind(errCode.slice(0, 80), nowEpoch, charge.id)
+      .bind(fallbackStatus, errCode.slice(0, 80), nowEpoch, charge.id)
       .run()
     throw new AdminOperationError('provider_refund_failed', `Upstream refund call failed (${errCode})`, 502)
   }
@@ -296,7 +393,7 @@ export async function executeProactiveRefund(
       ? `${spentUnits} credits from this batch were already spent before refund; manual billing review is recommended.`
       : null
 
-  const auditId = crypto.randomUUID()
+  const auditId = providerResult.status === 'succeeded' ? deterministicAuditId : crypto.randomUUID()
   await db.batch([
     db
       .prepare(
@@ -307,7 +404,7 @@ export async function executeProactiveRefund(
       .bind(providerResult.status, providerResult.refundRef, nowEpoch, charge.id),
     db
       .prepare(
-        `INSERT INTO starter_admin_audit(id, actor, action, target_type, target_id, detail, created)
+        `INSERT OR IGNORE INTO starter_admin_audit(id, actor, action, target_type, target_id, detail, created)
          VALUES (?, ?, 'proactive_refund', 'order', ?, ?, ?)`,
       )
       .bind(

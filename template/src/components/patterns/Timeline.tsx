@@ -53,25 +53,25 @@ interface KindStyle {
 
 /** Zero-purple semantic event styling for instant chronological scanning. */
 function resolveKindStyle(kind: string): KindStyle {
-  if (['order_paid', 'subscription_started', 'credits_granted', 'redeem_applied', 'media_job_succeeded'].includes(kind)) {
+  if (['order_paid', 'subscription_started', 'credits_granted', 'redeem_applied', 'media_job_succeeded', 'signup_bonus_granted', 'dispute_won'].includes(kind)) {
     return {
       dotClass: 'bg-success text-success-foreground ring-background',
       badgeVariant: 'success',
       Icon: kind === 'redeem_applied' ? Ticket : kind.startsWith('media') ? Sparkles : CreditCard,
     }
   }
-  if (['order_refunded', 'order_failed', 'media_job_failed', 'credits_reclaimed', 'redeem_revoked'].includes(kind)) {
+  if (['order_refunded', 'order_failed', 'media_job_failed', 'credits_reclaimed', 'redeem_revoked', 'view_as_write_blocked', 'dispute_lost'].includes(kind)) {
     return {
       dotClass: 'bg-destructive text-destructive-foreground ring-background',
       badgeVariant: 'destructive',
-      Icon: kind === 'redeem_revoked' || kind === 'credits_reclaimed' ? RotateCcw : RotateCcw,
+      Icon: RotateCcw,
     }
   }
-  if (['support_ticket', 'ticket_created', 'ticket_replied'].includes(kind)) {
+  if (['support_ticket', 'ticket_created', 'ticket_replied', 'view_as_started', 'dispute_opened'].includes(kind)) {
     return {
       dotClass: 'bg-warning text-warning-foreground ring-background',
       badgeVariant: 'warning',
-      Icon: LifeBuoy,
+      Icon: kind.startsWith('view_as') || kind.startsWith('dispute') ? Shield : LifeBuoy,
     }
   }
   if (['credit_adjust', 'credits_adjusted', 'credits_spent', 'order_created'].includes(kind)) {

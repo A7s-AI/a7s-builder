@@ -92,7 +92,7 @@ pnpm install --frozen-lockfile
 
 ### 第 2 层：`commerce` 内部按开关渐进启用
 
-安装 `commerce` / `credit-packs` 后，你可以先只开放免费登录和 `/account` 用户中心（关闭结账）；后续随时通过环境变量开关渐进开启 **Cloudflare Email（默认）**、**Google OAuth**、**PBKDF2 邮箱密码登录**、**团队空间**、**Agent API 密钥**、**兑换码** 以及 **Stripe / Dodo Payments / Waffo Pancake** 收款，无需拆改 `0001..0011` D1 迁移链（`0009..0011` 新增管理后台、Admin Agent/MCP 控制面与兑换码/发票收据表；历史 `0001..0008` 保持不可变）。详见[环境变量与配置手册](CONFIGURATION.zh-CN.md)。
+安装 `commerce` / `credit-packs` 后，你可以先只开放免费登录和 `/account` 用户中心（关闭结账）；后续随时通过环境变量开关渐进开启 **Cloudflare Email（默认，支持原生绑定与 REST API 回退）**、**Google OAuth**、**PBKDF2 邮箱密码登录**、**团队空间**、**Agent API 密钥**、**兑换码**、**验邮新人积分礼遇** 以及 **Stripe / Dodo Payments / Waffo Pancake** 收款，无需拆改 `0001..0012` D1 迁移链（`0009..0011` 新增管理后台、Admin Agent/MCP 控制面与兑换码/发票收据表；`0012` 新增支付争议、邮箱别名归一化、迎新积分防刷台账、只读排障 View-As 会话与 Last-Owner 加固触发器；已发布的 `0001..0011` 保持不可变）。详见[环境变量与配置手册](CONFIGURATION.zh-CN.md)。
 
 ---
 

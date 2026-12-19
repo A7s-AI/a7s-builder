@@ -594,7 +594,10 @@ test('a7s_visitor_id zero-code revenue attribution passes valid 32-hex IDs to St
 
         // 2. Invalid / PII / uppercase / empty values are silently stripped without blocking checkout.
         for (let i = 0; i < invalidValues.length; i++) {
-          await checkout(db, env, adapters(env), context, product.sku, `a7s-invalid-${provider}-${kind}-${i}-pad`, 'en', invalidValues[i])
+          const iterContext = kind === 'subscription'
+            ? (await seedIdentity(sqlite, `a7s-${provider}-${kind}-${i}`)).context
+            : context
+          await checkout(db, env, adapters(env), iterContext, product.sku, `a7s-invalid-${provider}-${kind}-${i}-pad`, 'en', invalidValues[i])
           const latest = captured.at(-1)!
           if (provider === 'stripe') {
             assert.equal(latest.sessionMeta.a7s_visitor_id, null)

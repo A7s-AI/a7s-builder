@@ -7,10 +7,10 @@ import { PERM_ZH_TITLES, permTitle } from '../template/src/admin/ui/perm-zh.ts'
 import { resolveAdminBootLocale, readCookieValue } from '../template/src/admin/ui/boot-locale.ts'
 import { translateStatus, translateTimelineKind } from '../template/src/admin/ui/labels.ts'
 
-test('all 77 setting field keys, 10 group descriptions, and 7 test specs have complete Chinese localization', () => {
+test('all 87 setting field keys, 10 group descriptions, and 7 test specs have complete Chinese localization', () => {
   const fields = ADMIN_SETTING_GROUPS.flatMap(g => g.fields)
-  assert.equal(fields.length, 77)
-  assert.equal(Object.keys(SETTING_FIELD_LABEL_ZH).length, 77)
+  assert.equal(fields.length, 87)
+  assert.equal(Object.keys(SETTING_FIELD_LABEL_ZH).length, 87)
   for (const field of fields) {
     const localized = localizeSettingField(field, 'zh')
     assert.match(localized.label, /[\u3400-\u9fff]/, `${field.key} zh label should contain Chinese characters`)
@@ -34,10 +34,11 @@ test('all 77 setting field keys, 10 group descriptions, and 7 test specs have co
   }
 })
 
-test('all 36 built-in RBAC permission codes including * wildcard have Chinese titles', async () => {
-  const sql = await readFile('modules/commerce/commerce/migrations/0009_admin_platform.sql', 'utf8')
-  const codes = new Set([...sql.matchAll(/\('(perm_[^']+)',\s*'([^']+)'/g)].map(m => m[2]))
-  assert.equal(codes.size, 36)
+test('all 38 built-in RBAC permission codes including * wildcard have Chinese titles', async () => {
+  const sql0009 = await readFile('modules/commerce/commerce/migrations/0009_admin_platform.sql', 'utf8')
+  const sql0012 = await readFile('modules/commerce/commerce/migrations/0012_disputes_signup_bonus_and_view_as.sql', 'utf8')
+  const codes = new Set([...(sql0009 + '\n' + sql0012).matchAll(/\(\s*'(perm_[^']+)',\s*'([^']+)'/g)].map(m => m[2]))
+  assert.equal(codes.size, 38)
   for (const code of codes) {
     assert.ok(Object.hasOwn(PERM_ZH_TITLES, code), `missing PERM_ZH_TITLES key for ${code}`)
     assert.ok(permTitle('English', code, 'zh') !== 'English')

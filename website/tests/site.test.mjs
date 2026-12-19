@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { test } from 'node:test'
 import { locales, homePath, root, repo, raphaelUrl, startDocUrl, contactEmail, language } from '../locales.mjs'
 import worker, { parseLangCookie, route } from '../worker.mjs'
-import { comparison } from '../engineering.mjs'
+import { comparison, SCHEMA_INVENTORY } from '../engineering.mjs'
 import { SPONSORS } from '../sponsors.mjs'
 
 const read = (file) => readFileSync(new URL(file, import.meta.url), 'utf8')
@@ -805,8 +805,9 @@ test('architecture, sources and product identity are complete in every language'
       const grid = [[t.engineering.dimension, ...products], ...rows.map((row, i) => [t.engineering.dimensions[i], ...row])]
       for (const row of grid) assert.ok(readme.replaceAll('`', '').includes('| ' + row.join(' | ') + ' |'), row[0])
       assert.ok(readme.includes(t.engineering.snapshot))
-      assert.match(readme, /43 .*D1/)
-      assert.ok(html.includes(t.engineering.inventory) && t.engineering.inventory.includes('43'))
+      assert.match(readme, new RegExp(`${SCHEMA_INVENTORY.totalTables} .*D1`))
+      assert.ok(html.includes(t.engineering.inventory) && t.engineering.inventory.includes(String(SCHEMA_INVENTORY.totalTables)))
+      assert.ok(html.includes(`${SCHEMA_INVENTORY.commerceTables} / ${SCHEMA_INVENTORY.triggers}`), lang)
     }
   }
   assert.equal(titles.size, 32)

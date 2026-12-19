@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import {
   AlertTriangle,
   ArrowRight,
@@ -22,8 +22,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../co
 export const Route = createFileRoute('/account/')({ component: AccountOverviewPage })
 
 function AccountOverviewPage() {
-  const navigate = useNavigate()
-  const { language, service, dashboard, productName } = useAccountWorkspace()
+  const { language, service, dashboard, navigateTo, productName } = useAccountWorkspace()
   const copy = messages[language]
   const words = settingsCopy[language]
   const ui = getAuthCopy(language)
@@ -32,6 +31,7 @@ function AccountOverviewPage() {
   const fmt = new Intl.NumberFormat(language)
 
   const lowBalanceAlert = Boolean(settings?.profile.lowBalance && access.units < 10)
+  const frozenDisputeCredits = Math.max(0, Number(access.frozenDisputeCredits ?? 0))
   const recentOrders = billing.orders.slice(0, 3)
 
   return (
@@ -57,6 +57,21 @@ function AccountOverviewPage() {
           </CardHeader>
           <CardContent className="space-y-2 pt-0">
             <p className="text-xs text-muted-foreground">{words.balance}</p>
+            {frozenDisputeCredits > 0 && (
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[var(--radius-sm)] border border-warning/35 bg-warning/12 px-2.5 py-1.5 text-xs text-warning-ink">
+                <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
+                <span className="tabular-nums">
+                  {words.frozenCreditsHeld.replace('{amount}', fmt.format(frozenDisputeCredits))}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => navigateTo('/account/support')}
+                  className="font-medium underline underline-offset-2 hover:opacity-85"
+                >
+                  {words.frozenCreditsAction}
+                </button>
+              </div>
+            )}
             {lowBalanceAlert && (
               <div className="flex items-center gap-1.5 rounded-[var(--radius-sm)] bg-warning/15 px-2.5 py-1.5 text-xs text-foreground">
                 <AlertTriangle className="size-3.5 shrink-0 text-warning-ink" aria-hidden="true" />
@@ -107,10 +122,22 @@ function AccountOverviewPage() {
           </CardHeader>
           <CardContent className="flex flex-wrap items-center gap-2 pt-0">
             {settings && (
-              <Badge variant={settings.emailVerified ? 'success' : 'warning'}>
-                <CheckCircle2 className="size-3" aria-hidden="true" />
-                <span>{settings.emailVerified ? ui.emailVerifiedBadge : ui.emailUnverifiedBadge}</span>
-              </Badge>
+              settings.emailVerified ? (
+                <Badge variant="success">
+                  <CheckCircle2 className="size-3" aria-hidden="true" />
+                  <span>{ui.emailVerifiedBadge}</span>
+                </Badge>
+              ) : (
+                <a
+                  href={`/verify-email?lang=${language}`}
+                  className="inline-flex rounded-[var(--radius-badge)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Badge variant="warning" className="cursor-pointer transition-opacity hover:opacity-85">
+                    <AlertTriangle className="size-3" aria-hidden="true" />
+                    <span>{ui.emailUnverifiedBadge}</span>
+                  </Badge>
+                </a>
+              )
             )}
             {settings?.linkedGoogle && <Badge variant="secondary">{words.googleLinked}</Badge>}
           </CardContent>
@@ -121,7 +148,7 @@ function AccountOverviewPage() {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <button
           type="button"
-          onClick={() => void navigate({ to: '/account/billing' })}
+          onClick={() => navigateTo('/account/billing')}
           className="group flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-border bg-card p-4 text-left transition-colors hover:bg-accent/50"
         >
           <div className="space-y-1">
@@ -135,7 +162,7 @@ function AccountOverviewPage() {
         {(service.canRedeem || space.canRedeem) && (
           <button
             type="button"
-            onClick={() => void navigate({ to: '/account/redeem' })}
+            onClick={() => navigateTo('/account/redeem')}
             className="group flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-border bg-card p-4 text-left transition-colors hover:bg-accent/50"
           >
             <div className="space-y-1">
@@ -149,7 +176,7 @@ function AccountOverviewPage() {
 
         <button
           type="button"
-          onClick={() => void navigate({ to: '/account/security' })}
+          onClick={() => navigateTo('/account/security')}
           className="group flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-border bg-card p-4 text-left transition-colors hover:bg-accent/50"
         >
           <div className="space-y-1">
@@ -163,7 +190,7 @@ function AccountOverviewPage() {
         {space.teams && (
           <button
             type="button"
-            onClick={() => void navigate({ to: '/account/team' })}
+            onClick={() => navigateTo('/account/team')}
             className="group flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-border bg-card p-4 text-left transition-colors hover:bg-accent/50"
           >
             <div className="space-y-1">
@@ -188,7 +215,7 @@ function AccountOverviewPage() {
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => void navigate({ to: '/account/billing' })}
+              onClick={() => navigateTo('/account/billing')}
             >
               {ui.navBilling} →
             </Button>

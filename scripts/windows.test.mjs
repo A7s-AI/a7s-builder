@@ -116,3 +116,32 @@ test('Biome lock includes package metadata, optional edges and snapshots for eve
     assert.ok(snapshots.includes(header + '    optional: true\n'), name)
   }
 })
+
+test('cf-bin.mjs resolves cf CLI via fileURLToPath without bare pnpm spawns or .pathname bugs', async t => {
+  const { resolveCfBin } = await import('../template/scripts/cf-bin.mjs')
+  const dir = await mkdtemp(join(tmpdir(), 'cf bin 中文 test-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const projectDir = join(dir, 'app space')
+  const cfPkgDir = join(projectDir, 'node_modules', 'cf', 'bin')
+  await import('node:fs/promises').then(async fs => {
+    await fs.mkdir(cfPkgDir, { recursive: true })
+    await fs.writeFile(join(projectDir, 'package.json'), JSON.stringify({ name: 'win-test', private: true }))
+    await fs.writeFile(join(projectDir, 'node_modules', 'cf', 'package.json'), JSON.stringify({ name: 'cf', version: '1.0.0', bin: { cf: 'bin/cf.js' } }))
+    await fs.writeFile(join(cfPkgDir, 'cf.js'), 'console.log("ok")\n')
+  })
+
+  const resolved = resolveCfBin(projectDir)
+  assert.equal(resolved.cli, join(cfPkgDir, 'cf.js'))
+  assert.equal(resolved.version, '1.0.0')
+
+  for (const rel of [
+    '../template/scripts/bundle-budget.mjs',
+    '../template/scripts/cloudflare.mjs',
+    '../modules/commerce/commerce/local.mjs',
+  ]) {
+    const src = await readFile(new URL(rel, import.meta.url), 'utf8')
+    assert.ok(!src.includes("spawnSync('pnpm'"), `${rel} must not invoke bare pnpm binary on Windows`)
+    assert.ok(!src.includes("spawn('pnpm'"), `${rel} must not invoke bare pnpm binary on Windows`)
+    assert.ok(!src.includes('import.meta.url).pathname'), `${rel} must use fileURLToPath instead of URL.pathname`)
+  }
+})

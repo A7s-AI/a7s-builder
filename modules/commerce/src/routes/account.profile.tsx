@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { AlertCircle, CheckCircle2, Loader2, Trash2, Upload } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Loader2, Lock, Trash2, Upload } from 'lucide-react'
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react'
 import { useAccountWorkspace } from '../commerce/account-context.tsx'
 import { getAuthCopy } from '../commerce/auth/auth-copy.ts'
@@ -10,13 +10,15 @@ import { settingsCopy } from '../commerce/settings-copy.ts'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card'
 import { Input } from '../components/ui/input'
+import { avatarInitials, avatarToneClass } from '../lib/avatar'
+import { cn } from '../lib/cn'
 
 export const Route = createFileRoute('/account/profile')({ component: AccountProfilePage })
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024
 
 function AccountProfilePage() {
-  const { language, dashboard, scope, request, refresh, updateSettingsLocal } = useAccountWorkspace()
+  const { language, dashboard, scope, readOnlyViewAs, request, refresh, updateSettingsLocal } = useAccountWorkspace()
   const copy = messages[language]
   const words = settingsCopy[language]
   const ui = getAuthCopy(language)
@@ -43,7 +45,8 @@ function AccountProfilePage() {
   const canAvatar = Boolean(space.canAvatar)
   const avatarUrl = settings?.avatarUrl
   const displayName = profile?.name?.trim() || copy[space.kind]
-  const initial = Array.from(displayName)[0]?.toUpperCase() || 'A'
+  const initial = avatarInitials(displayName, space.accountId)
+  const avatarTone = avatarToneClass(space.accountId)
 
   async function uploadAvatarFile(file: File) {
     setAvatarError('')
@@ -52,7 +55,9 @@ function AccountProfilePage() {
       setAvatarError(resolveAuthErrorMessage(language, 'avatar_too_large'))
       return
     }
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+    const allowedMime = ['image/png', 'image/jpeg', 'image/webp'].includes(file.type)
+    const allowedExtFallback = !file.type && /\.(?:png|jpe?g|webp)$/i.test(file.name)
+    if (!allowedMime && !allowedExtFallback) {
       setAvatarError(resolveAuthErrorMessage(language, 'invalid_avatar_format'))
       return
     }
@@ -187,7 +192,10 @@ function AccountProfilePage() {
             ) : (
               <span
                 aria-hidden="true"
-                className="flex size-16 shrink-0 items-center justify-center rounded-full bg-primary/12 text-xl font-semibold text-primary-ink ring-1 ring-primary/20"
+                className={cn(
+                  'flex size-16 shrink-0 items-center justify-center rounded-full text-xl font-semibold ring-1 ring-inset',
+                  avatarTone,
+                )}
               >
                 {initial}
               </span>
@@ -213,11 +221,14 @@ function AccountProfilePage() {
                       type="button"
                       size="sm"
                       variant="outline"
-                      disabled={avatarBusy}
+                      disabled={avatarBusy || readOnlyViewAs}
+                      title={readOnlyViewAs ? words.viewAsReadOnlyTooltip : undefined}
                       onClick={() => fileInputRef.current?.click()}
                     >
                       {avatarBusy ? (
                         <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                      ) : readOnlyViewAs ? (
+                        <Lock className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />
                       ) : (
                         <Upload className="size-3.5" aria-hidden="true" />
                       )}
@@ -228,11 +239,16 @@ function AccountProfilePage() {
                         type="button"
                         size="sm"
                         variant="ghost"
-                        disabled={avatarBusy}
+                        disabled={avatarBusy || readOnlyViewAs}
+                        title={readOnlyViewAs ? words.viewAsReadOnlyTooltip : undefined}
                         onClick={() => void handleRemoveAvatar()}
                         className="text-destructive-ink hover:text-destructive-ink"
                       >
-                        <Trash2 className="size-3.5" aria-hidden="true" />
+                        {readOnlyViewAs ? (
+                          <Lock className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />
+                        ) : (
+                          <Trash2 className="size-3.5" aria-hidden="true" />
+                        )}
                         <span>{ui.avatarRemove}</span>
                       </Button>
                     )}
@@ -284,7 +300,7 @@ function AccountProfilePage() {
                   maxLength={60}
                   placeholder={copy.personal}
                   value={draft.name}
-                  disabled={saving}
+                  disabled={saving || readOnlyViewAs}
                   onChange={event => {
                     setSavedMsg('')
                     setDraft({ ...draft, name: event.target.value })
@@ -296,7 +312,7 @@ function AccountProfilePage() {
                 <input
                   type="checkbox"
                   checked={draft.lowBalance}
-                  disabled={saving}
+                  disabled={saving || readOnlyViewAs}
                   onChange={event => {
                     setSavedMsg('')
                     setDraft({ ...draft, lowBalance: event.target.checked })
@@ -307,8 +323,16 @@ function AccountProfilePage() {
               </label>
 
               <div className="flex items-center gap-3 pt-1">
-                <Button type="submit" disabled={saving || unchanged}>
-                  {saving ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+                <Button
+                  type="submit"
+                  disabled={saving || unchanged || readOnlyViewAs}
+                  title={readOnlyViewAs ? words.viewAsReadOnlyTooltip : undefined}
+                >
+                  {saving ? (
+                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                  ) : readOnlyViewAs ? (
+                    <Lock className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />
+                  ) : null}
                   <span>{words.save}</span>
                 </Button>
                 {savedMsg && (

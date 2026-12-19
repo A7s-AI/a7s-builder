@@ -103,6 +103,14 @@ const TIMELINE_KIND_ZH: Readonly<Record<string, string>> = {
   waitlist_joined: '加入候补',
   user_event: '用户行为',
   admin_audit: '管理操作',
+  signup_bonus_granted: '新人礼遇发放',
+  signup_bonus_not_granted: '新人礼遇未发放',
+  view_as_started: '开启只读排障',
+  view_as_ended: '结束只读排障',
+  view_as_write_blocked: '排障写操作拦截',
+  dispute_opened: '拒付争议开启',
+  dispute_won: '拒付申诉胜诉',
+  dispute_lost: '拒付败诉回收',
 }
 
 const ROLE_CODE_ZH: Readonly<Record<string, string>> = {

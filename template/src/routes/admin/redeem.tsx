@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Check, Copy, Download, Plus, RotateCcw, Ban, CheckCircle2 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { adminFetch, formatEpoch, hasAdminCapability } from '../../admin/ui/api'
 import { useAdminSession } from '../../admin/ui/context'
@@ -19,6 +19,20 @@ import { NativeSelect } from '../../components/ui/native-select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs'
 
 export const Route = createFileRoute('/admin/redeem')({
+  validateSearch: (search: Record<string, unknown>): {
+    tab?: 'batches' | 'codes' | 'records'
+    search?: string
+    batchNo?: string
+    status?: string
+  } => ({
+    tab:
+      search.tab === 'batches' || search.tab === 'codes' || search.tab === 'records'
+        ? search.tab
+        : undefined,
+    search: typeof search.search === 'string' && search.search ? search.search : undefined,
+    batchNo: typeof search.batchNo === 'string' && search.batchNo ? search.batchNo : undefined,
+    status: typeof search.status === 'string' && search.status ? search.status : undefined,
+  }),
   component: AdminRedeemPage,
 })
 
@@ -93,16 +107,66 @@ function AdminRedeemPage() {
   const zh = locale === 'zh'
 
   const canWrite = hasAdminCapability(session, 'admin.redeem.write')
+  const canExport = hasAdminCapability(session, 'admin.redeem.export')
   const canRevoke = hasAdminCapability(session, 'admin.redeem.revoke')
 
-  const [tab, setTab] = useState<'batches' | 'codes' | 'records'>('batches')
+  const urlSearch = Route.useSearch()
+  const tab: 'batches' | 'codes' | 'records' = urlSearch.tab ?? 'batches'
+  const selectedBatchNo = urlSearch.batchNo ?? ''
+  const codeStatusFilter = tab === 'codes' ? (urlSearch.status ?? '') : ''
+  const recordStatusFilter = tab === 'records' ? (urlSearch.status ?? '') : ''
+  const searchTerm = urlSearch.search ?? ''
+
+  const [localSearch, setLocalSearch] = useState(searchTerm)
   const [batchPage, setBatchPage] = useState(1)
   const [codePage, setCodePage] = useState(1)
   const [recordPage, setRecordPage] = useState(1)
-  const [selectedBatchNo, setSelectedBatchNo] = useState('')
-  const [codeStatusFilter, setCodeStatusFilter] = useState('')
-  const [recordStatusFilter, setRecordStatusFilter] = useState('')
-  const [searchTerm, setSearchTerm] = useState('')
+
+  useEffect(() => {
+    setLocalSearch(searchTerm)
+  }, [searchTerm])
+
+  useEffect(() => {
+    if (localSearch === searchTerm) return
+    const timer = window.setTimeout(() => {
+      setBatchPage(1)
+      setCodePage(1)
+      setRecordPage(1)
+      void navigate({
+        to: '/admin/redeem',
+        search: {
+          tab: urlSearch.tab,
+          batchNo: urlSearch.batchNo,
+          status: urlSearch.status,
+          search: localSearch.trim() || undefined,
+        },
+        replace: true,
+        resetScroll: false,
+      })
+    }, 300)
+    return () => window.clearTimeout(timer)
+  }, [localSearch, navigate, searchTerm, urlSearch.batchNo, urlSearch.status, urlSearch.tab])
+
+  function updateSearchParams(patch: {
+    tab?: 'batches' | 'codes' | 'records'
+    batchNo?: string | undefined
+    status?: string | undefined
+  }) {
+    const nextTab = Object.hasOwn(patch, 'tab') ? patch.tab : urlSearch.tab
+    const nextBatchNo = Object.hasOwn(patch, 'batchNo') ? patch.batchNo : urlSearch.batchNo
+    const nextStatus = Object.hasOwn(patch, 'status') ? patch.status : urlSearch.status
+    void navigate({
+      to: '/admin/redeem',
+      search: {
+        tab: nextTab,
+        batchNo: nextBatchNo,
+        status: nextStatus,
+        search: urlSearch.search,
+      },
+      replace: true,
+      resetScroll: false,
+    })
+  }
 
   // Create batch dialog state
   const [createOpen, setCreateOpen] = useState(false)
@@ -217,8 +281,8 @@ function AdminRedeemPage() {
     onSuccess: data => {
       toast.success(
         zh
-          ? `已撤销核销：回收 ${data.reclaimedCredits} 积分${data.stoppedOnInUseWindow ? '（已消费服务窗口保留）' : ''}`
-          : `Revoked redemption: reclaimed ${data.reclaimedCredits} credits${data.stoppedOnInUseWindow ? ' (in-use window preserved)' : ''}`,
+          ? `已撤销核销：回收 ${data.reclaimedCredits} 积分${data.revokedWindows > 0 ? `（已收敛 ${data.revokedWindows} 个订阅窗口）` : ''}`
+          : `Revoked redemption: reclaimed ${data.reclaimedCredits} credits${data.revokedWindows > 0 ? ` (${data.revokedWindows} window(s) converged)` : ''}`,
       )
       void qc.invalidateQueries({ queryKey: ['admin-redeem-records'] })
       void qc.invalidateQueries({ queryKey: ['admin-redeem-codes'] })
@@ -227,10 +291,15 @@ function AdminRedeemPage() {
     onError: error => toast.error(error instanceof Error ? error.message : 'Revoke failed'),
   })
 
-  async function handleExportCsv(batchNo?: string) {
+  async function handleExportCsv(batchNo?: string, statusOverride?: string) {
     try {
+      const effectiveStatus = statusOverride ?? (tab === 'codes' ? codeStatusFilter : '')
       const data = await adminFetch<{ filename: string; csv: string; count: number }>('/api/admin/redeem/codes/export', {
-        query: { batchNo: batchNo || undefined },
+        method: 'POST',
+        body: {
+          ...(batchNo ? { batchNo } : {}),
+          ...(effectiveStatus ? { status: effectiveStatus } : {}),
+        },
       })
       const blob = new Blob([data.csv], { type: 'text/csv;charset=utf-8' })
       const url = URL.createObjectURL(blob)
@@ -310,17 +379,18 @@ function AdminRedeemPage() {
             size="sm"
             variant="ghost"
             onClick={() => {
-              setSelectedBatchNo(row.batchNo)
               setCodePage(1)
-              setTab('codes')
+              updateSearchParams({ tab: 'codes', batchNo: row.batchNo, status: undefined })
             }}
           >
             {zh ? '查看码' : 'Codes'}
           </Button>
-          <Button size="sm" variant="outline" onClick={() => void handleExportCsv(row.batchNo)}>
-            <Download className="mr-1.5 size-3.5" aria-hidden="true" />
-            CSV
-          </Button>
+          {canWrite ? (
+            <Button size="sm" variant="outline" onClick={() => void handleExportCsv(row.batchNo, '')}>
+              <Download className="mr-1.5 size-3.5" aria-hidden="true" />
+              CSV
+            </Button>
+          ) : null}
         </div>
       ),
     },
@@ -467,11 +537,13 @@ function AdminRedeemPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={() => void handleExportCsv(selectedBatchNo || undefined)}>
-            <Download className="mr-1.5 size-4" />
-            {zh ? '导出 CSV' : 'Export CSV'}
-          </Button>
-          {canWrite && (
+          {canExport ? (
+            <Button variant="outline" onClick={() => void handleExportCsv(selectedBatchNo || undefined)}>
+              <Download className="mr-1.5 size-4" />
+              {zh ? '导出 CSV' : 'Export CSV'}
+            </Button>
+          ) : null}
+          {canWrite ? (
             <Button
               onClick={() => {
                 setCreatedResult(null)
@@ -481,7 +553,7 @@ function AdminRedeemPage() {
               <Plus className="mr-1.5 size-4" />
               {zh ? '新建批次' : 'New Batch'}
             </Button>
-          )}
+          ) : null}
         </div>
       </div>
 
@@ -502,18 +574,13 @@ function AdminRedeemPage() {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Input
-                value={searchTerm}
-                onChange={event => {
-                  setSearchTerm(event.target.value)
-                  setBatchPage(1)
-                  setCodePage(1)
-                  setRecordPage(1)
-                }}
+                value={localSearch}
+                onChange={event => setLocalSearch(event.target.value)}
                 placeholder={zh ? '搜索批次号、兑换码或账户…' : 'Search batch, code, or account…'}
                 className="w-56"
               />
               {selectedBatchNo && (
-                <Button size="sm" variant="ghost" onClick={() => setSelectedBatchNo('')}>
+                <Button size="sm" variant="ghost" onClick={() => updateSearchParams({ batchNo: undefined })}>
                   {zh ? '清除批次筛选' : 'Clear batch'}
                 </Button>
               )}
@@ -521,7 +588,12 @@ function AdminRedeemPage() {
           </div>
         </CardHeader>
         <CardContent>
-          <Tabs value={tab} onValueChange={v => setTab(v as 'batches' | 'codes' | 'records')}>
+          <Tabs
+            value={tab}
+            onValueChange={v =>
+              updateSearchParams({ tab: v as 'batches' | 'codes' | 'records', status: undefined })
+            }
+          >
             <TabsList className="mb-4">
               <TabsTrigger value="batches">{zh ? '批次总览' : 'Batches'}</TabsTrigger>
               <TabsTrigger value="codes">{zh ? '兑换码明细' : 'Codes'}</TabsTrigger>
@@ -533,6 +605,8 @@ function AdminRedeemPage() {
                 columns={batchColumns}
                 rows={batchesQuery.data?.items ?? []}
                 isLoading={batchesQuery.isLoading}
+                error={batchesQuery.error}
+                onRetry={() => void batchesQuery.refetch()}
                 getRowId={row => row.batchNo}
                 page={batchPage}
                 pageSize={20}
@@ -550,8 +624,8 @@ function AdminRedeemPage() {
                   aria-label={zh ? '筛选状态' : 'Filter status'}
                   value={codeStatusFilter}
                   onChange={event => {
-                    setCodeStatusFilter(event.target.value)
                     setCodePage(1)
+                    updateSearchParams({ status: event.target.value || undefined })
                   }}
                   className="w-40"
                 >
@@ -566,6 +640,8 @@ function AdminRedeemPage() {
                 columns={codeColumns}
                 rows={codesQuery.data?.items ?? []}
                 isLoading={codesQuery.isLoading}
+                error={codesQuery.error}
+                onRetry={() => void codesQuery.refetch()}
                 getRowId={row => row.code}
                 page={codePage}
                 pageSize={30}
@@ -582,8 +658,8 @@ function AdminRedeemPage() {
                   aria-label={zh ? '筛选核销状态' : 'Filter redemption status'}
                   value={recordStatusFilter}
                   onChange={event => {
-                    setRecordStatusFilter(event.target.value)
                     setRecordPage(1)
+                    updateSearchParams({ status: event.target.value || undefined })
                   }}
                   className="w-40"
                 >
@@ -596,6 +672,8 @@ function AdminRedeemPage() {
                 columns={recordColumns}
                 rows={recordsQuery.data?.items ?? []}
                 isLoading={recordsQuery.isLoading}
+                error={recordsQuery.error}
+                onRetry={() => void recordsQuery.refetch()}
                 getRowId={row => row.id}
                 page={recordPage}
                 pageSize={30}

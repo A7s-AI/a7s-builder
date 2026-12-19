@@ -1,4 +1,4 @@
-import { ArrowLeft, Globe } from 'lucide-react'
+import { ArrowLeft, ChevronDown, Globe } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
 import { languageNames, type Locale } from '../../i18n'
 import { usePublicSiteConfig } from '../../kernel/public-config-context'
@@ -74,14 +74,14 @@ export function AuthShell({
           <span>{BACK_LABELS[language] ?? BACK_LABELS.en}</span>
         </a>
 
-        <label className="inline-flex h-8 items-center rounded-[var(--radius-button)] border border-border bg-card px-2 text-xs text-muted-foreground">
-          <Globe className="mr-1.5 size-3.5" aria-hidden="true" />
+        <label className="relative inline-flex h-8 items-center rounded-[var(--radius-button)] border border-border bg-card px-2 text-xs text-muted-foreground">
+          <Globe className="mr-1.5 size-3.5 shrink-0" aria-hidden="true" />
           <span className="sr-only">{messages[language].language}</span>
           <select
             aria-label={messages[language].language}
             value={language}
             onChange={event => onLanguageChange(locale(event.target.value))}
-            className="cursor-pointer appearance-none bg-transparent pr-1 text-xs font-medium text-foreground outline-none"
+            className="cursor-pointer appearance-none bg-transparent pr-5 text-xs font-medium text-foreground outline-none"
           >
             {Object.entries(languageNames).map(([code, label]) => (
               <option key={code} value={code} className="bg-popover text-popover-foreground">
@@ -89,6 +89,7 @@ export function AuthShell({
               </option>
             ))}
           </select>
+          <ChevronDown className="pointer-events-none absolute right-2 size-3.5 text-muted-foreground" aria-hidden="true" />
         </label>
       </header>
 

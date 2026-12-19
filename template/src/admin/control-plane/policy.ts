@@ -491,12 +491,12 @@ export function evaluateOperationPolicy(
     }
   }
 
-  if (spec.id === 'users.ban') {
+  if (spec.id === 'users.ban' || spec.id === 'users.unban') {
     if (policy.maxBansPerHour === 0) {
       return {
         decision: 'require_approval',
         risk: 'high',
-        reason: 'Agent policy requires human approval for all user bans (maxBansPerHour = 0).',
+        reason: `Agent policy requires human approval for ${spec.id} (maxBansPerHour = 0).`,
       }
     }
     return {
@@ -505,10 +505,6 @@ export function evaluateOperationPolicy(
       quotaUnits: 1,
       quotaLimit: policy.maxBansPerHour,
     }
-  }
-
-  if (spec.id === 'users.unban') {
-    return { decision: 'allow' }
   }
 
   // 7. All remaining high-risk write operations automatically route to the human approval queue.

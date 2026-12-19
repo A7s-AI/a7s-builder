@@ -31,13 +31,13 @@ const overlayHooks = registerHooks({
         shortCircuit: true,
       }
     }
-    if (
-      context.parentURL?.includes('/modules/commerce/src/commerce/') &&
-      (id.startsWith('../admin/') || id.startsWith('../kernel/'))
-    ) {
-      return {
-        url: new URL(id.slice(3), templateSrcBase).href,
-        shortCircuit: true,
+    if (context.parentURL?.includes('/modules/commerce/src/commerce/')) {
+      const m = /^(?:\.\.\/)+((?:admin|kernel|lib|media)\/.+)$/.exec(id)
+      if (m) {
+        return {
+          url: new URL(m[1], templateSrcBase).href,
+          shortCircuit: true,
+        }
       }
     }
     return next(id, context)

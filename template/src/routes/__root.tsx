@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
 import { SupportChatWidget } from '../components/site/SupportChatWidget'
+import { ViewAsBannerProvider } from '../components/site/ViewAsBanner'
 import { ThemePreviewDock } from '../components/ThemePreviewDock'
 import { Toaster } from '../components/ui/sonner'
 import { PublicSiteConfigProvider } from '../kernel/public-config-context'
@@ -39,7 +40,7 @@ export const Route = createRootRoute({
       <h1 className="font-display text-3xl font-[var(--heading-weight)] tracking-[var(--heading-tracking)]">
         Page not found
       </h1>
-      <a className="text-sm font-medium text-primary underline underline-offset-4" href="/">
+      <a className="text-sm font-medium text-primary-ink underline underline-offset-4" href="/">
         {defaultTitle}
       </a>
     </main>
@@ -79,13 +80,15 @@ function Document({ children }: { children: ReactNode }) {
               siteSubtitle: siteSeo.description,
             }}
           >
-            <ModuleRootProviders>
-              <ModuleRootSlots slot="nav" />
-              {children}
-              <ModuleRootSlots slot="footer" />
-            </ModuleRootProviders>
-            <ThemeRuntimeEffects />
-            <SupportChatWidget />
+            <ViewAsBannerProvider>
+              <ModuleRootProviders>
+                <ModuleRootSlots slot="nav" />
+                {children}
+                <ModuleRootSlots slot="footer" />
+              </ModuleRootProviders>
+              <ThemeRuntimeEffects />
+              <SupportChatWidget />
+            </ViewAsBannerProvider>
           </PublicSiteConfigProvider>
           <Toaster />
         </QueryClientProvider>

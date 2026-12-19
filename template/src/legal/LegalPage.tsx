@@ -59,7 +59,6 @@ export function LegalPage({ kind }: { kind: LegalDocumentKind }) {
         onLocaleChange={chooseLocale}
         brandHref={publicHref('/', locale)}
         navItems={navItems}
-        navAriaLabel="Legal navigation"
       />
 
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-12 sm:px-6 sm:py-16">

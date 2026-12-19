@@ -95,14 +95,14 @@ function cardRadiusValue(preset: ThemePresetMeta): number {
 const PREVIEW_FONT_FAMILY: Readonly<Record<string, string>> = {
   vercel: 'Geist, Inter, "SF Pro Text", sans-serif',
   apple: '"SF Pro Display", "SF Pro Text", Inter, sans-serif',
-  claude: 'Inter, "SF Pro Text", sans-serif',
+  claude: 'Newsreader, Georgia, "Songti SC", serif',
   airbnb: '"Plus Jakarta Sans", Inter, sans-serif',
   supabase: 'Inter, "Helvetica Neue", sans-serif',
   wise: '"Plus Jakarta Sans", Inter, sans-serif',
   ibm: '"IBM Plex Sans", "SF Pro Display", sans-serif',
   clickhouse: 'Inter, "SF Pro Display", sans-serif',
   posthog: '"IBM Plex Sans", "SF Pro Display", sans-serif',
-  resend: 'Inter, "SF Pro Text", sans-serif',
+  resend: 'Newsreader, Georgia, "Songti SC", serif',
 }
 
 /**
@@ -835,12 +835,12 @@ export function DesignPresetGallery({
                   >
                     <span
                       aria-hidden="true"
-                      className="size-2.5 rounded-full ring-1 ring-black/20"
+                      className="size-2.5 rounded-full ring-1 ring-foreground/20"
                       style={{ backgroundColor: preset.swatches.light.bg }}
                     />
                     <span
                       aria-hidden="true"
-                      className="size-2.5 rounded-full ring-1 ring-black/20"
+                      className="size-2.5 rounded-full ring-1 ring-foreground/20"
                       style={{ backgroundColor: preset.swatches.dark.bg }}
                     />
                   </span>

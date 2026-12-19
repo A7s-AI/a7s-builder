@@ -290,6 +290,7 @@ test('B1: legacy f711fd3 database upgraded through 0007 matches fresh schema 100
   upgraded.exec(readMig('0009_admin_platform.sql'))
   upgraded.exec(readMig('0010_admin_agent_control_plane.sql'))
   upgraded.exec(readMig('0011_redeem_and_invoices.sql'))
+  upgraded.exec(readMig('0012_disputes_signup_bonus_and_view_as.sql'))
   assert.deepEqual(upgraded.prepare('PRAGMA foreign_key_check').all(), [])
   assert.equal((upgraded.prepare('PRAGMA foreign_keys').get() as { foreign_keys: number }).foreign_keys, 1)
 

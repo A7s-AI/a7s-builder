@@ -1,10 +1,11 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { AlertCircle, Coins, Loader2, RefreshCw } from 'lucide-react'
+import { AlertCircle, AlertTriangle, Coins, Gift, Loader2, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useAccountWorkspace } from '../commerce/account-context.tsx'
 import { getAuthCopy } from '../commerce/auth/auth-copy.ts'
 import { resolveAuthErrorMessage } from '../commerce/auth/auth-errors.ts'
 import type { CreditBatchView, CreditLedgerEntryView } from '../commerce/billing/entitlements.ts'
+import { settingsCopy } from '../commerce/settings-copy.ts'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card'
@@ -35,11 +36,13 @@ interface CreditLedgerResponse {
 }
 
 function AccountCreditsPage() {
-  const { language, scope, request } = useAccountWorkspace()
+  const { language, dashboard, scope, request, navigateTo } = useAccountWorkspace()
   const ui = getAuthCopy(language)
+  const words = settingsCopy[language]
   const statusLabels = CREDIT_STATUS_LABELS[language] ?? CREDIT_STATUS_LABELS.en!
   const nowSeconds = Math.floor(Date.now() / 1000)
   const fmt = new Intl.NumberFormat(language)
+  const frozenDisputeCredits = Math.max(0, Number(dashboard.access.frozenDisputeCredits ?? 0))
 
   const [data, setData] = useState<CreditLedgerResponse | null>(null)
   const [loading, setLoading] = useState(true)
@@ -139,6 +142,22 @@ function AccountCreditsPage() {
             ))}
           </div>
 
+          {frozenDisputeCredits > 0 && (
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-[var(--radius-card)] border border-warning/35 bg-warning/12 px-4 py-2.5 text-xs text-warning-ink">
+              <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+              <span className="tabular-nums">
+                {words.frozenCreditsHeld.replace('{amount}', fmt.format(frozenDisputeCredits))}
+              </span>
+              <button
+                type="button"
+                onClick={() => navigateTo('/account/support')}
+                className="font-medium underline underline-offset-2 hover:opacity-85"
+              >
+                {words.frozenCreditsAction}
+              </button>
+            </div>
+          )}
+
           <Card>
             <CardHeader>
               <CardTitle>{ui.batchesHeading}</CardTitle>
@@ -162,7 +181,15 @@ function AccountCreditsPage() {
                       {data.batches.map(batch => (
                         <tr key={batch.id}>
                           <td className="py-3 pr-4">
-                            <div className="font-medium text-foreground">{batch.sku}</div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-medium text-foreground">{batch.sku}</span>
+                              {batch.provider === 'bonus' && (
+                                <Badge variant="success" className="gap-1 text-[10px]">
+                                  <Gift className="size-3" aria-hidden="true" />
+                                  {words.welcomeBonusBadge}
+                                </Badge>
+                              )}
+                            </div>
                             <div className="text-xs text-muted-foreground">{batch.provider}</div>
                           </td>
                           <td className="py-3 pr-4 tabular-nums">{fmt.format(batch.units)}</td>
@@ -231,7 +258,15 @@ function AccountCreditsPage() {
                               {fmt.format(entry.units)}
                             </td>
                             <td className="py-3 pr-4 text-xs text-muted-foreground">
-                              {entry.reason ?? entry.taskId?.slice(0, 12) ?? entry.batchId.slice(0, 12)}
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {entry.reason?.startsWith('bonus:') && (
+                                  <Badge variant="success" className="gap-1 text-[10px]">
+                                    <Gift className="size-3" aria-hidden="true" />
+                                    {words.welcomeBonusBadge}
+                                  </Badge>
+                                )}
+                                <span>{entry.reason ?? entry.taskId?.slice(0, 12) ?? entry.batchId.slice(0, 12)}</span>
+                              </div>
                             </td>
                             <td className="py-3 text-xs text-muted-foreground tabular-nums">
                               {formatDateTime(entry.created)}

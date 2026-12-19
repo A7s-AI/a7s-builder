@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { AlertCircle, CheckCircle2, Loader2, Ticket } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Loader2, Lock, Ticket } from 'lucide-react'
 import { toast } from 'sonner'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useAccountWorkspace } from '../commerce/account-context.tsx'
@@ -29,7 +29,7 @@ interface RedeemSubmitResponse {
 }
 
 function AccountRedeemPage() {
-  const { language, service, dashboard, scope, request, refresh, productName } = useAccountWorkspace()
+  const { language, service, dashboard, scope, readOnlyViewAs, request, refresh, productName } = useAccountWorkspace()
   const copy = messages[language]
   const words = settingsCopy[language]
   const ui = getAuthCopy(language)
@@ -168,8 +168,16 @@ function AccountRedeemPage() {
                   className="max-w-md flex-1 font-mono uppercase tracking-wider"
                   onChange={event => setCode(event.target.value.toUpperCase())}
                 />
-                <Button type="submit" disabled={submitting || !code.trim()}>
-                  {submitting ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+                <Button
+                  type="submit"
+                  disabled={submitting || !code.trim() || readOnlyViewAs}
+                  title={readOnlyViewAs ? words.viewAsReadOnlyTooltip : undefined}
+                >
+                  {submitting ? (
+                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                  ) : readOnlyViewAs ? (
+                    <Lock className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />
+                  ) : null}
                   <span>{ui.redeemSubmit}</span>
                 </Button>
               </form>

@@ -195,7 +195,8 @@ test('subscription redeem codes extend same SKU, block conflicting SKU without c
   assert.equal(secondBody.extended, true)
   assert.equal(secondBody.periodStarts, firstBody.periodExpires)
 
-  // Consume 10 credits in first period, then revoke first record: in-use window stays intact while unused credits reclaim.
+  // Consume 10 credits in first period, then revoke first record: in-use window converges cleanly
+  // via charge refund trigger (reclaiming unused 190 credits and revoking active feature without torn state).
   const held = await reserveTask(f.db, context, { taskKey: 'sub-redeem-spend-001', inputHash: 'b'.repeat(64), units: 10 })
   await settleTask(f.db, held.task.id)
 
@@ -204,8 +205,21 @@ test('subscription redeem codes extend same SKU, block conflicting SKU without c
     reason: 'Partial revoke check',
   })
   assert.equal(revokeUsed.stoppedOnInUseWindow, true)
-  assert.equal(revokeUsed.revokedWindows, 0)
+  assert.equal(revokeUsed.revokedWindows, 1)
   assert.equal(revokeUsed.reclaimedCredits, 190)
+
+  const firstRecordRow = f.sqlite
+    .prepare('SELECT charge_id AS chargeId, reclaimed_credits AS reclaimedCredits FROM starter_redeem_records WHERE id = ?')
+    .get(firstBody.recordId) as { chargeId: string; reclaimedCredits: number }
+  assert.equal(firstRecordRow.reclaimedCredits, 190)
+  const firstCharge = f.sqlite
+    .prepare('SELECT refunded FROM starter_charges WHERE id = ?')
+    .get(firstRecordRow.chargeId) as { refunded: number }
+  assert.equal(firstCharge.refunded, 1)
+  const firstWindow = f.sqlite
+    .prepare('SELECT status FROM starter_active_service_windows WHERE charge_id = ?')
+    .get(firstRecordRow.chargeId) as { status: string }
+  assert.equal(firstWindow.status, 'refunded')
 
   // Revoke second (unused future) period: active window is revoked cleanly.
   const revokeUnused = await revokeRedeemRecord(f.db as never, 'test', rootPrincipal, {
@@ -215,6 +229,12 @@ test('subscription redeem codes extend same SKU, block conflicting SKU without c
   assert.equal(revokeUnused.stoppedOnInUseWindow, false)
   assert.equal(revokeUnused.revokedWindows, 1)
   assert.equal(revokeUnused.reclaimedCredits, 200)
+
+  // After both windows are revoked, subscription feature must no longer be active.
+  const entAfter = await (
+    await commerce(request('entitlements', undefined, cookie, `${context.accountId}:0`), envWithRedeem)
+  ).json()
+  assert.deepEqual(entAfter.features, [])
 
   // Admin operations expose all 7 snake_case redeem operations.
   const redeemIds = commerceAdminOperations.filter(op => op.group === 'redeem').map(op => op.id).sort()
@@ -227,6 +247,82 @@ test('subscription redeem codes extend same SKU, block conflicting SKU without c
     'redeem.records.list',
     'redeem.records.revoke',
   ])
+  const exportOp = commerceAdminOperations.find(op => op.id === 'redeem.codes.export_csv')
+  assert.equal(exportOp?.http.method, 'POST')
+  assert.equal(exportOp?.mode, 'write')
+  assert.equal(exportOp?.risk, 'high')
+  assert.equal(exportOp?.capability, 'admin.redeem.export')
+})
+
+test('redeem enforces verified email, blocks trialing/canceling external subscriptions, and distinguishes disabled vs expired states', async () => {
+  const f = fixture()
+  const { context, cookie } = await seedIdentity(f.sqlite, 'redeem-guards')
+  const envWithRedeem = {
+    ...f.env,
+    COMMERCE_REDEEM_ENABLED: 'true',
+    COMMERCE_CATALOG: JSON.stringify({
+      defaultProvider: 'stripe',
+      products: [
+        { sku: 'pro-monthly', kind: 'subscription', amount: 1900, currency: 'USD', units: 200, interval: 'monthly', feature: 'pro', refs: { stripe: 'price_pro' } },
+      ],
+    }),
+  }
+
+  const batch = await createRedeemBatch(f.db as never, envWithRedeem, 'test', rootPrincipal, {
+    name: 'Verified Guard Batch',
+    kind: 'credits',
+    credits: 50,
+    totalCodes: 2,
+  })
+  // Unverified password account must receive 403 email_unverified.
+  f.sqlite.prepare('UPDATE starter_users SET email_verified = 0 WHERE id = ?').run(context.userId)
+  const unverifiedRes = await commerce(
+    request('redeem-code', { code: batch.codes[0] }, cookie, `${context.accountId}:0`),
+    envWithRedeem,
+  )
+  assert.equal(unverifiedRes.status, 403)
+  assert.equal((await unverifiedRes.json()).error, 'email_unverified')
+  f.sqlite.prepare('UPDATE starter_users SET email_verified = 1 WHERE id = ?').run(context.userId)
+
+  // Disabled code returns redeem_code_disabled (not redeem_code_used).
+  await toggleRedeemCodeStatus(f.db as never, 'test', rootPrincipal, { code: batch.codes[1], enabled: false })
+  const disabledRes = await commerce(
+    request('redeem-code', { code: batch.codes[1] }, cookie, `${context.accountId}:0`),
+    envWithRedeem,
+  )
+  assert.equal(disabledRes.status, 409)
+  assert.equal((await disabledRes.json()).error, 'redeem_code_disabled')
+
+  // Expired batch returns redeem_code_expired.
+  f.sqlite.prepare('UPDATE starter_redeem_batches SET code_expires_at = unixepoch() - 60 WHERE batch_no = ?').run(batch.batch.batchNo)
+  const expiredRes = await commerce(
+    request('redeem-code', { code: batch.codes[0] }, cookie, `${context.accountId}:0`),
+    envWithRedeem,
+  )
+  assert.equal(expiredRes.status, 409)
+  assert.equal((await expiredRes.json()).error, 'redeem_code_expired')
+
+  // External trialing subscription (even without active window) blocks subscription redeem with 409.
+  const subBatch = await createRedeemBatch(f.db as never, envWithRedeem, 'test', rootPrincipal, {
+    name: 'Pro Trial Conflict',
+    kind: 'subscription',
+    planSku: 'pro-monthly',
+    durationDays: 30,
+    totalCodes: 1,
+  })
+  f.sqlite
+    .prepare(
+      `INSERT INTO starter_orders(id, account_id, buyer_id, request_key, provider, environment, sku, product_ref, kind, units, minor_amount, currency, status, subscription_ref, subscription_status, created)
+       VALUES ('ord-ext-trial', ?, ?, 'rk-ext-trial', 'stripe', 'test', 'pro-monthly', 'price_pro', 'subscription', 200, 1900, 'USD', 'paid', 'sub_trial_1', 'trialing', unixepoch())`,
+    )
+    .run(context.accountId, context.userId)
+
+  const trialConflict = await commerce(
+    request('redeem-code', { code: subBatch.codes[0] }, cookie, `${context.accountId}:0`),
+    envWithRedeem,
+  )
+  assert.equal(trialConflict.status, 409)
+  assert.equal((await trialConflict.json()).error, 'redeem_paid_subscription_conflict')
 })
 
 test('receipt URLs enforce HTTPS allowlist, persist on webhook settlement, and lazily backfill up to 10 charges', async () => {
@@ -362,12 +458,30 @@ test('user R2 avatar validates PNG/JPEG/WebP magic bytes, rejects SVG/oversized 
   const uploadedBody = await uploaded.json()
   assert.match(uploadedBody.avatarUrl, /^\/api\/commerce\/profile\/avatar\?v=\d+$/)
 
-  const fetched = await commerce(request('profile/avatar', undefined, cookie, `${context.accountId}:0`), envWithR2)
+  // Native <img> requests send Cookie only (no X-Account-Scope) and support ETag / If-None-Match 304.
+  const fetched = await commerce(
+    new Request(`${f.env.COMMERCE_ORIGIN}/api/commerce/profile/avatar`, {
+      method: 'GET',
+      headers: { Cookie: cookie },
+    }),
+    envWithR2,
+  )
   assert.equal(fetched.status, 200)
   assert.equal(fetched.headers.get('Content-Type'), 'image/png')
   assert.equal(fetched.headers.get('X-Content-Type-Options'), 'nosniff')
+  const etag = fetched.headers.get('ETag')
+  assert.ok(etag && etag.length > 0, 'avatar GET must emit ETag')
   const returnedBytes = new Uint8Array(await fetched.arrayBuffer())
   assert.deepEqual(returnedBytes, validPng)
+
+  const cached304 = await commerce(
+    new Request(`${f.env.COMMERCE_ORIGIN}/api/commerce/profile/avatar`, {
+      method: 'GET',
+      headers: { Cookie: cookie, 'If-None-Match': etag },
+    }),
+    envWithR2,
+  )
+  assert.equal(cached304.status, 304)
 
   const deleted = await commerce(
     new Request(`${f.env.COMMERCE_ORIGIN}/api/commerce/profile/avatar`, {

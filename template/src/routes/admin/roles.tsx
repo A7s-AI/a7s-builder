@@ -290,16 +290,23 @@ function AdminRolesPage() {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-foreground">
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          'size-1.5 shrink-0 rounded-full',
+                          role.status === 'active' ? 'bg-success' : 'bg-warning',
+                        )}
+                      />
                       <Shield className="size-3.5 shrink-0 text-primary-ink" aria-hidden="true" />
                       <span className="truncate">{role.name}</span>
                     </span>
                     <div className="flex shrink-0 items-center gap-1">
                       {role.status === 'inactive' ? (
-                        <Badge variant="warning" className="text-[10px]">
+                        <Badge variant="warning" className="text-[11px]">
                           {zh ? '已停用' : 'Inactive'}
                         </Badge>
                       ) : null}
-                      <Badge variant={role.isSystem ? 'secondary' : 'outline'} className="text-[10px]">
+                      <Badge variant={role.isSystem ? 'secondary' : 'outline'} className="text-[11px]">
                         {role.isSystem ? (zh ? '系统' : 'System') : (zh ? '自定义' : 'Custom')}
                       </Badge>
                     </div>

@@ -282,7 +282,7 @@ test('only the site owner can use /owner/directory for read queries and audited 
   // New sign-in attempt by banned user is blocked with 403 account_suspended.
   const freshLogin = token()
   const buyerHash = (sqlite.prepare('SELECT login_hash FROM starter_users WHERE id = ?').get(buyer.context.userId) as { login_hash: string }).login_hash
-  sqlite.prepare('INSERT INTO starter_login_links VALUES (?, ?, unixepoch() + 60, NULL)').run(await digest(freshLogin), buyerHash)
+  sqlite.prepare('INSERT INTO starter_login_links(token_hash, login_hash, expires, consumed_by) VALUES (?, ?, unixepoch() + 60, NULL)').run(await digest(freshLogin), buyerHash)
   assert.equal((await commerce(request('redeem', { token: freshLogin }), settings)).status, 403)
   // Unban restores ability to sign in.
   assert.equal((await call(admin.cookie, '/api/owner/directory/ban', {}, confirmHeader, 'POST', {

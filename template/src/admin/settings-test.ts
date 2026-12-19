@@ -1,5 +1,4 @@
 import { safeEmbedSetting } from '../kernel/embed-ids.ts'
-import { collectAdminTestSpecs, collectSettingGroups } from '../kernel/module-registry.ts'
 import {
   createRuntimeConfigStore,
   isProtectedConfigKey,
@@ -18,7 +17,14 @@ import { assertSafeInitialRole } from './control-plane/ceiling.ts'
 import { AdminOperationError, type AdminDatabase, type AdminPrincipal } from './control-plane/contracts.ts'
 import type { OpsNotifyChannel } from './control-plane/notify-port.ts'
 import { assertSafeOutboundUrl, createOpsNotifyDispatcher } from './ops-notify.ts'
-import { ADMIN_SETTING_GROUPS, ADMIN_SETTING_TEST_SPECS, collectAllSettingFields, CUSTOM_KV_KEY_RE } from './settings-registry.ts'
+import {
+  collectAllSettingFields,
+  CUSTOM_KV_KEY_RE,
+  resolveEffectiveSettingGroups,
+  resolveEffectiveTestSpecs,
+} from './settings-registry.ts'
+
+export { resolveEffectiveSettingGroups, resolveEffectiveTestSpecs }
 
 /**
  * Security-critical configuration keys that Admin Agents may NEVER modify even if they are not encrypted secrets
@@ -34,6 +40,12 @@ export const AGENT_FORBIDDEN_SETTING_KEYS: ReadonlySet<string> = new Set([
   'COMMERCE_AGENT',
   'INITIAL_USER_ROLE',
   'TURNSTILE_SITE_KEY',
+  'EMAIL_ALIAS_NORMALIZATION_ENABLED',
+  'AUTH_BLOCKED_EMAIL_DOMAINS',
+  'SIGNUP_BONUS_ENABLED',
+  'SIGNUP_BONUS_CREDITS',
+  'SIGNUP_BONUS_EXPIRY_DAYS',
+  'SIGNUP_BONUS_DAILY_CAP',
   'WAFFO_ENABLED',
   'WAFFO_KEEP_EXISTING',
   'WAFFO_MERCHANT_ID',
@@ -47,6 +59,10 @@ export const AGENT_FORBIDDEN_SETTING_KEYS: ReadonlySet<string> = new Set([
   'COMMERCE_CATALOG',
   'COMMERCE_MAIL_PROVIDER',
   'COMMERCE_EMAIL_FROM',
+  'COMMERCE_CF_EMAIL_ACCOUNT_ID',
+  'COMMERCE_CF_EMAIL_API_TOKEN',
+  'CRISP_IDENTITY_SECRET',
+  'TAWK_API_KEY',
   'MEDIA_LIVE',
   'MEDIA_TEXT_PROVIDER',
   'MEDIA_OUTPUT_HOSTS',
@@ -64,11 +80,12 @@ export const AGENT_FORBIDDEN_SETTING_KEYS: ReadonlySet<string> = new Set([
   'OPS_NOTIFY_ON_WAITLIST',
 ])
 
-const OWNER_ONLY_PAYMENT_SETTING_KEYS: ReadonlySet<string> = new Set([
+export const OWNER_ONLY_PAYMENT_SETTING_KEYS: ReadonlySet<string> = new Set([
   'WAFFO_MERCHANT_ID',
   'WAFFO_STORE_ID',
   'WAFFO_PRIVATE_KEY',
   'WAFFO_WEBHOOK_PUBLIC_KEY',
+  'DODO_BUSINESS_ID',
   'DODO_API_KEY',
   'DODO_WEBHOOK_SECRET',
   'STRIPE_SECRET_KEY',
@@ -119,39 +136,6 @@ async function verifyRsaKeyImport(
   }
 }
 
-export function resolveEffectiveSettingGroups(
-  extraGroups: readonly SettingGroupSchema[] = [],
-): SettingGroupSchema[] {
-  const byId = new Map<string, SettingGroupSchema>()
-  for (const group of [...ADMIN_SETTING_GROUPS, ...collectSettingGroups(), ...extraGroups]) {
-    const existing = byId.get(group.id)
-    if (!existing) {
-      byId.set(group.id, { ...group, fields: [...group.fields] })
-    } else {
-      const seenKeys = new Set(existing.fields.map(f => f.key))
-      const mergedFields = [...existing.fields]
-      for (const field of group.fields) {
-        if (!seenKeys.has(field.key)) {
-          seenKeys.add(field.key)
-          mergedFields.push(field)
-        }
-      }
-      byId.set(group.id, { ...existing, ...group, fields: mergedFields })
-    }
-  }
-  return [...byId.values()].sort((a, b) =>
-    (a.order ?? 100) !== (b.order ?? 100) ? (a.order ?? 100) - (b.order ?? 100) : a.id.localeCompare(b.id),
-  )
-}
-
-export function resolveEffectiveTestSpecs(): SettingTestSpec[] {
-  const byId = new Map<string, SettingTestSpec>()
-  for (const spec of [...ADMIN_SETTING_TEST_SPECS, ...collectAdminTestSpecs()]) {
-    byId.set(spec.id, spec)
-  }
-  return [...byId.values()]
-}
-
 export interface SettingsSnapshot {
   readonly canPersist: boolean
   readonly hasMasterSecret: boolean
@@ -160,6 +144,7 @@ export interface SettingsSnapshot {
   readonly values: Record<string, AdminConfigEntry>
   readonly customKv: Record<string, string>
   readonly corruptedKeys: readonly string[]
+  readonly ownerOnlyKeys: readonly string[]
   readonly infraStatus: {
     readonly d1Connected: boolean
     readonly r2Connected: boolean
@@ -224,6 +209,7 @@ export async function readAdminSettingsSnapshot(
     values,
     customKv,
     corruptedKeys: Object.entries(values).filter(([, entry]) => entry.corrupted === true).map(([key]) => key),
+    ownerOnlyKeys: [...OWNER_ONLY_PAYMENT_SETTING_KEYS],
     infraStatus: {
       d1Connected: Boolean(db),
       r2Connected: Boolean(env.MEDIA_BUCKET),
@@ -343,6 +329,17 @@ export async function updateAdminSettings(
           { field: fieldKey },
         )
       }
+    }
+  }
+
+  if (typeof standardPatch.COMMERCE_CF_EMAIL_ACCOUNT_ID === 'string' && standardPatch.COMMERCE_CF_EMAIL_ACCOUNT_ID.trim() !== '') {
+    if (!/^[a-f0-9]{32}$/i.test(standardPatch.COMMERCE_CF_EMAIL_ACCOUNT_ID.trim())) {
+      throw new AdminOperationError(
+        'invalid_cf_account_id',
+        'COMMERCE_CF_EMAIL_ACCOUNT_ID must be a 32-character hexadecimal Cloudflare Account ID.',
+        400,
+        { field: 'COMMERCE_CF_EMAIL_ACCOUNT_ID' },
+      )
     }
   }
 
@@ -723,14 +720,117 @@ export async function runAdminSettingTest(
       subject: `${brand} · ${isZh ? '测试邮件' : 'Test Email'}`,
       text: `${brand}: ${isZh ? '邮件投递通道验证成功' : 'Email delivery verified'} (${channel}) — ${new Date().toISOString()}.`,
     }
+    const parseFrom = (rawFrom: string): { address: string; name?: string } => {
+      const cleaned = rawFrom.replace(/[\r\n]+/g, ' ').trim()
+      const m = /^(.*?)\s*<([^<>\s]+@[^<>\s]+)>\s*$/.exec(cleaned)
+      if (m) {
+        const displayName = (m[1] ?? '').trim().replace(/^"(.*)"$/, '$1').trim()
+        const address = (m[2] ?? '').trim()
+        return displayName ? { address, name: displayName } : { address }
+      }
+      return { address: cleaned }
+    }
+    const sendCloudflareRestTest = async (): Promise<SettingTestResult> => {
+      const accountId = merged.COMMERCE_CF_EMAIL_ACCOUNT_ID?.trim() ?? ''
+      const apiToken = merged.COMMERCE_CF_EMAIL_API_TOKEN?.trim() ?? ''
+      if (!/^[a-f0-9]{32}$/i.test(accountId)) {
+        return {
+          ok: false,
+          testId: input.testId,
+          latencyMs: Date.now() - started,
+          summary: 'COMMERCE_CF_EMAIL_ACCOUNT_ID must be a valid 32-character hexadecimal Account ID.',
+          details: { transport: 'cloudflare_rest' },
+        }
+      }
+      if (!apiToken) {
+        return {
+          ok: false,
+          testId: input.testId,
+          latencyMs: Date.now() - started,
+          summary: 'Provide COMMERCE_CF_EMAIL_API_TOKEN (scoped to Email Sending: Edit).',
+          details: { transport: 'cloudflare_rest' },
+        }
+      }
+      const endpoint = `https://api.cloudflare.com/client/v4/accounts/${accountId}/email/sending/send`
+      const res = await fetcher(endpoint, {
+        method: 'POST',
+        redirect: 'error',
+        signal: AbortSignal.timeout(10_000),
+        headers: {
+          Authorization: `Bearer ${apiToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: parseFrom(payload.from),
+          to: { address: payload.to.replace(/[\r\n]+/g, '').trim() },
+          subject: payload.subject,
+          text: payload.text,
+        }),
+      })
+      if (!res.ok) {
+        return {
+          ok: false,
+          testId: input.testId,
+          latencyMs: Date.now() - started,
+          summary: `Cloudflare Email REST API returned HTTP ${res.status}.`,
+          details: { transport: 'cloudflare_rest', status: res.status },
+        }
+      }
+      let cfBody: { success?: unknown } | null = null
+      try {
+        cfBody = (await res.json()) as { success?: unknown }
+      } catch {
+        return {
+          ok: false,
+          testId: input.testId,
+          latencyMs: Date.now() - started,
+          summary: 'Cloudflare Email REST API returned an unreadable response.',
+          details: { transport: 'cloudflare_rest', status: res.status },
+        }
+      }
+      if (cfBody?.success !== true) {
+        return {
+          ok: false,
+          testId: input.testId,
+          latencyMs: Date.now() - started,
+          summary: 'Cloudflare Email REST API rejected the message (success=false).',
+          details: { transport: 'cloudflare_rest', status: res.status },
+        }
+      }
+      return {
+        ok: true,
+        testId: input.testId,
+        latencyMs: Date.now() - started,
+        summary: 'Test email accepted by Cloudflare Email REST API.',
+        details: { transport: 'cloudflare_rest', status: res.status },
+      }
+    }
     try {
       if (channel === 'cloudflare') {
         const binding = env.COMMERCE_EMAIL as { send?: (msg: typeof payload) => Promise<unknown> } | undefined
-        if (!binding?.send) {
-          return { ok: false, testId: input.testId, latencyMs: Date.now() - started, summary: 'Cloudflare COMMERCE_EMAIL binding is not attached to this Worker.' }
+        if (binding?.send) {
+          await binding.send(payload)
+          return {
+            ok: true,
+            testId: input.testId,
+            latencyMs: Date.now() - started,
+            summary: 'Test email dispatched via Cloudflare native Email Binding.',
+            details: { transport: 'native_binding' },
+          }
         }
-        await binding.send(payload)
-        return { ok: true, testId: input.testId, latencyMs: Date.now() - started, summary: 'Test email dispatched via Cloudflare native Email Binding.' }
+        if (merged.COMMERCE_CF_EMAIL_ACCOUNT_ID?.trim() && merged.COMMERCE_CF_EMAIL_API_TOKEN?.trim()) {
+          return await sendCloudflareRestTest()
+        }
+        return {
+          ok: false,
+          testId: input.testId,
+          latencyMs: Date.now() - started,
+          summary: 'Cloudflare COMMERCE_EMAIL binding is not attached, and Cloudflare REST credentials are not configured.',
+          details: { transport: 'not_configured' },
+        }
+      }
+      if (channel === 'cloudflare_rest') {
+        return await sendCloudflareRestTest()
       }
       if (channel === 'resend') {
         const key = merged.COMMERCE_RESEND_API_KEY?.trim()

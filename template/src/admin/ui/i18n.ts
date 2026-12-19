@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { UiLocaleProvider } from '../../lib/ui-locale'
 import {
   ADMIN_LOCALE_COOKIE,
   ADMIN_LOCALE_STORAGE_KEY as STORAGE_KEY,
@@ -403,7 +404,11 @@ export function AdminLocaleProvider({
 
   const value = useMemo(() => ({ locale, setLocale, t }), [locale, setLocale, t])
 
-  return createElement(AdminLocaleContext.Provider, { value }, children)
+  return createElement(
+    UiLocaleProvider,
+    { locale },
+    createElement(AdminLocaleContext.Provider, { value }, children),
+  )
 }
 
 export function useAdminLocale(): AdminLocaleContextValue {

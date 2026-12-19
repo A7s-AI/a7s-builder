@@ -34,14 +34,32 @@ export interface AccountState {
   files?: boolean
   canAvatar?: boolean
   canRedeem?: boolean
+  readOnlyViewAs?: boolean
   accounts: AccountSpace[]
   settings?: Settings
+}
+
+export interface OpenDisputeSummary {
+  disputeRef: string
+  paymentRef: string
+  provider: string
+  status: string
+  stage: string
+  disputeAmount: number | null
+  currency: string | null
+  reason: string | null
+  evidenceDueAt: number | null
+  frozenCredits: number
+  createdAt: number
+  sku: string | null
 }
 
 export interface AccountAccess {
   units: number
   features: string[]
   subscriptions: string[]
+  frozenDisputeCredits?: number
+  openDisputes?: OpenDisputeSummary[]
 }
 
 export interface AccountProduct {
@@ -92,6 +110,7 @@ export interface AccountContextValue {
   scope: string
   local: boolean
   busy: boolean
+  readOnlyViewAs: boolean
   banner?: AccountBannerKey
   clearBanner: () => void
   retryPayment?: () => void
@@ -110,6 +129,7 @@ export interface AccountContextValue {
   openPortal: (orderId: string) => Promise<void>
   backfillReceipts: (orderId?: string) => Promise<void>
   updateSettingsLocal: (updater: (prev: Settings) => Settings) => void
+  navigateTo: (subpath: string) => void
   productName: (sku: string) => string
   displayProduct: (product: AccountProduct) => { name: string; cadence: string; detail?: string }
 }

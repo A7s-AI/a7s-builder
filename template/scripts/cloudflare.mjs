@@ -1,15 +1,13 @@
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { resolve } from 'node:path'
+import { resolveCfBinOrThrow } from './cf-bin.mjs'
 import { json, targetOrigin, uuid } from './deployment.mjs'
 
 export async function client(profile) {
   if (!/^[\w][\w.-]{0,63}$/.test(profile)) throw new Error('Choose a valid cf --profile name.')
-  const manifest = fileURLToPath(import.meta.resolve('cf/package.json'))
-  const { bin, version } = await json(manifest)
-  const cli = resolve(dirname(manifest), bin.cf)
+  const { cli, version } = resolveCfBinOrThrow()
   console.error('Using project cf ' + version + '.')
   return function cf(args, { text = false, allowMissingWorker = false } = {}) {
     const env = { ...process.env, CI: 'true', CF_SEND_TELEMETRY: 'false' }

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { realpathSync } from 'node:fs'
 import { lstat, readdir, readFile } from 'node:fs/promises'
 import { join, posix, resolve } from 'node:path'
@@ -74,6 +75,104 @@ async function filesUnder(directory, prefix = '') {
     }
   }
   return files.sort()
+}
+
+function currentBuilderRevision(repoRoot) {
+  try {
+    return execFileSync('git', ['-C', repoRoot, 'rev-parse', 'HEAD'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim()
+  } catch {
+    return 'archive'
+  }
+}
+
+const KNOWN_RELEASE_COMMITS = {
+  '1.0.5': 'a730565',
+  '1.0.6': '028afaf',
+  '1.0.7': 'c01e6bc',
+  '1.0.8': 'd0f5599',
+  '1.0.9': '68d4c0c',
+  '1.0.10': 'c621793',
+  '1.0.11': 'aa6c11a',
+  '1.0.12': 'abbdcee',
+  '1.1.0': 'f9f4842',
+  '1.1.1': '8fe5490',
+  '1.1.2': '8069fc8',
+  '1.1.3': 'a4aa4dc',
+  '1.1.4': 'b4df3da',
+  '1.2.0': 'fc3a397',
+}
+
+function resolveHistoricalCommit(repoRoot, starterMeta, fromVersion) {
+  const candidates = []
+  if (typeof starterMeta?.source === 'string' && /^[0-9a-f]{7,40}$/i.test(starterMeta.source.trim())) {
+    candidates.push(starterMeta.source.trim())
+  }
+  if (fromVersion && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(fromVersion)) {
+    candidates.push(`v${fromVersion}`)
+    if (Object.hasOwn(KNOWN_RELEASE_COMMITS, fromVersion)) {
+      candidates.push(KNOWN_RELEASE_COMMITS[fromVersion])
+    }
+  }
+  for (const ref of candidates) {
+    try {
+      const sha = execFileSync('git', ['-C', repoRoot, 'rev-parse', '--verify', '--quiet', `${ref}^{commit}`], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }).trim()
+      if (sha) return sha
+    } catch {
+      // Try next historical ref candidate.
+    }
+  }
+  return null
+}
+
+function buildHistoricalRepoPathMap(repoRoot, baseCommit, installedModules) {
+  const pathMap = new Map()
+  if (!baseCommit) return pathMap
+  let entries = []
+  try {
+    const out = execFileSync('git', ['-C', repoRoot, 'ls-tree', '-r', '--name-only', baseCommit], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      maxBuffer: 16 * 1024 * 1024,
+    })
+    entries = out.split('\n').filter(Boolean)
+  } catch {
+    return pathMap
+  }
+  const treeSet = new Set(entries)
+  const addPrefix = prefix => {
+    for (const full of treeSet) {
+      if (full.startsWith(prefix)) {
+        pathMap.set(full.slice(prefix.length), full)
+      }
+    }
+  }
+  addPrefix('template/')
+  if (installedModules.includes('commerce')) addPrefix('modules/commerce/')
+  if (installedModules.includes('marketing')) addPrefix('modules/marketing/')
+  if (installedModules.includes('sandbox')) addPrefix('modules/sandbox/')
+  return pathMap
+}
+
+function readHistoricalGitFile(repoRoot, baseCommit, repoPath) {
+  try {
+    return execFileSync('git', ['-C', repoRoot, 'show', `${baseCommit}:${repoPath}`], {
+      stdio: ['ignore', 'pipe', 'ignore'],
+      maxBuffer: 16 * 1024 * 1024,
+    })
+  } catch {
+    return null
+  }
+}
+
+function normalizedBytesEqual(a, b) {
+  if (a.equals(b)) return true
+  return a.toString('utf8').replace(/\r\n?/g, '\n') === b.toString('utf8').replace(/\r\n?/g, '\n')
 }
 
 function isUserOwnedPath(relativePath) {
@@ -154,9 +253,11 @@ async function buildExpectedOutputs({ repoRoot, projectName, installedModules })
   const withLaunch = installedModules.includes('launch-assistant')
 
   const templateDir = join(repoRoot, 'template')
+  const commerceE2eScripts = ['test:e2e:commerce', 'test:e2e:commerce:mock', 'test:e2e:commerce:sandbox', 'test:e2e:commerce:cleanup']
   const outputs = new Map()
   for (const relative of await filesUnder(templateDir)) {
     if (['starter.json', 'src/starter-meta.ts', 'media/route.tsx.template'].includes(relative)) continue
+    if (!withCommerce && (relative === 'playwright.commerce.config.ts' || relative.startsWith('tests/e2e-commerce/'))) continue
     if (relative.startsWith('src/features/installed/') || relative.startsWith('public/sample/')) continue
     if (RENDER_ONLY_FILES.has(relative) && !(withMedia && withLaunch)) continue
 
@@ -164,6 +265,9 @@ async function buildExpectedOutputs({ repoRoot, projectName, installedModules })
     if (relative === 'package.json') {
       const value = JSON.parse(input.toString('utf8'))
       if (projectName) value.name = projectName
+      if (!withCommerce && value.scripts) {
+        for (const scriptKey of commerceE2eScripts) delete value.scripts[scriptKey]
+      }
       outputs.set(relative, Buffer.from(JSON.stringify(value, null, 2) + '\n', 'utf8'))
     } else {
       outputs.set(relative, input)
@@ -327,6 +431,8 @@ export async function planStarterUpgrade({ target: targetArg, repoRoot = DEFAULT
   const userOwned = []
   const needsAgentMerge = []
   const notes = [...basePlan.notes]
+  const baseCommit = resolveHistoricalCommit(repoRoot, starterMeta, fromVersion)
+  const historicalRepoPaths = buildHistoricalRepoPathMap(repoRoot, baseCommit, installedModules)
 
   for (const [relative, expectedBytes] of outputs.entries()) {
     await checkPath(target, relative)
@@ -349,12 +455,23 @@ export async function planStarterUpgrade({ target: targetArg, repoRoot = DEFAULT
     if (currentBytes.equals(expectedBytes)) continue
     if (autoUpgradeSet.has(relative)) continue
 
+    // If the on-disk file matches the exact unmodified upstream bytes from the project's prior release,
+    // classify it for safe fast-forward upgrade rather than manual merge.
+    const historicalRepoPath = historicalRepoPaths.get(relative)
+    if (baseCommit && historicalRepoPath && !['package.json', 'pnpm-lock.yaml', 'tsconfig.json', 'cloudflare.config.ts'].includes(relative)) {
+      const historicalBytes = readHistoricalGitFile(repoRoot, baseCommit, historicalRepoPath)
+      if (historicalBytes && normalizedBytesEqual(currentBytes, historicalBytes)) {
+        autoUpgradeSet.add(relative)
+        continue
+      }
+    }
+
     needsAgentMerge.push(relative)
   }
 
   // Brand-new files (including new numbered SQL migrations) are pure additions:
   // they never overwrite existing files, so classify them in `newFiles` and
-  // `autoUpgrade` while keeping historical migrations 0001..0008 untouched.
+  // `autoUpgrade` while keeping historical migrations 0001..0011 untouched.
   for (const file of [...newFilesSet]) {
     if (file.startsWith('commerce/migrations/') && file.endsWith('.sql')) {
       autoUpgradeSet.add(file)
@@ -368,7 +485,7 @@ export async function planStarterUpgrade({ target: targetArg, repoRoot = DEFAULT
     notes.push(
       `New SQL migrations (${migrationsToApply.join(', ')}) are classified in newFiles and autoUpgrade as pure additions. ` +
         'Apply them in ascending filename order together with the matching src/commerce/* runtime in the same release window, ' +
-        'and never edit or rewrite historical migrations 0001..0008.',
+        'and never edit or rewrite historical migrations 0001..0011.',
     )
   }
 
@@ -387,11 +504,12 @@ export async function planStarterUpgrade({ target: targetArg, repoRoot = DEFAULT
     )
   }
 
+  const nextSource = currentBuilderRevision(repoRoot)
   const starterJsonPatch = {
     ...(typeof starterMeta.generator === 'string' ? { generator: starterMeta.generator } : {}),
     version: toVersion,
     ...(typeof starterMeta.name === 'string' ? { name: starterMeta.name } : {}),
-    ...(typeof starterMeta.source === 'string' ? { source: starterMeta.source } : {}),
+    source: nextSource,
   }
 
   return {
@@ -409,6 +527,7 @@ export async function planStarterUpgrade({ target: targetArg, repoRoot = DEFAULT
       previousVersion: fromVersion,
       starterJson: starterJsonPatch,
       starterMetaTsVersion: toVersion,
+      starterMetaTs: 'export const starter = ' + JSON.stringify(starterJsonPatch, null, 2) + '\n',
     },
     conflicts,
     notes,

@@ -166,29 +166,36 @@ async function handleBan(
 
   const timestamp = now()
   const auditId = crypto.randomUUID()
-  if (action === 'ban') {
-    await db.batch([
-      sql(db, `INSERT INTO starter_user_status(user_id, banned_at, banned_until, ban_reason)
-        VALUES (?, ?, ?, ?)
-        ON CONFLICT(user_id) DO UPDATE SET banned_at = excluded.banned_at,
-          banned_until = excluded.banned_until, ban_reason = excluded.ban_reason`,
-      userId, timestamp, expiresAt, reason),
-      // Immediately revoke all active sessions and agent keys.
-      sql(db, 'DELETE FROM starter_sessions WHERE user_id = ?', userId),
-      sql(db, 'DELETE FROM starter_agent_tokens WHERE user_id = ?', userId),
-      sql(db, `INSERT INTO starter_admin_audit(id, actor, action, target_type, target_id, detail, created)
-        VALUES (?, ?, 'user_ban', 'user', ?, ?, ?)`,
-      auditId, actorInfo.actor, userId, JSON.stringify({ reason, expiresAt }), timestamp),
-    ])
-  } else {
-    await db.batch([
-      sql(db, `INSERT INTO starter_user_status(user_id, banned_at, banned_until, ban_reason)
-        VALUES (?, NULL, NULL, NULL)
-        ON CONFLICT(user_id) DO UPDATE SET banned_at = NULL, banned_until = NULL, ban_reason = NULL`, userId),
-      sql(db, `INSERT INTO starter_admin_audit(id, actor, action, target_type, target_id, detail, created)
-        VALUES (?, ?, 'user_unban', 'user', ?, ?, ?)`,
-      auditId, actorInfo.actor, userId, JSON.stringify({ reason }), timestamp),
-    ])
+  try {
+    if (action === 'ban') {
+      await db.batch([
+        sql(db, `INSERT INTO starter_user_status(user_id, banned_at, banned_until, ban_reason)
+          VALUES (?, ?, ?, ?)
+          ON CONFLICT(user_id) DO UPDATE SET banned_at = excluded.banned_at,
+            banned_until = excluded.banned_until, ban_reason = excluded.ban_reason`,
+        userId, timestamp, expiresAt, reason),
+        // Immediately revoke all active sessions and agent keys.
+        sql(db, 'DELETE FROM starter_sessions WHERE user_id = ?', userId),
+        sql(db, 'DELETE FROM starter_agent_tokens WHERE user_id = ?', userId),
+        sql(db, `INSERT INTO starter_admin_audit(id, actor, action, target_type, target_id, detail, created)
+          VALUES (?, ?, 'user_ban', 'user', ?, ?, ?)`,
+        auditId, actorInfo.actor, userId, JSON.stringify({ reason, expiresAt }), timestamp),
+      ])
+    } else {
+      await db.batch([
+        sql(db, `INSERT INTO starter_user_status(user_id, banned_at, banned_until, ban_reason)
+          VALUES (?, NULL, NULL, NULL)
+          ON CONFLICT(user_id) DO UPDATE SET banned_at = NULL, banned_until = NULL, ban_reason = NULL`, userId),
+        sql(db, `INSERT INTO starter_admin_audit(id, actor, action, target_type, target_id, detail, created)
+          VALUES (?, ?, 'user_unban', 'user', ?, ?, ?)`,
+        auditId, actorInfo.actor, userId, JSON.stringify({ reason }), timestamp),
+      ])
+    }
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('last_owner_protected')) {
+      throw new CommerceError('last_owner_protected', 409)
+    }
+    throw error
   }
   return { ok: true, auditId, status: action === 'ban' ? 'suspended' : 'active' }
 }

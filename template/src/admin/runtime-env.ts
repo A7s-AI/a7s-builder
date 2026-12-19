@@ -3,7 +3,7 @@ import {
   isProtectedConfigKey,
   type D1DatabaseLike,
 } from '../kernel/runtime-config.ts'
-import { ADMIN_SETTING_GROUPS } from './settings-registry.ts'
+import { resolveEffectiveSettingGroups } from './settings-registry.ts'
 
 const EFFECTIVE_ENV_TTL_MS = 20_000
 const RESERVED_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype'])
@@ -44,7 +44,7 @@ async function loadSnapshot(rawEnv: Record<string, unknown>, db: D1DatabaseLike)
   }
 
   const inflight = (async () => {
-    const store = createRuntimeConfigStore({ db, env: rawEnv, schema: ADMIN_SETTING_GROUPS })
+    const store = createRuntimeConfigStore({ db, env: rawEnv, schema: resolveEffectiveSettingGroups() })
     return store.getServerOverrides()
   })()
 
@@ -143,6 +143,9 @@ function createEffectiveEnvProxy<T extends object>(target: T, overrides: Readonl
       const targetDesc = Reflect.getOwnPropertyDescriptor(target, prop)
       if (targetDesc && targetDesc.configurable === false) return false
       if (typeof prop === 'string') {
+        if (isProtectedConfigKey(prop) || RESERVED_KEYS.has(prop) || isNativeTargetValue(prop)) {
+          return false
+        }
         localSets.delete(prop)
         localDeletes.add(prop)
       }

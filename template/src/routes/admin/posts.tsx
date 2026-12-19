@@ -65,7 +65,7 @@ function renderInlineMarkdown(escapedLine: string): string {
         return `<code>${part.slice(1, -1)}</code>`
       }
       return part
-        .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>')
+        .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/(?!\/)[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>')
         .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
         .replace(/\*([^*]+)\*/g, '<em>$1</em>')
     })
@@ -380,7 +380,7 @@ function AdminPostsPage() {
             </Badge>
           </div>
           <div className="font-mono text-[11px] text-muted-foreground">
-            /{row.locale}/blog/{row.slug}
+            {postPublicHref(row)}
             {row.categoryName ? ` · ${row.categoryName}` : ''}
           </div>
         </div>
@@ -522,6 +522,8 @@ function AdminPostsPage() {
         searchPlaceholder={zh ? '搜索文章标题或 Slug…' : 'Search title or slug…'}
         isLoading={postsQuery.isLoading}
         isFetching={postsQuery.isFetching}
+        error={postsQuery.error}
+        onRetry={() => void postsQuery.refetch()}
         toolbarExtra={
           <NativeSelect
             size="sm"

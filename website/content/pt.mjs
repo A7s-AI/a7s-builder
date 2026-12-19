@@ -307,7 +307,7 @@ export default {
     facts: [
       "Código aberto MIT",
       "Cloudflare nativo (cf CLI)",
-      "37 tabelas · 26 gatilhos",
+      "63 tabelas · 37 gatilhos",
       "Mais de 50 suítes de testes",
       "8 idiomas",
     ],
@@ -350,7 +350,7 @@ export default {
       ],
     ],
     source: "Por dentro do repositório",
-    inventory: "5 dos 26 gatilhos controlam créditos. Os modos somam 43 tabelas D1, incluindo o banco Owner separado e sua tabela de marcação.",
+    inventory: "5 dos 37 gatilhos controlam créditos. Os modos somam 69 tabelas D1, incluindo o banco Owner separado e sua tabela de marcação.",
     sourceTitle: "Arquitetura modular, pontos de extensão SOLID e verificações de publicação",
     metrics: [
       "Tabelas / gatilhos Commerce",

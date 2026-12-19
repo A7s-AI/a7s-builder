@@ -188,8 +188,11 @@ export async function reserveWriteExecution(options: {
                 FROM starter_admin_executions
                WHERE agent_id = ?
                  AND operation_id = 'users.credits.adjust'
-                 AND status = 'pending'
-                 AND created_at >= ?
+                 AND (
+                   status IN ('pending', 'unknown')
+                   OR (status = 'completed' AND approval_id IS NOT NULL)
+                 )
+                 AND COALESCE(completed_at, created_at) >= ?
             ), 0)
             + ?
           ) <= ?`,
@@ -227,15 +230,18 @@ export async function reserveWriteExecution(options: {
             COALESCE((
               SELECT COUNT(*)
                 FROM starter_admin_audit
-               WHERE actor = ? AND action = 'user_ban' AND created >= ?
+               WHERE actor = ? AND action IN ('user_ban', 'user_unban') AND created >= ?
             ), 0)
             + COALESCE((
               SELECT SUM(quota_units)
                 FROM starter_admin_executions
                WHERE agent_id = ?
-                 AND operation_id = 'users.ban'
-                 AND status = 'pending'
-                 AND created_at >= ?
+                 AND operation_id IN ('users.ban', 'users.unban')
+                 AND (
+                   status IN ('pending', 'unknown')
+                   OR (status = 'completed' AND approval_id IS NOT NULL)
+                 )
+                 AND COALESCE(completed_at, created_at) >= ?
             ), 0)
             + ?
           ) <= ?`,

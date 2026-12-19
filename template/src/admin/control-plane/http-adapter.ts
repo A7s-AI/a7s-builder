@@ -10,6 +10,13 @@ import { countPendingApprovals } from './approvals.ts'
 import { authenticateAdminAgent, isAdminAgentControlPlaneEnabled, isHumanOwnerControlPlaneEnabled } from './auth.ts'
 import { matchPermission } from './ceiling.ts'
 import {
+  handleViewAsAdminHttpRequest,
+  VIEW_AS_EXIT_PATH,
+  VIEW_AS_START_PATH,
+  VIEW_AS_STATUS_PATH,
+  withViewAsGuard,
+} from '../../kernel/view-as-guard.ts'
+import {
   AdminOperationError,
   type AdminChannel,
   type AdminControlPlaneEnv,
@@ -172,7 +179,7 @@ async function readAdminBadges(
   const badges = { pendingReviews: 0, openTickets: 0, failedMediaJobs: 0, pendingApprovals: 0 }
   if (db && environment) {
     try {
-      const [refundReviews, exceptionReviews] = await Promise.all([
+      const [refundReviews, exceptionReviews, openDisputes] = await Promise.all([
         db
           .prepare(
             `SELECT COUNT(*) AS cnt
@@ -193,8 +200,18 @@ async function readAdminBadges(
           )
           .bind(environment)
           .first<{ cnt: number }>(),
+        db
+          .prepare(
+            `SELECT COUNT(*) AS cnt
+               FROM starter_payment_disputes
+              WHERE environment = ? AND status = 'open'`,
+          )
+          .bind(environment)
+          .first<{ cnt: number }>()
+          .catch(() => ({ cnt: 0 })),
       ])
-      badges.pendingReviews = Number(refundReviews?.cnt ?? 0) + Number(exceptionReviews?.cnt ?? 0)
+      badges.pendingReviews =
+        Number(refundReviews?.cnt ?? 0) + Number(exceptionReviews?.cnt ?? 0) + Number(openDisputes?.cnt ?? 0)
     } catch {
       // Tables may not exist on minimal sites.
     }
@@ -261,6 +278,15 @@ export function buildExecutionContext(args: {
 }
 
 export async function handleAdminApiRequest(options: AdminApiRequestOptions): Promise<Response> {
+  return withViewAsGuard(
+    options.request,
+    options.env as unknown as Parameters<typeof withViewAsGuard>[1],
+    () => handleAdminApiRequestInner(options),
+    options.waitUntil,
+  )
+}
+
+async function handleAdminApiRequestInner(options: AdminApiRequestOptions): Promise<Response> {
   const { request, env, registry, accounts, installedModules = [], waitUntil, opsNotifier } = options
   const fetchImpl = options.fetch ?? fetch
   const url = new URL(request.url)
@@ -270,6 +296,21 @@ export async function handleAdminApiRequest(options: AdminApiRequestOptions): Pr
 
   if (env.OFFICIAL_DEMO === 'true') {
     return adminJson({ error: 'forbidden', status: 'denied' }, 403)
+  }
+
+  if (
+    url.pathname === VIEW_AS_START_PATH ||
+    /^\/api\/admin\/users\/[^/]+\/view-as\/start$/.test(url.pathname) ||
+    url.pathname === VIEW_AS_EXIT_PATH ||
+    url.pathname === VIEW_AS_STATUS_PATH
+  ) {
+    return handleViewAsAdminHttpRequest(request, env as unknown as Parameters<typeof handleViewAsAdminHttpRequest>[1], {
+      nowEpoch,
+      waitUntil,
+      resolvePrincipal: req => resolveAdminPrincipal(req, env, accounts, fetchImpl),
+      verifyConfirmToken: (req, actorId) =>
+        verifyAdminConfirmToken(env, actorId, req.headers.get('X-Owner-Confirm-Token')),
+    })
   }
 
   let principal: AdminPrincipal | null = null
@@ -594,6 +635,9 @@ export async function handleAdminApiRequest(options: AdminApiRequestOptions): Pr
       if (Number.isSafeInteger(status) && status >= 400 && status <= 599) {
         return adminJson({ error: code }, status)
       }
+    }
+    if (error instanceof Error && error.message.includes('last_owner_protected')) {
+      return adminJson({ error: 'last_owner_protected', message: 'Last active owner is protected' }, 409)
     }
     return adminJson({ error: 'internal_error' }, 500)
   }

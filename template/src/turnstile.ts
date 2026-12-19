@@ -96,6 +96,7 @@ export async function verifyTurnstileToken(
   try {
     const response = await fetchImpl(SITEVERIFY_URL, {
       method: 'POST',
+      redirect: 'error',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(10_000),

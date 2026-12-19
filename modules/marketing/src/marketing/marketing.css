@@ -518,7 +518,7 @@
   padding: 0.95rem 1.25rem;
   border-left: 3px solid var(--primary-ink, var(--a7s-seal, #8F2429));
   background: color-mix(in oklch, var(--primary, var(--a7s-seal, #8F2429)) 5%, var(--card, #ffffff));
-  border-radius: var(--radius-badge, 6px) var(--radius-card, 10px) var(--radius-card, 10px) var(--radius-badge, 6px);
+  border-radius: 2px var(--radius-card, 10px) var(--radius-card, 10px) 2px;
   color: var(--foreground, var(--a7s-ink, #1D1C1A));
 }
 

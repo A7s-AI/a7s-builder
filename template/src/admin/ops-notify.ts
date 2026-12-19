@@ -11,24 +11,117 @@ import type {
   WaitlistMilestoneNotice,
 } from './control-plane/notify-port.ts'
 
-const PRIVATE_HOST_PATTERNS: readonly RegExp[] = [
+const PRIVATE_HOSTNAME_PATTERNS: readonly RegExp[] = [
   /^localhost$/i,
-  /^\[?::1\]?$/i,
-  /^\[?::ffff:127\./i,
-  /^\[?fe80:/i,
-  /^\[?fc[0-9a-f]{2}:/i,
-  /^\[?fd[0-9a-f]{2}:/i,
-  /^127\./,
-  /^10\./,
-  /^0\./,
-  /^169\.254\./,
-  /^192\.168\./,
-  /^172\.(?:1[6-9]|2\d|3[01])\./,
-  /^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./,
+  /^metadata\.goog$/i,
+  /\.metadata\.goog$/i,
   /\.local$/i,
   /\.internal$/i,
   /\.localhost$/i,
 ]
+
+function isPrivateOrReservedIpv4(a: number, b: number, c: number, d: number): boolean {
+  if ([a, b, c, d].some(octet => !Number.isInteger(octet) || octet < 0 || octet > 255)) return true
+  if (a === 0) return true // 0.0.0.0/8
+  if (a === 10) return true // 10.0.0.0/8
+  if (a === 100 && b >= 64 && b <= 127) return true // 100.64.0.0/10 (CGNAT)
+  if (a === 127) return true // 127.0.0.0/8 (loopback)
+  if (a === 169 && b === 254) return true // 169.254.0.0/16 (link-local / cloud metadata)
+  if (a === 172 && b >= 16 && b <= 31) return true // 172.16.0.0/12
+  if (a === 192 && b === 0 && c === 0) return true // 192.0.0.0/24
+  if (a === 192 && b === 0 && c === 2) return true // 192.0.2.0/24 (TEST-NET-1)
+  if (a === 192 && b === 168) return true // 192.168.0.0/16
+  if (a === 198 && (b === 18 || b === 19)) return true // 198.18.0.0/15
+  if (a === 198 && b === 51 && c === 100) return true // 198.51.100.0/24
+  if (a === 203 && b === 0 && c === 113) return true // 203.0.113.0/24
+  if (a >= 224) return true // multicast / reserved / broadcast
+  return false
+}
+
+function parseIpv4Quad(host: string): [number, number, number, number] | null {
+  const parts = host.split('.')
+  if (parts.length !== 4 || parts.some(p => !/^\d{1,3}$/.test(p))) return null
+  const nums = parts.map(Number) as [number, number, number, number]
+  if (nums.some(n => n < 0 || n > 255)) return null
+  return nums
+}
+
+function parseIpv6Hextets(rawHost: string): number[] | null {
+  const host = rawHost.split('%')[0] ?? rawHost
+  if (!host || host.includes(':::')) return null
+  const halves = host.split('::')
+  if (halves.length > 2) return null
+
+  const parsePart = (part: string): number[] | null => {
+    if (!part) return []
+    const tokens = part.split(':')
+    const out: number[] = []
+    for (let i = 0; i < tokens.length; i += 1) {
+      const token = tokens[i]!
+      if (token.includes('.')) {
+        if (i !== tokens.length - 1) return null
+        const quad = parseIpv4Quad(token)
+        if (!quad) return null
+        out.push((quad[0] << 8) | quad[1], (quad[2] << 8) | quad[3])
+      } else {
+        if (!/^[0-9a-f]{1,4}$/i.test(token)) return null
+        out.push(Number.parseInt(token, 16))
+      }
+    }
+    return out
+  }
+
+  const left = parsePart(halves[0]!)
+  if (!left) return null
+  if (halves.length === 1) {
+    return left.length === 8 ? left : null
+  }
+  const right = parsePart(halves[1]!)
+  if (!right) return null
+  const missing = 8 - (left.length + right.length)
+  if (missing < 1) return null
+  return [...left, ...new Array<number>(missing).fill(0), ...right]
+}
+
+function isPrivateOrReservedIpv6(host: string): boolean {
+  const h = parseIpv6Hextets(host)
+  if (!h) return true // Reject unparseable IPv6 forms conservatively.
+  const allZero = h.every(v => v === 0)
+  if (allZero) return true // ::
+  if (h.slice(0, 7).every(v => v === 0) && h[7] === 1) return true // ::1 loopback
+  // IPv4-mapped ::ffff:0:0/96 (both dotted ::ffff:169.254.169.254 and hex ::ffff:a9fe:a9fe)
+  if (h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0 && h[4] === 0 && h[5] === 0xffff) {
+    return isPrivateOrReservedIpv4((h[6]! >> 8) & 0xff, h[6]! & 0xff, (h[7]! >> 8) & 0xff, h[7]! & 0xff)
+  }
+  // IPv4-compatible ::/96
+  if (h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0 && h[4] === 0 && h[5] === 0) {
+    return true
+  }
+  // NAT64 well-known prefix 64:ff9b::/96
+  if (h[0] === 0x0064 && h[1] === 0xff9b && h[2] === 0 && h[3] === 0 && h[4] === 0 && h[5] === 0) {
+    return isPrivateOrReservedIpv4((h[6]! >> 8) & 0xff, h[6]! & 0xff, (h[7]! >> 8) & 0xff, h[7]! & 0xff)
+  }
+  // 6to4 2002::/16 carrying embedded IPv4
+  if (h[0] === 0x2002) {
+    return isPrivateOrReservedIpv4((h[1]! >> 8) & 0xff, h[1]! & 0xff, (h[2]! >> 8) & 0xff, h[2]! & 0xff)
+  }
+  if ((h[0]! & 0xffc0) === 0xfe80) return true // fe80::/10 link-local
+  if ((h[0]! & 0xffc0) === 0xfec0) return true // fec0::/10 site-local
+  if ((h[0]! & 0xfe00) === 0xfc00) return true // fc00::/7 ULA
+  if ((h[0]! & 0xff00) === 0xff00) return true // ff00::/8 multicast
+  if (h[0] === 0x0100 && h[1] === 0 && h[2] === 0 && h[3] === 0) return true // 100::/64 discard
+  return false
+}
+
+function isPrivateOrReservedHost(host: string): boolean {
+  if (!host || host.includes('..')) return true
+  if (PRIVATE_HOSTNAME_PATTERNS.some(pattern => pattern.test(host))) return true
+  if (host.includes(':')) return isPrivateOrReservedIpv6(host)
+  const ipv4 = parseIpv4Quad(host)
+  if (ipv4) return isPrivateOrReservedIpv4(ipv4[0], ipv4[1], ipv4[2], ipv4[3])
+  if (!host.includes('.')) return true
+  return false
+}
 
 /**
  * SSRF guard for outbound admin webhooks and test endpoints:
@@ -47,8 +140,8 @@ export function assertSafeOutboundUrl(raw: string, label = 'URL'): URL {
   if (parsed.username || parsed.password) {
     throw new Error(`${label} must not contain embedded credentials.`)
   }
-  const host = parsed.hostname.toLowerCase()
-  if (!host?.includes('.') || PRIVATE_HOST_PATTERNS.some(pattern => pattern.test(host))) {
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '')
+  if (isPrivateOrReservedHost(host)) {
     throw new Error(`${label} targets a restricted or private host.`)
   }
   return parsed

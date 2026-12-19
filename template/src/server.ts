@@ -49,6 +49,12 @@ import {
 } from './kernel/request-env'
 import { injectRuntimeThemeIntoHtml, resolveRuntimeThemeOverrides } from './kernel/runtime-theme'
 import { withBaselineSecurityHeaders } from './kernel/security-headers'
+import {
+  injectViewAsBannerIntoHtml,
+  resolveActiveViewAsSession,
+  viewAsBannerDto,
+  withViewAsGuard,
+} from './kernel/view-as-guard'
 import { composeWorkerPipeline } from './kernel/worker-pipeline'
 
 import {
@@ -373,7 +379,7 @@ const baseWorker = {
       })
     }
     if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) {
-      if (url.pathname === '/admin' && !hasAdminSurface(reqEnv)) {
+      if (!hasAdminSurface(reqEnv)) {
         return new Response(null, { status: 404, headers: jsonHeaders })
       }
       if (officialDemo || reqEnv.OFFICIAL_DEMO === 'true') {
@@ -398,11 +404,13 @@ const baseWorker = {
           acceptLanguage: request.headers.get('accept-language'),
           defaultLocale: typeof (reqEnv as unknown as Record<string, unknown>).DEFAULT_LOCALE === 'string' ? String((reqEnv as unknown as Record<string, unknown>).DEFAULT_LOCALE) : null,
         })
+        const adminViewAsSession = await resolveActiveViewAsSession(request, reqEnv).then(r => r.session, () => null)
+        const adminViewAsBanner = adminViewAsSession ? viewAsBannerDto(adminViewAsSession) : null
         const ssrResponse = await runWithWorkerRequestContext(
           request,
           reqEnv as unknown as Record<string, unknown>,
           () => handler.fetch(request),
-          { publicSiteConfig, adminLocale },
+          { publicSiteConfig, adminLocale, viewAs: adminViewAsBanner },
         )
         const headers = new Headers(ssrResponse.headers)
         for (const [k, v] of Object.entries(ADMIN_PRIVATE_HEADERS)) {
@@ -419,6 +427,7 @@ const baseWorker = {
           }
           html = injectPublicSiteConfigIntoHtml(html, publicSiteConfig)
           html = injectAdminLocaleIntoHtml(html, adminLocale)
+          html = injectViewAsBannerIntoHtml(html, adminViewAsBanner)
           headers.delete('content-length')
           return new Response(html, {
             status: ssrResponse.status,
@@ -632,11 +641,13 @@ const baseWorker = {
     const publicSiteConfig = ['GET', 'HEAD'].includes(request.method)
       ? await resolveRequestPublicSiteConfig(reqEnv, isDemoLocked)
       : undefined
+    const viewAsSession = await resolveActiveViewAsSession(request, reqEnv).then(r => r.session, () => null)
+    const viewAsBanner = viewAsSession ? viewAsBannerDto(viewAsSession) : null
     const response = await runWithWorkerRequestContext(
       request,
       reqEnv as unknown as Record<string, unknown>,
       () => handler.fetch(request),
-      { publicSiteConfig },
+      { publicSiteConfig, viewAs: viewAsBanner },
     )
     let servedDraftPreview = false
     const blogMatch = /^\/blog\/([^/]+)\/?$/.exec(url.pathname)
@@ -689,9 +700,10 @@ const baseWorker = {
         html = injectRuntimeThemeIntoHtml(html, overrides, siteTheme, false)
       }
       html = injectPublicSiteConfigIntoHtml(html, resolvedPublicSiteConfig)
+      html = injectViewAsBannerIntoHtml(html, viewAsBanner)
       const headers = new Headers(response.headers)
       headers.delete('content-length')
-      if (servedDraftPreview) {
+      if (servedDraftPreview || viewAsBanner) {
         headers.set('Cache-Control', 'private, no-store')
         headers.set('Vary', 'Cookie')
         headers.set('X-Robots-Tag', 'noindex, nofollow')
@@ -734,7 +746,11 @@ function sanitizeAssetResponse(pathname: string, response: Response): Response {
 export default {
   async fetch(request: Request, env: Env, ctx?: unknown) {
     const pathname = new URL(request.url).pathname
-    const response = await pipeline.fetch(request, env, ctx)
+    const waitUntil =
+      ctx && typeof ctx === 'object' && 'waitUntil' in ctx && typeof (ctx as { waitUntil?: unknown }).waitUntil === 'function'
+        ? (promise: Promise<unknown>) => (ctx as { waitUntil: (p: Promise<unknown>) => void }).waitUntil(promise)
+        : undefined
+    const response = await withViewAsGuard(request, env, () => pipeline.fetch(request, env, ctx), waitUntil)
     return withBaselineSecurityHeaders(sanitizeAssetResponse(pathname, response))
   },
   ...(pipeline.queue ? { queue: (batch: unknown, env: Env, ctx?: unknown) => pipeline.queue!(batch, env, ctx) } : {}),
