@@ -10,6 +10,7 @@ import {
   checkCommerceMigrationPairing,
   planSharedBaseUpgrades,
 } from './base-upgrade.mjs'
+import { planMediaTestUpgrade } from './media-upgrade.mjs'
 import { configureProjectChecks, syncModuleLock } from './project-checks.mjs'
 import { combinedEntry, combinedFile, configureMediaTypes, configureModules, replaceProjectFile } from './media-install.mjs'
 import { compileDesignMarkdown } from '../template/scripts/design-compiler.mjs'
@@ -392,6 +393,14 @@ async function create() {
   }
   for (const file of assets) {
     if (!outputs.has('public/sample/' + file)) throw new Error(`Sample file missing: ${file}`)
+  }
+  if (fromStarter) {
+    await checkPath(target, 'package.json')
+    if (replacements.has('package.json') || !(await exists(join(target, 'package.json')))) {
+      await planMediaTestUpgrade({
+        target, outputs, replacements, checkPath, upgrades: baseUpgrades, conflicts: baseConflicts,
+      })
+    }
   }
   const skip = []
   for (const path of outputs.keys()) {

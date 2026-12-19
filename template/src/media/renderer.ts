@@ -27,12 +27,16 @@ function parseReadyBudget(request: Request): number {
 }
 
 export class MediaRenderer extends DurableObject {
+  private state: RendererState
   private busy = false
   private starting?: Promise<boolean>
   private monitoring?: Promise<void>
   private exit?: string
 
-  constructor(private state: RendererState, env: unknown) { super(state, env) }
+  constructor(state: RendererState, env: unknown) {
+    super(state, env)
+    this.state = state
+  }
 
   private async ready(container: NonNullable<RendererState['container']>, budgetMs: number) {
     if (!container.running) container.start({ enableInternet: false })

@@ -149,7 +149,14 @@ export interface MediaConfig {
 }
 
 export class MediaError extends Error {
-  constructor(public code: string, public status: number) { super(code) }
+  code: string
+  status: number
+
+  constructor(code: string, status: number) {
+    super(code)
+    this.code = code
+    this.status = status
+  }
 }
 
 export function object(value: unknown) {

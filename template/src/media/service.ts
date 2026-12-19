@@ -118,14 +118,20 @@ export async function sweepCommerceFilePurges(
 }
 
 export class MediaService {
+  private env: MediaEnv
+  private commerce: Commerce
+  private now: () => number
   readonly store: MediaStore
   readonly config
   readonly rateLimitEnv: MediaEnv
   private providers: Providers
   private db: D1
 
-  constructor(private env: MediaEnv, private commerce: Commerce, installed: (kind: string) => boolean,
-    fetcher: typeof fetch = fetch, private now = Date.now, providerOptions?: ProvidersOptions) {
+  constructor(env: MediaEnv, commerce: Commerce, installed: (kind: string) => boolean,
+    fetcher: typeof fetch = fetch, now: () => number = Date.now, providerOptions?: ProvidersOptions) {
+    this.env = env
+    this.commerce = commerce
+    this.now = now
     this.config = configuration(env, commerce, installed, providerOptions)
     this.rateLimitEnv = env
     this.db = mediaDatabase(env)!

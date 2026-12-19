@@ -27,7 +27,6 @@ test('template core runtime hardening unit suite passes directly', () => {
   execFileSync(
     process.execPath,
     [
-      '--experimental-transform-types',
       '--import',
       './tests/media/ts-resolution.mjs',
       '--test',
@@ -182,7 +181,6 @@ test('marketing module generates cleanly, supports brief inference, and preserve
   execFileSync(
     process.execPath,
     [
-      '--experimental-transform-types',
       '--import',
       './tests/media/ts-resolution.mjs',
       '--test',
@@ -248,7 +246,6 @@ test('sandbox module generates cleanly, supports brief inference, preserves cust
   execFileSync(
     process.execPath,
     [
-      '--experimental-transform-types',
       '--import',
       './tests/media/ts-resolution.mjs',
       '--test',
@@ -724,7 +721,7 @@ test('P2-05: read-only MCP liveMcpResponse rejects write tools with JSON-RPC -32
   `
   execFileSync(
     process.execPath,
-    ['--experimental-transform-types', '--import', './tests/media/ts-resolution.mjs', '--input-type=module', '-e', script],
+    ['--import', './tests/media/ts-resolution.mjs', '--input-type=module', '-e', script],
     { cwd: join(root, 'template'), stdio: 'pipe' },
   )
 })
