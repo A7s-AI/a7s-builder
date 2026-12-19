@@ -4,6 +4,26 @@ All notable user-visible changes to **A7s Builder** are documented in this file.
 
 Format: [Semantic Versioning](https://semver.org/) · Release notes are generated from `.changesets/` cards via `pnpm release:prepare`.
 
+## v1.2.1
+
+Released 2026-12-19 · [Compare with v1.2.0](https://github.com/A7s-AI/a7s-builder/compare/v1.2.0...v1.2.1)
+
+### Bug Fixes
+
+- A7s Builder now runs its test suites on Node.js 24 and 26 using native TypeScript stripping.
+
+  - Before switching an existing project to Node.js 26, remove `--experimental-transform-types` from `test:core`, `test:media`, `test:marketing` and `test:sandbox` where present. Core and media tests can still fail to load after that edit alone. In `src/media/`, compare `contracts.ts`, `renderer.ts`, `service.ts` and `store.ts` with the new template and replace constructor parameter properties with explicit fields and assignments. The v1.2.0 store already uses an explicit field. Merge customized files by hand or stay on Node.js 24 LTS until both changes are ready.
+
+  - Only an incremental install that supplies a missing default `test:media` command or restores a missing `package.json` migrates exact stock matches from v1.0.2 through v1.2.0. Existing scripts and compatible customizations stay intact. Preview with `--plan` to see any incompatible media edits before writing. Older projects must still meet the base runtime requirements.
+
+  - Verify with `pnpm run test:core`, `pnpm run test:media`, `pnpm test` and `pnpm run deploy:check`. For Commerce coverage, point `STARTER_COMMERCE_FIXTURE` at a project containing Commerce when running the media suite.
+
+  Thanks to @jgsliu7, @CyrusJun and @dao1oad.
+- Marketing links in the shared header and footer now keep visitors on the same document as they move between pages and return through browser history.
+
+  - Projects using the v1.2.0 Marketing layout should merge `src/marketing/MarketingLayout.tsx`, `src/components/site/SiteHeader.tsx`, `src/components/site/SiteFooter.tsx`, the new `src/components/site/SiteLink.tsx` and `tests/marketing/navigation.spec.ts` together. Existing customized files are preserved by `--add`. Core-only projects need no navigation changes.
+  - Run `pnpm run test:e2e` to verify language changes and browser history. Studio and account links still open a fresh document.
+
 ## v1.2.0
 
 Released 2026-12-19 · [Compare with v1.1.4](https://github.com/A7s-AI/a7s-builder/compare/v1.1.4...v1.2.0)
