@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 300" width="880" height="300" role="img" aria-label="Commerce three-gateway payments and tri-state dispute architecture">
+  <defs>
+    <marker id="arr-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M1 1.5L8.5 5L1 8.5" fill="none" stroke="#1D1C1A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arr-seal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M1 1.5L8.5 5L1 8.5" fill="none" stroke="#8F2429" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <style>
+      .t-eyebrow{font:600 10px/1 ui-monospace,'SFMono-Regular',Menlo,monospace;letter-spacing:.1em;fill:#6B675E}
+      .t-title{font:600 12.5px/1.2 -apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif;fill:#1D1C1A}
+      .t-sub{font:500 10px/1.2 ui-monospace,'SFMono-Regular',Menlo,monospace;fill:#5F5B53}
+      .t-seal{font:600 10px/1 ui-monospace,'SFMono-Regular',Menlo,monospace;fill:#8F2429;letter-spacing:.04em}
+      .box{fill:#FFFDF8;stroke:#D8D1C2;stroke-width:1.25}
+      .box-soft{fill:#F2EFE7;stroke:#DED7C9;stroke-width:1.1}
+      .box-seal{fill:#F8F0EF;stroke:#8F2429;stroke-width:1.4}
+    </style>
+  </defs>
+  <rect x="0.75" y="0.75" width="878.5" height="298.5" rx="12" fill="#FAF8F3" stroke="#EAE5D9" stroke-width="1.5"/>
+  <text x="32" y="34" class="t-eyebrow">04 · COMMERCE &amp; LEDGER</text>
+  <text x="848" y="34" text-anchor="end" class="t-eyebrow">WAFFO → DODO → STRIPE · D1 TRIGGERS</text>
+  <line x1="32" y1="48" x2="848" y2="48" stroke="#EAE5D9" stroke-width="1"/>
+
+  <!-- 3 Gateways stacked -->
+  <rect x="36" y="72" width="150" height="38" rx="8" class="box"/>
+  <text x="111" y="95" text-anchor="middle" class="t-title">1. Waffo Pancake</text>
+  <rect x="36" y="121" width="150" height="38" rx="8" class="box"/>
+  <text x="111" y="144" text-anchor="middle" class="t-title">2. Dodo Payments</text>
+  <rect x="36" y="170" width="150" height="38" rx="8" class="box"/>
+  <text x="111" y="193" text-anchor="middle" class="t-title">3. Stripe</text>
+
+  <!-- Verify -->
+  <rect x="228" y="96" width="160" height="88" rx="10" class="box"/>
+  <text x="308" y="127" text-anchor="middle" class="t-title">Webhook Verify</text>
+  <text x="308" y="147" text-anchor="middle" class="t-sub">RSA / Standard / HMAC</text>
+  <text x="308" y="165" text-anchor="middle" class="t-sub">300s window · replay</text>
+
+  <!-- Tri-State Dispute (key accent) -->
+  <rect x="430" y="80" width="212" height="120" rx="10" class="box-seal"/>
+  <text x="536" y="104" text-anchor="middle" class="t-seal">TRI-STATE DISPUTE</text>
+  <text x="536" y="129" text-anchor="middle" class="t-title">starter_payment_disputes</text>
+  <text x="536" y="150" text-anchor="middle" class="t-sub">open → Freeze batch</text>
+  <text x="536" y="167" text-anchor="middle" class="t-sub">won → Restore · lost → Reclaim</text>
+  <text x="536" y="185" text-anchor="middle" class="t-sub">reclaim_applied latch</text>
+
+  <!-- Atomic Ledger -->
+  <rect x="684" y="96" width="160" height="88" rx="10" class="box"/>
+  <text x="764" y="127" text-anchor="middle" class="t-title">Credit Ledger</text>
+  <text x="764" y="147" text-anchor="middle" class="t-sub">expiry-first db.batch</text>
+  <text x="764" y="165" text-anchor="middle" class="t-sub">RAISE(ABORT) guards</text>
+
+  <path d="M186 91 H206 V140 H225" fill="none" stroke="#1D1C1A" stroke-width="1.25" marker-end="url(#arr-ink)"/>
+  <line x1="186" y1="140" x2="225" y2="140" stroke="#1D1C1A" stroke-width="1.25"/>
+  <path d="M186 189 H206 V140" fill="none" stroke="#1D1C1A" stroke-width="1.25"/>
+  <line x1="388" y1="140" x2="427" y2="140" stroke="#8F2429" stroke-width="1.8" marker-end="url(#arr-seal)"/>
+  <line x1="642" y1="140" x2="681" y2="140" stroke="#1D1C1A" stroke-width="1.25" marker-end="url(#arr-ink)"/>
+
+  <rect x="36" y="228" width="808" height="44" rx="9" class="box-soft"/>
+  <text x="58" y="254" class="t-sub">45s checkout lease · a7s_visitor_id metadata · welcome bonus UTC daily cap · 0001..0012 D1 migrations</text>
+</svg>

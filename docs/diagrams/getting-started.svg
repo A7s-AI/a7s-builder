@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 300" width="880" height="300" role="img" aria-label="Getting Started workflow architecture">
+  <defs>
+    <marker id="arr-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M1 1.5L8.5 5L1 8.5" fill="none" stroke="#1D1C1A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arr-seal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M1 1.5L8.5 5L1 8.5" fill="none" stroke="#8F2429" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <style>
+      .t-eyebrow{font:600 10px/1 ui-monospace,'SFMono-Regular',Menlo,monospace;letter-spacing:.1em;fill:#6B675E}
+      .t-title{font:600 13px/1.2 -apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif;fill:#1D1C1A}
+      .t-sub{font:500 10.5px/1.2 ui-monospace,'SFMono-Regular',Menlo,monospace;fill:#5F5B53}
+      .t-seal{font:600 10px/1 ui-monospace,'SFMono-Regular',Menlo,monospace;fill:#8F2429;letter-spacing:.04em}
+      .box{fill:#FFFDF8;stroke:#D8D1C2;stroke-width:1.25}
+      .box-soft{fill:#F2EFE7;stroke:#DED7C9;stroke-width:1.1}
+      .box-seal{fill:#F8F0EF;stroke:#8F2429;stroke-width:1.4}
+    </style>
+  </defs>
+  <rect x="0.75" y="0.75" width="878.5" height="298.5" rx="12" fill="#FAF8F3" stroke="#EAE5D9" stroke-width="1.5"/>
+  <text x="32" y="34" class="t-eyebrow">01 · GETTING STARTED</text>
+  <text x="848" y="34" text-anchor="end" class="t-eyebrow">ZERO-DOCKER FLOW · CF CLI</text>
+  <line x1="32" y1="48" x2="848" y2="48" stroke="#EAE5D9" stroke-width="1"/>
+
+  <!-- Node 1: Wish + start.md -->
+  <rect x="36" y="102" width="136" height="84" rx="10" class="box"/>
+  <text x="104" y="133" text-anchor="middle" class="t-title">Wish + start.md</text>
+  <text x="104" y="153" text-anchor="middle" class="t-sub">Codex / Orca</text>
+  <text x="104" y="170" text-anchor="middle" class="t-sub">Step 0 brief</text>
+
+  <!-- Node 2: dry run -->
+  <rect x="206" y="102" width="130" height="84" rx="10" class="box"/>
+  <text x="271" y="133" text-anchor="middle" class="t-title">Dry Run</text>
+  <text x="271" y="153" text-anchor="middle" class="t-sub">--plan JSON</text>
+  <text x="271" y="170" text-anchor="middle" class="t-sub">0 files written</text>
+
+  <!-- Node 3: Local Preview (key crimson accent) -->
+  <rect x="370" y="92" width="144" height="104" rx="10" class="box-seal"/>
+  <text x="442" y="114" text-anchor="middle" class="t-seal">KEY MILESTONE</text>
+  <text x="442" y="139" text-anchor="middle" class="t-title">$0 Local Preview</text>
+  <text x="442" y="159" text-anchor="middle" class="t-sub">DEMO_MODE='true'</text>
+  <text x="442" y="176" text-anchor="middle" class="t-sub">pnpm dev · no keys</text>
+
+  <!-- Node 4: extend modules -->
+  <rect x="548" y="102" width="134" height="84" rx="10" class="box"/>
+  <text x="615" y="133" text-anchor="middle" class="t-title">Extend</text>
+  <text x="615" y="153" text-anchor="middle" class="t-sub">--add modules</text>
+  <text x="615" y="170" text-anchor="middle" class="t-sub">keeps index.tsx</text>
+
+  <!-- Node 5: cf deploy -->
+  <rect x="716" y="102" width="128" height="84" rx="10" class="box"/>
+  <text x="780" y="133" text-anchor="middle" class="t-title">cf deploy</text>
+  <text x="780" y="153" text-anchor="middle" class="t-sub">deploy:check</text>
+  <text x="780" y="170" text-anchor="middle" class="t-sub">after approval</text>
+
+  <!-- Connectors -->
+  <line x1="172" y1="144" x2="203" y2="144" stroke="#1D1C1A" stroke-width="1.25" marker-end="url(#arr-ink)"/>
+  <!-- Single crimson key path into $0 Preview -->
+  <line x1="336" y1="144" x2="367" y2="144" stroke="#8F2429" stroke-width="1.8" marker-end="url(#arr-seal)"/>
+  <line x1="514" y1="144" x2="545" y2="144" stroke="#1D1C1A" stroke-width="1.25" marker-end="url(#arr-ink)"/>
+  <line x1="682" y1="144" x2="713" y2="144" stroke="#1D1C1A" stroke-width="1.25" marker-end="url(#arr-ink)"/>
+
+  <!-- Bottom guardrails rail -->
+  <rect x="36" y="228" width="808" height="44" rx="9" class="box-soft"/>
+  <text x="58" y="254" class="t-sub">Node 24 LTS+  ·  pnpm 10.34.5  ·  cf@1.0.0 (cloudflare.config.ts)  ·  test:core  ·  GET /api/version</text>
+  <text x="822" y="254" text-anchor="end" class="t-seal">CF CLI ONLY</text>
+</svg>

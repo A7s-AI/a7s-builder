@@ -4,6 +4,58 @@ All notable user-visible changes to **A7s Builder** are documented in this file.
 
 Format: [Semantic Versioning](https://semver.org/) · Release notes are generated from `.changesets/` cards via `pnpm release:prepare`.
 
+## v1.4.0
+
+Released 2026-12-19 · [Compare with v1.3.0](https://github.com/A7s-AI/a7s-builder/compare/v1.3.0...v1.4.0)
+
+**A7s Builder v1.4.0** introduces a zero-dependency, dual-readable documentation site across **all 10 modules and all 8 languages** (`en`, `zh`, `ja`, `ko`, `de`, `es`, `fr`, `pt`) — designed to be editorial and effortless for humans while emitting clean, zero-redirect Markdown twins for coding agents.
+
+![A7s Builder documentation hub showing 10 guides across 4 balanced groups](https://raw.githubusercontent.com/A7s-AI/a7s-builder/v1.4.0/docs/releases/v1.4.0/docs-hub-10-guides.png)
+
+### Highlights
+
+- **Same-Source Human HTML & Pure Agent Markdown**: Every guide ships both an editorial HTML reading view (`/docs/<slug>/`, `/:lang/docs/<slug>/`) and a clean GFM twin (`/docs/<slug>.md`, `/:lang/docs/<slug>.md`) topped by a 6-line semantic header (`Canonical`, `Raw Markdown`, `Back to Start`, `Applies To`, `Install`, `Verify`). Raw `.md` routes always return `200 text/markdown; charset=utf-8` with zero `Accept-Language` or Cookie redirects, and HTML routes support strict `Accept: text/markdown` q-value negotiation with `Vary: Accept`.
+- **10 Complete Module Guides × 8 Locales (80 Docs + 8 Hubs)**:
+  1. `getting-started` — Wish to `--plan`, `$0` local preview, incremental `--add`, and `cf deploy`
+  2. `themes-design-md` — 10 curated zero-purple MIT presets, 82-entry catalog, SSR zero-FOUC polarity, and 10 self-hosted OFL WOFF2 fonts
+  3. `auth-account` — 5 standalone auth routes, PBKDF2-SHA256, Turnstile, whitelist email normalization, and `X-Account-Scope` isolation
+  4. `commerce` — **Waffo Pancake → Dodo Payments → Stripe**, 63 Commerce tables & 37 triggers (`68` SQL tables across 16 files / `69` total D1 table names), tri-state dispute freeze, and dual-tier E2E (Tier 1 signed contracts `9/9 PASS`; Tier 2 live sandboxes ready awaiting merchant credentials and HTTPS tunnel)
+  5. `admin-console` — 19 grouped `/admin` pages, bilingual EN/ZH UI, 38 RBAC codes, Last-Owner triggers, 10 encrypted runtime config groups (`20s` TTL), and 15-minute 4-layer read-only View-As
+  6. `agent-mcp` — External user `/mcp` & `/api/v1/media/tasks` separated from the `a7s_adm_*` admin control plane (`Idempotency-Key`, approvals, immutable audit)
+  7. `marketing-blog` — 8-locale `/landing`, `/pricing`, `/blog`, `/changelog`, `/waitlist`, dual-source blog merge, `sitemap.xml`, `hreflang`, and `/llms.txt`
+  8. `media-containers` — `MEDIA_QUEUE`, `MEDIA_RENDERER` DO container pool, private R2, atomic credit settlement, and sponsor-first `ProviderRegistry` (BF16.ai & EvoLink, plus built-in OpenRouter option)
+  9. `sandbox` — Caller-side `SandboxExecutor`, `$0` `DryRunSandboxExecutor`, secret stripping, UTF-8 byte-capped output, and `@cloudflare/sandbox` DO runner bridge
+  10. `analytics-ops` — Analyze user behavior with **A7s Analytics** (`a7s_visitor_id` attribution & `pnpm growth` CMO), redacted shadow `db:pull-local` (30 Tier-0 tables empty), dual-mode Cloudflare Email, and official Cloudflare `cf` CLI (`cf@1.0.0`)
+
+![Dual-readable Chinese Commerce guide showing SVG architecture diagram, Read/.md toggle, and Copy for Agent](https://raw.githubusercontent.com/A7s-AI/a7s-builder/v1.4.0/docs/releases/v1.4.0/docs-dual-readable-commerce-zh.png)
+
+- **Zero Heavy Dependencies & Print-Shop Ink Aesthetic**: Powered by `scripts/lib/gfm-markdown.mjs` (GFM tables, native `> [!NOTE]`/`[!TIP]`/`[!WARNING]`/`[!CAUTION]` callouts, CJK-friendly slugs, balanced fence checks, print-shop ink highlighting via `--a7s-code-*` variables), 10 zero-purple editorial SVG diagrams under `docs/diagrams/`, 25 curated WebP screenshots under `docs/assets/docs/` (zero unreferenced files), and strict `script-src 'self'` CSP compliance.
+- **Layered `llms*.txt` & Lazy `⌘K` Search**: Ships `/llms.txt`, 8 localized `/llms-<lang>.txt` indexes, `/llms-full.txt` (English bodies only), and 8 content-hashed `/docs/search-<lang>.<sha16>.json` shards loaded on demand inside a native `<dialog>`.
+
+![Dark mode theme guide with paper-framed SVG diagram and 10-preset dark gallery](https://raw.githubusercontent.com/A7s-AI/a7s-builder/v1.4.0/docs/releases/v1.4.0/docs-dark-mode-themes.png)
+
+- **Accessibility, Routing & Drift-Prevention Gates**:
+  - `scripts/check-docs-contracts.mjs` enforces 8-locale frontmatter parity, balanced code fences, brand/copy guards, `docs-ui` key symmetry, real `START.md` anchors, repo cross-checks, SVG palette/XML comment hygiene, size budgets, zero unreferenced assets, complete `prev`/`next` doubly-linked chain integrity, and zero `docs/` leakage into `scripts/create.mjs`.
+  - Scrollable data tables and mobile metadata command blocks include keyboard focus (`tabindex="0"`), achieving `0` WCAG 2A/2AA Axe violations on both desktop (`1440×900`) and mobile (`390×844`).
+  - Malformed `Accept` `q=` parameters are rejected cleanly instead of defaulting to `1`, and `308` normalization redirects preserve query strings.
+  - `START.md` remains the complete single-file canonical entrypoint (`20` lines added, `0` lines removed) with one-line deep links appended to matching sections.
+
+![Desktop lazy Cmd+K search dialog alongside 390px mobile view with collapsed navigation drawer](https://raw.githubusercontent.com/A7s-AI/a7s-builder/v1.4.0/docs/releases/v1.4.0/docs-cmdk-search-and-mobile.png)
+
+### Budgets & Verification
+
+- `website/docs.js`: `3,783 B` gzip (limit `<= 4,096 B`)
+- `/llms.txt`: `4,628 B` / `40` lines (limit `<= 6,144 B`, `< 80` lines)
+- `/llms-full.txt`: `39,159 B` (`38.2 KiB`, limit `<= 180 KB`)
+- `/docs/search-<lang>.<sha16>.json`: max `8,860 B` raw (`ja`) / `3,436 B` gzip (`zh`) (limit `<= 20 KB` raw / `<= 7 KB` gzip)
+- Assets: `10` SVG diagrams (`39,213 B`) + `25` WebP screenshots (`2,802,620 B`, zero unreferenced files) + `4` release PNGs (`765,013 B`, zero metadata chunks)
+- Static output: `104` HTML pages, `80` module `.md` twins, `10` `llms*.txt` indexes, `8` search shards (`cf` Worker bundle `35.19 KiB / 9.91 KiB` gzip)
+- Zero edits to `modules/commerce/commerce/migrations/0001..0012*.sql`, zero Git symlinks, and zero new npm dependencies.
+
+### Upgrade Notes
+
+No breaking changes and no SQL migration changes from `v1.3.0`. Generated products created via `scripts/create.mjs` receive `+0 KB` of `docs/` bloat.
+
 ## v1.3.0
 
 Released 2026-12-19 · [Compare with v1.2.1](https://github.com/A7s-AI/a7s-builder/compare/v1.2.1...v1.3.0)

@@ -4,6 +4,7 @@ import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { locales, root, homePath as localeHomePath, startDocUrl, repo, raphaelUrl, contactEmail } from './locales.mjs'
 import { renderHome } from './home.mjs'
+import { buildDocsSite } from './docs-builder.mjs'
 
 process.chdir(fileURLToPath(new URL('.', import.meta.url)))
 
@@ -98,10 +99,15 @@ const promptMarkup = (before, after, docTitle) =>
   `${esc(before)}<a class="doc-url" href="${startDocUrl}" title="${esc(docTitle)}" ${extAttrs}>${startDocUrl}</a>${esc(after)}`
 
 const allLangs = Object.keys(locales)
+const uiByLang = {}
+for (const lang of allLangs) {
+  uiByLang[lang] = (await import(`./docs-ui/${lang}.mjs`)).default
+}
 const sitemapUrls = []
-const lastmod = '2026-12-17'
+const lastmod = '2026-12-19'
 for (const lang of allLangs) {
   const { default: t } = await import(`./content/${lang}.mjs`)
+  const docsUi = uiByLang[lang]
   const [nativeName, htmlLang, ogLocale, shortCode] = locales[lang]
   const homePath = localeHomePath(lang)
   const a7sHeroHref = a7sReferralHref(lang, 'hero_a7s')
@@ -113,7 +119,7 @@ for (const lang of allLangs) {
       const label = t.nav[i]
       const href = isHome ? anchor : `${homePath}${anchor}`
       return `<a href="${href}">${esc(label)}</a>`
-    }).join('')
+    }).concat([`<a href="${homePath}docs/">${esc(docsUi.navLabel)}</a>`]).join('')
     const langItems = allLangs.map(key => {
       const [name, code] = locales[key]
       const target = `${localeHomePath(key)}${subpath === '404.html' ? '' : subpath}`
@@ -272,32 +278,9 @@ for (const lang of allLangs) {
   writePage('404.html', `404 · A7s Builder`, t.missingBody, missingHtml)
 }
 
-const llmsTxt = `# A7s Builder
+const docsStats = buildDocsSite({ fontCSS, brandMark, icon, lastmod, sitemapUrls, uiByLang })
 
-> MIT open-source, agent-native full-stack AI product starter for Cloudflare Workers, D1, R2, Queues, Containers, and Sandbox.
-
-Turn a single product wish into a production-ready AI web app with sign-in, multi-gateway payments (Waffo Pancake, Dodo Payments, Stripe), an atomic credit ledger, 8-language UI and emails, and external agent APIs (\`/agent.md\`, \`/mcp\`, REST).
-
-## Canonical Agent Entrypoint
-
-- [Start Guide](${startDocUrl}): Single canonical onboarding and architecture specification for coding agents (preview-first scaffolding, incremental \`--add\` modules, official Cloudflare \`cf\` CLI deployment, and verification gates).
-
-## Project & Source
-
-- [Homepage & Interactive Demos](${root}/): Login-free interactive product demos, credit ledger walkthroughs, and 8-language overview.
-- [Open-Source Repository (MIT)](${repo}): Generator CLI, Cloudflare templates, commerce/marketing/sandbox modules, and documentation.
-
-## A7s Analytics
-
-Build with A7s Builder. Grow with A7s Analytics.
-
-- [A7s Analytics Documentation Index](https://a7s.ai/llms.txt): Web, AI crawler, and revenue analytics for products built with A7s Builder.
-- [A7s Analytics Agent Playbook](https://a7s.ai/agent.md): Automated setup playbook for first-party tags, server-side AI crawler collection, custom events, and revenue attribution.
-- [A7s Analytics Remote MCP](https://a7s.ai/mcp): Official Streamable HTTP MCP server for querying traffic, funnels, and revenue.
-`
-
-write('llms.txt', llmsTxt)
 write('robots.txt', `User-agent: *\nAllow: /\nSitemap: ${root}/sitemap.xml\n`)
 write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${sitemapUrls.map(url => `  <url><loc>${url}</loc><lastmod>${lastmod}</lastmod></url>`).join('\n')}\n</urlset>\n`)
 
-console.log('Rendered %s pages + /start.md + /llms.txt in %s languages.', sitemapUrls.length, allLangs.length)
+console.log('Rendered %s pages (%s docs pages across %s modules) + /start.md + /llms*.txt in %s languages.', sitemapUrls.length, docsStats.docPages, docsStats.moduleCount, allLangs.length)

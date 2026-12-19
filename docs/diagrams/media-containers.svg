@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 300" width="880" height="300" role="img" aria-label="Media pipeline, queues, containers, and private R2 architecture">
+  <defs>
+    <marker id="arr-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M1 1.5L8.5 5L1 8.5" fill="none" stroke="#1D1C1A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arr-seal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M1 1.5L8.5 5L1 8.5" fill="none" stroke="#8F2429" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <style>
+      .t-eyebrow{font:600 10px/1 ui-monospace,'SFMono-Regular',Menlo,monospace;letter-spacing:.1em;fill:#6B675E}
+      .t-title{font:600 12.5px/1.2 -apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif;fill:#1D1C1A}
+      .t-sub{font:500 10px/1.2 ui-monospace,'SFMono-Regular',Menlo,monospace;fill:#5F5B53}
+      .t-seal{font:600 10px/1 ui-monospace,'SFMono-Regular',Menlo,monospace;fill:#8F2429;letter-spacing:.04em}
+      .box{fill:#FFFDF8;stroke:#D8D1C2;stroke-width:1.25}
+      .box-soft{fill:#F2EFE7;stroke:#DED7C9;stroke-width:1.1}
+      .box-seal{fill:#F8F0EF;stroke:#8F2429;stroke-width:1.4}
+    </style>
+  </defs>
+  <rect x="0.75" y="0.75" width="878.5" height="298.5" rx="12" fill="#FAF8F3" stroke="#EAE5D9" stroke-width="1.5"/>
+  <text x="32" y="34" class="t-eyebrow">08 · MEDIA &amp; CONTAINERS</text>
+  <text x="848" y="34" text-anchor="end" class="t-eyebrow">BF16.AI · EVOLINK · FFMPEG POOL</text>
+  <line x1="32" y1="48" x2="848" y2="48" stroke="#EAE5D9" stroke-width="1"/>
+
+  <rect x="36" y="100" width="144" height="86" rx="10" class="box"/>
+  <text x="108" y="131" text-anchor="middle" class="t-title">Worker API</text>
+  <text x="108" y="151" text-anchor="middle" class="t-sub">/media · /studio</text>
+  <text x="108" y="168" text-anchor="middle" class="t-sub">hold credits first</text>
+
+  <rect x="216" y="100" width="136" height="86" rx="10" class="box"/>
+  <text x="284" y="131" text-anchor="middle" class="t-title">CF Queue</text>
+  <text x="284" y="151" text-anchor="middle" class="t-sub">async job dispatch</text>
+  <text x="284" y="168" text-anchor="middle" class="t-sub">revision guard</text>
+
+  <rect x="388" y="88" width="186" height="110" rx="10" class="box-seal"/>
+  <text x="481" y="112" text-anchor="middle" class="t-seal">SERVERLESS POOL (4..32)</text>
+  <text x="481" y="137" text-anchor="middle" class="t-title">MEDIA_RENDERER DO</text>
+  <text x="481" y="158" text-anchor="middle" class="t-sub">FFmpeg 16:9 / 9:16 MP4</text>
+  <text x="481" y="176" text-anchor="middle" class="t-sub">EvoLink / BF16.ai calls</text>
+
+  <rect x="610" y="74" width="234" height="60" rx="10" class="box"/>
+  <text x="630" y="99" class="t-title">Private R2 (MEDIA_BUCKET)</text>
+  <text x="630" y="118" class="t-sub">auth-gated downloads + Range</text>
+
+  <rect x="610" y="148" width="234" height="60" rx="10" class="box"/>
+  <text x="630" y="173" class="t-title">Atomic Credit Settle</text>
+  <text x="630" y="192" class="t-sub">deliver → capture · fail → refund</text>
+
+  <line x1="180" y1="143" x2="213" y2="143" stroke="#1D1C1A" stroke-width="1.25" marker-end="url(#arr-ink)"/>
+  <line x1="352" y1="143" x2="385" y2="143" stroke="#8F2429" stroke-width="1.8" marker-end="url(#arr-seal)"/>
+  <path d="M574 130 H592 V104 H607" fill="none" stroke="#1D1C1A" stroke-width="1.25" marker-end="url(#arr-ink)"/>
+  <path d="M574 156 H592 V178 H607" fill="none" stroke="#1D1C1A" stroke-width="1.25" marker-end="url(#arr-ink)"/>
+
+  <rect x="36" y="228" width="808" height="44" rx="9" class="box-soft"/>
+  <text x="58" y="254" class="t-sub">ProviderRegistry (SOLID): BF16.ai text (or OpenRouter in Commerce) · EvoLink multimodal · SSRF host allowlist</text>
+</svg>

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
+import { gzipSync } from 'node:zlib'
 import { locales, homePath, root, repo, raphaelUrl, startDocUrl, contactEmail, language } from '../locales.mjs'
-import worker, { parseLangCookie, route } from '../worker.mjs'
+import worker, { parseLangCookie, prefersMarkdown, route } from '../worker.mjs'
 import { comparison, SCHEMA_INVENTORY } from '../engineering.mjs'
 import { SPONSORS } from '../sponsors.mjs'
 
@@ -64,8 +65,18 @@ test('published /start.md contains zero bare relative links and every repo link 
 })
 
 test('sitemap and robots cover exactly the rendered localized pages', () => {
+  const moduleDirs = readdirSync(new URL('../../docs/modules/', import.meta.url), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
+  const slugs = moduleDirs.map((entry) => {
+    const raw = read(`../../docs/modules/${entry.name}/en.md`)
+    return /^slug:\s*([a-z0-9-]+)\s*$/m.exec(raw)?.[1]
+  }).filter(Boolean)
+  const expectedUrls = [
+    ...pages.keys(),
+    ...all.flatMap((lang) => [`${homePath(lang)}docs/`, ...slugs.map((slug) => `${homePath(lang)}docs/${slug}/`)]),
+  ].map((path) => root + path).sort()
   const urls = [...get('/sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]).sort()
-  assert.deepEqual(urls, [...pages.keys()].map((path) => root + path).sort())
+  assert.deepEqual(urls, expectedUrls)
   assert.equal(get('/robots.txt').trim(), `User-agent: *\nAllow: /\nSitemap: ${root}/sitemap.xml`)
 })
 
@@ -121,6 +132,8 @@ test('every page has valid SEO metadata, links, anchors, JSON-LD, and footer lic
       } else if (url.pathname.startsWith('/assets/')) {
         const bytes = readFileSync(new URL('../public' + url.pathname, import.meta.url))
         assert.ok(shaMatches(url.pathname.split('.')[1], bytes))
+      } else if (/^\/(?:[a-z]{2}\/)?docs\/$/.test(url.pathname)) {
+        assert.ok(existsSync(new URL('../public' + url.pathname + 'index.html', import.meta.url)), `${path} -> ${href}`)
       } else {
         const doc = pages.get(url.pathname)
         assert.ok(doc, `${path} -> ${href}`)
@@ -327,9 +340,23 @@ test('package.json contains MIT license, author, repository, homepage, and bugs 
 })
 
 test('worker serves /start.md as 200 text/markdown without Accept-Language redirect and 308 for /START.md', async () => {
+  const expectedTop = [
+    ...nonEnglish,
+    '404.html',
+    'assets',
+    'docs',
+    'favicon.svg',
+    'index.html',
+    'llms-full.txt',
+    ...all.map((l) => `llms-${l}.txt`),
+    'llms.txt',
+    'robots.txt',
+    'sitemap.xml',
+    'start.md',
+  ].sort()
   assert.deepEqual(
     readdirSync(new URL('../public/', import.meta.url)).sort(),
-    [...nonEnglish, '404.html', 'assets', 'favicon.svg', 'index.html', 'llms.txt', 'robots.txt', 'sitemap.xml', 'start.md'].sort(),
+    expectedTop,
   )
   const cfConfigSource = read('../cloudflare.config.ts')
   assert.doesNotMatch(
@@ -714,10 +741,23 @@ test('worker serves /start.md as 200 text/markdown without Accept-Language redir
 test('all generated HTML excludes competitor domains, line numbers and shortened product names', () => {
   const languages = ['de', 'en', 'es', 'fr', 'ja', 'ko', 'pt', 'zh']
   assert.deepEqual([...all].sort(), languages)
-  const paths = languages.flatMap(lang => ['index.html', '404.html'].map(file => homePath(lang) + file))
+  const moduleDirs = readdirSync(new URL('../../docs/modules/', import.meta.url), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
+  const slugs = moduleDirs.map((entry) => {
+    const raw = read(`../../docs/modules/${entry.name}/en.md`)
+    return /^slug:\s*([a-z0-9-]+)\s*$/m.exec(raw)?.[1]
+  }).filter(Boolean)
+  assert.ok(slugs.length >= 1, 'expected at least one docs module')
+  const paths = languages.flatMap(lang => [
+    'index.html',
+    '404.html',
+    'docs/index.html',
+    ...slugs.map((slug) => `docs/${slug}/index.html`),
+  ].map(file => homePath(lang) + file))
   const actual = readdirSync(new URL('../public/', import.meta.url), { recursive: true })
     .filter(file => file.endsWith('.html')).map(file => '/' + file.replaceAll('\\', '/'))
   assert.deepEqual(actual.sort(), paths.sort())
+  assert.equal(actual.length, 16 + 8 * (1 + slugs.length))
   // Reject the domain itself, even in subdomains, protocol-relative URLs and inline data.
   const forbidden = /(?:supastarter\.dev|makerkit\.dev|turbostarter\.dev|shipany\.ai|shipfa\.st)\b/i
   for (const path of actual) {
@@ -730,7 +770,8 @@ test('all generated HTML excludes competitor domains, line numbers and shortened
   for (const doc of ['../../README.md', '../../README.zh-CN.md', '../engineering.mjs']) {
     assert.doesNotMatch(read(doc), forbidden, doc)
   }
-  assert.deepEqual(get('/sitemap.xml').match(/<lastmod>.*?<\/lastmod>/g), Array(8).fill('<lastmod>2026-12-17</lastmod>'))
+  const expectedSitemapCount = 8 * (2 + slugs.length)
+  assert.deepEqual(get('/sitemap.xml').match(/<lastmod>.*?<\/lastmod>/g), Array(expectedSitemapCount).fill('<lastmod>2026-12-19</lastmod>'))
 })
 
 test('each generated homepage survives production-style analytics injection byte for byte', async () => {
@@ -819,4 +860,169 @@ test('architecture, sources and product identity are complete in every language'
   }
   assert.ok(readHTML('/').includes('Products you build with A7s Builder run on the same underlying architecture.'))
   assert.ok(readHTML('/zh/').includes('A7s Analytics 行为分析'))
+})
+
+test('dual-readable docs routes, Accept q-negotiation, raw .md zero-redirect, hreflang, llms*.txt, and budgets', async () => {
+  const env = {
+    ASSETS: {
+      async fetch(request) {
+        const path = new URL(request.url).pathname
+        try {
+          const data = readFileSync(new URL('../public' + path, import.meta.url))
+          return new Response(request.method === 'HEAD' ? null : data, {
+            status: 200,
+            headers: { 'Content-Length': String(data.byteLength) },
+          })
+        } catch {
+          return new Response(null, { status: 404 })
+        }
+      },
+    },
+  }
+  const req = (path, init) => worker.fetch(new Request(parse(path), init), env)
+
+  // q-value negotiation helper assertions
+  assert.equal(prefersMarkdown('text/markdown'), true)
+  assert.equal(prefersMarkdown('text/markdown;q=0.9, text/html;q=0.5'), true)
+  assert.equal(prefersMarkdown('text/markdown;q=0.8, text/html;q=0.8'), false)
+  assert.equal(prefersMarkdown('text/html, text/markdown;q=0.9'), false)
+  assert.equal(prefersMarkdown('text/html,application/xhtml+xml,*/*;q=0.8'), false)
+  assert.equal(prefersMarkdown('*/*'), false)
+  assert.equal(prefersMarkdown('text/markdown;q=0'), false)
+  assert.equal(prefersMarkdown('text/markdown;q=-0.5'), false)
+  assert.equal(prefersMarkdown('text/markdown;q=abc'), false)
+  assert.equal(prefersMarkdown('text/markdown;q=invalid, text/html;q=0.5'), false)
+  assert.equal(prefersMarkdown('text/markdown;q=1.5'), false)
+  assert.equal(prefersMarkdown(''), false)
+
+  // Permanent 308 normalization for /en/docs/* and missing trailing slashes (preserving query string)
+  for (const [src, dest] of [
+    ['/en/docs', '/docs/'],
+    ['/en/docs/', '/docs/'],
+    ['/en/docs/getting-started', '/docs/getting-started/'],
+    ['/en/docs/getting-started/', '/docs/getting-started/'],
+    ['/en/docs/getting-started.md', '/docs/getting-started.md'],
+    ['/en-US/docs/getting-started', '/docs/getting-started/'],
+    ['/docs', '/docs/'],
+    ['/docs?ref=foo', '/docs/?ref=foo'],
+    ['/zh/docs', '/zh/docs/'],
+    ['/docs/getting-started', '/docs/getting-started/'],
+    ['/docs/commerce?ref=foo', '/docs/commerce/?ref=foo'],
+    ['/en/docs/commerce?ref=foo', '/docs/commerce/?ref=foo'],
+    ['/zh/docs/getting-started', '/zh/docs/getting-started/'],
+  ]) {
+    const res = await req(src, { headers: { 'Accept-Language': 'zh-CN', Cookie: 'a7s_builder_lang=zh' } })
+    assert.equal(res.status, 308, src)
+    assert.equal(res.headers.get('location'), dest, src)
+    assert.equal(res.headers.get('vary'), null, src)
+  }
+
+  // Raw .md ALWAYS returns 200 text/markdown, zero Vary, Link canonical, zero Accept-Language/Cookie redirect
+  for (const lang of all) {
+    const mdPath = `${homePath(lang)}docs/getting-started.md`
+    const htmlPath = `${homePath(lang)}docs/getting-started/`
+    const mdRes = await req(mdPath, { headers: { 'Accept-Language': 'de-DE', Cookie: 'a7s_builder_lang=fr' } })
+    assert.equal(mdRes.status, 200, mdPath)
+    assert.equal(mdRes.headers.get('content-type'), 'text/markdown; charset=utf-8', mdPath)
+    assert.equal(mdRes.headers.get('vary'), null, mdPath)
+    assert.equal(mdRes.headers.get('link'), `<${root}${htmlPath}>; rel="canonical"`, mdPath)
+    assert.match(mdRes.headers.get('cache-control') || '', /max-age=300/, mdPath)
+    const mdText = await mdRes.text()
+    const head = mdText.split('\n')
+    assert.equal(head[0], `Canonical: ${root}${htmlPath}`, mdPath)
+    assert.equal(head[1], `Raw Markdown: ${root}${mdPath}`, mdPath)
+    assert.match(head[2], /^Back to Start: https:\/\/builder\.a7s\.ai\/start\.md#/, mdPath)
+    assert.match(head[3], /^Applies To: A7s Builder /, mdPath)
+    assert.match(head[4], /^Install: /, mdPath)
+    assert.match(head[5], /^Verify: /, mdPath)
+    assert.doesNotMatch(mdText, /utm_|<\/?(?:div|aside|Callout|script)\b/i, mdPath)
+
+    // HTML response carries Vary: Accept, never auto-redirects, and has all 9 hreflang links
+    const htmlRes = await req(htmlPath, { headers: { Accept: 'text/html,application/xhtml+xml,*/*;q=0.8', 'Accept-Language': 'ja-JP', Cookie: 'a7s_builder_lang=ko' } })
+    assert.equal(htmlRes.status, 200, htmlPath)
+    assert.equal(htmlRes.headers.get('content-language'), locales[lang][1], htmlPath)
+    assert.equal(htmlRes.headers.get('vary'), 'Accept', htmlPath)
+    assert.match(htmlRes.headers.get('content-security-policy') || '', /script-src 'self'/)
+    const html = await htmlRes.text()
+    assert.ok(html.includes(`rel="canonical" href="${root}${htmlPath}"`), htmlPath)
+    assert.ok(html.includes(`hreflang="x-default" href="${root}/docs/getting-started/"`), htmlPath)
+    assert.ok(html.includes(`<link rel="alternate" type="text/markdown" href="${root}${mdPath}">`), htmlPath)
+    for (const alt of all) {
+      assert.ok(html.includes(`hreflang="${locales[alt][1]}" href="${root}${homePath(alt)}docs/getting-started/"`), `${htmlPath} -> ${alt}`)
+    }
+    assert.doesNotMatch(html, /<form\b|<textarea\b|<iframe\b|noindex|\bwrangler\b|\bCursor\b|AI Gateway|\bstyle="/i, htmlPath)
+
+    // Accept: text/markdown internally serves paired .md with Vary: Accept + Link canonical
+    const negRes = await req(htmlPath, { headers: { Accept: 'text/markdown;q=0.9, text/html;q=0.5' } })
+    assert.equal(negRes.status, 200, htmlPath)
+    assert.equal(negRes.headers.get('content-type'), 'text/markdown; charset=utf-8', htmlPath)
+    assert.equal(negRes.headers.get('vary'), 'Accept', htmlPath)
+    assert.equal(negRes.headers.get('link'), `<${root}${htmlPath}>; rel="canonical"`, htmlPath)
+    assert.equal(await negRes.text(), mdText, htmlPath)
+
+    // Docs hub also checks 200 + Vary: Accept + zero redirect
+    const hubRes = await req(`${homePath(lang)}docs/`, { headers: { 'Accept-Language': 'pt-BR', Cookie: 'a7s_builder_lang=de' } })
+    assert.equal(hubRes.status, 200, `${lang} hub`)
+    assert.equal(hubRes.headers.get('vary'), 'Accept', `${lang} hub`)
+  }
+
+  // Missing docs routes return 404 without Link canonical or text/markdown
+  for (const miss of ['/docs/nope/', '/docs/nope.md', '/zh/docs/nope/', '/en/docs//evil.com']) {
+    const res = await req(miss, { headers: { Accept: 'text/markdown' } })
+    assert.equal(res.status, 404, miss)
+    assert.equal(res.headers.get('link'), null, miss)
+  }
+
+  // llms*.txt & hashed search JSON budgets
+  for (const name of ['llms.txt', ...all.map((l) => `llms-${l}.txt`), 'llms-full.txt']) {
+    const res = await req('/' + name)
+    assert.equal(res.status, 200, name)
+    assert.equal(res.headers.get('content-type'), 'text/plain; charset=utf-8', name)
+    assert.equal(res.headers.get('vary'), null, name)
+    const text = await res.text()
+    assert.doesNotMatch(text, /utm_/i, name)
+    if (name === 'llms-full.txt') {
+      assert.ok(Buffer.byteLength(text, 'utf8') <= 180 * 1024, name)
+    } else {
+      assert.ok(Buffer.byteLength(text, 'utf8') <= 6 * 1024, name)
+      if (name === 'llms.txt') assert.ok(text.trimEnd().split('\n').length < 80, name)
+    }
+  }
+  const pubDocsFiles = readdirSync(new URL('../public/docs/', import.meta.url))
+  for (const lang of all) {
+    const searchFile = pubDocsFiles.find((f) => new RegExp(`^search-${lang}\\.[a-f0-9]{16}\\.json$`).test(f))
+    assert.ok(searchFile, `missing search JSON for ${lang}`)
+    const res = await req('/docs/' + searchFile)
+    assert.equal(res.status, 200, searchFile)
+    assert.equal(res.headers.get('content-type'), 'application/json; charset=utf-8', searchFile)
+    assert.equal(res.headers.get('cache-control'), 'public, max-age=31536000, immutable', searchFile)
+    const buf = Buffer.from(await res.arrayBuffer())
+    assert.ok(buf.byteLength <= 20 * 1024, searchFile)
+    assert.ok(gzipSync(buf, { level: 9 }).byteLength <= 7 * 1024, searchFile)
+  }
+
+  // docs.css uses --a7s-* tokens exclusively (zero purple hues) and docs.js fits <= 4 KB gzip with zero innerHTML
+  const docsCss = read('../docs.css')
+  for (const [, token] of docsCss.matchAll(/(--[a-z0-9-]+)\s*:/gi)) {
+    assert.ok(token.startsWith('--a7s-'), `Non-namespaced docs CSS token: ${token}`)
+  }
+  const docsCssBody = docsCss.replace(/\/\*[\s\S]*?\*\//g, '')
+  assert.doesNotMatch(docsCssBody, /\b(?:purple|violet|indigo|magenta|orchid|plum)\b/i)
+  for (const [, hex] of docsCssBody.matchAll(/#([0-9a-f]{6})\b/gi)) {
+    const r = Number.parseInt(hex.slice(0, 2), 16) / 255
+    const g = Number.parseInt(hex.slice(2, 4), 16) / 255
+    const b = Number.parseInt(hex.slice(4, 6), 16) / 255
+    const max = Math.max(r, g, b)
+    const min = Math.min(r, g, b)
+    const d = max - min
+    if (d === 0) continue
+    const l = (max + min) / 2
+    const s = d / (1 - Math.abs(2 * l - 1))
+    let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4
+    h = (h * 60 + 360) % 360
+    assert.ok(!(s >= 0.15 && h >= 255 && h <= 315), `Purple hue detected in docs.css: #${hex} (h=${Math.round(h)}, s=${s.toFixed(2)})`)
+  }
+  const docsJsBuf = readFileSync(new URL('../docs.js', import.meta.url))
+  assert.ok(gzipSync(docsJsBuf, { level: 9 }).byteLength <= 4096, 'docs.js exceeds 4 KB gzip budget')
+  assert.doesNotMatch(docsJsBuf.toString('utf8'), /\.innerHTML\b/)
 })

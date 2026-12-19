@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 300" width="880" height="300" role="img" aria-label="Admin Agent and MCP control plane architecture">
+  <defs>
+    <marker id="arr-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M1 1.5L8.5 5L1 8.5" fill="none" stroke="#1D1C1A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arr-seal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M1 1.5L8.5 5L1 8.5" fill="none" stroke="#8F2429" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <style>
+      .t-eyebrow{font:600 10px/1 ui-monospace,'SFMono-Regular',Menlo,monospace;letter-spacing:.1em;fill:#6B675E}
+      .t-title{font:600 12.5px/1.2 -apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif;fill:#1D1C1A}
+      .t-sub{font:500 10px/1.2 ui-monospace,'SFMono-Regular',Menlo,monospace;fill:#5F5B53}
+      .t-seal{font:600 10px/1 ui-monospace,'SFMono-Regular',Menlo,monospace;fill:#8F2429;letter-spacing:.04em}
+      .box{fill:#FFFDF8;stroke:#D8D1C2;stroke-width:1.25}
+      .box-soft{fill:#F2EFE7;stroke:#DED7C9;stroke-width:1.1}
+      .box-seal{fill:#F8F0EF;stroke:#8F2429;stroke-width:1.4}
+    </style>
+  </defs>
+  <rect x="0.75" y="0.75" width="878.5" height="298.5" rx="12" fill="#FAF8F3" stroke="#EAE5D9" stroke-width="1.5"/>
+  <text x="32" y="34" class="t-eyebrow">06 · AGENT &amp; MCP</text>
+  <text x="848" y="34" text-anchor="end" class="t-eyebrow">STREAMABLE HTTP · MCP 2025-11-25</text>
+  <line x1="32" y1="48" x2="848" y2="48" stroke="#EAE5D9" stroke-width="1"/>
+
+  <rect x="36" y="102" width="136" height="84" rx="10" class="box"/>
+  <text x="104" y="133" text-anchor="middle" class="t-title">a7s_adm_* Token</text>
+  <text x="104" y="153" text-anchor="middle" class="t-sub">SHA-256 hash-only</text>
+  <text x="104" y="170" text-anchor="middle" class="t-sub">soft-disable only</text>
+
+  <rect x="204" y="102" width="136" height="84" rx="10" class="box"/>
+  <text x="272" y="133" text-anchor="middle" class="t-title">Scope Ceiling</text>
+  <text x="272" y="153" text-anchor="middle" class="t-sub">min(grant, ceiling)</text>
+  <text x="272" y="170" text-anchor="middle" class="t-sub">readOnly prunes tools</text>
+
+  <rect x="372" y="102" width="138" height="84" rx="10" class="box"/>
+  <text x="441" y="133" text-anchor="middle" class="t-title">Idempotency-Key</text>
+  <text x="441" y="153" text-anchor="middle" class="t-sub">8..128 chars</text>
+  <text x="441" y="170" text-anchor="middle" class="t-sub">payload hash bound</text>
+
+  <rect x="542" y="92" width="144" height="104" rx="10" class="box-seal"/>
+  <text x="614" y="114" text-anchor="middle" class="t-seal">HUMAN GATE</text>
+  <text x="614" y="139" text-anchor="middle" class="t-title">Approval Queue</text>
+  <text x="614" y="159" text-anchor="middle" class="t-sub">202 approval_required</text>
+  <text x="614" y="176" text-anchor="middle" class="t-sub">browser-only decide</text>
+
+  <rect x="718" y="102" width="126" height="84" rx="10" class="box"/>
+  <text x="781" y="133" text-anchor="middle" class="t-title">Audit Log</text>
+  <text x="781" y="153" text-anchor="middle" class="t-sub">append-only D1</text>
+  <text x="781" y="170" text-anchor="middle" class="t-sub">immutable triggers</text>
+
+  <line x1="172" y1="144" x2="201" y2="144" stroke="#1D1C1A" stroke-width="1.25" marker-end="url(#arr-ink)"/>
+  <line x1="340" y1="144" x2="369" y2="144" stroke="#1D1C1A" stroke-width="1.25" marker-end="url(#arr-ink)"/>
+  <line x1="510" y1="144" x2="539" y2="144" stroke="#8F2429" stroke-width="1.8" marker-end="url(#arr-seal)"/>
+  <line x1="686" y1="144" x2="715" y2="144" stroke="#1D1C1A" stroke-width="1.25" marker-end="url(#arr-ink)"/>
+
+  <rect x="36" y="228" width="808" height="44" rx="9" class="box-soft"/>
+  <text x="58" y="254" class="t-sub">Admin MCP: POST /api/owner/agent/mcp  ·  External API: /agent.md + POST /api/v1/media/tasks + POST /mcp</text>
+</svg>

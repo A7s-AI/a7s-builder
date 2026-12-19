@@ -55,7 +55,7 @@ function initStickyHeader() {
 
   const header = $('.a7s-masthead')
   if (!header) return
-  const sections = $$('.a7s-nav-links a').map(link => ({ link, target: $(link.hash) }))
+  const sections = $$('.a7s-nav-links a').filter(link => link.hash).map(link => ({ link, target: $(link.hash) }))
   const end = $('#start')
   let height, current, frame
   function update() {

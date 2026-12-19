@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 300" width="880" height="300" role="img" aria-label="A7s Analytics attribution, redacted db:pull-local, and cf deploy architecture">
+  <defs>
+    <marker id="arr-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M1 1.5L8.5 5L1 8.5" fill="none" stroke="#1D1C1A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arr-seal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M1 1.5L8.5 5L1 8.5" fill="none" stroke="#8F2429" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <style>
+      .t-eyebrow{font:600 10px/1 ui-monospace,'SFMono-Regular',Menlo,monospace;letter-spacing:.1em;fill:#6B675E}
+      .t-title{font:600 12.5px/1.2 -apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif;fill:#1D1C1A}
+      .t-sub{font:500 10px/1.2 ui-monospace,'SFMono-Regular',Menlo,monospace;fill:#5F5B53}
+      .t-seal{font:600 10px/1 ui-monospace,'SFMono-Regular',Menlo,monospace;fill:#8F2429;letter-spacing:.04em}
+      .box{fill:#FFFDF8;stroke:#D8D1C2;stroke-width:1.25}
+      .box-soft{fill:#F2EFE7;stroke:#DED7C9;stroke-width:1.1}
+      .box-seal{fill:#F8F0EF;stroke:#8F2429;stroke-width:1.4}
+    </style>
+  </defs>
+  <rect x="0.75" y="0.75" width="878.5" height="298.5" rx="12" fill="#FAF8F3" stroke="#EAE5D9" stroke-width="1.5"/>
+  <text x="32" y="34" class="t-eyebrow">10 · ANALYTICS &amp; OPS</text>
+  <text x="848" y="34" text-anchor="end" class="t-eyebrow">A7S ANALYTICS · DB:PULL-LOCAL · CF DEPLOY</text>
+  <line x1="32" y1="48" x2="848" y2="48" stroke="#EAE5D9" stroke-width="1"/>
+
+  <rect x="36" y="96" width="170" height="90" rx="10" class="box"/>
+  <text x="121" y="128" text-anchor="middle" class="t-title">a7s_visitor_id</text>
+  <text x="121" y="148" text-anchor="middle" class="t-sub">/^[a-f0-9]{32}$/</text>
+  <text x="121" y="166" text-anchor="middle" class="t-sub">revenue metadata</text>
+
+  <rect x="242" y="96" width="168" height="90" rx="10" class="box"/>
+  <text x="326" y="128" text-anchor="middle" class="t-title">pnpm growth</text>
+  <text x="326" y="148" text-anchor="middle" class="t-sub">site · cmo · draft</text>
+  <text x="326" y="166" text-anchor="middle" class="t-sub">AI bot + funnel data</text>
+
+  <rect x="446" y="88" width="206" height="106" rx="10" class="box-seal"/>
+  <text x="549" y="112" text-anchor="middle" class="t-seal">NO --NO-REDACT</text>
+  <text x="549" y="137" text-anchor="middle" class="t-title">db:pull-local Shadow</text>
+  <text x="549" y="157" text-anchor="middle" class="t-sub">30 Tier-0 tables empty</text>
+  <text x="549" y="175" text-anchor="middle" class="t-sub">FK=0 · atomic shard swap</text>
+
+  <rect x="688" y="96" width="156" height="90" rx="10" class="box"/>
+  <text x="766" y="128" text-anchor="middle" class="t-title">cf deploy</text>
+  <text x="766" y="148" text-anchor="middle" class="t-sub">Email Native / REST</text>
+  <text x="766" y="166" text-anchor="middle" class="t-sub">starter_environment</text>
+
+  <line x1="206" y1="141" x2="239" y2="141" stroke="#1D1C1A" stroke-width="1.25" marker-end="url(#arr-ink)"/>
+  <line x1="410" y1="141" x2="443" y2="141" stroke="#8F2429" stroke-width="1.8" marker-end="url(#arr-seal)"/>
+  <line x1="652" y1="141" x2="685" y2="141" stroke="#1D1C1A" stroke-width="1.25" marker-end="url(#arr-ink)"/>
+
+  <rect x="36" y="228" width="808" height="44" rx="9" class="box-soft"/>
+  <text x="58" y="254" class="t-sub">a7s.ai remote MCP (20–46 tools)  ·  Cloudflare Email dual-mode (Binding / REST)  ·  Single-account cf profile</text>
+</svg>

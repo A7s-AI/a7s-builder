@@ -9,6 +9,49 @@ import {
 
 const knownPages = new Set([''])
 const LANG_COOKIE = 'a7s_builder_lang'
+const nonEnLocaleGroup = Object.keys(locales).filter(k => k !== 'en').join('|')
+const docsMdRe = new RegExp(`^\\/(?:(${nonEnLocaleGroup})\\/)?docs\\/([a-z0-9-]+)\\.md$`)
+const docsHtmlRe = new RegExp(`^\\/(?:(${nonEnLocaleGroup})\\/)?docs(?:\\/([a-z0-9-]+))?(\\/?)$`)
+const docsAnyLocaleRe = /^\/([a-z]{2}(?:[-_][a-z]{2,4})?)\/docs(\/.*)?$/i
+const llmsRe = /^\/llms(?:-full|-(en|zh|ja|ko|de|es|fr|pt))\.txt$/
+const searchJsonRe = new RegExp(`^\\/docs\\/search-(en|${nonEnLocaleGroup})\\.[a-f0-9]{16}\\.json$`)
+const docsAssetRe = /^\/assets\/docs\/[a-z0-9/_-]+\.[a-f0-9]{16}\.(webp|png|svg)$/
+
+export function prefersMarkdown(acceptHeader = '') {
+  if (typeof acceptHeader !== 'string' || !acceptHeader) return false
+  let mdScore = -1
+  let mdSpec = -1
+  let htmlScore = -1
+  let htmlSpec = -1
+  for (const part of acceptHeader.split(',')) {
+    const pieces = part.split(';').map(s => s.trim()).filter(Boolean)
+    if (!pieces.length) continue
+    const range = pieces[0].toLowerCase()
+    let q = 1
+    let invalidQ = false
+    for (const p of pieces.slice(1)) {
+      if (!/^q=/i.test(p)) continue
+      const m = /^q=(0(?:\.[0-9]*)?|1(?:\.0*)?)$/i.exec(p)
+      if (!m) { invalidQ = true; break }
+      q = Number(m[1])
+      break
+    }
+    if (invalidQ || !Number.isFinite(q) || q < 0 || q > 1) continue
+    if (range === 'text/markdown') {
+      if (2 > mdSpec || (2 === mdSpec && q > mdScore)) { mdSpec = 2; mdScore = q }
+    } else if (range === 'text/*') {
+      if (1 > htmlSpec || (1 === htmlSpec && q > htmlScore)) { htmlSpec = 1; htmlScore = q }
+    } else if (range === '*/*') {
+      if (0 > htmlSpec || (0 === htmlSpec && q > htmlScore)) { htmlSpec = 0; htmlScore = q }
+    } else if (range === 'text/html') {
+      if (2 > htmlSpec || (2 === htmlSpec && q > htmlScore)) { htmlSpec = 2; htmlScore = q }
+    }
+  }
+  // Only honor explicit text/markdown with positive q strictly above effective text/html q.
+  if (mdSpec < 2 || mdScore <= 0) return false
+  const effectiveHtml = htmlSpec >= 0 ? htmlScore : 0
+  return mdScore > effectiveHtml
+}
 
 export function parseLangCookie(cookieHeader = '') {
   if (typeof cookieHeader !== 'string' || !cookieHeader) return undefined
@@ -23,21 +66,76 @@ export function parseLangCookie(cookieHeader = '') {
 }
 
 // English lives at / and non-English locales live at /:lang/.
-// /start.md and /llms.txt are canonical language-neutral resources and NEVER redirect on Accept-Language or Cookie.
-export function route(url, accept, cookie = '') {
+// /start.md, /llms*.txt, and /docs/* NEVER auto-redirect on Accept-Language or Cookie.
+export function route(url, acceptLang, cookie = '', accept = '') {
   const { pathname: path, searchParams } = url
   if (path === '/start.md') return { file: '/start.md', markdown: true }
   if (path === '/START.md') return { redirect: '/start.md', temporary: false }
-  if (path === '/llms.txt') return { file: '/llms.txt', plainText: true }
+  if (path === '/llms.txt' || llmsRe.test(path)) return { file: path, plainText: true }
+  if (searchJsonRe.test(path)) return { file: path, jsonImmutable: true }
   if (path === '/sitemap.xml' || path === '/robots.txt' || path === '/favicon.svg' ||
-      /^\/assets\/[a-z0-9.-]+\.(css|js|webp|woff2|jpg|png|mp4|xlsx)$/.test(path)) {
+      /^\/assets\/[a-z0-9.-]+\.(css|js|webp|woff2|jpg|png|mp4|xlsx)$/.test(path) ||
+      docsAssetRe.test(path)) {
     return { file: path }
   }
   if (path === '/favicon.ico') return { redirect: '/favicon.svg', temporary: false }
 
+  // Normalize /en/docs/* and regional prefixes like /zh-Hans/docs/* with permanent 308.
+  const anyDocsLocale = docsAnyLocaleRe.exec(path)
+  if (anyDocsLocale) {
+    const rawLoc = anyDocsLocale[1]
+    const normLoc = localeKey(rawLoc)
+    const rest = anyDocsLocale[2] ?? ''
+    if (!normLoc) return { missing: localeKey(rawLoc) ?? parseLangCookie(cookie) ?? language(acceptLang) }
+    if (normLoc === 'en' || rawLoc !== normLoc) {
+      if (!/^(?:\/(?:[a-z0-9-]+(?:\.md|\/)?)?)?$/.test(rest)) {
+        return { missing: normLoc }
+      }
+      const prefix = homePath(normLoc)
+      const tail = rest === '' ? 'docs/' : `docs${rest}`
+      const target = tail.endsWith('.md') || tail.endsWith('/') ? prefix + tail : `${prefix}${tail}/`
+      return { redirect: target + url.search, temporary: false, varyLang: false }
+    }
+  }
+
+  // Raw Agent Markdown routes: ALWAYS 200 text/markdown, zero Vary, zero redirect.
+  const mdMatch = docsMdRe.exec(path)
+  if (mdMatch) {
+    const mdLang = mdMatch[1] ?? 'en'
+    const mdSlug = mdMatch[2]
+    const canonical = `${homePath(mdLang)}docs/${mdSlug}/`
+    return { file: path, markdown: true, canonical, fallbackLang: mdLang }
+  }
+
+  // Docs HTML hub and module pages: NEVER auto-redirect on Accept-Language/Cookie.
+  const docsMatch = docsHtmlRe.exec(path)
+  if (docsMatch) {
+    const dLang = docsMatch[1] ?? 'en'
+    const dSlug = docsMatch[2]
+    const trailingSlash = docsMatch[3]
+    if (!trailingSlash) {
+      return { redirect: `${path}/${url.search}`, temporary: false, varyLang: false }
+    }
+    if (dSlug && prefersMarkdown(accept)) {
+      const canonical = `${homePath(dLang)}docs/${dSlug}/`
+      return {
+        file: `${homePath(dLang)}docs/${dSlug}.md`,
+        markdown: true,
+        negotiatedMarkdown: true,
+        canonical,
+        fallbackLang: dLang,
+      }
+    }
+    return {
+      file: dSlug ? `${homePath(dLang)}docs/${dSlug}/index.html` : `${homePath(dLang)}docs/index.html`,
+      lang: dLang,
+      docsPage: true,
+    }
+  }
+
   const queryLang = localeKey(searchParams.get('lang'))
   const savedLang = parseLangCookie(cookie)
-  const negotiated = savedLang ?? language(accept)
+  const negotiated = savedLang ?? language(acceptLang)
   const preferred = queryLang ?? negotiated
   const match = path.match(/^\/(?:([a-z]{2}(?:[-_][a-z]{2,4})?)(?:\/|$))?(guide)?\/?$/i)
   const rawLang = match?.[1]
@@ -154,7 +252,12 @@ export function createWorker(fetchFn = fetch) {
       if (request.method !== 'GET' && request.method !== 'HEAD') {
         return new Response(null, { status: 405, headers: { ...securityHeaders, Allow: 'GET, HEAD' } })
       }
-      const target = route(url, request.headers.get('Accept-Language'), request.headers.get('Cookie'))
+      const target = route(
+        url,
+        request.headers.get('Accept-Language'),
+        request.headers.get('Cookie'),
+        request.headers.get('Accept'),
+      )
       if (target.redirect) {
         const vary = Boolean(target.temporary || target.varyLang)
         return new Response(null, {
@@ -182,7 +285,7 @@ export function createWorker(fetchFn = fetch) {
       }
       let response = target.file && await get(target.file, request.method, !isMp4, !willInjectA7s)
       const missing = !response || response.status === 404
-      const lang = target.lang ?? target.missing ?? 'en'
+      const lang = target.lang ?? target.fallbackLang ?? target.missing ?? 'en'
       if (missing) response = await get(homePath(lang) + '404.html', request.method, false, false)
 
       const output = new Headers(response.headers)
@@ -191,14 +294,30 @@ export function createWorker(fetchFn = fetch) {
         output.set('X-Robots-Tag', 'noindex')
         output.set('Content-Language', locales[lang][1])
         output.set('Cache-Control', 'no-store')
+        output.delete('Link')
       } else if (target.markdown) {
         output.set('Content-Type', 'text/markdown; charset=utf-8')
         output.set('Cache-Control', 'public, max-age=300, must-revalidate')
-        output.delete('Vary')
+        if (target.canonical) {
+          output.set('Link', `<${root}${target.canonical}>; rel="canonical"`)
+        }
+        if (target.negotiatedMarkdown) {
+          output.set('Vary', 'Accept')
+        } else {
+          output.delete('Vary')
+        }
       } else if (target.plainText) {
         output.set('Content-Type', 'text/plain; charset=utf-8')
         output.set('Cache-Control', 'public, max-age=300, must-revalidate')
         output.delete('Vary')
+      } else if (target.jsonImmutable) {
+        output.set('Content-Type', 'application/json; charset=utf-8')
+        output.set('Cache-Control', 'public, max-age=31536000, immutable')
+        output.delete('Vary')
+      } else if (target.docsPage) {
+        output.set('Content-Language', locales[lang][1])
+        output.set('Cache-Control', 'public, max-age=0, must-revalidate')
+        output.set('Vary', 'Accept')
       } else if (target.varyLang) {
         if (target.lang) output.set('Content-Language', locales[lang][1])
         output.set('Cache-Control', 'private, no-store')
