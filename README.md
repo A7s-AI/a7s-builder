@@ -9,11 +9,12 @@ Build with A7s Builder. Grow with A7s Analytics.
 [![Release](https://img.shields.io/github/v/release/A7s-AI/a7s-builder?style=flat-square&color=8F2429)](https://github.com/A7s-AI/a7s-builder/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-1D1C1A?style=flat-square)](LICENSE)
 [![Website](https://img.shields.io/badge/website-builder.a7s.ai-FAF8F3?style=flat-square&labelColor=1D1C1A)](https://builder.a7s.ai/)
-[![Agent Guide](https://img.shields.io/badge/agent%20guide-%2Fstart.md-8F2429?style=flat-square)](https://builder.a7s.ai/start.md)
+[![Docs](https://img.shields.io/badge/docs-10%20guides%20%C3%97%208%20locales-8F2429?style=flat-square)](https://builder.a7s.ai/docs/)
+[![Agent Guide](https://img.shields.io/badge/agent%20guide-%2Fstart.md-1D1C1A?style=flat-square)](https://builder.a7s.ai/start.md)
 [![Cloudflare Native](https://img.shields.io/badge/Cloudflare%20Native-cf%20CLI-F38020?style=flat-square&logo=cloudflare&logoColor=white)](docs/INSTALLATION.md)
 [![Feedback](https://img.shields.io/badge/feedback-Issues-24292F?style=flat-square&logo=github)](https://github.com/A7s-AI/a7s-builder/issues/new/choose)
 
-[简体中文](README.zh-CN.md) · [Agent Guide (`START.md`)](START.md) · **[Project Overview](https://builder.a7s.ai/)** · [Launch Story (X)](https://x.com/bourneliu66/status/2133824084421300387) · [Sponsors](#sponsors) · [Architecture](#core-architecture) · [Starter Comparison](#starter-comparison) · [Quick Start](#quick-start) · [About](#about-the-author--community)
+[简体中文](README.zh-CN.md) · **[Docs](https://builder.a7s.ai/docs/)** · [Agent Guide (`START.md`)](START.md) · **[Project Overview](https://builder.a7s.ai/)** · [Launch Story (X)](https://x.com/bourneliu66/status/2133824084421300387) · [Sponsors](#sponsors) · [Capabilities](#core-capabilities) · [Starter Comparison](#starter-comparison) · [Quick Start](#quick-start) · [About](#about-the-author--community)
 
 </div>
 
@@ -90,38 +91,182 @@ Sponsor offers depend on current terms and eligibility. Payment providers review
 
 ---
 
-## Core Architecture
+## 10 Zero-Purple Themes & `DESIGN.md`
 
-Born from the same production architecture behind **Raphael AI (3M+ monthly active users)**, A7s Builder is an MIT-licensed, agent-native AI product starter built natively for **Cloudflare** — designed for **Codex · Orca · Claude Code · Antigravity** from line one.
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/docs/themes-design-md/theme-gallery-dark.webp" />
+        <source media="(prefers-color-scheme: light)" srcset="./docs/assets/docs/themes-design-md/theme-gallery-light.webp" />
+        <img alt="10 curated zero-purple pure-MIT DESIGN.md theme presets inside Admin Settings (auto light and dark)" src="./docs/assets/docs/themes-design-md/theme-gallery-light.webp" width="100%" />
+      </picture>
+      <br />
+      <sub><strong>10 Curated Zero-Purple Presets</strong> — live instant switching in <code>/admin/settings</code> (follows light / dark mode).</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img alt="One landing page morphed across four complete structural DESIGN.md personalities" src="./docs/releases/v1.2.0/theme-morphing-4up.png" width="100%" />
+      <br />
+      <sub><strong>Structural Morphing, Not Recoloring</strong> — radii, fonts, weights, elevation, and polarity compile offline.</sub>
+    </td>
+  </tr>
+</table>
 
-- **Wish-Driven Scaffolding & Two-Layer On-Demand Modularity**:
-  - **Layer 1 (10 Physical Modules)**: Start lean with `--modules` or `--brief`, then grow incrementally with `--add` (`launch-assistant`, `image`, `video`, `tts`, `agent-api`, `media`, `sandbox`, `marketing`, `a7s`, `commerce`/`credit-packs`) — your customized homepage `src/routes/index.tsx` is always preserved.
-  - **Layer 2 (Progressive Commerce Switches)**: Enable free sign-in and `/account` first, then turn on Google OAuth, PBKDF2 password auth, teams, Agent keys, Cloudflare Email, Turnstile bot protection, and payment gateways purely via configuration — zero database migration surgery.
-- **100% Cloudflare-Native Core Triad (`Workers + D1 + R2`, `cf` CLI Only, Zero `wrangler`)**:
-  - Standardized on **Cloudflare Workers (with Static Assets) + D1 + private R2** as the core foundation, paired with **Cloudflare Email Service** (default transactional email), opt-in **Cloudflare Turnstile** bot defense (canonical `siteverify` on template account sign-up and sign-in: email magic-link login/sign-up, password registration, and password login), **Queues + Cron + Access**, and **Serverless Cloudflare Containers & `@cloudflare/sandbox`** (`MEDIA_RENDERER` pool 4–32 slots + `--add sandbox` isolated agent execution).
-  - Managed exclusively with the pinned official Cloudflare **`cf` CLI** and `cloudflare.config.ts`.
-- **Full-Loop Payments: 3 Gateways × 3 Billing Models**:
-  - **Waffo Pancake**, **Dodo Payments**, and **Stripe** are all end-to-end wired for **Subscriptions**, **Credit Packs**, and **One-Time Feature Unlocks** — with site-wide default + per-SKU provider routing, unified buyer checkout, webhook signature verification, idempotent grants, Dodo discount verification, Stripe proration review routing, and cross-batch full-refund reclaim.
-- **Strict Ledger Isolation & Owner Governance**:
-  - Personal and Team workspaces keep credits, orders, files, and API keys strictly isolated.
-  - `/owner/directory` gives site owners audited user management, bans, manual credit adjustments, and review queue resolution with an immutable audit trail.
-- **Agent-Ready Product Surface**:
-  - Expose your own product to external agents out of the box via **`POST /api/v1/media/tasks` REST API** (prefix `/api/v1/media/*`, requires `media` + `agent-api`, active Commerce, `media.external`, and scoped user keys), Streamable HTTP **`POST /mcp`**, and **`GET /agent.md`** — sharing user-scoped `/account/apikeys` keys, separate rate limits for REST and MCP, and per-account `taskKey` deduplication.
-- **Full Bilingual Admin Console, Admin MCP Control Plane & Redeem Codes**:
-  - The RBAC-protected `/admin/*` workspace ships English and Chinese localization across overview, funnels, users (with ban durations, role filters, and page-size controls), credits, orders, subscriptions, redeem codes, blog CMS, reviews, support tickets, roles, permissions, audit, agent keys and approvals, waitlist, updates, and white-label runtime settings.
-  - External admin agents connect via Streamable HTTP MCP at `/api/owner/agent/mcp` (or REST `/api/owner/agent/execute` and the `a7s-site-admin` CLI / local stdio MCP bridge) using revocable `a7s_adm_*` keys with capability ceilings, idempotency keys, human-only operation guards, approval queues, and immutable audit.
-- **Commerce Migrations `0001..0011`, Redeem Codes & Split Auth / Account Center**:
-  - Standalone sign-in routes (`/sign-in`, `/sign-up`, `/forgot-password`, `/reset-password`, `/verify-email`) and an `AppShell` account center across `/account` overview, `profile`, `security`, `billing`, `credits`, `team`, `files`, `apikeys`, and `redeem` (plus `/account/support`), with legacy hash deep links redirected automatically.
-  - Numbered migrations `0001..0011` (`0001..0008` immutable; `0009..0011` add admin RBAC, agent control plane, and redeem/invoices), toggleable redeem codes (`COMMERCE_REDEEM_ENABLED`), direct grants with `requestId` replay, OCP payment/auth lifecycle hooks, dual-source localized blogs, white-label emails and chrome, and 10 zero-purple presets (`vercel` default) with self-hosted OFL fonts.
-- **Platform Security, Deliverability & Dual-End Bundle Budgets**:
-  - Outermost baseline security headers (preserving `/admin` `DENY` and immutable caching), streaming request body byte limits returning HTTP `413`, safe R2 attachment/nosniff handling for active formats, `global_fetch_strictly_public`, and SQL `LIKE` wildcard escaping.
-  - Password-reset and magic-link mail retries (200 ms backoff) with automatic failover to configured backup channels and anti-enumeration responses, plus Discord embed notifications alongside Telegram, Feishu, WeCom, and generic webhooks.
-  - `pnpm run budget:check` verifies prebuilt server gzip and client homepage static `imports` closure budgets (keeping `/admin` chunks out of public home loads), wired into CI and `deploy.mjs` (`--prebuilt` supported); `/llms.txt` and `xhtml` sitemap hreflang alternates ship by default.
-- **8 Languages Built In**:
-  - English, 简体中文, 日本語, 한국어, Deutsch, Français, Español, and Português across the UI, marketing shell (`/landing`, `/pricing`, `/blog`, `/changelog`, `/waitlist`), legal pages (`/privacy`, `/terms`, `/refund`), and responsive HTML transactional emails.
-- **Analyze User Behavior with [A7s Analytics](https://a7s.ai/?utm_source=github&utm_medium=readme&utm_campaign=a7s_builder_readme&utm_content=en) & Ship Data-Backed Fixes**:
-  - See where users come from, what they try, where they get stuck, and which channel actually pays — with zero-code, non-blocking, PII-free `a7s_visitor_id` pass-through (strict 32-hex validation, zero DB schema changes) across **Waffo Pancake, Dodo Payments, and Stripe** (`cookieless: true` by default; retention & backfill rules in [`a7s.ai/docs/revenue.md`](https://a7s.ai/docs/revenue.md)).
-  - Includes privacy-first `/analytics-preview`, RBAC-protected bilingual `/admin` console, full support for [`https://a7s.ai/agent.md`](https://a7s.ai/agent.md), the official remote MCP (`https://a7s.ai/mcp`, exposing 20–46 tools depending on connector and auth scope — see [`a7s.ai/docs/mcp.md`](https://a7s.ai/docs/mcp.md)), MIT offline skills (`npx skills add A7s-AI/a7s`), and local `pnpm growth site | read-event | cmo | preview | draft` so your agent reads real usage, previews a targeted fix on an isolated branch, and opens a GitHub Draft PR only when you approve.
+- **10 pure-MIT zero-purple presets** (`vercel` default, Apple, Claude, Airbnb, Supabase, Wise, IBM `0px`, ClickHouse, PostHog, Resend) plus an **82-entry MIT `DESIGN.md` catalog** compiled via `pnpm run design:use -- <slug>`.
+- **10 self-hosted SIL OFL-1.1 WOFF2 fonts** bundled under `src/assets/fonts/` — zero external font CDN requests and full CSP hygiene.
+- **SSR zero-FOUC polarity** via a single `data-theme` attribute (`system` / `light` / `dark`) and `--a7s-*` / `--radius-card` tokens so sharp presets like IBM Carbon stay `0px` everywhere.
+
+---
+
+## Bilingual Admin Console & Agent MCP Control Plane
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/readme/admin-overview-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="./docs/assets/readme/admin-overview-light.png" />
+        <img alt="A7s Builder v1.4.1 bilingual Admin Console overview with collapsible sidebar, Cmd+K quick jump, multi-currency KPIs, daily trend chart, and 7-dimension funnel" src="./docs/assets/readme/admin-overview-light.png" width="100%" />
+      </picture>
+      <br />
+      <sub><strong>Admin Console Overview (v1.4.1)</strong> — collapsible sidebar, embedded <code>⌘K</code>, multi-currency KPIs, and 7-dimension funnel (auto light / dark).</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img alt="Admin Agent MCP control plane with scoped a7s_adm_* keys, policies, and approval queue" src="./docs/releases/v1.2.0/admin-agent-mcp-plane.png" width="100%" />
+      <br />
+      <sub><strong>Admin Agent MCP Control Plane</strong> — revocable <code>a7s_adm_*</code> keys, capability ceilings, approval queue, and immutable audit.</sub>
+    </td>
+  </tr>
+</table>
+
+- **19 grouped `/admin/*` pages (EN/ZH)** covering overview, A7s Analytics, users, roles, permissions, orders, subscriptions, credits ledger, redeem codes, billing reviews, blog CMS, categories, waitlist, tickets, media jobs, agents & MCP, audit log, dynamic settings, and updates — with collapsible nav groups, collapsed badge aggregation, and an embedded `⌘K` launcher.
+- **38 RBAC permission codes & Last-Owner protection**, paired with **10-group AES-256-GCM encrypted runtime config** (`20s` TTL isolated overlays, live connectivity tests, and an 8-language email HTML sandbox).
+- **Streamable HTTP Admin MCP (`/api/owner/agent/mcp`)** plus REST `/api/owner/agent/execute` and the `a7s-site-admin` CLI / local stdio bridge — scoped by `a7s_adm_*` SHA-256 keys, `Idempotency-Key` replay, human-only guards, approvals, and immutable audit logs.
+
+<details>
+<summary><strong>More Admin Screenshots (View-As, RBAC Matrix &amp; A7s Analytics)</strong></summary>
+<br />
+<table>
+  <tr>
+    <td width="33.3%" valign="top">
+      <img alt="15-minute human-only read-only View-As amber banner with countdown timer" src="./docs/releases/v1.3.0/admin-view-as-readonly-banner.png" width="100%" />
+      <br />
+      <sub><strong>15m Read-Only View-As</strong> — human-only, four-layer write blocking, live revocation checks, and amber sticky banner.</sub>
+    </td>
+    <td width="33.3%" valign="top">
+      <img alt="Admin RBAC 3-column roles and permissions matrix" src="./docs/assets/docs/admin-console/admin-roles-en.webp" width="100%" />
+      <br />
+      <sub><strong>RBAC Permission Matrix</strong> — 38 capability codes, role ceilings, and five Last-Owner SQLite triggers.</sub>
+    </td>
+    <td width="33.3%" valign="top">
+      <img alt="Populated A7s Analytics dashboard inside Admin Console" src="./docs/assets/docs/analytics-ops/admin-analytics-populated.webp" width="100%" />
+      <br />
+      <sub><strong>A7s Analytics Console</strong> — human vs. AI crawler / referral breakdown, pages, countries, and devices inside <code>/admin/analytics</code>.</sub>
+    </td>
+  </tr>
+</table>
+</details>
+
+---
+
+## Production Commerce, Anti-Abuse & Ops Defense
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img alt="Tri-state payment dispute engine showing open frozen, won restored, and lost reclaimed states" src="./docs/releases/v1.3.0/commerce-dispute-tristate-freeze.png" width="100%" />
+      <br />
+      <sub><strong>Tri-State Dispute Freeze</strong> — reversible <code>open</code> / <code>won</code> / <code>lost</code> state machine with SLA countdowns and <code>409 charge_dispute_open</code> refund guard.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img alt="Sanitized shadow db:pull-local pipeline stripping 30 Tier-0 tables and pseudonymizing payment refs" src="./docs/releases/v1.3.0/db-pull-local-shadow-sanitized.png" width="100%" />
+      <br />
+      <sub><strong>Sanitized Shadow <code>db:pull-local</code></strong> — mandatory Tier-0 redaction, HMAC pseudonymization, and atomic single-shard swap via <code>cf</code> CLI.</sub>
+    </td>
+  </tr>
+</table>
+
+- **Three gateways × three billing models (`Waffo Pancake → Dodo Payments → Stripe`)**: Subscriptions, credit packs, and one-time unlocks with per-SKU routing, webhook signature verification, **tri-state reversible dispute freeze** (`open`/`won`/`lost`; Waffo formal `chargeback.*` only, never auto-bans), `409 subscription_already_active` conflict guard, and cross-batch full-refund reclaim.
+- **Whitelist email normalization & opt-in welcome bonus**: Dot/`+tag` folding on supported consumer domains (corporate domains untouched), legacy-safe lookups, and `SIGNUP_BONUS_ENABLED=false` default single-claim post-verification credit batches strictly excluded from paid revenue KPIs.
+- **Mandatory-redacted `db:pull-local` & hardened schema (`0001..0012`)**: Zero-dependency `cf@1.0.0 d1 raw` shadow pulls keep **30 Tier-0 sensitive tables empty** (no `--no-redact` bypass). Historical migrations **`0001..0011` stay immutable**; additive `0012` lands disputes, aliases, welcome bonuses, and View-As. Verified single-source `SCHEMA_INVENTORY`: **`63` Commerce tables / `37` triggers**, **`68` SQL tables / `37` triggers**, and **`69` total D1 table names** (including the runtime Owner marker).
+
+<details>
+<summary><strong>Anti-Abuse Settings &amp; Honest E2E Verification Matrix</strong></summary>
+<br />
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img alt="Verified signup bonus guardrails, Turnstile warning, and live email alias normalizer in Admin Settings" src="./docs/releases/v1.3.0/signup-bonus-anti-abuse-settings.png" width="100%" />
+      <br />
+      <sub><strong>Signup Bonus Guardrails</strong> — max daily UTC exposure preview, Turnstile reminder, and zero-side-effect alias normalizer.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img alt="Dual-tier Commerce payment E2E matrix distinguishing offline signed contracts from live sandbox readiness" src="./docs/releases/v1.3.0/payment-sandbox-e2e-report.png" width="100%" />
+      <br />
+      <sub><strong>Honest Dual-Tier Payment E2E</strong> — Tier 1 signed contracts vs. Tier 2 live sandbox readiness.</sub>
+    </td>
+  </tr>
+</table>
+
+- **Tier 1 (`pnpm run test:e2e:commerce:mock`)**: **PASS `9/9` (`12.6s`)** against a freshly migrated `0001..0012` local D1 using genuine Stripe HMAC, Dodo Svix HMAC, and Waffo RSA-2048 webhook signatures.
+- **Tier 2 (`pnpm run test:e2e:commerce:sandbox`)**: **Ready · Skipped** — awaiting merchant sandbox credentials and a public HTTPS webhook tunnel for Waffo Pancake, Dodo Payments, and Stripe (no live sandbox pass claimed).
+</details>
+
+---
+
+## Dual-Readable 8-Locale Documentation Site
+
+<table>
+  <tr>
+    <td width="32%" valign="middle">
+      <img alt="A7s Builder documentation hub showing 10 guides across 4 balanced groups" src="./docs/releases/v1.4.0/docs-hub-10-guides.png" width="100%" />
+      <br />
+      <sub><strong>10-Guide Docs Hub</strong> — balanced <code>1 / 2×2 / 3 / 2</code> grid across 8 locales.</sub>
+    </td>
+    <td width="68%" valign="middle">
+      <img alt="Desktop lazy Cmd+K documentation search dialog alongside 390px mobile drawer layout" src="./docs/releases/v1.4.0/docs-cmdk-search-and-mobile.png" width="100%" />
+      <br />
+      <sub><strong>Lazy <code>⌘K</code> Search &amp; 390px Mobile Drawer</strong> — native <code>&lt;dialog&gt;</code> loading hashed per-locale shards on demand.</sub>
+    </td>
+  </tr>
+</table>
+
+- **10 modules × 8 locales**: `104` HTML pages, `80` zero-redirect `.md` twins (`200 text/markdown; charset=utf-8`), `10` `/llms*.txt` indexes (`/llms.txt`, 8 `/llms-<lang>.txt`, `/llms-full.txt`), and `8` lazy `⌘K` search shards (`search-<lang>.<sha16>.json`).
+- **Strict content negotiation & lean budgets**: `Accept: text/markdown` q-value negotiation with `Vary: Accept`, `10` shared zero-purple SVG diagrams (`39 KB`), `docs.js` `3.7 KB gzip`, and Axe WCAG 2A/2AA `0` violations on desktop and mobile.
+- **Zero bloat in generated apps**: Canonical [`START.md`](START.md) stays untouched in scope (`+20/-0` deep links appended) and generated products receive `+0 KB` of `docs/`.
+
+<details>
+<summary><strong>More Documentation Views (Dual-Readable Chinese Guide &amp; Dark Mode)</strong></summary>
+<br />
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img alt="Dual-readable Chinese Commerce guide with SVG diagram, Read/.md toggle, and Copy for Agent button" src="./docs/releases/v1.4.0/docs-dual-readable-commerce-zh.png" width="100%" />
+      <br />
+      <sub><strong>Read / <code>.md</code> Toggle &amp; Copy for Agent</strong> — editorial HTML and clean GFM twins generated from one source.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img alt="Dark mode Themes guide with paper-framed SVG architecture diagram and dark preset gallery" src="./docs/releases/v1.4.0/docs-dark-mode-themes.png" width="100%" />
+      <br />
+      <sub><strong>Dark Mode &amp; Print-Shop Ink</strong> — paper-framed SVGs, <code>--a7s-code-*</code> highlighting, and strict <code>script-src 'self'</code> CSP.</sub>
+    </td>
+  </tr>
+</table>
+</details>
+
+---
+
+## Core Capabilities
+
+Born from the same production architecture behind **Raphael AI (3M+ monthly active users)**, A7s Builder keeps every non-visual foundation modular and testable:
+
+- **Two-Layer On-Demand Modularity**: Layer 1 scaffolds 10 physical modules (`launch-assistant`, `image`, `video`, `tts`, `agent-api`, `media`, `sandbox`, `marketing`, `a7s`, `commerce`/`credit-packs`) with incremental `--add` that preserves customized `src/routes/index.tsx`. Layer 2 enables Google OAuth, One Tap, PBKDF2 password auth, teams, agent keys, mail channels, Turnstile, and payments via flags without splitting migrations `0001..0012`.
+- **Cloudflare-Native Triad (`Workers + D1 + R2`, `cf` CLI Only, Zero `wrangler`)**: Static Assets + D1 + private R2 paired with **Cloudflare Email** (native binding + REST fallback), opt-in **Turnstile** (`siteverify` on sign-up/sign-in flows), **Queues + Cron + Access**, and **Containers / `@cloudflare/sandbox`** (`MEDIA_RENDERER` 4–32 slot pool + isolated agent execution).
+- **Split Auth & 9-View Account Center**: Standalone `/sign-in`, `/sign-up`, `/forgot-password`, `/reset-password`, and `/verify-email` routes plus an `AppShell` account center (`/account` overview, `profile`, `security`, `billing`, `credits`, `team`, `files`, `apikeys`, and `redeem`, alongside `/account/support`) with strict Personal vs. Team `X-Account-Scope` isolation and `/owner/directory` governance.
+- **External Agent Surface**: Expose your product via **`POST /api/v1/media/tasks` REST API** (prefix `/api/v1/media/*`, requires `media` + `agent-api`, active Commerce, `media.external`, and scoped user keys), Streamable HTTP **`POST /mcp`**, and **`GET /agent.md`** with separate REST/MCP rate limits and per-account `taskKey` deduplication.
+- **Platform Security, Mail Failover & Dual-End Budgets**: Outermost baseline security headers, streaming HTTP `413` body byte limits, R2 `attachment`/`nosniff` handling for active formats, `global_fetch_strictly_public`, SQL `LIKE` wildcard escaping, password-reset/magic-link mail retries (200 ms backoff) with backup channel failover and anti-enumeration responses, Discord embed notifications alongside Telegram/Feishu/WeCom/webhooks, and `pnpm run budget:check` guarding server gzip and homepage static imports closure.
+- **8 Languages Built In**: English, 简体中文, 日本語, 한국어, Deutsch, Français, Español, and Português across UI, marketing shell (`/landing`, `/pricing`, `/blog`, `/changelog`, `/waitlist`), legal pages (`/privacy`, `/terms`, `/refund`), `sitemap.xml` `hreflang`, and responsive HTML transactional emails.
+- **Analyze User Behavior with [A7s Analytics](https://a7s.ai/?utm_source=github&utm_medium=readme&utm_campaign=a7s_builder_readme&utm_content=en) & Ship Data-Backed Fixes**: Non-blocking, PII-free `a7s_visitor_id` pass-through (strict 32-hex validation, zero schema changes) across **Waffo Pancake, Dodo Payments, and Stripe** (`cookieless: true` by default; details in [`a7s.ai/docs/revenue.md`](https://a7s.ai/docs/revenue.md)), `/analytics-preview`, `/admin/analytics`, [`https://a7s.ai/agent.md`](https://a7s.ai/agent.md), remote MCP (`https://a7s.ai/mcp`, 20–46 tools per [`a7s.ai/docs/mcp.md`](https://a7s.ai/docs/mcp.md)), MIT skills (`npx skills add A7s-AI/a7s`), and local `pnpm growth site | read-event | cmo | preview | draft` opening a Draft PR only with your approval.
 
 ---
 
@@ -144,7 +289,7 @@ Based on public documentation as of Dec 2026. Commercial plans and pricing may c
 - **Best for** Solo builders and small teams shipping paid AI tools with Codex, Orca, Claude Code or Antigravity who need credits, agent access and revenue attribution. [Workers Paid](https://developers.cloudflare.com/workers/platform/pricing/) starts at $5/month. Extra usage and third-party services cost more.
 - **When to look elsewhere** A static page builder may suit a brochure site. For a team committed to Next.js and self-hosted PostgreSQL or Kubernetes, consider Supastarter or MakerKit.
 
-Across all modes, 69 distinct D1 tables include the separate Owner database and its deployment marker. Commerce accounts for 63 tables and 37 triggers, including five credit controls.
+Across all modes, 69 distinct D1 tables include the separate Owner database and its deployment marker. Commerce (`0001..0012`) accounts for 63 tables and 37 triggers, including five credit controls (`68` SQL tables across all migrations combined).
 
 ---
 
@@ -175,6 +320,25 @@ pnpm dev
 ---
 
 ## Documentation Matrix
+
+### Online Dual-Readable Module Guides (All 10 Modules)
+
+Human editorial HTML paired with zero-redirect GFM `.md` twins — also indexed at [`/llms.txt`](https://builder.a7s.ai/llms.txt), [`/llms-zh.txt`](https://builder.a7s.ai/llms-zh.txt), and [`/llms-full.txt`](https://builder.a7s.ai/llms-full.txt).
+
+| # | Module | English | 简体中文 |
+| :---: | --- | --- | --- |
+| 01 | **Quick Start** | [HTML](https://builder.a7s.ai/docs/getting-started/) · [`.md`](https://builder.a7s.ai/docs/getting-started.md) | [HTML](https://builder.a7s.ai/zh/docs/getting-started/) · [`.md`](https://builder.a7s.ai/zh/docs/getting-started.md) |
+| 02 | **Themes & DESIGN.md** | [HTML](https://builder.a7s.ai/docs/themes-design-md/) · [`.md`](https://builder.a7s.ai/docs/themes-design-md.md) | [HTML](https://builder.a7s.ai/zh/docs/themes-design-md/) · [`.md`](https://builder.a7s.ai/zh/docs/themes-design-md.md) |
+| 03 | **Auth & Account** | [HTML](https://builder.a7s.ai/docs/auth-account/) · [`.md`](https://builder.a7s.ai/docs/auth-account.md) | [HTML](https://builder.a7s.ai/zh/docs/auth-account/) · [`.md`](https://builder.a7s.ai/zh/docs/auth-account.md) |
+| 04 | **Commerce & Billing** | [HTML](https://builder.a7s.ai/docs/commerce/) · [`.md`](https://builder.a7s.ai/docs/commerce.md) | [HTML](https://builder.a7s.ai/zh/docs/commerce/) · [`.md`](https://builder.a7s.ai/zh/docs/commerce.md) |
+| 05 | **Admin Console** | [HTML](https://builder.a7s.ai/docs/admin-console/) · [`.md`](https://builder.a7s.ai/docs/admin-console.md) | [HTML](https://builder.a7s.ai/zh/docs/admin-console/) · [`.md`](https://builder.a7s.ai/zh/docs/admin-console.md) |
+| 06 | **Agent & MCP** | [HTML](https://builder.a7s.ai/docs/agent-mcp/) · [`.md`](https://builder.a7s.ai/docs/agent-mcp.md) | [HTML](https://builder.a7s.ai/zh/docs/agent-mcp/) · [`.md`](https://builder.a7s.ai/zh/docs/agent-mcp.md) |
+| 07 | **Marketing & Blog** | [HTML](https://builder.a7s.ai/docs/marketing-blog/) · [`.md`](https://builder.a7s.ai/docs/marketing-blog.md) | [HTML](https://builder.a7s.ai/zh/docs/marketing-blog/) · [`.md`](https://builder.a7s.ai/zh/docs/marketing-blog.md) |
+| 08 | **Media & Containers** | [HTML](https://builder.a7s.ai/docs/media-containers/) · [`.md`](https://builder.a7s.ai/docs/media-containers.md) | [HTML](https://builder.a7s.ai/zh/docs/media-containers/) · [`.md`](https://builder.a7s.ai/zh/docs/media-containers.md) |
+| 09 | **Sandbox** | [HTML](https://builder.a7s.ai/docs/sandbox/) · [`.md`](https://builder.a7s.ai/docs/sandbox.md) | [HTML](https://builder.a7s.ai/zh/docs/sandbox/) · [`.md`](https://builder.a7s.ai/zh/docs/sandbox.md) |
+| 10 | **Analytics & Ops** | [HTML](https://builder.a7s.ai/docs/analytics-ops/) · [`.md`](https://builder.a7s.ai/docs/analytics-ops.md) | [HTML](https://builder.a7s.ai/zh/docs/analytics-ops/) · [`.md`](https://builder.a7s.ai/zh/docs/analytics-ops.md) |
+
+### In-Repository Guides & Reference Docs
 
 | Guide | English | 简体中文 |
 | --- | --- | --- |

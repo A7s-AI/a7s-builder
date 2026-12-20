@@ -9,11 +9,12 @@
 [![版本](https://img.shields.io/github/v/release/A7s-AI/a7s-builder?style=flat-square&color=8F2429)](https://github.com/A7s-AI/a7s-builder/releases)
 [![开源协议: MIT](https://img.shields.io/badge/license-MIT-1D1C1A?style=flat-square)](LICENSE)
 [![官网](https://img.shields.io/badge/website-builder.a7s.ai-FAF8F3?style=flat-square&labelColor=1D1C1A)](https://builder.a7s.ai/zh/)
-[![Agent 总指南](https://img.shields.io/badge/agent%20guide-%2Fstart.md-8F2429?style=flat-square)](https://builder.a7s.ai/start.md)
+[![文档站](https://img.shields.io/badge/文档站-10%20篇%20%C3%97%208%20语-8F2429?style=flat-square)](https://builder.a7s.ai/zh/docs/)
+[![Agent 总指南](https://img.shields.io/badge/agent%20guide-%2Fstart.md-1D1C1A?style=flat-square)](https://builder.a7s.ai/start.md)
 [![Cloudflare 原生](https://img.shields.io/badge/Cloudflare%20Native-cf%20CLI-F38020?style=flat-square&logo=cloudflare&logoColor=white)](docs/INSTALLATION.zh-CN.md)
 [![反馈建议](https://img.shields.io/badge/feedback-Issues-24292F?style=flat-square&logo=github)](https://github.com/A7s-AI/a7s-builder/issues/new/choose)
 
-[English](README.md) · [Agent 总指南 (`START.md`)](START.md) · **[项目介绍](https://builder.a7s.ai/zh/)** · [深度发布长文（公众号）](https://mp.weixin.qq.com/s/4BVg8aS6kbI4XI4yC8TJyg) · [官方赞助商](#官方赞助商) · [核心架构](#核心架构亮点) · [选型对比](#选型对比) · [快速上手](#快速上手) · [关于作者](#关于作者与社区反馈)
+[English](README.md) · **[文档站](https://builder.a7s.ai/zh/docs/)** · [Agent 总指南 (`START.md`)](START.md) · **[项目介绍](https://builder.a7s.ai/zh/)** · [深度发布长文（公众号）](https://mp.weixin.qq.com/s/4BVg8aS6kbI4XI4yC8TJyg) · [官方赞助商](#官方赞助商) · [核心能力](#核心能力) · [选型对比](#选型对比) · [快速上手](#快速上手) · [关于作者](#关于作者与社区反馈)
 
 </div>
 
@@ -90,38 +91,182 @@ A7s Builder 推荐四家官方赞助商。AI 模型默认用 **BF16.ai** 和 **E
 
 ---
 
-## 核心架构亮点
+## 10 套零紫主题与 `DESIGN.md` 设计系统
 
-源自 **Raphael AI（300 万月活）同源生产级架构**，A7s Builder 是以 MIT 协议开源、面向 **Cloudflare** 与 **Codex · Orca · Claude Code · Antigravity** 深度打造的 AI 产品建站基座。
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/docs/themes-design-md/theme-gallery-dark.webp" />
+        <source media="(prefers-color-scheme: light)" srcset="./docs/assets/docs/themes-design-md/theme-gallery-light.webp" />
+        <img alt="管理后台内置的 10 套零紫纯 MIT DESIGN.md 主题画廊（随浅色/深色自动切换）" src="./docs/assets/docs/themes-design-md/theme-gallery-light.webp" width="100%" />
+      </picture>
+      <br />
+      <sub><strong>10 套零紫精选预设</strong> — 在 <code>/admin/settings</code> 即点即换，自动跟随浅色 / 深色模式。</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img alt="同一落地页在四套 DESIGN.md 主题下呈现截然不同的结构气质" src="./docs/releases/v1.2.0/theme-morphing-4up.png" width="100%" />
+      <br />
+      <sub><strong>结构级换肤而非改色</strong> — 圆角、字体、字重、层级深度与默认明暗全部离线编译。</sub>
+    </td>
+  </tr>
+</table>
 
-- **许愿式编程 + 两层按需增量架构**：
-  - **第 1 层（10 个物理模块）**：初期可按 `--modules` 或 `--brief` 轻装起步，后期随时通过 `--add` 增量扩展（`launch-assistant`、`image`、`video`、`tts`、`agent-api`、`media`、`sandbox`、`marketing`、`a7s`、`commerce`/`credit-packs`），**自动保留你已定制的首页 `src/routes/index.tsx`**。
-  - **第 2 层（账务模块内按开关渐进启用）**：装入 `commerce` 后可先免费开登录与 `/account`，后续随时按需打开 Google OAuth、PBKDF2 邮箱密码登录、团队空间、Agent 密钥、Cloudflare Email、Turnstile 无感防刷与支付收款，无需拆改数据库迁移链。
-- **Cloudflare 全家桶原生核心三件套（`Workers + D1 + R2`，全程官方 `cf` CLI，零 `wrangler`）**：
-  - 以 **Cloudflare Workers（含 Static Assets）+ D1 + 私有 R2** 为必选核心底座，搭配 **Cloudflare Email（默认邮件通道）**、可选 **Cloudflare Turnstile 无感防刷**（标准 `siteverify` 保护模板的注册与登录环节：邮箱登录/注册、密码注册与密码登录）、Queues + Cron + Access，以及 **Serverless Cloudflare Containers & `@cloudflare/sandbox`**（`MEDIA_RENDERER` 4–32 槽渲染池 + `--add sandbox` AI Agent 隔离执行层）。
-  - 全链路强制锁定官方 `cf` CLI 与 `cloudflare.config.ts`，彻底告别过时配置。
-- **三家支付 × 三种计费模式全链路闭环**：
-  - **Waffo Pancake、Dodo Payments、Stripe** 全部打通 **订阅、积分包、一次性买断** 全链路闭环：支持全站默认渠道 + 商品级指定渠道、买家统一结账入口、Webhook 严格签名验签与幂等入账、Dodo 百分比与满减折扣正向校验、Stripe 周期内升降级（proration）复核、部分使用后全额退款收回余分并转人工复核。
-- **个人与团队独立账本 + `/owner/directory` 不可变审计**：
-  - 个人账户与团队空间在余额、订单、文件、API Key 上严格隔离。
-  - 站主可在 `/owner/directory` 一站式完成用户检索、封禁、人工调分、异常订单复核结案，每一步写入不可变审计日志。
-- **天生面向外部 Agent 开放（REST API + Streamable HTTP `/mcp` + `/agent.md`）**：
-  - 打开开关即可把你的产品同时变成外部 Agent 可调用的服务：公开 `/agent.md` 发现文档、`POST /api/v1/media/tasks` REST 接口（路由前缀 `/api/v1/media/*`，需安装 `media` + `agent-api`、激活 Commerce、开启 `media.external` 并具备对应令牌权限）与标准 Streamable HTTP `POST /mcp`，复用 `/account/apikeys` 用户级密钥、REST 与 MCP 分别限流，按账户和 `taskKey` 对相同请求去重。
-- **完整中英双语管理后台、Admin MCP 控制面与兑换码体系**：
-  - `/admin/*` 后台原生支持中英双语切换，覆盖数据概览与漏斗、用户管理（封禁时长选择、角色筛选与分页大小切换）、积分账本、订单、订阅、兑换码、博客文章、支付复核、工单、角色与权限、审计日志、Agent 密钥与审批、候补名单、版本更新和白标运行设置。
-  - 外部管理 Agent 可通过 `/api/owner/agent/mcp` 标准 Streamable HTTP MCP（或 `/api/owner/agent/execute` REST、`a7s-site-admin` 命令行与本地 stdio MCP 桥接）接入，使用可吊销的 `a7s_adm_*` 密钥，严格受权限上限（ceiling）、写操作幂等键、仅人类可执行边界、审批队列与不可变审计保护。
-- **迁移 `0001..0011`、兑换码与独立认证页 / 账户中心**：
-  - 登录注册拆分为独立路由（`/sign-in`、`/sign-up`、`/forgot-password`、`/reset-password`、`/verify-email`），账户中心基于共享 `AppShell` 提供 `/account` 概览、`profile`、`security`、`billing`、`credits`、`team`、`files`、`apikeys`、`redeem` 等子页及 `/account/support`，旧哈希链接自动平滑跳转。
-  - 完整迁移链 `0001..0011`（`0001..0008` 永不改动，`0009..0011` 承载后台 RBAC、Agent 控制面与兑换码/发票），兑换码支持 `COMMERCE_REDEEM_ENABLED` 开关，直发授权支持 `requestId` 幂等重放，并提供 OCP 支付/认证生命周期钩子、双源多语言博客、白标邮件与站点外壳、10 套零紫设计预设（默认 `vercel`）与自托管 OFL 本地字体。
-- **平台级安全、邮件可达性与双端打包体积预算门禁**：
-  - 最外层 Worker 统一补齐基线安全响应头（保留 `/admin` `DENY` 与静态资源强缓存），流式请求体字节上限超限立即取消并返回 HTTP `413`，R2 读取对 SVG/HTML/XML 强制 `attachment` + `nosniff`，开启 `global_fetch_strictly_public` 并转义后台模糊搜索 `LIKE` 通配符。
-  - 找回密码与魔法链接邮件支持 200ms 退避重试与备用邮件通道自动降级，最终失败返回与“用户不存在”完全一致的响应防止邮箱枚举；运营通知新增 Discord 嵌入卡片渠道（与 Telegram、飞书、企业微信、通用 Webhook 并列）。
-  - `pnpm run budget:check` 校验预构建服务端 gzip 与客户端首页静态 `imports` 闭包体积预算（断言公开首页绝不混入 `/admin` 专属 chunk），已接入 CI 与 `deploy.mjs`（支持 `--prebuilt`）；默认提供 `/llms.txt` 与带 `xhtml` hreflang 多语言链接的 `sitemap.xml`。
-- **默认 8 语开箱即用**：
-  - 内置英、简中、日、韩、德、法、西、葡 8 种语言，覆盖工作台、营销外壳（`/landing`、`/pricing`、`/blog`、`/changelog`、`/waitlist`）、8 语法律页（`/privacy`、`/terms`、`/refund`）及 8 语响应式 HTML 事务邮件。
-- **用 [A7s Analytics](https://a7s.ai/zh/?utm_source=github&utm_medium=readme&utm_campaign=a7s_builder_readme&utm_content=zh) 分析用户行为，让 Agent 帮你找问题、出改版**：
-  - 接上后能看清用户从哪来、在页面上点了什么、卡在哪一步，也能把匿名访问和 **Waffo Pancake、Dodo Payments、Stripe** 的真实收款对上账（自动无阻塞透传 32 位小写 hex 匿名 `a7s_visitor_id`，不碰隐私信息、不改数据库表；默认 `cookieless: true`，留存与历史订单回填细则见 [`a7s.ai/docs/revenue.md`](https://a7s.ai/docs/revenue.md)）。
-  - 自带隐私优先的 `/analytics-preview` 示例看板与RBAC 权限分级保护的 `/admin` 双语控制台，同时接好 [`https://a7s.ai/agent.md`](https://a7s.ai/agent.md)、官方远程 MCP（`https://a7s.ai/mcp`，按连接器与认证权限提供 20–46 个工具，见 [`a7s.ai/docs/mcp.md`](https://a7s.ai/docs/mcp.md)）和 MIT 开源离线 Skills（`npx skills add A7s-AI/a7s`）。平时可在本机运行 `pnpm growth site | read-event | cmo | preview | draft`，让 Agent 读完真实数据，先在隔离分支改一版给你预览，点头后再提 GitHub Draft PR。
+- **10 套纯 MIT 零紫预设**（默认 `vercel`，含 Apple、Claude、Airbnb、Supabase、Wise、IBM `0px`、ClickHouse、PostHog、Resend），并收录 **82 条 MIT `DESIGN.md` 目录**，可通过 `pnpm run design:use -- <slug>` 一键编译。
+- **10 款自托管 SIL OFL-1.1 WOFF2 字体**随项目打包在 `src/assets/fonts/`，零外部字体 CDN 请求，完全符合严格 CSP。
+- **SSR 零闪烁明暗切换**：单一 `data-theme` 属性驱动 `system` / `light` / `dark`，通过 `--a7s-*` 与 `--radius-card` 让 IBM Carbon 等硬朗预设全局保持 `0px` 直角。
+
+---
+
+## 中英双语管理后台与 Agent MCP 控制面
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/readme/admin-overview-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="./docs/assets/readme/admin-overview-light.png" />
+        <img alt="A7s Builder v1.4.1 管理后台总览：可折叠侧栏、嵌入式 ⌘K、多币种 KPI、趋势图与 7 维转化漏斗" src="./docs/assets/readme/admin-overview-light.png" width="100%" />
+      </picture>
+      <br />
+      <sub><strong>管理后台总览（v1.4.1）</strong> — 可折叠侧栏、嵌入式 <code>⌘K</code>、多币种 KPI 与 7 维转化漏斗（随浅/深色自动切换）。</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img alt="Admin Agent MCP 控制面：可吊销 a7s_adm_* 密钥、权限上限与审批队列" src="./docs/releases/v1.2.0/admin-agent-mcp-plane.png" width="100%" />
+      <br />
+      <sub><strong>Admin Agent MCP 控制面</strong> — 可吊销 <code>a7s_adm_*</code> 密钥、能力上限、审批队列与不可变审计。</sub>
+    </td>
+  </tr>
+</table>
+
+- **19 个分组 `/admin/*` 页面（中英双语）**：覆盖总览、A7s Analytics、用户、角色、权限、订单、订阅、积分账本、兑换码、账单复核、博客 CMS、分类、候补名单、工单、媒体任务、Agent 与 MCP、审计日志、动态设置与版本更新；支持分组折叠、收起态角标汇总与侧栏嵌入式 `⌘K` 快跳。
+- **38 个 RBAC 权限码与最后站长保护**，内置 **10 组 AES-256-GCM 加密动态运行配置**（`20s` TTL 请求级隔离覆盖、连通性实测与 8 语 HTML 邮件实时沙盒）。
+- **Streamable HTTP Admin MCP（`/api/owner/agent/mcp`）**：配套 REST `/api/owner/agent/execute`、`a7s-site-admin` CLI 与本地 stdio 桥接；通过 `a7s_adm_*` SHA-256 密钥鉴权，严格落实 `Idempotency-Key` 幂等、仅人类操作边界、审批队列与不可变审计。
+
+<details>
+<summary><strong>查看更多后台实拍（15 分钟只读代看、RBAC 矩阵与 A7s Analytics）</strong></summary>
+<br />
+<table>
+  <tr>
+    <td width="33.3%" valign="top">
+      <img alt="15 分钟仅人类可用的只读 View-As 琥珀色倒计时横幅" src="./docs/releases/v1.3.0/admin-view-as-readonly-banner.png" width="100%" />
+      <br />
+      <sub><strong>15 分钟只读代看</strong> — 仅人类可用、四层写阻断、D1 实时吊销复核与琥珀色顶栏倒计时。</sub>
+    </td>
+    <td width="33.3%" valign="top">
+      <img alt="管理后台三栏 RBAC 角色与权限矩阵" src="./docs/assets/docs/admin-console/admin-roles-en.webp" width="100%" />
+      <br />
+      <sub><strong>RBAC 权限矩阵</strong> — 38 个权限码、能力上限与 5 个最后站长 SQLite 触发器。</sub>
+    </td>
+    <td width="33.3%" valign="top">
+      <img alt="管理后台内嵌的 A7s Analytics 数据看板" src="./docs/assets/docs/analytics-ops/admin-analytics-populated.webp" width="100%" />
+      <br />
+      <sub><strong>A7s Analytics 看板</strong> — 在 <code>/admin/analytics</code> 里直观查看人类与 AI 爬虫/引荐流量、页面、国家与设备。</sub>
+    </td>
+  </tr>
+</table>
+</details>
+
+---
+
+## 商业化风控、防羊毛与运维防护
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img alt="三态支付争议处理引擎：open 冻结、won 恢复、lost 回收" src="./docs/releases/v1.3.0/commerce-dispute-tristate-freeze.png" width="100%" />
+      <br />
+      <sub><strong>三态争议冻结</strong> — 可逆 <code>open</code> / <code>won</code> / <code>lost</code> 状态机、举证 SLA 倒计时与 <code>409 charge_dispute_open</code> 退款拦截。</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img alt="强制脱敏的 shadow db:pull-local 流程：清空 30 张 Tier-0 表并假名化支付引用" src="./docs/releases/v1.3.0/db-pull-local-shadow-sanitized.png" width="100%" />
+      <br />
+      <sub><strong>脱敏影子拉库 <code>db:pull-local</code></strong> — 强制清空敏感表、HMAC 假名化与 <code>cf</code> CLI 原子单分片替换。</sub>
+    </td>
+  </tr>
+</table>
+
+- **三家支付 × 三种计费模式（`Waffo Pancake → Dodo Payments → Stripe`）**：原生打通订阅、积分包与一次性买断，支持商品级渠道路由、Webhook 验签、**三态可逆争议冻结**（`open`/`won`/`lost`；Waffo 仅处理正式 `chargeback.*` 且绝不自动封号）、`409 subscription_already_active` 重复订阅拦截与跨批次全额退款回收。
+- **白名单邮箱规范化与可选验邮欢迎积分**：仅对受支持消费邮箱折叠点号与 `+tag`（企业域名保持原样），兼容旧哈希两步登录；`SIGNUP_BONUS_ENABLED` 默认关闭，开启后仅在验证邮箱后原子发放单次欢迎积分，并严格排除在实收 KPI 之外。
+- **强制脱敏 `db:pull-local` 与迁移链 `0001..0012`**：基于官方 `cf@1.0.0 d1 raw` 的无依赖影子拉库将 **30 张 Tier-0 敏感表强制置空**（拒绝 `--no-redact` 绕过）。历史迁移 **`0001..0011` 保持不变**，增量 `0012` 新增争议、别名、欢迎积分与 View-As。单一真相源 `SCHEMA_INVENTORY` 经契约测试核实：**Commerce `63` 张表 / `37` 个触发器**、**全部 SQL 迁移 `68` 张表 / `37` 个触发器**、**跨模式总计 `69` 种 D1 应用表**（含运行时 Owner 标记表）。
+
+<details>
+<summary><strong>展开防羊毛设置与诚实支付 E2E 矩阵</strong></summary>
+<br />
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img alt="管理后台中的欢迎积分防羊毛护栏、Turnstile 提醒与实时邮箱归一化测试器" src="./docs/releases/v1.3.0/signup-bonus-anti-abuse-settings.png" width="100%" />
+      <br />
+      <sub><strong>防羊毛护栏设置</strong> — 每日 UTC 敞口预览、Turnstile 提醒与零副作用邮箱别名测试器。</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img alt="双层支付 E2E 验证矩阵：区分离线真签契约与真实沙盒就绪态" src="./docs/releases/v1.3.0/payment-sandbox-e2e-report.png" width="100%" />
+      <br />
+      <sub><strong>诚实双层支付 E2E 矩阵</strong> — 第 1 层离线真签契约通过，第 2 层沙盒就绪待凭证。</sub>
+    </td>
+  </tr>
+</table>
+
+- **第 1 层（`pnpm run test:e2e:commerce:mock`）**：在全新迁移的 `0001..0012` 本地 D1 上使用真实 Stripe HMAC、Dodo Svix HMAC 与 Waffo RSA-2048 签名，**`9/9` 通过（`12.6s`）**。
+- **第 2 层（`pnpm run test:e2e:commerce:sandbox`）**：**已就绪 · 当前跳过** —— 等待 Waffo Pancake、Dodo Payments、Stripe 商户沙盒凭证与公网 HTTPS Webhook 隧道（绝不虚报已跑通线上沙盒）。
+</details>
+
+---
+
+## 人机双读 8 语文档站
+
+<table>
+  <tr>
+    <td width="34%" valign="middle">
+      <img alt="A7s Builder 中文文档站总览：四组 10 篇模块指南与标题「人读顺眼，Agent 读干净」" src="./docs/assets/readme/docs-hub-zh-10-guides.png" width="100%" />
+      <br />
+      <sub><strong>10 篇中文文档总览</strong> — <code>1 / 2×2 / 3 / 2</code> 四组网格，标题「人读顺眼，Agent 读干净」。</sub>
+    </td>
+    <td width="66%" valign="middle">
+      <img alt="桌面端按需加载的 ⌘K 搜索对话框与 390px 移动端折叠抽屉布局" src="./docs/releases/v1.4.0/docs-cmdk-search-and-mobile.png" width="100%" />
+      <br />
+      <sub><strong>按需 <code>⌘K</code> 搜索与 390px 移动端抽屉</strong> — 原生 <code>&lt;dialog&gt;</code>，打开时才拉取对应语言分片索引。</sub>
+    </td>
+  </tr>
+</table>
+
+- **10 篇模块 × 8 种语言**：共产出 `104` 个 HTML 页面、`80` 个零重定向 `.md` 镜像（`200 text/markdown; charset=utf-8`）、`10` 份 `/llms*.txt` 索引（`/llms.txt`、8 份 `/llms-<lang>.txt`、`/llms-full.txt`）与 `8` 份按需加载的 `⌘K` 搜索分片（`search-<lang>.<sha16>.json`）。
+- **严谨协商与轻量预算**：HTML 路由支持 `Accept: text/markdown` q 值协商并返回 `Vary: Accept`；共享 `10` 张零紫 SVG 架构图（`39 KB`），`docs.js` 仅 `3.7 KB gzip`，桌面与移动端 Axe WCAG 2A/2AA 均为 `0` 违规。
+- **生成项目零膨胀**：权威单文件 [`START.md`](START.md) 保持完整（仅追加 `+20/-0` 处深链），生成的业务项目带入 `docs/` 体积为 **`+0 KB`**。
+
+<details>
+<summary><strong>查看更多文档站实拍（中文双读商业化指南与深色主题）</strong></summary>
+<br />
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img alt="中文商业化双读文档页：SVG 架构图、阅读/.md 切换与复制给 Agent 按钮" src="./docs/releases/v1.4.0/docs-dual-readable-commerce-zh.png" width="100%" />
+      <br />
+      <sub><strong>阅读 / <code>.md</code> 切换与「复制给 Agent」</strong> — 同一份 Markdown 同源输出精美网页与纯净 GFM。</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img alt="深色模式主题系统指南：宣纸底板 SVG 架构图与 10 套深色主题画廊" src="./docs/releases/v1.4.0/docs-dark-mode-themes.png" width="100%" />
+      <br />
+      <sub><strong>深色模式与雕版配色</strong> — 宣纸底框 SVG、<code>--a7s-code-*</code> 高亮与严格 <code>script-src 'self'</code> CSP。</sub>
+    </td>
+  </tr>
+</table>
+</details>
+
+---
+
+## 核心能力
+
+源自 **Raphael AI（300 万月活）同源生产级架构**，除了上面展示的可视化模块，底层同样保持高内聚、可测试、无锁定：
+
+- **两层按需增量架构**：第 1 层包含 10 个物理模块（`launch-assistant`、`image`、`video`、`tts`、`agent-api`、`media`、`sandbox`、`marketing`、`a7s`、`commerce`/`credit-packs`），`--add` 自动保留定制首页 `src/routes/index.tsx`；第 2 层通过开关渐进开启 Google OAuth、One Tap、PBKDF2 密码登录、团队、Agent 密钥、邮件通道、Turnstile 与支付，无需拆改迁移链 `0001..0012`。
+- **Cloudflare 原生三件套（`Workers + D1 + R2`，仅用 `cf` CLI，零 `wrangler`）**：Static Assets + D1 + 私有 R2，配套 **Cloudflare Email**（原生绑定 + REST 回退）、可选 **Turnstile**（保护登录/注册环节）、**Queues + Cron + Access**，以及 **Containers / `@cloudflare/sandbox`**（`MEDIA_RENDERER` 4–32 槽渲染池 + 隔离执行层）。
+- **独立认证路由与 9 子页账户中心**：拆分 `/sign-in`、`/sign-up`、`/forgot-password`、`/reset-password`、`/verify-email`，`AppShell` 账户中心涵盖 `/account` 概览、`profile`、`security`、`billing`、`credits`、`team`、`files`、`apikeys`、`redeem` 及 `/account/support`，个人与团队通过 `X-Account-Scope` 严格隔离，并配有 `/owner/directory` 站主治理页。
+- **对外开放 Agent 接口**：内置 **`POST /api/v1/media/tasks` REST API**（前缀 `/api/v1/media/*`，需 `media` + `agent-api`、激活 Commerce、开启 `media.external` 与用户范围密钥）、Streamable HTTP **`POST /mcp`** 与 **`GET /agent.md`**，REST 与 MCP 分别限流并按账户和 `taskKey` 去重。
+- **平台安全、邮件容灾与双端体积预算**：最外层安全响应头、流式 HTTP `413` 请求体限制、R2 主动格式强制 `attachment`/`nosniff`、`global_fetch_strictly_public`、SQL `LIKE` 转义；找回密码与魔法链接支持 200ms 退避重试、备用邮件通道降级与防枚举响应；运营通知支持 Discord 嵌入卡片与 Telegram、飞书、企业微信、通用 Webhook；`pnpm run budget:check` 把关服务端 gzip 与首页静态依赖体积。
+- **内置 8 种语言**：英、简中、日、韩、德、法、西、葡覆盖工作台、营销外壳（`/landing`、`/pricing`、`/blog`、`/changelog`、`/waitlist`）、法律页（`/privacy`、`/terms`、`/refund`）、`sitemap.xml` `hreflang` 与响应式 HTML 事务邮件。
+- **用 [A7s Analytics](https://a7s.ai/zh/?utm_source=github&utm_medium=readme&utm_campaign=a7s_builder_readme&utm_content=zh) 分析用户行为，让 Agent 帮你找问题、出改版**：无阻塞、无 PII 透传 32 位小写 hex 匿名 `a7s_visitor_id`（不改表结构）对齐 **Waffo Pancake、Dodo Payments、Stripe** 真实收款（默认 `cookieless: true`，细则见 [`a7s.ai/docs/revenue.md`](https://a7s.ai/docs/revenue.md)）；内置 `/analytics-preview`、`/admin/analytics`，接好 [`https://a7s.ai/agent.md`](https://a7s.ai/agent.md)、远程 MCP（`https://a7s.ai/mcp`，按权限提供 20–46 个工具，见 [`a7s.ai/docs/mcp.md`](https://a7s.ai/docs/mcp.md)）、MIT 离线 Skills（`npx skills add A7s-AI/a7s`）以及本机 `pnpm growth site | read-event | cmo | preview | draft`，经你确认后才发起 Draft PR。
 
 ---
 
@@ -144,7 +289,7 @@ A7s Builder 推荐四家官方赞助商。AI 模型默认用 **BF16.ai** 和 **E
 - **最适合谁** 用 Codex、Orca、Claude Code 或 Antigravity 做收费 AI 产品的独立开发者和小团队，尤其是需要积分计费、对外开放 Agent 接口、追踪收入来源的团队。 [Workers Paid](https://developers.cloudflare.com/workers/platform/pricing/) 每月 $5 起，超量使用及第三方服务另计。
 - **不适合谁** 只想拖拽做静态展示页，或已确定沿用 Next.js、自建 Kubernetes 和 PostgreSQL 的团队，可以考虑静态建站工具或 Supastarter、MakerKit 的 Next.js 方案。
 
-跨模式共 69 种 D1 应用表，包含独立 Owner 库及部署时创建的标记表。 其中 Commerce 有 63 张表、37 个触发器，5 个直接管积分。
+跨模式共 69 种 D1 应用表，包含独立 Owner 库及部署时创建的标记表。其中 Commerce（`0001..0012`）有 63 张表、37 个触发器，5 个直接管积分（全部 SQL 迁移合计 `68` 张表）。
 
 ---
 
@@ -176,12 +321,31 @@ pnpm dev
 
 ## 完整文档矩阵
 
+### 在线人机双读模块指南（全部 10 篇）
+
+网页阅读版与零重定向纯净 GFM `.md` 镜像同源同步 —— 同时提供 [`/llms.txt`](https://builder.a7s.ai/llms.txt)、[`/llms-zh.txt`](https://builder.a7s.ai/llms-zh.txt) 与 [`/llms-full.txt`](https://builder.a7s.ai/llms-full.txt) 索引。
+
+| # | 模块主题 | 简体中文 | English |
+| :---: | --- | --- | --- |
+| 01 | **快速上手** | [HTML](https://builder.a7s.ai/zh/docs/getting-started/) · [`.md`](https://builder.a7s.ai/zh/docs/getting-started.md) | [HTML](https://builder.a7s.ai/docs/getting-started/) · [`.md`](https://builder.a7s.ai/docs/getting-started.md) |
+| 02 | **主题与 DESIGN.md** | [HTML](https://builder.a7s.ai/zh/docs/themes-design-md/) · [`.md`](https://builder.a7s.ai/zh/docs/themes-design-md.md) | [HTML](https://builder.a7s.ai/docs/themes-design-md/) · [`.md`](https://builder.a7s.ai/docs/themes-design-md.md) |
+| 03 | **认证与账户中心** | [HTML](https://builder.a7s.ai/zh/docs/auth-account/) · [`.md`](https://builder.a7s.ai/zh/docs/auth-account.md) | [HTML](https://builder.a7s.ai/docs/auth-account/) · [`.md`](https://builder.a7s.ai/docs/auth-account.md) |
+| 04 | **商业化与支付** | [HTML](https://builder.a7s.ai/zh/docs/commerce/) · [`.md`](https://builder.a7s.ai/zh/docs/commerce.md) | [HTML](https://builder.a7s.ai/docs/commerce/) · [`.md`](https://builder.a7s.ai/docs/commerce.md) |
+| 05 | **管理后台** | [HTML](https://builder.a7s.ai/zh/docs/admin-console/) · [`.md`](https://builder.a7s.ai/zh/docs/admin-console.md) | [HTML](https://builder.a7s.ai/docs/admin-console/) · [`.md`](https://builder.a7s.ai/docs/admin-console.md) |
+| 06 | **Agent 与 MCP** | [HTML](https://builder.a7s.ai/zh/docs/agent-mcp/) · [`.md`](https://builder.a7s.ai/zh/docs/agent-mcp.md) | [HTML](https://builder.a7s.ai/docs/agent-mcp/) · [`.md`](https://builder.a7s.ai/docs/agent-mcp.md) |
+| 07 | **营销与博客** | [HTML](https://builder.a7s.ai/zh/docs/marketing-blog/) · [`.md`](https://builder.a7s.ai/zh/docs/marketing-blog.md) | [HTML](https://builder.a7s.ai/docs/marketing-blog/) · [`.md`](https://builder.a7s.ai/docs/marketing-blog.md) |
+| 08 | **媒体与容器池** | [HTML](https://builder.a7s.ai/zh/docs/media-containers/) · [`.md`](https://builder.a7s.ai/zh/docs/media-containers.md) | [HTML](https://builder.a7s.ai/docs/media-containers/) · [`.md`](https://builder.a7s.ai/docs/media-containers.md) |
+| 09 | **沙箱执行** | [HTML](https://builder.a7s.ai/zh/docs/sandbox/) · [`.md`](https://builder.a7s.ai/zh/docs/sandbox.md) | [HTML](https://builder.a7s.ai/docs/sandbox/) · [`.md`](https://builder.a7s.ai/docs/sandbox.md) |
+| 10 | **分析与运维** | [HTML](https://builder.a7s.ai/zh/docs/analytics-ops/) · [`.md`](https://builder.a7s.ai/zh/docs/analytics-ops.md) | [HTML](https://builder.a7s.ai/docs/analytics-ops/) · [`.md`](https://builder.a7s.ai/docs/analytics-ops.md) |
+
+### 仓库内文档与配置参考
+
 | 文档主题 | 简体中文 | English |
 | --- | --- | --- |
 | **Agent 建站与上线总指南** | [START.md](START.md)（`builder.a7s.ai/start.md`，自动按用户语言对话） | [START.md](START.md) |
 | **安装部署与两层增量 `--add`** | [docs/INSTALLATION.zh-CN.md](docs/INSTALLATION.zh-CN.md) | [docs/INSTALLATION.md](docs/INSTALLATION.md) |
 | **环境变量与全量配置手册** | [docs/CONFIGURATION.zh-CN.md](docs/CONFIGURATION.zh-CN.md) | [docs/CONFIGURATION.md](docs/CONFIGURATION.md) |
-| **顾客账户、邮件与三家支付闭环** | [modules/commerce/commerce/setup.zh-CN.md](modules/commerce/commerce/setup.zh-CN.md) | [modules/commerce/commerce/setup.md](modules/commerce/commerce/setup.md) |
+| **顾客账户、邮件与三家支付指南** | [modules/commerce/commerce/setup.zh-CN.md](modules/commerce/commerce/setup.zh-CN.md) | [modules/commerce/commerce/setup.md](modules/commerce/commerce/setup.md) |
 | **私有文件、Agent 密钥与站主目录** | [modules/commerce/commerce/resources.zh-CN.md](modules/commerce/commerce/resources.zh-CN.md) | [modules/commerce/commerce/resources.md](modules/commerce/commerce/resources.md) |
 | **营销外壳（`/landing`、`/pricing`、`/blog`）** | [modules/marketing/marketing/setup.zh-CN.md](modules/marketing/marketing/setup.zh-CN.md) | [modules/marketing/marketing/setup.md](modules/marketing/marketing/setup.md) |
 | **Agent 容器与沙箱（`--add sandbox`）** | [modules/sandbox/sandbox/setup.zh-CN.md](modules/sandbox/sandbox/setup.zh-CN.md) | [modules/sandbox/sandbox/setup.md](modules/sandbox/sandbox/setup.md) |
