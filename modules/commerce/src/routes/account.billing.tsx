@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { AlertCircle, CheckCircle2, Loader2, Lock, Sparkles } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useAccountWorkspace } from '../commerce/account-context.tsx'
+import { accountCustomization } from '../commerce/account-custom.tsx'
 import { getAuthCopy } from '../commerce/auth/auth-copy.ts'
 import { resolveAuthErrorMessage } from '../commerce/auth/auth-errors.ts'
 import { messages } from '../commerce/messages.ts'
@@ -16,6 +17,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../co
 export const Route = createFileRoute('/account/billing')({ component: AccountBillingPage })
 
 function AccountBillingPage() {
+  const workspace = useAccountWorkspace()
   const {
     language,
     dashboard,
@@ -28,7 +30,7 @@ function AccountBillingPage() {
     backfillReceipts,
     productName,
     displayProduct,
-  } = useAccountWorkspace()
+  } = workspace
   const copy = messages[language]
   const words = settingsCopy[language]
   const ui = getAuthCopy(language)
@@ -38,12 +40,15 @@ function AccountBillingPage() {
   const [busyPortal, setBusyPortal] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
 
-  const products = billing.products.filter(product => product.available && !local)
+  const catalogProducts = accountCustomization.filterProducts
+    ? [...accountCustomization.filterProducts(billing.products, workspace)]
+    : billing.products
+  const products = catalogProducts.filter(product => product.available && !local)
   const isOwner = space.role === 'owner'
   const skuFromUrl =
     typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('sku')?.trim() ?? '' : ''
   const activeRequestedSku = skuFromUrl
-  const skuResolution = resolveRequestedSku(activeRequestedSku, billing.products, local)
+  const skuResolution = resolveRequestedSku(activeRequestedSku, catalogProducts, local)
   const matchedSku = skuResolution.status === 'matched' ? skuResolution.sku : ''
 
   useEffect(() => {
@@ -103,9 +108,14 @@ function AccountBillingPage() {
 
           {skuResolution.status === 'unavailable' && (
             <div role="status" className="rounded-[var(--radius-card)] border border-border bg-muted/40 px-4 py-3 text-xs text-muted-foreground">
-              {words.requestedSkuUnavailable} (<code className="font-mono">{skuResolution.sku}</code>)
+              {words.requestedSkuUnavailable}
+              {!accountCustomization.hideUnavailableSkuCode && (
+                <> (<code className="font-mono">{skuResolution.sku}</code>)</>
+              )}
             </div>
           )}
+
+          {accountCustomization.billingNotice?.(workspace)}
 
           {products.length > 0 && (
             <Card>

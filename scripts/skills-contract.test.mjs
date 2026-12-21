@@ -460,3 +460,28 @@ test('P1-6: upgrade:starter --plan reports zero false-positive autoUpgrade or ne
     assert.deepEqual(plan.conflicts, [], `${label} unexpected conflicts`)
   }
 })
+
+test('upgrade:starter preserves customized src/commerce/account-custom.tsx and creates it if missing', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'a7s-upg-account-custom-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const gen = spawnSync(process.execPath, [createScript, '--target', dir, '--add', 'commerce'], { encoding: 'utf8' })
+  assert.equal(gen.status, 0, gen.stderr)
+
+  const customPath = join(dir, 'src/commerce/account-custom.tsx')
+  await writeFile(
+    customPath,
+    "import type { AccountCustomization } from './account-custom.types.ts'\nexport const accountCustomization: AccountCustomization = { hideUnavailableSkuCode: true }\n",
+  )
+
+  const customizedPlan = await planStarterUpgrade({ target: dir, repoRoot })
+  assert.ok(customizedPlan.userOwned.includes('src/commerce/account-custom.tsx'))
+  assert.ok(!customizedPlan.autoUpgrade.includes('src/commerce/account-custom.tsx'))
+  assert.ok(!customizedPlan.needsAgentMerge.includes('src/commerce/account-custom.tsx'))
+  assert.deepEqual(customizedPlan.conflicts, [])
+
+  await rm(customPath)
+  const missingPlan = await planStarterUpgrade({ target: dir, repoRoot })
+  assert.ok(missingPlan.autoUpgrade.includes('src/commerce/account-custom.tsx'))
+  assert.ok(missingPlan.newFiles.includes('src/commerce/account-custom.tsx'))
+  assert.ok(!missingPlan.userOwned.includes('src/commerce/account-custom.tsx'))
+})

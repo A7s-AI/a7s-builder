@@ -23,11 +23,12 @@ const USER_OWNED_PATHS = new Set([
   'DESIGN.md',
   'src/styles/design-tokens.css',
   'src/routes/index.tsx',
+  'src/commerce/account-custom.tsx',
   'README.md',
   'README.zh-CN.md',
   'LICENSE',
 ])
-const CREATE_IF_MISSING_USER_OWNED = new Set(['src/styles/design-tokens.css'])
+const CREATE_IF_MISSING_USER_OWNED = new Set(['src/styles/design-tokens.css', 'src/commerce/account-custom.tsx'])
 const USER_OWNED_PREFIXES = ['public/sample/', 'app-migrations/', 'src/routes/app/']
 
 async function safeLstat(filePath) {

@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { AlertCircle, CheckCircle2, Loader2, Lock, Trash2, Upload } from 'lucide-react'
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react'
 import { useAccountWorkspace } from '../commerce/account-context.tsx'
+import { accountCustomization } from '../commerce/account-custom.tsx'
 import { getAuthCopy } from '../commerce/auth/auth-copy.ts'
 import { resolveAuthErrorMessage } from '../commerce/auth/auth-errors.ts'
 import { messages } from '../commerce/messages.ts'
@@ -18,7 +19,8 @@ export const Route = createFileRoute('/account/profile')({ component: AccountPro
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024
 
 function AccountProfilePage() {
-  const { language, dashboard, scope, readOnlyViewAs, request, refresh, updateSettingsLocal } = useAccountWorkspace()
+  const workspace = useAccountWorkspace()
+  const { language, dashboard, scope, readOnlyViewAs, request, refresh, updateSettingsLocal } = workspace
   const copy = messages[language]
   const words = settingsCopy[language]
   const ui = getAuthCopy(language)
@@ -346,6 +348,8 @@ function AccountProfilePage() {
           </CardContent>
         </Card>
       )}
+
+      {accountCustomization.profileSections?.(workspace)}
     </div>
   )
 }
