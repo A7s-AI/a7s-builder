@@ -30,6 +30,7 @@ const LEGACY_ACCOUNT_SECTIONS: Readonly<Record<string, string>> = {
 const RETURN_LOCALES = new Set(['en', 'zh', 'ja', 'ko', 'de', 'fr', 'es', 'pt'])
 const DEFAULT_RETURN_PATH = '/account'
 const DUMMY_ORIGIN = 'https://return-target.invalid'
+const AUTH_RETURN_PATHS = new Set(['/sign-in', '/sign-up', '/forgot-password', '/reset-password'])
 const DROP_QUERY_KEYS = new Set(['token', 'login', 'reset', 'verify-email', 'password', 'turnstiletoken', 'auth', 'returnto'])
 const DROP_HASH_KEYS = new Set(['login', 'reset', 'verify-email'])
 
@@ -66,7 +67,10 @@ export function destination(value: unknown): string {
     if (url.origin !== DUMMY_ORIGIN) return DEFAULT_RETURN_PATH
     const pathname = url.pathname
     if (!pathname.startsWith('/') || pathname.startsWith('//') || pathname.includes('\\')) return DEFAULT_RETURN_PATH
-    if (pathname === '/api' || pathname.startsWith('/api/') || pathname === '/sign-in') return DEFAULT_RETURN_PATH
+    const normalizedPath = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
+    if (normalizedPath === '/api' || normalizedPath.startsWith('/api/') || AUTH_RETURN_PATHS.has(normalizedPath)) {
+      return DEFAULT_RETURN_PATH
+    }
 
     const query = new URLSearchParams()
     for (const [key, entry] of url.searchParams.entries()) {
@@ -118,4 +122,24 @@ export function destinationWithLocale(value: unknown, lang: string): string {
 
 export function legacyAccountSectionPath(section: string): string | undefined {
   return LEGACY_ACCOUNT_SECTIONS[section]
+}
+
+/**
+ * Builds a `/sign-in` URL with locale and an optional validated `returnTo` origin path,
+ * stripping redundant `lang` parameters and omitting the default `/account` target.
+ */
+export function signInHref(returnTarget: unknown, lang: string): string {
+  const safeLang = RETURN_LOCALES.has(lang) ? lang : 'en'
+  const params = new URLSearchParams({ lang: safeLang })
+  const safe = destination(returnTarget)
+  if (safe !== DEFAULT_RETURN_PATH) {
+    const parsed = new URL(safe, DUMMY_ORIGIN)
+    parsed.searchParams.delete('lang')
+    const search = parsed.searchParams.toString()
+    const cleanTarget = `${parsed.pathname}${search ? `?${search}` : ''}${parsed.hash}`
+    if (cleanTarget && cleanTarget !== DEFAULT_RETURN_PATH) {
+      params.set('returnTo', cleanTarget)
+    }
+  }
+  return `/sign-in?${params.toString()}`
 }

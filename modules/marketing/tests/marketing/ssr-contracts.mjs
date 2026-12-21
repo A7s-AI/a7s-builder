@@ -156,4 +156,14 @@ test('built SSR HTML emits at most one canonical per page, returns true 404 + no
   assert.doesNotMatch(landingHtml, /href="\/\?lang=/, 'Landing CTAs must not loop back to /')
   const studioHtml = await (await request(`${baseUrl}${studioLinks[0]}`)).text()
   assert.match(studioHtml, /class="studio/, '/studio must render the real studio view')
+
+  // When Commerce is installed, SiteHeader sign-in link preserves the originating marketing page via returnTo.
+  if (existsSync(join(projectRoot, 'src/commerce/navigation.tsx'))) {
+    const pricingHtml = await (await request(`${baseUrl}/pricing?lang=zh`)).text()
+    assert.match(
+      pricingHtml,
+      /href="\/sign-in\?lang=zh&amp;returnTo=%2Fpricing"/,
+      'Pricing SSR header must preserve returnTo=%2Fpricing on sign-in link',
+    )
+  }
 })

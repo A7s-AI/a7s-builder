@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { authErrorDictionary, resolveAuthErrorMessage } from '../../src/commerce/auth/auth-errors.ts'
 import { createTeam, inviteMember, resolveAccount, switchAccount } from '../../src/commerce/accounts.ts'
-import { destination, destinationWithLocale } from '../../src/commerce/return.ts'
+import { destination, destinationWithLocale, signInHref } from '../../src/commerce/return.ts'
 import { renderMailTemplate, resolveMailBrand } from '../../src/commerce/mail/index.ts'
 import { createRedeemBatch, redeemCodeForAccount } from '../../src/commerce/redeem.ts'
 import { locales } from '../../src/commerce/messages.ts'
@@ -92,9 +92,22 @@ test('return destination preserves safe query and fragments while rejecting open
   assert.equal(destination('/account/team#invite=inv123'), '/account/team#invite=inv123')
   assert.equal(destination('/account#orders'), '/account#orders')
 
-  for (const unsafe of ['//evil.example', 'https://evil.example/x', '/\\evil.example', '/%2f%2fevil.example', '/api/commerce/billing', '/sign-in']) {
+  for (const unsafe of [
+    '//evil.example',
+    'https://evil.example/x',
+    '/\\evil.example',
+    '/%2f%2fevil.example',
+    '/api/commerce/billing',
+    '/sign-in',
+    '/sign-in/',
+    '/sign-up',
+    '/sign-up/',
+    '/forgot-password',
+    '/reset-password',
+  ]) {
     assert.equal(destination(unsafe), '/account', unsafe)
   }
+  assert.equal(destination('/verify-email'), '/verify-email')
   assert.equal(destination('/account?login=secret&code=OK#reset=token123'), '/account?code=OK')
 
   assert.equal(
@@ -103,6 +116,15 @@ test('return destination preserves safe query and fragments while rejecting open
   )
   assert.equal(destinationWithLocale('/account#orders', 'zh'), '/account/billing?lang=zh')
   assert.equal(destinationWithLocale('/account/team#invite=abc', 'ja'), '/account/team?lang=ja#invite=abc')
+
+  assert.equal(signInHref('/pricing', 'zh'), '/sign-in?lang=zh&returnTo=%2Fpricing')
+  assert.equal(signInHref('/pricing?lang=zh&sku=pro', 'zh'), '/sign-in?lang=zh&returnTo=%2Fpricing%3Fsku%3Dpro')
+  assert.equal(signInHref('/zh/pricing', 'zh'), '/sign-in?lang=zh&returnTo=%2Fzh%2Fpricing')
+  assert.equal(signInHref('/', 'en'), '/sign-in?lang=en&returnTo=%2F')
+  assert.equal(signInHref('/account', 'en'), '/sign-in?lang=en')
+  assert.equal(signInHref('/sign-up', 'en'), '/sign-in?lang=en')
+  assert.equal(signInHref('https://evil.example/pwn', 'en'), '/sign-in?lang=en')
+  assert.equal(signInHref('/pricing?token=secret&lang=fr', 'fr'), '/sign-in?lang=fr&returnTo=%2Fpricing')
 })
 
 test('magic-link email and OAuth failure carry full returnTo and surface auth=failed on sign-in', async () => {
