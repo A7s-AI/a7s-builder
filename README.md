@@ -13,7 +13,7 @@ Build with A7s Builder. Grow with A7s Analytics.
 [![Agent Guide](https://img.shields.io/badge/agent%20guide-%2Fstart.md-1D1C1A?style=flat-square)](https://builder.a7s.ai/start.md)
 [![Cloudflare Native](https://img.shields.io/badge/Cloudflare%20Native-cf%20CLI-F38020?style=flat-square&logo=cloudflare&logoColor=white)](docs/INSTALLATION.md)
 [![Feedback](https://img.shields.io/badge/feedback-Issues-24292F?style=flat-square&logo=github)](https://github.com/A7s-AI/a7s-builder/issues/new/choose)
-[![Featured in Awesome AI Agents](https://img.shields.io/badge/Featured_in-Awesome_AI_Agents-2ea44f)](https://github.com/NipunaRanasinghe/awesome-ai-agents)
+[![Featured in Awesome AI Agents](https://img.shields.io/badge/Featured_in-Awesome_AI_Agents-2ea44f)](https://github.com/NipunaRanasinghe/awesome-ai-agents#-coding-agents)
 
 [简体中文](README.zh-CN.md) · **[Docs](https://builder.a7s.ai/docs/)** · [Agent Guide (`START.md`)](START.md) · **[Project Overview](https://builder.a7s.ai/)** · [Launch Story (X)](https://x.com/bourneliu66/status/2133824084421300387) · [Sponsors](#sponsors) · [Capabilities](#core-capabilities) · [Starter Comparison](#starter-comparison) · [Quick Start](#quick-start) · [About](#about-the-author--community)
 
