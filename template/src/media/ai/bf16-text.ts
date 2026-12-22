@@ -47,6 +47,7 @@ export class BF16TextProvider implements TextProvider {
         }),
       },
       'submit',
+      'bf16',
     )
     const payload = await readObject(response)
     const cost = amount(response.headers.get('X-BF16-Cost-USD'))

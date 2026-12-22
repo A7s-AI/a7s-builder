@@ -3,16 +3,16 @@ slug: commerce
 order: 40
 group: core
 since: v1.0.0
-updated: v1.3.0
+updated: v1.5.0
 install: "pnpm create:starter --target ../my-product --add commerce --plan"
 verify: "pnpm run test:e2e:commerce:mock"
 routes: [/account/billing, /account/credits, /account/redeem, /admin/orders, /admin/subscriptions, /admin/credits, /admin/redeem, /admin/reviews, /api/commerce/webhooks/waffo, /api/commerce/webhooks/dodo, /api/commerce/webhooks/stripe]
 env_vars: [COMMERCE_CATALOG, COMMERCE_REDEEM_ENABLED, SIGNUP_BONUS_ENABLED, SIGNUP_BONUS_CREDITS, SIGNUP_BONUS_EXPIRY_DAYS, SIGNUP_BONUS_DAILY_CAP]
-commands: [create:starter, test:e2e:commerce:mock, test:e2e:commerce:sandbox, test:e2e:commerce:cleanup, deploy:check]
+commands: [create:starter, upgrade:starter, test:e2e:commerce:mock, test:e2e:commerce:sandbox, test:e2e:commerce:cleanup, deploy:check]
 hero_image: /docs/assets/docs/commerce/dispute-tristate-freeze.webp
 hero_dark_image: null
 diagram: /docs/diagrams/commerce.svg
-start_anchor: "#154-commerce-ledger-migrations-00010012-redeem-codes-and-direct-grants"
+start_anchor: "#154-commerce-ledger-migrations-00010014-redeem-codes-and-direct-grants"
 prev: auth-account
 next: admin-console
 title: "Commerce, 3 passerelles et registre de crédits"
@@ -43,7 +43,7 @@ flowchart LR
 
 ## Schéma et invariants
 
-Selon `SCHEMA_INVENTORY`, `0001..0012` regroupe **63 tables, 1 vue (`starter_batch_balance`) et 37 triggers**. Les 16 fichiers SQL totalisent **68 tables et 37 triggers** (**69 noms de tables D1** avec `starter_owner_environment`).
+Selon `SCHEMA_INVENTORY`, `0001..0014` regroupe **63 tables, 1 vue (`starter_batch_balance`) et 37 triggers**. Les 19 fichiers SQL totalisent **68 tables et 37 triggers** (**69 noms de tables D1** avec `starter_owner_environment`).
 
 - Jamais de `db.transaction()` sur D1 : `db.batch()`, triggers et `chunkByD1Params` (`<= 80` paramètres).
 - Les abonnements en double renvoient `409 subscription_already_active`.
@@ -70,4 +70,74 @@ Selon `SCHEMA_INVENTORY`, `0001..0012` regroupe **63 tables, 1 vue (`starter_bat
 | Nettoyage | `pnpm run test:e2e:commerce:cleanup` | Idempotent, refuse `livemode === true` |
 
 > [!CAUTION]
-> Validez toujours `node commerce/preflight.mjs` avant migration en production et n’annoncez jamais Tier 2 comme validé sans clés sandbox réelles.
+> Ne validez le niveau 2 qu’après un test réel avec les identifiants du bac à sable du marchand.
+
+## Contrôle en lecture seule avant la migration de Commerce
+
+L’ancien script exécuté seul renvoyait le code 0 sans interroger la base. Recommencez le contrôle avant cette migration avec la version v1.5.0 ou ultérieure. Sans argument, l’affichage de l’aide et un code de sortie non nul confirment uniquement la nouvelle interface.
+
+Depuis le nouveau dépôt A7s Builder, lancez `pnpm upgrade:starter --target /path/to/project-copy --plan` sur une copie isolée. Suivez le plan pour y préparer `commerce/preflight.mjs`, ses dépendances dans `scripts/` et `media/`, les répertoires de migration utiles et le code correspondant. Conservez les personnalisations et les anciens fichiers SQL. Ne changez ni le service ni sa version. Lancez `pnpm install --frozen-lockfile` à la racine de la copie du projet généré.
+
+Choisissez une commande dans ce répertoire. `ORIGIN` désigne l’origine du site associé. L’origine et `--mode` doivent correspondre exactement à `starter_environment`. Les exemples `test` et `live` sont indépendants de l’emplacement. Pour Commerce seul, utilisez la commande telle quelle. Si Media partage la base, ajoutez `--media` dans les deux cas. Le registre distinct d’Owner est exclu.
+
+**Identifier la base locale.** Vérifiez en privé `STARTER_COMMERCE_DB_ID`, `STARTER_COMMERCE_ORIGIN` et `STARTER_COMMERCE_MODE` dans la configuration d’origine du site. L’aperçu Commerce utilise par défaut `http://127.0.0.1:5173` (adaptez le port) et `test`. Le marqueur du site indique `test` ou `live` indépendamment du mode de configuration de `cf`. Ne communiquez ni clés ni fichiers d’état de l’aperçu. Pour l’aperçu standard, consultez uniquement le champ `database` de `.cloudflare/commerce-preview-<port>.json`.
+
+Suspendez les écritures locales. À la racine du projet, définissez `ORIGIN` et `MODE` selon l’origine et le mode Commerce attendus. Exécutez cette commande dans un shell POSIX avec Node 24 (`cf` 1.0.0). Elle examine des copies temporaires privées de chaque base et de son fichier `-wal` éventuel. Si vous avez utilisé `--persist-to`, remplacez `$PWD/.cloudflare/state` par le répertoire indiqué.
+
+```sh
+node --input-type=module -e '
+import { copyFileSync, lstatSync, mkdtempSync, readdirSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join, resolve } from "node:path"
+import { DatabaseSync } from "node:sqlite"
+const [origin, mode, state] = process.argv.slice(1)
+const dir = resolve(state, "v3/d1/miniflare-D1DatabaseObject")
+const scratch = mkdtempSync(join(tmpdir(), "d1-"))
+try {
+  if (!origin || !["test", "live"].includes(mode)) throw Error()
+  const matches = []
+  for (const name of readdirSync(dir)) {
+    if (!name.endsWith(".sqlite") || name === "metadata.sqlite") continue
+    const file = join(dir, name), copy = join(scratch, name)
+    if (lstatSync(file + "-journal", { throwIfNoEntry: false })) throw Error()
+    for (const suffix of ["", "-wal"]) {
+      const info = lstatSync(file + suffix, { throwIfNoEntry: false })
+      if (!info && suffix) continue
+      if (!info?.isFile()) throw Error()
+      copyFileSync(file + suffix, copy + suffix)
+    }
+    const db = new DatabaseSync(copy, { readOnly: true })
+    try {
+      if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type=? AND name=?").get("table", "starter_environment")) continue
+      const rows = db.prepare("SELECT origin, mode FROM starter_environment WHERE slot=1").all()
+      if (rows.length > 1) throw Error()
+      if (rows[0]?.origin === origin && rows[0].mode === mode) matches.push(file)
+    } finally { db.close() }
+  }
+  if (matches.length !== 1) throw Error()
+  console.log(matches[0])
+} catch {
+  console.error("Stop. Check the state directory, database ID, expected origin and mode.")
+  process.exitCode = 1
+} finally { rmSync(scratch, { recursive: true }) }
+' "$ORIGIN" "$MODE" "$PWD/.cloudflare/state"
+```
+
+Seule une correspondance unique affiche un chemin. Affectez ce chemin absolu à `SQLITE_FILE`. Ne choisissez ni le premier fichier par défaut ni `metadata.sqlite`. Si le marqueur manque, indique un autre site ou laisse un doute, arrêtez-vous et vérifiez l’identifiant de la base et le répertoire. Une fois la cible confirmée, corrigez uniquement le paramètre erroné. `--origin` inclut le protocole et le port, sans chemin ni barre finale. `--mode` correspond à la valeur enregistrée. Ne modifiez pas le marqueur et n’initialisez pas la base.
+
+```sh
+node commerce/preflight.mjs --local "$SQLITE_FILE" --origin "$ORIGIN" --mode test
+```
+
+**À distance** Indiquez l’UUID de la base D1 dans `DB_ID` et le profil Cloudflare autorisé dans `PROFILE`.
+
+Suivez la [procédure de migration et de restauration](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#migrate-and-verify-commerce). Pour les sites compatibles à partir de v1.3.0 avec Commerce migré jusqu’à `0012`, vous pouvez envisager une mise à niveau en ligne en heures creuses. Enregistrez un point de restauration, vérifiez la cible, appliquez les migrations en attente dans l’ordre par module installé, vérifiez à nouveau puis déployez. Ne lancez qu’une migration à la fois par base. Les requêtes peuvent attendre ou échouer. D1 peut renvoyer `overloaded` si la file est pleine. Si l’historique est antérieur, intervenez en heures creuses et basculez dès la vérification terminée. Sur la v1.1.4, la connexion par lien reçu par courriel peut échouer brièvement sur l’ancien service après la migration.
+
+```sh
+node commerce/preflight.mjs --remote "$DB_ID" --profile "$PROFILE" --origin "$ORIGIN" --mode live
+```
+
+- Exigez un code de sortie 0 et vérifiez la base, l’origine et le mode du rapport. Comparez les fichiers appliqués et en attente (pending) à `d1_migrations` et, le cas échéant, `starter_media_migrations`. Des migrations peuvent rester en attente même si le contrôle réussit.
+- En cas d’erreur, d’écart ou d’absence de rapport, arrêtez-vous. Vérifiez le chemin, l’UUID, le profil et les droits de lecture sans initialiser la base. Examinez les anomalies du schéma ou de l’historique sur une copie. Réglez manuellement les conflits de numéros, les propriétaires en double ou les périodes facturées qui se chevauchent, puis revérifiez.
+- Si Media est détecté dans la même base sans `--media`, le code de sortie doit être non nul. Vérifiez la commande proposée et relancez-la avec `--media`. Si une table ou un déclencheur manque, comparez `sqlite_schema` à l’historique sur une copie. Résolvez les conflits de numérotation sans modifier le SQL publié ni l’historique.
+- La migration peut aboutir après une interruption forcée. Attendez environ 10 secondes avant de vérifier. Le code de sortie, une seule lecture ancienne ou le délai ne suffisent pas pour relancer. Confirmez la fin de l’opération et l’absence d’autre migration en cours. Comparez plusieurs fois le registre comptable, les historiques et `sqlite_schema`. Si les résultats changent ou restent incertains, attendez et enquêtez. Une fois les résultats stables et cohérents, sans modification partielle, refaites le contrôle. S’il réussit, reprenez uniquement les fichiers en attente (pending) autorisés. Ne rejouez jamais le SQL manuellement.

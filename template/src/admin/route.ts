@@ -1,4 +1,4 @@
-import { isOwner, type AdminEnv } from './auth.ts'
+import { hasAccountSessionCookie, isOwner, type AdminEnv } from './auth.ts'
 import { readReport } from './report.ts'
 import { labels, languages } from './copy.ts'
 
@@ -9,6 +9,27 @@ const privateHeaders = {
   'X-Frame-Options': 'DENY',
   'Cross-Origin-Resource-Policy': 'same-origin',
   'X-Robots-Tag': 'noindex, nofollow',
+}
+
+// A Strict session is absent on the first cross-site navigation. A refresh from
+// this document is same-origin, so it goes through normal authorization once.
+export function recoverAdminNavigation(request: Request, env: AdminEnv): Response | undefined {
+  const { headers } = request
+  if (request.method !== 'GET' || headers.get('Sec-Fetch-Site') !== 'cross-site' ||
+      headers.get('Sec-Fetch-Mode') !== 'navigate' || headers.get('Sec-Fetch-Dest') !== 'document' ||
+      headers.has('Sec-Purpose') || headers.has('Purpose') ||
+      headers.has('Authorization') || headers.has('Cf-Access-Jwt-Assertion') ||
+      env.A7S_ADMIN_AUTH !== 'account' || env.DEMO_MODE !== 'false' || env.MEDIA_OWNER_MODE === 'true' ||
+      env.COMMERCE_LOCAL_PREVIEW === 'true' || env.TEST_PROTECTION === 'true' ||
+      !env.COMMERCE_DB || env.COMMERCE_ORIGIN !== new URL(request.url).origin ||
+      hasAccountSessionCookie(request, env)) return
+
+  return new Response('<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0">', {
+    headers: {
+      ...privateHeaders, 'Content-Type': 'text/html; charset=utf-8',
+      'Content-Security-Policy': "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+    },
+  })
 }
 
 export function panel(url: URL, mode: 'owner' | 'preview' | 'denied', css: string, client: string, account = false, adminSignIn = false, directory = false) {

@@ -449,6 +449,14 @@ async function broadcastToConfiguredChannels(
   }
 }
 
+// Queue consumers already resolve the effective runtime settings before claiming work.
+export async function notifyMediaReview(env: object, taskId: string, reason: string, fetcher: typeof fetch) {
+  const cfg = readNotifyValues(env as Record<string, string | undefined>)
+  if (!cfg.enabled || !cfg.onReview) return
+  await broadcastToConfiguredChannels(cfg, 'media.review', 'Media task needs review',
+    [`Task: ${taskId}`, `Reason: ${reason}`], { taskId, reason }, fetcher)
+}
+
 export function createOpsNotifyDispatcher(
   store: RuntimeConfigStore,
   fetcher: typeof fetch = fetch,

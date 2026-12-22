@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
+import { mediaSql } from './migrations.mjs'
 import {
   checkRateLimit,
   clientDimensions,
@@ -149,9 +150,8 @@ test('owner-session and /api/v1/media enforce 429 rate limits on repeated bursts
   resetRateLimitStore()
   const db = new DatabaseSync(':memory:')
   t.after(() => db.close())
-  for (const path of ['media/migrations/0001_media_jobs.sql', 'media/owner-migrations/0001_owner_media.sql']) {
-    db.exec(readFileSync(new URL('../../' + path, import.meta.url), 'utf8'))
-  }
+  db.exec(readFileSync(new URL('../../media/owner-migrations/0001_owner_media.sql', import.meta.url), 'utf8'))
+  db.exec(mediaSql)
   db.exec('CREATE TABLE starter_owner_environment (slot INTEGER PRIMARY KEY, origin TEXT NOT NULL, mode TEXT NOT NULL)')
   db.prepare("INSERT INTO starter_owner_environment VALUES (1, ?, 'owner')").run(origin)
   const code = 'a'.repeat(64)
@@ -526,7 +526,7 @@ test('renderer pool strictly caps total probe duration within 45s budget using f
 test('MediaService reclaims orphaned R2 objects on partial write failure or cancel race and terminates repeated storage errors (I11)', async t => {
   const db = new DatabaseSync(':memory:')
   t.after(() => db.close())
-  db.exec(readFileSync(new URL('../../media/migrations/0001_media_jobs.sql', import.meta.url), 'utf8'))
+  db.exec(mediaSql)
 
   const objects = new Map()
   const deleted = []
@@ -547,7 +547,7 @@ test('MediaService reclaims orphaned R2 objects on partial write failure or canc
       if (cancelDuringPut && putCount === 2 && serviceRef && activeTaskId) {
         cancelDuringPut = false
         const current = await serviceRef.store.task(activeTaskId)
-        await serviceRef.cancel(current)
+        await serviceRef.cancel(current, ctx)
       }
     },
     async head(key) { return objects.has(key) ? { size: objects.get(key).length } : null },
@@ -667,7 +667,7 @@ test('MediaService reclaims orphaned R2 objects on partial write failure or canc
 test('single-modality custom ImageProvider works with zero EvoLink or BF16 keys (M6)', async t => {
   const db = new DatabaseSync(':memory:')
   t.after(() => db.close())
-  db.exec(readFileSync(new URL('../../media/migrations/0001_media_jobs.sql', import.meta.url), 'utf8'))
+  db.exec(mediaSql)
 
   const objects = new Map()
   const png = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 1)
@@ -738,7 +738,7 @@ test('single-modality custom ImageProvider works with zero EvoLink or BF16 keys 
 test('NB1 & I6: preserves deliverables on lost DB ack, refuses to charge when deliverable missing, persists failed deletes into pendingKeys, and sweeps starter_file_purges', async t => {
   const db = new DatabaseSync(':memory:')
   t.after(() => db.close())
-  db.exec(readFileSync(new URL('../../media/migrations/0001_media_jobs.sql', import.meta.url), 'utf8'))
+  db.exec(mediaSql)
   db.exec(`CREATE TABLE IF NOT EXISTS starter_file_purges (
     account_id TEXT NOT NULL, task_id TEXT NOT NULL, asset TEXT NOT NULL, object_key TEXT NOT NULL,
     PRIMARY KEY(account_id, task_id, asset)
@@ -965,7 +965,7 @@ test('I11 round-3: Write-Ahead stagedKeys leaves 0 orphans on rolled-back commit
   const runOrphanScenario = async scenario => {
     const db = new DatabaseSync(':memory:')
     t.after(() => db.close())
-    db.exec(readFileSync(new URL('../../media/migrations/0001_media_jobs.sql', import.meta.url), 'utf8'))
+    db.exec(mediaSql)
 
     const objects = new Map()
     let throwAfterFirstPutStore = scenario === 'put_stores_then_throws'
@@ -1339,7 +1339,7 @@ test('OpenRouter text adapter supports agent-api & launch-assistant without BF16
 
   const db = new DatabaseSync(':memory:')
   t.after(() => db.close())
-  db.exec(readFileSync(new URL('../../media/migrations/0001_media_jobs.sql', import.meta.url), 'utf8'))
+  db.exec(mediaSql)
   const account = { userId: 'u-acc', accountId: 'a-acc', scopeVersion: 1 }
   const subjectHash = await digest(JSON.stringify([account.userId, account.accountId]))
   const quote = JSON.stringify({
@@ -1373,7 +1373,7 @@ test('P1-3: queued copy jobs pin submission text provider & model and release ho
   const runCrossSwitch = async ({ initialEnv, switchedEnv, dropPinnedFields = false }) => {
     const db = new DatabaseSync(':memory:')
     t.after(() => db.close())
-    db.exec(readFileSync(new URL('../../media/migrations/0001_media_jobs.sql', import.meta.url), 'utf8'))
+    db.exec(mediaSql)
     const d1 = localD1(db)
     const ledger = new Map()
     const files = new Map()
@@ -1500,4 +1500,68 @@ test('P1-3: queued copy jobs pin submission text provider & model and release ho
   assert.equal(legacyBf16.fetchCalls, 1)
   assert.equal(legacyBf16.finalJob.status, 'succeeded')
   assert.equal(legacyBf16.ledgerEntry.state, 'spent')
+})
+
+test('scheduled job reads follow the two partial indexes and files stay account-scoped', async t => {
+  const { MediaStore } = await import('../../src/media/store.ts')
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  db.exec(mediaSql)
+  const d1 = localD1(db)
+  const plans = []
+  const store = new MediaStore({
+    prepare(sql) {
+      plans.push(...db.prepare('EXPLAIN QUERY PLAN ' + sql).all().map(row => row.detail))
+      return d1.prepare(sql)
+    },
+  })
+  await store.due(100)
+  await store.pendingPurgeJobs()
+  assert.match(plans.join('\n'), /USING INDEX starter_media_due_active/)
+  assert.match(plans.join('\n'), /USING INDEX starter_media_purge/)
+  const files = db.prepare(`EXPLAIN QUERY PLAN SELECT details FROM starter_media_jobs
+    WHERE account_id = ? AND status = 'succeeded' ORDER BY created_at DESC, id DESC LIMIT 20`)
+  assert.match(files.all().map(row => row.detail).join('\n'), /USING INDEX starter_media_history/)
+})
+
+test('file recovery starts with deleted identities and only purges their personal jobs', async t => {
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  db.exec(mediaSql)
+  db.exec(`
+    CREATE TABLE starter_users(id TEXT PRIMARY KEY, login_hash TEXT UNIQUE);
+    CREATE TABLE starter_user_status(user_id TEXT PRIMARY KEY, deleted_at INTEGER);
+    CREATE TABLE starter_accounts(id TEXT PRIMARY KEY, personal_user TEXT UNIQUE REFERENCES starter_users(id), kind TEXT);
+    CREATE TABLE starter_file_purges(account_id TEXT, task_id TEXT, asset TEXT, object_key TEXT,
+      PRIMARY KEY(account_id, task_id, asset));
+    INSERT INTO starter_users VALUES ('gone', 'old'), ('active', 'valid'), ('legacy', 'deleted:legacy');
+    INSERT INTO starter_user_status VALUES ('gone', 10), ('active', NULL);
+    INSERT INTO starter_accounts VALUES ('a', 'gone', 'personal'), ('b', 'active', 'personal'),
+      ('c', 'legacy', 'personal'), ('team', NULL, 'team');
+  `)
+  for (const id of ['a', 'b', 'c', 'team']) {
+    db.prepare(`INSERT INTO starter_media_jobs(id, account_id, task_key, input_hash, status, units, details, next_at, created_at)
+      VALUES (?, ?, 'key', 'hash', 'succeeded', 1, ?, 0, 1)`).run(id, id, JSON.stringify({
+      files: { image: id + '/file' }, source: { intro: id + '/input' }, stagedKeys: [id + '/stage'], pendingKeys: [id + '/pending'],
+    }))
+  }
+  const plans = []
+  const local = localD1(db)
+  const d1 = {
+    prepare(sql) {
+      if (sql.includes('starter_media_jobs') && sql.includes('starter_accounts')) {
+        plans.push(...db.prepare('EXPLAIN QUERY PLAN ' + sql).all().map(row => row.detail))
+      }
+      return local.prepare(sql)
+    },
+  }
+  const removed = []
+  await assert.rejects(sweepCommerceFilePurges(d1, { async delete() { throw Error('unavailable') } }), /unavailable/)
+  const bucket = { async delete(keys) { removed.push(...keys) } }
+  assert.equal(await sweepCommerceFilePurges(d1, bucket), 8)
+  assert.equal(await sweepCommerceFilePurges(d1, bucket), 0)
+  assert.deepEqual(removed.sort(), ['a', 'c'].flatMap(id => ['file', 'input', 'pending', 'stage'].map(key => id + '/' + key)))
+  assert.deepEqual(db.prepare('SELECT id FROM starter_media_jobs WHERE revision = 0 ORDER BY id').all().map(r => r.id), ['b', 'team'])
+  assert.match(plans.join('\n'), /SEARCH j USING INDEX starter_media_history/)
+  assert.doesNotMatch(plans.join('\n'), /SCAN (a|j|starter_users)\b/)
 })

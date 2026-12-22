@@ -1,15 +1,19 @@
 import type { AcceptanceQuote, Evidence } from './acceptance'
-import type { AccountContext, D1, MediaAsset, MediaBookends, MediaBrand, MediaInput, MediaStatus, MediaTtsModel } from './contracts'
+import type { AccountContext, D1, MediaAsset, MediaBookends, MediaBrand, MediaInput, MediaStatus, MediaTtsModel, ReviewGuard } from './contracts'
 
 export interface Stage {
   name: string
   state: 'sending' | 'polling'
   providerId?: string
   callback?: string
+  earlyHint?: string
+  polls?: number
+  pollingLease?: boolean
   since: number
 }
 
 export interface Work {
+  creditState?: 'spent' | 'released'
   input: MediaInput
   textProvider?: string
   textModel?: string
@@ -28,6 +32,8 @@ export interface Work {
   issue?: string
   final?: 'failed' | 'canceled'
   storageFailures?: number
+  throttles?: number
+  reviewNotified?: boolean
   pendingKeys?: string[]
   stagedKeys?: string[]
   compensation?: {
@@ -88,17 +94,30 @@ export class MediaStore {
     return decode(await this.db.prepare(select + ' WHERE account_id = ? AND task_key = ?').bind(accountId, taskKey).first<Row>())
   }
 
-  async update(job: Job, patch: Partial<Pick<Job, 'taskId' | 'status' | 'details' | 'nextAt'>>) {
+  async update(job: Job, patch: Partial<Pick<Job, 'taskId' | 'status' | 'details' | 'nextAt'>>, review?: ReviewGuard) {
     const updated = { ...job, ...patch }
+    // A role transfer need not bump the job revision. Verify the current principal and
+    // reservation in the same write that closes the callback path.
+    const check = review ? ` AND status = 'needs_review' AND account_id = ? AND task_id = ? AND (${review.condition})` : ''
+    const params = review ? [job.accountId, job.taskId, ...review.values] : []
     const result = await this.db.prepare(`UPDATE starter_media_jobs SET task_id = ?, status = ?,
-      details = ?, revision = revision + 1, next_at = ? WHERE id = ? AND revision = ?`)
-      .bind(updated.taskId, updated.status, JSON.stringify(updated.details), updated.nextAt, job.id, job.revision).run()
+      details = ?, revision = revision + 1, next_at = ? WHERE id = ? AND revision = ?${check}`)
+      .bind(updated.taskId, updated.status, JSON.stringify(updated.details), updated.nextAt, job.id, job.revision, ...params).run()
     return result.meta.changes === 1 ? { ...updated, revision: job.revision + 1 } : null
   }
 
   async history(accountId: string) {
     const { results } = await this.db.prepare(select + ' WHERE account_id = ? ORDER BY created_at DESC, id DESC LIMIT 30')
       .bind(accountId).all<Row>()
+    return results.map(row => decode(row)!)
+  }
+
+  async heldTeamReviews(accountId: string) {
+    // Keep the normal history window intact. Old holds must not get buried by newer jobs.
+    const { results } = await this.db.prepare(select + ` WHERE account_id = ? AND status = 'needs_review'
+      AND EXISTS (SELECT 1 FROM starter_tasks t WHERE t.id = starter_media_jobs.task_id
+        AND t.account_id = starter_media_jobs.account_id AND t.state = 'held')
+      ORDER BY created_at ASC, id ASC LIMIT 30`).bind(accountId).all<Row>()
     return results.map(row => decode(row)!)
   }
 

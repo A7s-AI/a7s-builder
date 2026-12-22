@@ -1,20 +1,20 @@
 import { DatabaseSync } from 'node:sqlite'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { digest, type Database, type SqlValue } from '../../src/commerce/db.ts'
 import type { BillingEnv, Product } from '../../src/commerce/billing.ts'
 
 export const origin = 'https://starter.example.test'
 
-const migrations = ['0001_identity.sql', '0002_billing.sql', '0003_dodo_portal.sql', '0004_account_settings.sql'].map(file =>
-  readFileSync(new URL('../migrations/' + file, import.meta.url), 'utf8'))
-const resources = readFileSync(new URL('../migrations/0005_resources.sql', import.meta.url), 'utf8')
-const authAndAudit = readFileSync(new URL('../migrations/0006_auth_and_audit.sql', import.meta.url), 'utf8')
-const integrityAndVerification = readFileSync(new URL('../migrations/0007_integrity_and_verification.sql', import.meta.url), 'utf8')
-const consistencyAndHardening = readFileSync(new URL('../migrations/0008_consistency_and_hardening.sql', import.meta.url), 'utf8')
-const adminPlatform = readFileSync(new URL('../migrations/0009_admin_platform.sql', import.meta.url), 'utf8')
-const adminAgentControlPlane = readFileSync(new URL('../migrations/0010_admin_agent_control_plane.sql', import.meta.url), 'utf8')
-const redeemAndInvoices = readFileSync(new URL('../migrations/0011_redeem_and_invoices.sql', import.meta.url), 'utf8')
-const disputesSignupBonusViewAs = readFileSync(new URL('../migrations/0012_disputes_signup_bonus_and_view_as.sql', import.meta.url), 'utf8')
+const directory = new URL('../migrations/', import.meta.url)
+export const commerceMigrations = readdirSync(directory).filter(file => file.endsWith('.sql')).sort()
+const migrations = commerceMigrations.map(file => readFileSync(new URL(file, directory), 'utf8'))
+
+export function applyMediaMigrations(sqlite: DatabaseSync) {
+  const media = new URL('../../media/migrations/', import.meta.url)
+  for (const file of readdirSync(media).filter(name => name.endsWith('.sql')).sort()) {
+    sqlite.exec(readFileSync(new URL(file, media), 'utf8'))
+  }
+}
 
 const BATCH_QUERY_KIND = Symbol('batchQueryKind')
 
@@ -31,17 +31,11 @@ function returnsRowsSql(query: string): boolean {
 export function fixture({ beforeResources = false } = {}) {
   const sqlite = new DatabaseSync(':memory:')
   sqlite.exec('PRAGMA foreign_keys = ON')
-  const repeatable = beforeResources ? migrations : [...migrations, resources, authAndAudit]
+  // The first six scripts support replay. All subsequent migrations run once in order.
+  const repeatable = migrations.slice(0, beforeResources ? 4 : 6)
   for (const migration of repeatable) sqlite.exec(migration)
   for (const migration of repeatable) sqlite.exec(migration)
-  if (!beforeResources) {
-    sqlite.exec(integrityAndVerification)
-    sqlite.exec(consistencyAndHardening)
-    sqlite.exec(adminPlatform)
-    sqlite.exec(adminAgentControlPlane)
-    sqlite.exec(redeemAndInvoices)
-    sqlite.exec(disputesSignupBonusViewAs)
-  }
+  if (!beforeResources) for (const migration of migrations.slice(6)) sqlite.exec(migration)
   sqlite.prepare("INSERT INTO starter_environment VALUES (1, ?, 'test')").run(origin)
   let transaction = Promise.resolve()
   const db: Database = {

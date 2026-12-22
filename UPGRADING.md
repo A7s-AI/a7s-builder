@@ -5,13 +5,13 @@ This guide is the authoritative, reverse-chronological upgrade ledger for projec
 ## Agent Upgrade Protocol (6 Mandatory Steps)
 
 1. **Read the project baseline**: Inspect `starter.json` (`version`, `name`, `source`), installed markers in `src/features/installed/`, and whether `src/commerce/entry.ts` exists. Ensure `git status` is clean before touching files.
-2. **Generate a non-destructive upgrade plan**: From an up-to-date `a7s-builder` checkout, run:
+2. **Generate a non-destructive upgrade plan**: From an up-to-date `a7s-builder` checkout, target an isolated project copy.
    ```sh
-   pnpm upgrade:starter --target /path/to/your-project --plan
+   pnpm upgrade:starter --target /path/to/project-copy --plan
    ```
    Inspect `autoUpgrade` (unmodified stock base files), `userOwned` (never overwritten), `needsAgentMerge` (customized shared base files), `conflicts`, and `upgradingEntries`.
-3. **Apply version entries oldest-to-newest**: Follow every `## vX.Y.Z` entry below strictly greater than `starter.json.version` up to your target version. Keep every listed **Files that move together** group synchronized in the same commit. Always copy binary assets such as `.woff2` font files and images byte-for-byte with `cp` or `copyFileSync` (plus their license directories such as `src/assets/fonts/LICENSES/`), never with text editing or text merge tools.
-4. **Never break D1 ledger invariants**: Never edit published historical Commerce migrations (`commerce/migrations/0001..0012`). Always upgrade Commerce runtime code and numbered migrations as a complete matched release set.
+3. **Apply version entries oldest-to-newest**: Follow every `## vX.Y.Z` entry below strictly greater than `starter.json.version` up to your target version. Before any Commerce migration, follow the [read-only check](#commerce-migration-preflight) below. Keep every listed **Files that move together** group synchronized in the same commit. Always copy binary assets such as `.woff2` font files and images byte-for-byte with `cp` or `copyFileSync` (plus their license directories such as `src/assets/fonts/LICENSES/`), never with text editing or text merge tools.
+4. **Never break D1 ledger invariants**: Never edit published historical Commerce migrations (`commerce/migrations/0001..0014`). Always upgrade Commerce runtime code and numbered migrations as a complete matched release set.
 5. **Run full verification gates**:
    ```sh
    pnpm install --frozen-lockfile && pnpm run lint && pnpm run typecheck && pnpm run build && pnpm run test:core
@@ -20,6 +20,252 @@ This guide is the authoritative, reverse-chronological upgrade ledger for projec
 6. **Deliver an exact-value Human Handoff Checklist**: At the end of the upgrade, list every manual action required by the site owner using exact command names, migration filenames, and environment variable keys (never fabricate cloud IDs or secrets).
 
 ---
+
+## Commerce migration preflight
+
+**Recheck before migrating.** The old standalone script exited 0 without querying the database. Rerun with the checker from v1.5.0 or later before this migration. With no arguments it prints usage and exits nonzero. That only identifies the new interface.
+
+Use the plan from step 2 to stage `commerce/preflight.mjs`, its dependencies in `scripts/` and `media/`, the applicable migration directories and matching code. Preserve customizations and historical SQL. Leave the running service and version metadata unchanged. In the generated project copy’s root, run `pnpm install --frozen-lockfile`.
+
+Choose **one** read-only check there. Set `ORIGIN` to the bound site origin. Both origin and mode must match `starter_environment` exactly. Replace the example `test` or `live` with the recorded mode regardless of location. For Commerce alone use the command as shown. If Media shares the database, append `--media` to either command. Exclude the separate Owner ledger.
+
+**Identify the local database.** Check the site’s original `STARTER_COMMERCE_DB_ID`, `STARTER_COMMERCE_ORIGIN` and `STARTER_COMMERCE_MODE` privately. The stock Commerce preview uses `http://127.0.0.1:5173` (substitute the actual port) and `test`. The site marker stores `test` or `live` independently of the `cf` configuration mode. Never share secrets or preview state files. For a stock preview, look up only the `database` field in `.cloudflare/commerce-preview-<port>.json`.
+
+Stop local writers. From the project root, set `ORIGIN` and `MODE` to the expected site origin and Commerce mode. Run this in a POSIX shell with Node 24 (`cf` 1.0.0). It checks private temporary copies of each database and its `-wal` if present. If you used `--persist-to`, replace `$PWD/.cloudflare/state` with that state directory.
+
+```sh
+node --input-type=module -e '
+import { copyFileSync, lstatSync, mkdtempSync, readdirSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join, resolve } from "node:path"
+import { DatabaseSync } from "node:sqlite"
+const [origin, mode, state] = process.argv.slice(1)
+const dir = resolve(state, "v3/d1/miniflare-D1DatabaseObject")
+const scratch = mkdtempSync(join(tmpdir(), "d1-"))
+try {
+  if (!origin || !["test", "live"].includes(mode)) throw Error()
+  const matches = []
+  for (const name of readdirSync(dir)) {
+    if (!name.endsWith(".sqlite") || name === "metadata.sqlite") continue
+    const file = join(dir, name), copy = join(scratch, name)
+    if (lstatSync(file + "-journal", { throwIfNoEntry: false })) throw Error()
+    for (const suffix of ["", "-wal"]) {
+      const info = lstatSync(file + suffix, { throwIfNoEntry: false })
+      if (!info && suffix) continue
+      if (!info?.isFile()) throw Error()
+      copyFileSync(file + suffix, copy + suffix)
+    }
+    const db = new DatabaseSync(copy, { readOnly: true })
+    try {
+      if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type=? AND name=?").get("table", "starter_environment")) continue
+      const rows = db.prepare("SELECT origin, mode FROM starter_environment WHERE slot=1").all()
+      if (rows.length > 1) throw Error()
+      if (rows[0]?.origin === origin && rows[0].mode === mode) matches.push(file)
+    } finally { db.close() }
+  }
+  if (matches.length !== 1) throw Error()
+  console.log(matches[0])
+} catch {
+  console.error("Stop. Check the state directory, database ID, expected origin and mode.")
+  process.exitCode = 1
+} finally { rmSync(scratch, { recursive: true }) }
+' "$ORIGIN" "$MODE" "$PWD/.cloudflare/state"
+```
+
+Only a unique match prints a path. Set `SQLITE_FILE` to that absolute path. Never pick the first file or `metadata.sqlite`. If the marker is missing, another site appears or the match is ambiguous, stop and verify the database ID and state directory. For a confirmed target, correct only the mismatched flag (`--origin` includes scheme and port, no path or trailing slash, `--mode` matches the stored mode). Never edit the marker or initialize a database to make the check pass.
+
+```sh
+node commerce/preflight.mjs --local "$SQLITE_FILE" --origin "$ORIGIN" --mode test
+```
+
+**Remote** — Set `DB_ID` to the exact D1 UUID and `PROFILE` to the authorized Cloudflare profile. Record the [recovery point](#migrate-and-verify-commerce) before this check.
+
+```sh
+node commerce/preflight.mjs --remote "$DB_ID" --profile "$PROFILE" --origin "$ORIGIN" --mode live
+```
+
+- Require exit 0 and a report for the intended database, origin and mode. Check applied and pending files against `d1_migrations` and, with Media, `starter_media_migrations`. A passing check can still have pending SQL.
+- Stop on silence, failure or a mismatch. Check the path or UUID, profile and read permissions. Never initialize a missing target. Investigate schema or history gaps on a copy and reconcile conflicting migration numbers, duplicate owners or overlapping charges manually. Rerun after correction.
+
+### Migrate and verify Commerce
+
+Choose the upgrade path from the actual migration history and compatibility of your running code. Check any custom writers separately.
+
+- **Commerce through `0012` on compatible v1.3.0 or later sites** — You can keep compatible business traffic online during a low-traffic window. Run only one migration at a time on the database. Record a recovery point, run the targeted preflight, apply pending files in order per installed module, recheck, then deploy. Requests can wait or fail. Monitor latency and reconcile failed or uncertain writes. D1 can report [`overloaded`](https://developers.cloudflare.com/d1/platform/limits/) if its queue fills.
+- **Earlier histories** — Schedule a low-traffic window. Use the same safeguards and include the missing earlier migrations. At `0008`, apply `0009..0012` before `0013` and `0014`. After migrating a v1.1.4 site, email-link sign-in on the old service may briefly fail. Verify and switch promptly. If the old code cannot safely write to the changed schema, use [maintenance](#when-maintenance-is-necessary).
+
+**Record a recovery point first.** For an authorized remote D1, confirm the account, `DB_ID` and `PROFILE`. Check the storage version and save the returned bookmark privately with the database UUID, UTC time and deployed Worker version. The [Time Travel window](https://developers.cloudflare.com/d1/reference/time-travel/) is **7 days** on Workers Free and **30 days** on Workers Paid for `production` storage. This storage label is independent of Commerce `test` or `live`. A bookmark expires and provides no offline copy. Legacy `alpha` storage requires a verified [snapshot backup](https://developers.cloudflare.com/d1/reference/backups/) instead. Stop if recovery is unverified.
+
+```sh
+pnpm exec cf d1 get "$DB_ID" --fields version --profile "$PROFILE"
+```
+
+```sh
+pnpm exec cf d1 time-travel get-bookmark "$DB_ID" --profile "$PROFILE"
+```
+
+For a local database, pause local writers while taking a consistent file copy including the WAL. This local copy requirement does not impose an outage on remote D1. Verify the copy before migrating. Use the local D1 ID with `--local` and the original state root (including `--persist-to` if configured). The absolute SQLite path is for the checker. The migration tool takes an ID.
+
+#### Apply only pending migrations
+
+Run the [read-only check](#commerce-migration-preflight) against that exact target. If shared Media is detected without `--media`, expect a nonzero exit. Review the corrected command and append `--media` to the selected example before continuing. For a wrong origin or mode, check the site and correct that argument only. If a table or trigger is missing, compare `sqlite_schema` and recorded migrations with the verified schema on a copy. Resolve partial migrations before proceeding. If a custom migration occupies a shipped number, stop and reconcile it separately without renumbering applied files or editing history.
+
+These commands apply SQL to **remote D1**. Confirm the profile and UUID again before authorizing changes. Apply only the histories with pending files, Commerce first and shared Media second. For a local database substitute the local ID and replace `--profile "$PROFILE"` with `--local` plus any required state override. Never point a migration command at the SQLite path.
+
+```sh
+pnpm exec cf d1 migrations apply "$DB_ID" --dir commerce/migrations --table d1_migrations --profile "$PROFILE"
+```
+
+```sh
+pnpm exec cf d1 migrations apply "$DB_ID" --dir media/migrations --table starter_media_migrations --profile "$PROFILE"
+```
+
+After a forced interruption, wait about 10 seconds before checking. A migration may still commit. The exit code, one old read or elapsed time cannot authorize a retry. Confirm the original operation ended and no other migration is running. Reconcile the ledger and repeatedly compare migration histories with `sqlite_schema` until they are stable and consistent. If anything changes or remains uncertain, wait and investigate. Only after ruling out partial changes and passing preflight again, resume verified pending files with approval. Never paste SQL to replay it. Recheck for zero pending files and verify balances and file access before switching service and version metadata.
+
+#### When maintenance is necessary
+
+There is no universal D1 pause switch. If you need a write-free window, save the active version and recovery plan. Use this [deployment](https://developers.cloudflare.com/api/workers/deployments/methods/create/) only if `WORKER` already has a tested maintenance version (`MAINTENANCE_VERSION`, a version UUID) that makes no writes. First preview the request.
+
+```sh
+pnpm exec cf workers deployments create --worker "$WORKER" --profile "$PROFILE" \
+  --strategy percentage --versions "[{\"version_id\":\"$MAINTENANCE_VERSION\",\"percentage\":100}]" --dry-run
+```
+
+Only with explicit approval for this target and outage, remove `--dry-run` to activate that version. Confirm the 100% deployment with `pnpm exec cf workers deployments list --worker "$WORKER" --profile "$PROFILE"` and probe the site. This controls traffic to one Worker. Separately hold Queue consumers without losing messages, suspend scheduled jobs and other services, block direct writes and drain in-flight requests. Preserve payment webhook IDs and arrange durable delivery or provider retries and reconciliation before interrupting callbacks. Verify the logs and write activity for every source. If you cannot prove this window is quiet, stop. Resume traffic and jobs only with a compatible verified build, then reconcile delayed events and balances.
+
+#### Optional independent SQL backup
+
+The [D1 export API](https://developers.cloudflare.com/api/d1/methods/export/) makes D1 **unavailable for queries during export**. Schedule approved downtime and apply the maintenance safeguards above. Continuous polling is required or the export can cancel. Use Node 24 in a separate private shell with tracing disabled. Export the confirmed `ACCOUNT_ID`, `DB_ID`, an authorized `CLOUDFLARE_API_TOKEN` from a secret manager, and a new absolute `BACKUP_FILE` in a private directory outside the repository. Only after approval set `APPROVED_EXPORT_DB_ID` to that same UUID in the environment. Never share the token, signed URL or dump.
+
+```sh
+node --input-type=module -e '
+import { createWriteStream } from "node:fs"
+import { link, stat, unlink } from "node:fs/promises"
+import { isAbsolute } from "node:path"
+import { pipeline } from "node:stream/promises"
+import { setTimeout as wait } from "node:timers/promises"
+const { ACCOUNT_ID, DB_ID, CLOUDFLARE_API_TOKEN, BACKUP_FILE, APPROVED_EXPORT_DB_ID } = process.env
+try {
+  if (!/^[0-9a-f]{32}$/i.test(ACCOUNT_ID) || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(DB_ID) ||
+      !CLOUDFLARE_API_TOKEN || !isAbsolute(BACKUP_FILE) || APPROVED_EXPORT_DB_ID !== DB_ID) throw Error()
+  const url = "https://api.cloudflare.com/client/v4/accounts/" + ACCOUNT_ID + "/d1/database/" + DB_ID + "/export"
+  const signal = AbortSignal.timeout(900000)
+  const body = { output_format: "polling" }
+  for (;;) {
+    const response = await fetch(url, {
+      method: "POST", redirect: "error", signal, body: JSON.stringify(body),
+      headers: { Authorization: "Bearer " + CLOUDFLARE_API_TOKEN, "Content-Type": "application/json" }
+    })
+    if (!response.ok) throw Error()
+    const data = await response.json()
+    const job = data.result
+    if (!data.success || !job?.success) throw Error()
+    if (job.status === "active" && job.at_bookmark) {
+      body.current_bookmark = job.at_bookmark
+      await wait(1000, undefined, { signal })
+      continue
+    }
+    if (job.status !== "complete") throw Error()
+    const download = new URL(job.result.signed_url)
+    if (download.protocol !== "https:") throw Error()
+    const sql = await fetch(download, { redirect: "error", signal })
+    if (sql.status !== 200 || !sql.body) throw Error()
+    const part = BACKUP_FILE + ".part"
+    await pipeline(sql.body, createWriteStream(part, { flags: "wx", mode: 0o600 }), { signal })
+    if (!(await stat(part)).size) throw Error()
+    await link(part, BACKUP_FILE)
+    await unlink(part)
+    console.log("Downloaded. Verify an isolated restore before relying on this file.")
+    break
+  }
+} catch {
+  console.error("Export failed or timed out. Stop and inspect the private backup directory.")
+  process.exitCode = 1
+}
+'
+```
+
+The request times out after 15 minutes. Close the export shell before using a named profile again. Treat errors, timeouts and `.part` files as unverified. Use a fresh filename for each attempt. Restore the SQL to an empty disposable database in isolation. Require `PRAGMA integrity_check` to return `ok` and compare the site marker, histories, schema and ledger totals to the source. Protect the verified copy separately.
+
+#### Emergency restore only
+
+Restoring [overwrites D1 in place](https://developers.cloudflare.com/d1/reference/time-travel/#restore-a-database), cancels in-flight queries and discards writes after the bookmark. External payments and R2 objects do not roll back. First stop and drain every writer, preserve the current state and all later events, confirm the database, retention window, `BOOKMARK` and recovery build, and agree how to reconcile every later write. Preview only.
+
+```sh
+pnpm exec cf d1 time-travel restore "$DB_ID" --profile "$PROFILE" --bookmark "$BOOKMARK" --dry-run
+```
+
+Only after separate approval for the overwrite, remove `--dry-run` and confirm interactively. Save the returned undo bookmark. Recheck the schema, migration histories, payments, balances and files before reopening the site.
+
+## Upgrading database read paths
+
+Back up each database and check its migration history before updating the runtime. The plan lists new migration files for installed modules. A file already present on disk can still be pending in the database. Compare the two lists in a local copy first. If a custom migration occupies a shipped number or the balance view is customized, stop and reconcile the difference before applying anything. Preserve existing SQL files and recorded history. If `d1_migrations` ends at `0008`, apply `0009..0012` in order before the steps below. Base this decision on the installed modules and recorded history, regardless of the project version.
+
+| Installed module | Migration history | Pending steps for a project on Commerce 0012 or Media 0001 |
+| --- | --- | --- |
+| Commerce or credit packs | `d1_migrations` | Apply `commerce/migrations/0013_read_path_indexes.sql` followed by `commerce/migrations/0014_account_scoped_balance_view.sql`. The second file replaces only `starter_batch_balance`. |
+| Media | `starter_media_migrations` | Apply `media/migrations/0002_job_indexes.sql` after `0001_media_jobs.sql`. Use the Commerce database for customer jobs or the dedicated Owner database for Owner Studio. Keep `starter_owner_migrations` separate. |
+
+Merge the matching runtime and tests, keeping custom files intact. Run the installed module tests, verify that personal and team balances and file access are unchanged, and confirm that both applicable migration histories have no pending files. Sites without Media can skip its database step even if the template includes media files.
+
+---
+
+## v1.5.0
+
+Released 2026-12-22
+
+- **Action required**:
+  - Rerun the updated [Commerce migration preflight](#commerce-migration-preflight) before upgrading. The old standalone command did not query the database. Follow the [one-time migration steps](#migrate-and-verify-commerce) for your recorded history. Preserve any existing src/commerce/account-custom.tsx.
+  - For Commerce projects, update the account routes and types together. Create src/commerce/account-custom.tsx only if missing and preserve existing customizations.
+  - Update the admin layout, API client and shared table together to recheck access on navigation and idle tabs.
+  - Back up the database and apply pending migrations for the installed modules alongside their matching runtime and tests.
+- **Files that move together**:
+  - `commerce/preflight.mjs`
+  - `scripts/resources.mjs`
+  - `scripts/cloudflare.mjs`
+  - `src/commerce/account-custom.tsx`
+  - `src/commerce/account-custom.types.ts`
+  - `src/routes/account.tsx`
+  - `src/routes/account.index.tsx`
+  - `src/routes/account.profile.tsx`
+  - `src/routes/account.security.tsx`
+  - `src/routes/account.billing.tsx`
+  - `src/routes/admin/route.tsx`
+  - `src/admin/ui/api.ts`
+  - `src/components/patterns/DataTable.tsx`
+  - `tests/admin-dashboard.spec.ts`
+  - `tests/e2e-commerce/specs/admin-session.spec.ts`
+  - `commerce/migrations/0013_read_path_indexes.sql`
+  - `commerce/migrations/0014_account_scoped_balance_view.sql`
+  - `commerce/tests/`
+  - `src/commerce/admin-service.ts`
+  - `media/migrations/0002_job_indexes.sql`
+  - `src/media/service.ts`
+  - `tests/media/`
+  - `tests/resources.spec.ts`
+- **Manual handoff**:
+  - Prepare the matching scripts and SQL first. Follow the [migration and recovery steps](#migrate-and-verify-commerce) to record a recovery point, check the database, apply only pending files once per history and recheck before switching the service.
+  - Follow the [Commerce migration preflight](#commerce-migration-preflight) for the local file or remote UUID and profile. Supply the expected origin and mode and add --media only for shared Media history.
+  - Merge local route edits manually and move product-specific UI into account-custom.tsx where possible.
+  - Run pnpm run typecheck and pnpm run lint, then check account navigation and owner billing.
+  - Preserve local navigation and table customizations when merging.
+  - Check browser history, sign-out in a second tab and the access denied page with local test accounts.
+  - For Commerce, apply 0013 then 0014 in d1_migrations. Preserve previous SQL and verify balances for both personal and team accounts.
+  - For Media, apply 0002 after 0001 in starter_media_migrations in the database that holds the jobs. Keep the Owner history separate.
+  - Check for conflicting local migration numbers before applying anything. Verify the recorded histories and run the installed module tests.
+
+## v1.4.3
+
+Released 2026-12-22
+
+- **Action required**: Merge admin tables, dashboard and ticket refresh changes together. For Marketing, verify poster selection before updating a customized landing page. This patch adds no database migrations.
+- **Files that move together**:
+  - `src/components/patterns/DataTable.tsx`, `src/routes/admin/index.tsx`, `src/routes/admin/tickets.tsx`, `tests/admin-dashboard.spec.ts`
+  - With Commerce, `src/commerce/admin-service.ts`, `src/commerce/admin-operations.ts`, `commerce/tests/admin-platform.test.ts` and the matching payment test fixtures and specs.
+  - With Marketing, `src/blocks/hero.tsx` and `tests/marketing/navigation.spec.ts`.
+- **Manual handoff**:
+  - Review `pnpm upgrade:starter --target <project> --plan` and preserve custom artwork. Inspect the hero image’s `currentSrc` on mobile and desktop. If an old sample wins, point the hero only at your own assets. For a single JPEG remove `srcSet` and `sizes`.
+  - Run `pnpm test` and, for Commerce, `pnpm run test:e2e:commerce:mock`. Check pagination and retry behavior, ticket updates and the marketing poster before playback.
 
 ## v1.4.2
 
@@ -113,7 +359,7 @@ Released 2026-12-18
 
 - **Action required**:
   - Run route generation and typecheck to register all bilingual admin routes and enable the runtime config overlay
-  - Back up D1, apply new migrations 0009 through 0011 together with matching runtime code, and optionally enable redeem codes
+  - Back up D1 and follow the [Commerce migration preflight](#commerce-migration-preflight) before applying pending migrations 0009 through 0011 with matching runtime code. Redeem codes are optional.
   - Copy self-hosted font binaries byte-for-byte with cp and switch presets with pnpm design:use
   - Sync split auth and account routes, dual-source localized blog merge, baseline security headers, and bundle budget gates
 - **Files that move together**:
@@ -158,7 +404,7 @@ Released 2026-12-18
   - Run pnpm run typecheck so src/routeTree.gen.ts regenerates all 18 bilingual admin routes including settings, users, roles, permissions, redeem, posts, tickets, reviews, agents, audit, and updates.
   - Admin console localization supports English and Chinese via cookie and URL persistence with offline-ready zh-CN labels for all settings fields, groups, and connectivity tests.
   - External admin agents connect over Streamable HTTP MCP at /api/owner/agent/mcp using scoped API keys with capability ceiling enforcement, idempotency keys, approval queues, and human-only capability restrictions.
-  - Apply commerce/migrations/0009_admin_platform.sql, 0010_admin_agent_control_plane.sql, and 0011_redeem_and_invoices.sql against COMMERCE_DB after backup and node commerce/preflight.mjs before serving live traffic on the new code.
+  - The old standalone script did not query D1. Rerun the [current read-only check](#commerce-migration-preflight) against `COMMERCE_DB` before migrating. Apply `commerce/migrations/0009_admin_platform.sql`, `0010_admin_agent_control_plane.sql` and `0011_redeem_and_invoices.sql` only if pending, then recheck before switching traffic.
   - Never modify published historical migrations `0001` through `0011` or edit already applied migration files; append new migrations starting at `0012+`.
   - Enable redeem code redemption only when desired with COMMERCE_REDEEM_ENABLED=true (or STARTER_COMMERCE_REDEEM=true at build time), and set COMMERCE_COOKIE_PREFIX to customize session cookie names.
   - Customize white-label transactional emails with BRAND_NAME, BRAND_LOGO_URL (PNG or WebP only), and SUPPORT_EMAIL.
@@ -223,7 +469,7 @@ Released 2026-12-14
   - `src/commerce/billing.ts`, `commerce/migrations/0007_integrity_and_verification.sql`, `commerce/migrations/0008_consistency_and_hardening.sql`
   - `src/router.tsx`, `src/locale-paths.ts`, `src/seo.ts`, `src/analytics.ts`
 - **Manual handoff**:
-  - Commerce D1 migrations to apply against your bound D1 database after backup/preflight: `0007_integrity_and_verification.sql`, `0008_consistency_and_hardening.sql`.
+  - Back up the bound Commerce D1 database and run the [current read-only check](#commerce-migration-preflight). Apply `0007_integrity_and_verification.sql` and `0008_consistency_and_hardening.sql` only if pending, then recheck.
   - Verify `A7S_ADMIN_AUTH` owner account has `email_verified = 1`.
 
 ## v1.0.8 – v1.0.11

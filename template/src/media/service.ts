@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { Buffer } from 'node:buffer'
+import { notifyMediaReview } from '../admin/ops-notify'
 import { readAcceptanceQuote, verifyNextStage } from './acceptance'
 import {
   configuration,
@@ -29,8 +30,13 @@ import { contentDispositionForMime } from '../kernel/security-headers'
 import { MediaStore, type Job, type Work } from './store'
 
 const retryDelay = 20
+const pollDelays = [3, 5, 8, 12]
 const leaseMs = 150_000
 const timeoutMs = 35 * 60_000
+function backoff(attempt: number, hint: string | undefined, now: number) {
+  const seconds = !hint ? 0 : /^\d+$/.test(hint) ? Number(hint) : Math.ceil((Date.parse(hint) - now) / 1000)
+  return Math.min(300, Math.max(retryDelay * 2 ** Math.min(attempt, 4), seconds || 0))
+}
 const maxStorageRetries = 3
 const terminal = (status: Job['status']) => ['succeeded', 'failed', 'canceled'].includes(status)
 const format = (asset: MediaAsset, key: string) => fileFormat(asset, key) ?? mediaAssets[asset]
@@ -42,17 +48,19 @@ export async function sweepCommerceFilePurges(
   limit = 50,
 ): Promise<number> {
   if (!db || !bucket) return 0
-  // I6: Proactively sweep any personal-space media job owned by a deleted user that still
-  // carries R2 references or staged/pending keys (strictly isolating team workspaces).
+  // Start with deletion records. Older tombstones are also reachable by the
+  // unique login_hash index. personal_user references starter_users(id).
   try {
     const stray = await db.prepare(
       `SELECT j.id, j.task_id AS taskId, j.account_id AS accountId, j.details
-         FROM starter_media_jobs j
-         JOIN starter_accounts a ON a.id = j.account_id
-         LEFT JOIN starter_users u ON u.id = a.personal_user
-         LEFT JOIN starter_user_status st ON st.user_id = a.personal_user
+         FROM (
+           SELECT user_id FROM starter_user_status WHERE deleted_at IS NOT NULL
+           UNION
+           SELECT id FROM starter_users WHERE login_hash GLOB 'deleted:*'
+         ) deleted
+         CROSS JOIN starter_accounts a ON a.personal_user = deleted.user_id
+         CROSS JOIN starter_media_jobs j ON j.account_id = a.id
         WHERE a.kind = 'personal'
-          AND (st.deleted_at IS NOT NULL OR u.id IS NULL OR u.login_hash LIKE 'deleted:%')
           AND (
             json_type(j.details, '$.files') = 'object'
             OR json_type(j.details, '$.source') = 'object'
@@ -125,11 +133,13 @@ export class MediaService {
   readonly config
   readonly rateLimitEnv: MediaEnv
   private providers: Providers
+  private fetcher: typeof fetch
   private db: D1
 
   constructor(env: MediaEnv, commerce: Commerce, installed: (kind: string) => boolean,
     fetcher: typeof fetch = fetch, now: () => number = Date.now, providerOptions?: ProvidersOptions) {
     this.env = env
+    this.fetcher = fetcher
     this.commerce = commerce
     this.now = now
     this.config = configuration(env, commerce, installed, providerOptions)
@@ -174,7 +184,45 @@ export class MediaService {
     })) : []
     return { taskId: job.taskId, taskKey: job.taskKey, mode: 'live', kind: job.details.input.kind,
       status: job.status, completedSteps: job.details.step, totalSteps: job.details.total, units: job.units,
-      assets, issue: job.details.issue }
+      assets, issue: job.details.issue, creditState: job.details.compensation ? 'spent' : job.details.creditState }
+  }
+
+  private isSubmitter(job: Job, account: AccountContext) {
+    return account.permission !== 'read' && !account.readOnlyViewAs && object(account)?.source !== 'view_as' &&
+      job.accountId === account.accountId && job.details.account?.accountId === account.accountId &&
+      job.details.account.userId === account.userId
+  }
+
+  private teamReviewGuard(job: Job, account: AccountContext) {
+    if (account.kind !== 'team' || job.status !== 'needs_review' || !job.taskId ||
+        !this.commerce.teamReviewGuard) return
+    const original = job.details.account
+    if (!original || original.accountId !== job.accountId || account.accountId !== job.accountId ||
+        job.details.final || job.details.compensation || job.details.issue === 'spent_deliverable_missing') {
+      return { condition: '0', values: [] }
+    }
+    return this.commerce.teamReviewGuard(account, {
+      taskId: job.taskId, taskKey: job.taskKey, inputHash: job.inputHash, units: job.units, actor: original.userId,
+    })
+  }
+
+  async accountView(job: Job, base: string, account: AccountContext): Promise<MediaView> {
+    const view = this.view(job, base)
+    view.canCancel = Boolean(job.taskId && this.isSubmitter(job, account) && !job.details.final &&
+      !job.details.compensation && job.details.issue !== 'spent_deliverable_missing' &&
+      ['queued', 'processing', 'needs_review'].includes(job.status))
+    if (job.status === 'needs_review' && job.taskId && !job.details.compensation) {
+      const owner = await this.commerce.taskOwner(this.db, job.taskId, account)
+      if (owner && owner.accountId === job.accountId) view.creditState = owner.state
+      view.canCancel = view.canCancel && Boolean(owner?.authorized && !owner.accountDeleted && view.creditState === 'held')
+      const guard = this.teamReviewGuard(job, account)
+      if (guard) {
+        view.canCancel = view.creditState === 'held' && !owner?.accountDeleted &&
+          Boolean(await this.db.prepare('SELECT 1 WHERE ' + guard.condition).bind(...guard.values).first())
+        if (view.canCancel && !this.isSubmitter(job, account)) view.teamReview = true
+      }
+    }
+    return view
   }
 
   async submit(context: AccountContext, body: unknown) {
@@ -239,19 +287,44 @@ export class MediaService {
     return job
   }
 
-  async cancel(job: Job) {
+  async cancel(job: Job, account: AccountContext) {
     for (let attempt = 0; attempt < 3; attempt++) {
-      if (terminal(job.status) || job.status === 'settling' || job.status === 'releasing' ||
-          (job.status === 'needs_review' && Boolean(job.details.compensation))) return job
+      if (terminal(job.status) || job.status === 'settling' || job.status === 'releasing') return job
+      const review = this.teamReviewGuard(job, account)
+      if (!review && !this.isSubmitter(job, account)) throw new MediaError('forbidden', 403)
+      if (job.details.compensation || job.details.issue === 'spent_deliverable_missing') {
+        throw new MediaError('task_not_cancelable', 409)
+      }
+      if (job.taskId) {
+        const owner = await this.commerce.taskOwner(this.db, job.taskId, account)
+        if (!owner || (!review && !owner.authorized) || owner.accountDeleted || owner.accountId !== job.accountId ||
+            !await this.commerce.canReadTask(this.db, job.taskId, account)) throw new MediaError('forbidden', 403)
+        if (owner.state !== 'held') throw new MediaError('task_not_cancelable', 409)
+      }
+      // Claim the release in the same revision change that closes the callback path.
+      const immediate = job.status === 'needs_review' || job.details.reviewNotified
       const updated = await this.store.update(job, {
-        status: job.taskId ? 'releasing' : 'reserving', nextAt: this.now(),
+        status: job.taskId ? 'releasing' : 'reserving', nextAt: this.now() + (immediate ? leaseMs : 0),
         details: { ...job.details, final: 'canceled', issue: undefined },
-      })
+      }, review)
       if (updated) {
+        if (updated.taskId && immediate) {
+          try {
+            await this.complete(updated, updated.taskId)
+          } catch {
+            // A lost acknowledgement can leave the ledger already released. Recover by
+            // reading the same reservation on the queue, never issuing a credit grant.
+            const recovery = await this.store.update(updated, { nextAt: this.now() })
+            if (recovery?.taskId) await this.enqueue(recovery.taskId)
+          }
+          return (await this.store.get(updated.id)) ?? updated
+        }
         if (updated.taskId) await this.enqueue(updated.taskId)
         return updated
       }
-      job = (await this.store.get(job.id)) ?? job
+      const latest = await this.store.get(job.id)
+      if (review && latest?.revision === job.revision) throw new MediaError('forbidden', 403)
+      job = latest ?? job
     }
     throw new MediaError('task_busy', 409)
   }
@@ -300,14 +373,34 @@ export class MediaService {
     if (!this.config.accountReady || !await ownerEnvironment(this.env)) return false
     const job = await this.store.get(jobId)
     const stage = job?.details.stage
-    if (!job?.taskId || !stage || stage.callback !== token ||
+    if (!job?.taskId || !stage?.callback || stage.callback !== token || job.details.compensation || job.details.final ||
         (job.status !== 'processing' && job.status !== 'needs_review')) return false
     if (!providerId(candidate) || (stage.providerId && stage.providerId !== candidate)) return false
     // The callback is a recovery hint. Poll the authenticated provider endpoint
     // before accepting status, files, or billing as confirmed.
-    if (job.status === 'processing' && stage.providerId === candidate) return true
+    if (job.status === 'processing' && stage.state === 'sending') {
+      // The authenticated submission response has priority over any hint received in flight.
+      if (stage.earlyHint) return stage.earlyHint === candidate
+      const saved = await this.store.update(job, {
+        details: { ...job.details, stage: { ...stage, earlyHint: candidate } },
+      })
+      if (saved) return true
+      const latest = await this.store.get(job.id)
+      return latest?.details.stage?.earlyHint === candidate || latest?.details.stage?.providerId === candidate
+    }
+    if (job.status === 'processing') {
+      if (stage.state !== 'polling' || stage.providerId !== candidate) return false
+      const now = this.now()
+      if (stage.pollingLease || job.details.issue === 'poll_throttled' || job.nextAt - now > retryDelay * 1000) return true
+      const wake = await this.store.update(job, { nextAt: now,
+        details: { ...job.details, stage: { ...stage, pollingLease: true } } })
+      if (wake?.taskId) await this.enqueue(wake.taskId)
+      return true
+    }
+    if (stage.earlyHint && stage.earlyHint !== candidate) return false
     const updated = await this.store.update(job, { status: 'processing', nextAt: this.now(),
-      details: { ...job.details, issue: undefined, stage: { ...stage, state: 'polling', providerId: candidate } } })
+      details: { ...job.details, issue: undefined, throttles: undefined,
+        stage: { ...stage, state: 'polling', providerId: candidate, pollingLease: true } } })
     if (updated?.taskId) await this.enqueue(updated.taskId)
     return updated !== null
   }
@@ -354,6 +447,9 @@ export class MediaService {
     if (!job || job.nextAt > this.now() || terminal(job.status) || job.status === 'needs_review') return
     const claimed = await this.store.update(job, {
       status: job.status === 'queued' ? 'processing' : job.status, nextAt: this.now() + leaseMs,
+      ...(job.details.stage?.state === 'polling' ? {
+        details: { ...job.details, stage: { ...job.details.stage, pollingLease: true } },
+      } : {}),
     })
     if (!claimed) return
     if (claimed.status === 'settling' || claimed.status === 'releasing') {
@@ -387,7 +483,15 @@ export class MediaService {
         const result = await this.providers.poll(claimed.details, name, stage.providerId)
         if (result) await this.saveResult(claimed, name, result.bytes, result.cost, result.currency, updated => { current = updated })
         else if (this.now() - stage.since > timeoutMs) await this.review(claimed, 'provider_still_running')
-        else await this.schedule(claimed, claimed.details, retryDelay)
+        else {
+          const polls = (stage.polls ?? 0) + 1
+          await this.schedule(claimed, { ...claimed.details, issue: undefined, throttles: undefined,
+            stage: { ...stage, polls } }, pollDelays[polls] ?? retryDelay)
+        }
+        return
+      }
+      if (claimed.details.issue === 'upstream_busy' && this.now() - claimed.createdAt >= timeoutMs) {
+        await this.fail(claimed, 'upstream_busy')
         return
       }
       if (await this.blockIfOverBudget(claimed, name)) return
@@ -438,8 +542,12 @@ export class MediaService {
       }
       const id = await this.providers.submit(sent.details, name, key,
         `/api/media-hooks/${sent.id}/${sent.details.stage!.callback}`)
-      await this.schedule(sent, { ...sent.details,
-        stage: { ...sent.details.stage!, state: 'polling', providerId: id } }, retryDelay)
+      const polling: Work = { ...sent.details, issue: undefined, throttles: undefined,
+        stage: { ...sent.details.stage!, state: 'polling', providerId: id } }
+      if (!await this.schedule(sent, polling, pollDelays[0])) {
+        const raced = await this.earlySubmissionHint(sent)
+        if (raced) await this.schedule(raced, polling, raced.details.stage?.earlyHint === id ? 0 : pollDelays[0])
+      }
     } catch (error) {
       if (!(error instanceof ProviderError)) {
         await this.handleStorageFailure(current, error)
@@ -447,7 +555,22 @@ export class MediaService {
       }
       if (error.outcome === 'unknown') await this.review(current, 'submission_unconfirmed')
       else if (error.outcome === 'failed') await this.fail(current, error.issue)
-      else if (this.now() - (current.details.stage?.since ?? current.createdAt) <= timeoutMs) {
+      else if (error.issue === 'upstream_busy' && current.details.stage?.state === 'sending') {
+        const now = this.now()
+        const remaining = timeoutMs - (now - current.createdAt)
+        if (remaining <= 0) await this.fail(current, error.issue)
+        else {
+          const attempts = current.details.throttles ?? 0
+          const delay = Math.min(backoff(attempts, error.retryAfter, now), Math.ceil(remaining / 1000))
+          await this.schedule(current, { ...current.details, stage: undefined, issue: error.issue, throttles: attempts + 1 }, delay)
+        }
+      } else if (error.issue === 'poll_throttled' && current.details.stage?.state === 'polling') {
+        const now = this.now()
+        const attempts = current.details.throttles ?? 0
+        if (now - current.details.stage.since >= timeoutMs) await this.review(current, 'provider_status_unconfirmed')
+        else await this.schedule(current, { ...current.details, issue: error.issue, throttles: attempts + 1 },
+          backoff(attempts, error.retryAfter, now))
+      } else if (this.now() - (current.details.stage?.since ?? current.createdAt) <= timeoutMs) {
         await this.schedule(current, current.details, retryDelay)
       } else if (error.issue === 'result_expired') await this.fail(current, error.issue)
       else if (current.details.stage) await this.review(current, 'provider_status_unconfirmed')
@@ -598,11 +721,7 @@ export class MediaService {
           recordedAt: this.now(),
         }
         await this.recordSpentMissingAudit(job, taskId, check.missingAssets)
-        await this.store.update(job, {
-          status: 'needs_review',
-          nextAt: this.now() + 300_000,
-          details: { ...job.details, issue: 'spent_deliverable_missing', compensation },
-        })
+        await this.review({ ...job, details: { ...job.details, compensation } }, 'spent_deliverable_missing')
         return
       }
 
@@ -673,7 +792,8 @@ export class MediaService {
     }
     const updated = await this.store.update(job, {
       status: success ? 'succeeded' : job.details.final ?? 'failed',
-      details: this.finished(job.details, issue, files, unused),
+      details: { ...this.finished(job.details, issue, files, unused),
+        creditState: rawState === 'account_deleted' ? undefined : rawState },
     })
     if (!updated) return
     if (unused.length) {
@@ -712,12 +832,31 @@ export class MediaService {
     if (updated?.taskId) await this.enqueue(updated.taskId)
   }
 
+  private async earlySubmissionHint(job: Job) {
+    const latest = await this.store.get(job.id)
+    const stage = latest?.details.stage
+    return latest?.status === 'processing' && !latest.details.final && stage?.state === 'sending' &&
+      stage.callback === job.details.stage?.callback && stage.earlyHint ? latest : null
+  }
+
   private async review(job: Job, issue: string) {
-    await this.store.update(job, { status: 'needs_review', nextAt: this.now() + 300_000,
-      details: { ...job.details, issue } })
+    const updated = await this.store.update(job, { status: 'needs_review', nextAt: this.now() + 300_000,
+      details: { ...job.details, issue, reviewNotified: true } })
+    if (updated?.taskId && !job.details.reviewNotified) {
+      await notifyMediaReview(this.env, updated.taskId, issue, this.fetcher).catch(() => {})
+    }
+    if (!updated && issue === 'submission_unconfirmed') {
+      const raced = await this.earlySubmissionHint(job)
+      const stage = raced?.details.stage
+      if (raced && stage?.earlyHint) await this.schedule(raced, { ...raced.details, issue: undefined, throttles: undefined,
+        stage: { ...stage, state: 'polling', providerId: stage.earlyHint } }, 0)
+    }
   }
 
   private async schedule(job: Job, details: Work, delay: number) {
+    if (details.stage?.state === 'polling') {
+      details = { ...details, stage: { ...details.stage, pollingLease: delay === 0 } }
+    }
     const updated = await this.store.update(job, { details, nextAt: this.now() + delay * 1000 })
     if (updated?.taskId) await this.enqueue(updated.taskId, delay)
     return updated
@@ -728,7 +867,7 @@ export class MediaService {
     const updated = await this.store.update(job, {
       status: step === details.total ? 'settling' : 'processing',
       nextAt: this.now(),
-      details: { ...details, step, stage: undefined, issue: undefined, storageFailures: undefined },
+      details: { ...details, step, stage: undefined, issue: undefined, throttles: undefined, storageFailures: undefined },
     })
     if (updated?.taskId) await this.enqueue(updated.taskId)
     return updated

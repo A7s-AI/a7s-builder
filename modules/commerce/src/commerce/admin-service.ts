@@ -444,41 +444,47 @@ export async function getAdminFunnel(
     !input.localOnly && Object.keys(activeFilters).length === 0
       ? readReport(env, days, fetchImpl, new Date(nowEpoch * 1000)).catch(() => ({ status: 'unavailable' as const }))
       : Promise.resolve({ status: 'filtered' as const }),
+    // One attribution per user. EXISTS keeps each count on the filtered signup
+    // cohort even when a buyer has many checkouts or renewals.
     db
-      .prepare(`SELECT COUNT(DISTINCT a.user_id) AS cnt FROM starter_user_attributions a WHERE ${attrWhere}`)
+      .prepare(`SELECT COUNT(a.user_id) AS cnt FROM starter_user_attributions a WHERE ${attrWhere}`)
       .bind(...attrParams)
       .first<{ cnt: number }>(),
     // Step 4: initiated real checkout (strictly excluding admin/redeem providers).
     db
       .prepare(
-        `SELECT COUNT(DISTINCT a.user_id) AS cnt
+        `SELECT COUNT(a.user_id) AS cnt
            FROM starter_user_attributions a
-           JOIN starter_orders o ON o.buyer_id = a.user_id
           WHERE ${attrWhere}
-            AND o.environment = ?
-            AND o.provider NOT IN ('admin', 'redeem', 'bonus')`,
+            AND EXISTS (
+              SELECT 1 FROM starter_orders o
+               WHERE o.buyer_id = a.user_id AND o.environment = ?
+                 AND o.provider NOT IN ('admin', 'redeem', 'bonus')
+            )`,
       )
       .bind(...attrParams, environment)
       .first<{ cnt: number }>(),
     // Step 5: completed first real payment (cohort semantic: excluding admin/redeem; paid conversion still counts once settled).
     db
       .prepare(
-        `SELECT COUNT(DISTINCT a.user_id) AS cnt
+        `SELECT COUNT(a.user_id) AS cnt
            FROM starter_user_attributions a
-           JOIN starter_orders o ON o.buyer_id = a.user_id
-           JOIN starter_charges c ON c.order_id = o.id
           WHERE ${attrWhere}
-            AND o.environment = ?
-            AND o.provider NOT IN ('admin', 'redeem', 'bonus')
-            AND c.provider NOT IN ('admin', 'redeem', 'bonus')
-            AND c.minor_amount > 0`,
+            AND EXISTS (
+              SELECT 1 FROM starter_orders o
+              JOIN starter_charges c ON c.order_id = o.id
+               WHERE o.buyer_id = a.user_id AND o.environment = ?
+                 AND o.provider NOT IN ('admin', 'redeem', 'bonus')
+                 AND c.provider NOT IN ('admin', 'redeem', 'bonus')
+                 AND c.minor_amount > 0
+            )`,
       )
       .bind(...attrParams, environment)
       .first<{ cnt: number }>(),
     // Step 3: activated users (at least one product task or tracked business event).
     db
       .prepare(
-        `SELECT COUNT(DISTINCT a.user_id) AS cnt
+        `SELECT COUNT(a.user_id) AS cnt
            FROM starter_user_attributions a
           WHERE ${attrWhere}
             AND (
@@ -862,7 +868,7 @@ export async function getOpsHealthSummary(
   }
 }
 
-// ── 2. Users Directory (Zero N+1 Single GROUP BY) & 360° Detail ──────────────
+// ── 2. Users Directory & 360° Detail ──────────────
 
 /**
  * Escapes SQL LIKE wildcard metacharacters (\, %, _) in user-supplied search terms.
@@ -945,44 +951,60 @@ export async function listAdminUsers(
 
   const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
 
+  // These are all one-to-one joins. Only load preferences, status and personal
+  // accounts before pagination if the filters need them.
+  const details = `LEFT JOIN starter_accounts a ON a.personal_user = u.id
+           LEFT JOIN starter_preferences p ON p.user_id = u.id`
+  const status = 'LEFT JOIN starter_user_status st ON st.user_id = u.id'
+  const attribution = 'LEFT JOIN starter_user_attributions attr ON attr.user_id = u.id'
+  const users = `FROM starter_users u
+           ${search && !search.includes('@') ? details : ''}
+           ${input.status && input.status !== 'all' ? status : ''}`
+  const order = 'ORDER BY COALESCE(created_at, 0) DESC, u.id DESC'
+  const columns = 'u.id, u.email_verified, u.login_hash, attr.utm_source, attr.country, attr.locale, attr.created_at'
+  const directory = `SELECT ${columns} ${users} ${attribution}`
+
+  // Positive dates sort before missing, zero and negative dates. For the first
+  // page, fill any remaining slots from that second group. LIMIT 0 skips it
+  // entirely on a full page. Keep deep offsets on a single ordered query.
+  const recentFirst = !where && offset === 0
+  const pageQuery = recentFirst
+    ? `WITH recent AS (
+         SELECT ${columns}
+           FROM starter_user_attributions attr
+           CROSS JOIN starter_users u ON u.id = attr.user_id
+          WHERE attr.created_at > 0
+          ORDER BY attr.created_at DESC, u.id DESC
+          LIMIT ?
+       )
+       SELECT * FROM recent
+       UNION ALL
+       SELECT * FROM (
+         ${directory} WHERE attr.created_at IS NULL OR attr.created_at <= 0
+         ${order}
+         LIMIT ? - (SELECT COUNT(*) FROM recent)
+       )`
+    : `${directory} ${where} ${order} LIMIT ? OFFSET ?`
+  const pageParams = recentFirst ? [pageSize, pageSize] : [...params, pageSize, offset]
+
   const [countRow, rowsRes] = await Promise.all([
     db
-      .prepare(
-        `SELECT COUNT(DISTINCT u.id) AS total
-           FROM starter_users u
-           LEFT JOIN starter_accounts a ON a.personal_user = u.id
-           LEFT JOIN starter_preferences p ON p.user_id = u.id
-           LEFT JOIN starter_user_status st ON st.user_id = u.id
-           LEFT JOIN starter_user_attributions attr ON attr.user_id = u.id
-           ${where}`,
-      )
+      .prepare(`SELECT COUNT(u.id) AS total ${users} ${input.utmSource !== undefined ? attribution : ''} ${where}`)
       .bind(...params)
       .first<{ total: number }>(),
-    // Single aggregated CTE query — strictly zero N+1 balance lookups.
     db
       .prepare(
-        `WITH account_balances AS (
-           SELECT b.account_id, COALESCE(SUM(b.available), 0) AS balance
-             FROM starter_batch_balance b
-             JOIN starter_charges c ON c.id = b.id
-             JOIN starter_orders o ON o.id = c.order_id
-            WHERE o.environment = ? AND ${AVAILABLE_CREDIT_BATCH_PREDICATES}
-            GROUP BY b.account_id
-         ),
-         user_roles AS (
-           SELECT ur.user_id, GROUP_CONCAT(r.code, ',') AS roles_csv
-             FROM starter_admin_user_roles ur
-             JOIN starter_admin_roles r ON r.id = ur.role_id AND r.status = 'active'
-            GROUP BY ur.user_id
-         ),
+        `WITH page AS (${pageQuery}),
          user_spend AS (
            SELECT o.buyer_id AS user_id,
-                  COUNT(DISTINCT CASE WHEN c.refunded = 0 AND c.minor_amount > 0 AND c.provider NOT IN ('admin', 'redeem', 'bonus') THEN o.id END) AS paid_orders,
-                  COALESCE(SUM(CASE WHEN c.refunded = 0 AND c.minor_amount > 0 AND c.provider NOT IN ('admin', 'redeem', 'bonus') THEN c.minor_amount ELSE 0 END), 0) AS paid_minor,
-                  MAX(CASE WHEN c.refunded = 0 AND c.minor_amount > 0 AND c.provider NOT IN ('admin', 'redeem', 'bonus') THEN c.currency END) AS paid_currency
-             FROM starter_orders o
-             LEFT JOIN starter_charges c ON c.order_id = o.id
-            WHERE o.environment = ?
+                  COUNT(DISTINCT o.id) AS paid_orders,
+                  SUM(c.minor_amount) AS paid_minor,
+                  MAX(c.currency) AS paid_currency
+             FROM page
+             CROSS JOIN starter_orders o ON o.buyer_id = page.id
+             CROSS JOIN starter_charges c ON c.order_id = o.id
+            WHERE o.environment = ? AND c.refunded = 0 AND c.minor_amount > 0
+              AND c.provider NOT IN ('admin', 'redeem', 'bonus')
             GROUP BY o.buyer_id
          )
          SELECT u.id AS userId,
@@ -996,28 +1018,31 @@ export async function listAdminUsers(
                 st.banned_until AS bannedUntil,
                 st.ban_reason AS banReason,
                 st.deleted_at AS deletedAt,
-                COALESCE(ab.balance, 0) AS balance,
+                COALESCE((
+                  SELECT SUM(b.available)
+                    FROM starter_batch_balance b
+                    JOIN starter_charges c ON c.id = b.id
+                    JOIN starter_orders o ON o.id = c.order_id
+                   WHERE b.account_id = a.id AND o.environment = ? AND ${AVAILABLE_CREDIT_BATCH_PREDICATES}
+                ), 0) AS balance,
                 COALESCE(us.paid_orders, 0) AS paidOrders,
                 COALESCE(us.paid_minor, 0) AS paidMinor,
                 COALESCE(us.paid_currency, 'USD') AS paidCurrency,
-                ur.roles_csv AS rolesCsv,
-                attr.utm_source AS utmSource,
-                attr.country AS country,
-                attr.locale AS locale,
-                attr.created_at AS createdAt
-           FROM starter_users u
-           LEFT JOIN starter_accounts a ON a.personal_user = u.id
-           LEFT JOIN starter_preferences p ON p.user_id = u.id
-           LEFT JOIN starter_user_status st ON st.user_id = u.id
-           LEFT JOIN starter_user_attributions attr ON attr.user_id = u.id
-           LEFT JOIN account_balances ab ON ab.account_id = a.id
-           LEFT JOIN user_roles ur ON ur.user_id = u.id
+                (SELECT GROUP_CONCAT(r.code, ',')
+                   FROM starter_admin_user_roles ur
+                   JOIN starter_admin_roles r ON r.id = ur.role_id AND r.status = 'active'
+                  WHERE ur.user_id = u.id) AS rolesCsv,
+                u.utm_source AS utmSource,
+                u.country,
+                u.locale,
+                u.created_at AS createdAt
+           FROM page u
+           ${details}
+           ${status}
            LEFT JOIN user_spend us ON us.user_id = u.id
-           ${where}
-          ORDER BY COALESCE(attr.created_at, 0) DESC, u.id DESC
-          LIMIT ? OFFSET ?`,
+          ${order}`,
       )
-      .bind(environment, environment, ...params, pageSize, offset)
+      .bind(...pageParams, environment, environment)
       .all<{
         userId: string
         accountId: string | null

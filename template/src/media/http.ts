@@ -42,20 +42,29 @@ export async function mediaHttp(request: Request, service: MediaService | null,
     }
     if (path === '/usage' && request.method === 'GET') return respond(await service.usage(account))
     if (path === '/tasks' && request.method === 'POST') {
-      return respond(service.view(await service.submit(account, await read(request)), base), 202)
+      return respond(await service.accountView(await service.submit(account, await read(request)), base, account), 202)
     }
     if (path === '/tasks' && request.method === 'GET') {
       const key = url.searchParams.get('taskKey')
-      if (key !== null) return respond(service.view(await service.find(account, { taskKey: key }), base))
-      const tasks = await service.store.history(account.accountId)
-      return respond({ tasks: tasks.map(job => service.view(job, base)), scope })
+      if (key !== null) return respond(await service.accountView(await service.find(account, { taskKey: key }), base, account))
+      const recent = await service.store.history(account.accountId)
+      const tasks = await Promise.all(recent.map(job => service.accountView(job, base, account)))
+      if (!external && recent.length === 30 && account.kind === 'team' && account.role === 'owner' &&
+          !account.readOnlyViewAs && account.permission !== 'read') {
+        const seen = new Set(recent.map(job => job.id))
+        const older = (await service.store.heldTeamReviews(account.accountId)).filter(job => !seen.has(job.id))
+        const reviews = await Promise.all(older.map(job => service.accountView(job, base, account)))
+        // Recheck every candidate against current membership before exposing an older task.
+        tasks.unshift(...reviews.filter(view => view.canCancel))
+      }
+      return respond({ tasks, scope })
     }
     const task = /^\/tasks\/([A-Za-z0-9_-]+)(?:\/(cancel|assets\/([a-z]+)))?$/.exec(path)
     if (task) {
       const [, taskId, action, asset] = task
       const job = await service.find(account, { taskId })
-      if (!action && request.method === 'GET') return respond(service.view(job, base))
-      if (action === 'cancel' && request.method === 'POST') return respond(service.view(await service.cancel(job), base), 202)
+      if (!action && request.method === 'GET') return respond(await service.accountView(job, base, account))
+      if (action === 'cancel' && request.method === 'POST') return respond(service.view(await service.cancel(job, account), base), 202)
       if (asset && (request.method === 'GET' || request.method === 'HEAD')) return await service.asset(job, asset, request, account)
     }
     throw new MediaError('not_found', 404)
@@ -105,11 +114,15 @@ export function liveTools(service: MediaService, user: AccountContext) {
       try {
         if (user.permission === 'read' && (name === submit || name === cancel)) throw new MediaError('forbidden', 403)
         if (name === submit) return { value: service.view(await service.submit(user, arguments_), restBase) }
-        if (name === lookup) return { value: service.view(await service.find(user, arguments_), restBase) }
+        if (name === lookup) {
+          const job = await service.find(user, arguments_)
+          return { value: user.kind === 'team' && job.status === 'needs_review'
+            ? await service.accountView(job, restBase, user) : service.view(job, restBase) }
+        }
         if (name === usage) return { value: await service.usage(user) }
         if (name === cancel) {
           const job = await service.find(user, arguments_)
-          return { value: service.view(await service.cancel(job), restBase) }
+          return { value: service.view(await service.cancel(job, user), restBase) }
         }
         return { value: { error: 'unknown_tool' }, error: true }
       } catch (error) { return { value: { error: safeIssue(error).code }, error: true } }

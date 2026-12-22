@@ -115,3 +115,29 @@ test('a shallow plan fetches just the verified release, preserves refs and leave
   assert.deepEqual((await plan(shallow)).needsAgentMerge, ['custom.ts', 'shared.ts'])
   assert.equal(requests.length, 0, 'no network for an unpublished version')
 })
+
+test('a built route tree is left in place and even a one-byte edit requires review', async t => {
+  const target = mkdtempSync(join(tmpdir(), 'generated-tree-'))
+  t.after(() => rmSync(target, { recursive: true, force: true }))
+  exec(process.execPath, ['scripts/create.mjs', '--target', target, '--modules', 'image'])
+  const file = 'src/routeTree.gen.ts'
+  const path = join(target, file)
+  const built = readFileSync(path, 'utf8') + `
+import type { getRouter } from './router.tsx'
+import type { createStart } from '@tanstack/react-start'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+  }
+}
+`
+  for (const contents of [built, built.replace('ssr: true', 'ssr: True'), built + '// keep my edit\n']) {
+    writeFileSync(path, contents)
+    const plan = await planStarterUpgrade({ target })
+    assert.equal(readFileSync(path, 'utf8'), contents)
+    assert.ok(!plan.autoUpgrade.includes(file) && !plan.newFiles.includes(file))
+    assert.equal(plan.needsAgentMerge.includes(file), contents !== built)
+    assert.equal(plan.notes.some(note => note.includes(file) && note.includes('pnpm typecheck')), contents === built)
+  }
+})

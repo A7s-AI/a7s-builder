@@ -26,7 +26,7 @@ The scanner checks and exits with code `1` on any `HIGH` finding:
 - Toolchain drift away from the pinned official `cf` CLI in `package.json`.
 - High-confidence secret tokens in tracked source files (`sk_live_*`, `whsec_*`, private keys, cloud access keys, bearer secrets).
 - Server-only `a7s_sk_*` credentials misplaced into browser-shipped `src/` files or `site.config.json`.
-- Accidental edits to immutable numbered Commerce SQL migrations (`commerce/migrations/0001..0012`).
+- Accidental edits to immutable numbered Commerce SQL migrations (`commerce/migrations/0001..0014`).
 - Missing `.gitignore` entries for `.dev.vars`, `.env*`, and `*.secrets.json`.
 - Symbolic links inside the project tree (breaks cross-platform Windows builds).
 

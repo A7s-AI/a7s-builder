@@ -15,7 +15,7 @@ Use this semantic checklist alongside `scripts/scan.mjs` whenever reviewing feat
 
 ## 3. D1 SQL, Commerce Ledger & Private R2 Storage
 - [ ] Every D1 SQL query uses `.bind(...)` parameter placeholders; zero string interpolation of user input into SQL.
-- [ ] Historical Commerce migrations (`commerce/migrations/0001..0012`) remain untouched; custom business tables live under `app_*` with separate migrations.
+- [ ] Historical Commerce migrations (`commerce/migrations/0001..0014`) remain untouched; custom business tables live under `app_*` with separate migrations.
 - [ ] Private R2 objects are served through authenticated Worker checks with `Cache-Control: private, no-store` — never via an exposed public bucket hostname.
 - [ ] Missing `/assets/*` paths return `404` with `Cache-Control: no-store`, never `immutable` and never `Set-Cookie`.
 

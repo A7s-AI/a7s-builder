@@ -24,8 +24,8 @@ This repository is **A7s Builder** (MIT, by A7s.ai). These instructions apply to
 - **Runtime Requirement**: **Node.js 24 LTS+** (compatible with Node 26 LTS, `engines.node: ">=24.0.0"`) and `pnpm 10.34.5`.
 - **Two-Layer On-Demand Modularity**:
   - **Layer 1 (`scripts/create.mjs`)**: 10 physical modules (`launch-assistant`, `image`, `video`, `tts`, `agent-api`, `media`, `sandbox`, `a7s`, `marketing`, `commerce` / `credit-packs`). Incremental `--add` must preserve user-customized `src/routes/index.tsx` and keep `base-upgrade.mjs` compatibility intact.
-  - **Layer 2 (`modules/commerce/`)**: Feature flags control auth methods, teams, agent keys, mail channels, Turnstile bot protection, and payment providers without splitting the numbered migration chain (`0001..0012`).
-- **Protect the Commerce Ledger**: Never modify existing numbered SQL migrations (`modules/commerce/commerce/migrations/0001..0012`) or break the atomic credit/billing invariants without matching regression tests.
+  - **Layer 2 (`modules/commerce/`)**: Feature flags control auth methods, teams, agent keys, mail channels, Turnstile bot protection, and payment providers without splitting the numbered migration chain (`0001..0014`).
+- **Protect the Commerce Ledger**: Never modify existing numbered SQL migrations (`modules/commerce/commerce/migrations/0001..0014`) or break the atomic credit/billing invariants without matching regression tests.
 - **SOLID Extension Points**:
   - AI providers: `template/src/media/ai/registry.ts` (`ProviderRegistry`)
   - Payments: `modules/commerce/src/commerce/providers/` (`registerPaymentProvider` / `registerProviderPolicy`)

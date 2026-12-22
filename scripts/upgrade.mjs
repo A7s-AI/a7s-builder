@@ -19,12 +19,40 @@ const RENDER_ONLY_FILES = new Set([
   'media/.dockerignore',
   'tests/media/render_test.py',
 ])
+// Exact stock TanStack outputs after route generation and build. Never trust
+// a generated header alone or run a target project's code to identify it.
+const GENERATED_ROUTE_TREES = new Set([
+  // Base
+  '9fc870406472a60a3d7bf53f411d16d8bae66720dd70c291cb7f99eb52bc6d4b',
+  // Media
+  '1167d21e849c11c3de1c4287b91b8dcfa803c24794fdeab8108025d597c2713a',
+  '35916873d2506561dac05dfb9b21a3e4fe0f786a0a5f911182a7ec1583ccefb5',
+  // Commerce
+  'bd31cce96d0629499e5577198120eac0d88bacd669e7a1c2a5d12014d523be47',
+  'e4eba3872f376484f86883a826d4114f93955ef08e7f3d1691e4ad7414f81fc1',
+  // Media + Commerce
+  'dd52a229b99336961992c96ae00cc7c613f2bea70216ed4c8dee7593ed5cd42c',
+  'ab0e5b43a474c69b0b0488279a899ebdc2bdeaeff0549eb33ec75c2bd43005f2',
+  // Marketing
+  'e4566e534b246de751f5c30a5fe500280d99d307c4632201c411906eb780764f',
+  '6226ae9d37f35a8c183e16cad1c48773626b03e253ef3985d3d1aafa48e56116',
+  // Media + Marketing
+  '8a94b7255451ba3c5fa555fb5888b6a63999fa6950fbef3c8904afc4ecd124b2',
+  '081268e560d8c8d97b31757d4459014196d4c8c8452dfccc486c170b8f41fa50',
+  // Commerce + Marketing
+  '1c1c421c758b8b6fa581d541d1427ce3c5e9f1a6f4173669505097217c1cbd23',
+  'a928c34318aa126f6774e31d37f83cb464329282e0495c31ab89c3dfa9b0afd4',
+  // Media + Commerce + Marketing
+  'd008a217c48bf28e2388c97ffa6d33ce5d0ac214656d79d6998010750e957f03',
+  '6a2d2cec40db67c2e57c0d883373841c5e6e9a69aeea899c706ef984a7d8f37e',
+])
+const ACCOUNT_CUSTOM = 'src/commerce/account-custom.tsx'
 const USER_OWNED_PATHS = new Set([
   'site.config.json',
   'DESIGN.md',
   'src/styles/design-tokens.css',
   'src/routes/index.tsx',
-  'src/commerce/account-custom.tsx',
+  ACCOUNT_CUSTOM,
   'README.md',
   'README.zh-CN.md',
   'LICENSE',
@@ -41,7 +69,7 @@ const MARKETING_POSTERS = new Set([...RELEASED_WEBP.keys()].map(width => 'public
 export const marketingPosterFiles = ['poster.jpg', ...Array.from(MARKETING_POSTERS, file => posix.basename(file))]
 const HERO = 'src/blocks/hero.tsx'
 const HERO_TEST = 'tests/marketing/navigation.spec.ts'
-const CREATE_IF_MISSING_USER_OWNED = new Set(['src/styles/design-tokens.css', 'src/commerce/account-custom.tsx', ...MARKETING_POSTERS])
+const CREATE_IF_MISSING_USER_OWNED = new Set(['src/styles/design-tokens.css', ACCOUNT_CUSTOM, ...MARKETING_POSTERS])
 const USER_OWNED_PREFIXES = ['public/sample/', 'app-migrations/', 'src/routes/app/']
 
 async function safeLstat(filePath) {
@@ -573,11 +601,28 @@ export async function planStarterUpgrade({ target: targetArg, repoRoot = DEFAULT
 
     if (isUserOwnedPath(relative)) {
       userOwned.push(relative)
+      if (relative === ACCOUNT_CUSTOM &&
+          (stat.size !== expectedBytes.length || !(await readFile(join(target, relative))).equals(expectedBytes))) {
+        needsAgentMerge.push(relative)
+        notes.push(
+          `Review ${relative} manually. Keep all customizations and never overwrite this user-owned file. ` +
+          'Verify that it exports accountCustomization matching AccountCustomization. ' +
+          'An empty file causes TS2306 (not a module). A module missing the named export causes TS2305. ' +
+          'If missing, add the following lines, reuse any existing import and run pnpm typecheck.\n' +
+          "import type { AccountCustomization } from './account-custom.types.ts'\n" +
+          'export const accountCustomization: AccountCustomization = {}',
+        )
+      }
       continue
     }
 
     const currentBytes = await readFile(join(target, relative))
     if (currentBytes.equals(expectedBytes)) continue
+    if (relative === 'src/routeTree.gen.ts' && GENERATED_ROUTE_TREES.has(createHash('sha256').update(currentBytes).digest('hex'))) {
+      autoUpgradeSet.delete(relative)
+      notes.push('Keep the generated src/routeTree.gen.ts in place. Run pnpm typecheck after merging routes to regenerate it.')
+      continue
+    }
     if (autoUpgradeSet.has(relative)) continue
 
     // If the on-disk file matches the exact unmodified upstream bytes from the project's prior release,
@@ -594,23 +639,22 @@ export async function planStarterUpgrade({ target: targetArg, repoRoot = DEFAULT
     needsAgentMerge.push(relative)
   }
 
-  // Brand-new files (including new numbered SQL migrations) are pure additions:
-  // they never overwrite existing files, so classify them in `newFiles` and
-  // `autoUpgrade` while keeping historical migrations 0001..0012 untouched.
-  for (const file of [...newFilesSet]) {
-    if (file.startsWith('commerce/migrations/') && file.endsWith('.sql')) {
-      autoUpgradeSet.add(file)
-    }
-  }
+  // The template ships media files even in projects without the media module.
+  // Only installed modules require database work. Each has a separate history.
   const newFiles = [...newFilesSet].sort()
-  const migrationsToApply = newFiles.filter(
-    file => file.startsWith('commerce/migrations/') && /^\d+_.+\.sql$/.test(file.slice('commerce/migrations/'.length)),
-  )
-  if (migrationsToApply.length > 0) {
+  const migrationsToApply = []
+  for (const [module, installed, history] of [
+    ['commerce', withCommerce, 'd1_migrations'],
+    ['media', withMedia, 'starter_media_migrations'],
+  ]) {
+    if (!installed) continue
+    const dir = module + '/migrations/'
+    const added = newFiles.filter(file => file.startsWith(dir) && /^\d+_.+\.sql$/.test(file.slice(dir.length)))
+    if (!added.length) continue
+    migrationsToApply.push(...added)
     notes.push(
-      `New SQL migrations (${migrationsToApply.join(', ')}) are classified in newFiles and autoUpgrade as pure additions. ` +
-        'Apply them in ascending filename order together with the matching src/commerce/* runtime in the same release window, ' +
-        'and never edit or rewrite historical migrations 0001..0012.',
+      `Apply new SQL migrations (${added.join(', ')}) in ascending filename order using ${history} ` +
+        `with the matching src/${module}/* runtime. Preserve all historical migrations.`,
     )
   }
 

@@ -4,6 +4,7 @@ import { registerHooks } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import { mediaSql } from '../template/tests/media/migrations.mjs'
 import { fixture, origin, seedIdentity } from '../modules/commerce/commerce/tests/fixture.ts'
 import * as accounts from '../modules/commerce/src/commerce/accounts.ts'
 import {
@@ -845,7 +846,6 @@ test('self-hosted skill endpoint rejects path traversal and admin-client.mjs enf
 
 test('P2 regression (#42): RBAC INITIAL_USER_ROLE sensitive lookup and media timeline chunk >100 SQL parameters cleanly', async () => {
   const { sqlite, db, env } = fixture()
-  const mediaSql = readFileSync(new URL('../template/media/migrations/0001_media_jobs.sql', import.meta.url), 'utf8')
   sqlite.exec(mediaSql)
 
   const ownerPrincipal = {

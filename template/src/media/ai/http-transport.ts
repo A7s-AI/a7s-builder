@@ -42,11 +42,30 @@ export function endpoint(origin: string | undefined, fallback: string, path: str
   return resolved + path
 }
 
+function rejectedBeforeGeneration(provider: 'bf16' | 'evolink' | undefined, url: string, error: Record<string, unknown>) {
+  if (provider) {
+    return Object.keys(error).every(key => ['code', 'type', 'message', 'param'].includes(key)) &&
+      (provider === 'evolink' ? error.code === 'rate_limit_exceeded' && error.type === 'rate_limit_error'
+        : error.code === 'concurrency_limit_exceeded')
+  }
+  // Keep the standalone OpenRouter adapter compatible with the original four-argument transport.
+  if (url !== 'https://openrouter.ai/api/v1/chat/completions' || error.code !== 429 ||
+      typeof error.message !== 'string' || !error.message.trim() ||
+      !Object.keys(error).every(key => ['code', 'message', 'metadata'].includes(key))) return false
+  if (error.metadata === undefined) return true
+  const metadata = object(error.metadata)
+  return Boolean(metadata && Object.keys(metadata).every(key =>
+    (key === 'error_type' && metadata[key] === 'rate_limit_exceeded') ||
+    (key === 'provider_code' && ['rate_limited', 'rate_limit_exceeded', '429'].includes(String(metadata[key]))) ||
+    (key === 'provider_name' && typeof metadata[key] === 'string')))
+}
+
 export async function wire(
   fetcher: typeof fetch,
   url: string,
   init: RequestInit,
   phase: 'submit' | 'read' | 'asset' | 'render',
+  provider?: 'bf16' | 'evolink',
 ) {
   const ambiguous = phase === 'submit' ? 'unknown' : 'retry'
   let response: Response
@@ -69,6 +88,25 @@ export async function wire(
     throw new ProviderError('retry', 'upstream_unavailable')
   }
   if (!response.ok) {
+    if (response.status === 429 && (phase === 'submit' || phase === 'read')) {
+      const retryAfter = response.headers.get('Retry-After') ?? undefined
+      if (phase === 'read') {
+        await response.body?.cancel()
+        throw new ProviderError('retry', 'poll_throttled', retryAfter)
+      }
+      // An intermediary or a provider interrupting a paid generation can also send 429.
+      // Only retry a documented rejection envelope with no contradictory task or usage data.
+      const body = await readObject(response)
+      const error = object(body?.error)
+      const ambiguousHeaders = ['location', 'x-generation-id', 'x-openrouter-generation-id', 'x-task-id', 'x-bf16-cost-usd']
+      if (body && Object.keys(body).length === 1 && error && !response.redirected &&
+          !ambiguousHeaders.some(name => response.headers.has(name)) &&
+          !response.headers.get('content-type')?.toLowerCase().includes('text/event-stream') &&
+          rejectedBeforeGeneration(provider, url, error)) {
+        throw new ProviderError('retry', 'upstream_busy', retryAfter)
+      }
+      throw new ProviderError('unknown', 'upstream_unavailable')
+    }
     await response.body?.cancel()
     if (phase === 'read') {
       throw new ProviderError('retry', 'upstream_unavailable')

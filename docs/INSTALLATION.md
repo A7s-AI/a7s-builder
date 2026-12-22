@@ -92,7 +92,7 @@ Available modules (10): `launch-assistant`, `image`, `video`, `tts`, `agent-api`
 
 ### Layer 2: Enabling Features Inside `commerce`
 
-Installing `commerce` / `credit-packs` lets you start with free login and `/account` (checkout disabled). Enable **Cloudflare Email** (default, native binding or REST API fallback), **Google OAuth**, **PBKDF2 password auth**, **Teams**, **Agent API keys**, **Redeem codes**, **Verified signup bonus**, and **Stripe / Dodo Payments / Waffo Pancake** incrementally via configuration flags — without modifying the `0001..0012` D1 migration chain (`0009..0011` add the Admin Console, Admin Agent/MCP control plane, and redeem/invoice tables; `0012` adds payment disputes, email alias normalization, signup bonus claims, View-As sessions, and hardened Last-Owner triggers; published migrations `0001..0012` remain immutable). See [Configuration Reference](CONFIGURATION.md).
+Installing `commerce` / `credit-packs` lets you start with free login and `/account` (checkout disabled). Enable **Cloudflare Email** (default, native binding or REST API fallback), **Google OAuth**, **PBKDF2 password auth**, **Teams**, **Agent API keys**, **Redeem codes**, **Verified signup bonus**, and **Stripe / Dodo Payments / Waffo Pancake** incrementally via configuration flags — without modifying the `0001..0014` D1 migration chain (`0009..0011` add the Admin Console, Admin Agent/MCP control plane, and redeem/invoice tables; `0012` adds payment disputes, email alias normalization, signup bonus claims, View-As sessions, and hardened Last-Owner triggers; `0013` adds read indexes and `0014` scopes balance reads to each account. Preserve existing migration files). See [Configuration Reference](CONFIGURATION.md).
 
 ---
 
@@ -114,6 +114,57 @@ Installing `commerce` / `credit-packs` lets you start with free login and `/acco
 | Real AI cold-start & acceptance testing | **~$10 total** | Split across [BF16.ai](https://bf16.ai/?ref=s7racemv) (**+20% first top-up bonus**; official sponsor offer, subject to BF16.ai billing terms at checkout) and [EvoLink](https://evolink.ai/signup?aff=GGx8) |
 
 ---
+
+## Upgrading an existing Commerce database
+
+**Identify the local database.** Check the site’s original `STARTER_COMMERCE_DB_ID`, `STARTER_COMMERCE_ORIGIN` and `STARTER_COMMERCE_MODE` privately. The stock Commerce preview uses `http://127.0.0.1:5173` (substitute the actual port) and `test`. The site marker stores `test` or `live` independently of the `cf` configuration mode. Never share secrets or preview state files. For a stock preview, look up only the `database` field in `.cloudflare/commerce-preview-<port>.json`.
+
+Stop local writers. From the project root, set `ORIGIN` and `MODE` to the expected site origin and Commerce mode. Run this in a POSIX shell with Node 24 (`cf` 1.0.0). It checks private temporary copies of each database and its `-wal` if present. If you used `--persist-to`, replace `$PWD/.cloudflare/state` with that state directory.
+
+```sh
+node --input-type=module -e '
+import { copyFileSync, lstatSync, mkdtempSync, readdirSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join, resolve } from "node:path"
+import { DatabaseSync } from "node:sqlite"
+const [origin, mode, state] = process.argv.slice(1)
+const dir = resolve(state, "v3/d1/miniflare-D1DatabaseObject")
+const scratch = mkdtempSync(join(tmpdir(), "d1-"))
+try {
+  if (!origin || !["test", "live"].includes(mode)) throw Error()
+  const matches = []
+  for (const name of readdirSync(dir)) {
+    if (!name.endsWith(".sqlite") || name === "metadata.sqlite") continue
+    const file = join(dir, name), copy = join(scratch, name)
+    if (lstatSync(file + "-journal", { throwIfNoEntry: false })) throw Error()
+    for (const suffix of ["", "-wal"]) {
+      const info = lstatSync(file + suffix, { throwIfNoEntry: false })
+      if (!info && suffix) continue
+      if (!info?.isFile()) throw Error()
+      copyFileSync(file + suffix, copy + suffix)
+    }
+    const db = new DatabaseSync(copy, { readOnly: true })
+    try {
+      if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type=? AND name=?").get("table", "starter_environment")) continue
+      const rows = db.prepare("SELECT origin, mode FROM starter_environment WHERE slot=1").all()
+      if (rows.length > 1) throw Error()
+      if (rows[0]?.origin === origin && rows[0].mode === mode) matches.push(file)
+    } finally { db.close() }
+  }
+  if (matches.length !== 1) throw Error()
+  console.log(matches[0])
+} catch {
+  console.error("Stop. Check the state directory, database ID, expected origin and mode.")
+  process.exitCode = 1
+} finally { rmSync(scratch, { recursive: true }) }
+' "$ORIGIN" "$MODE" "$PWD/.cloudflare/state"
+```
+
+Only a unique match prints a path. Set `SQLITE_FILE` to that absolute path. Never pick the first file or `metadata.sqlite`. If the marker is missing, another site appears or the match is ambiguous, stop and verify the database ID and state directory. For a confirmed target, correct only the mismatched flag (`--origin` includes scheme and port, no path or trailing slash, `--mode` matches the stored mode). Never edit the marker or initialize a database to make the check pass.
+
+From the prepared project, run the [read-only check](../UPGRADING.md#commerce-migration-preflight) for the confirmed local file or remote UUID and profile. Add `--media` for shared Media.
+
+After a forced interruption, wait about 10 seconds before [checking again](../UPGRADING.md#migrate-and-verify-commerce). Confirm the original operation ended and no other migration is running. Never rely on exit status, one read or elapsed time. Recheck the ledger, histories and schema until stable and consistent. Wait and investigate any doubt. Resume only pending files after ruling out partial changes and passing preflight. Never replay SQL by hand.
 
 ## Deployment Verification & Resume Troubleshooting
 
@@ -150,10 +201,14 @@ When approved for cloud deployment, pick the matching database & resource path:
     pnpm run deploy --profile default --url "$ORIGIN" --secrets-file "$SECRET_FILE" --init-empty --apply-migrations --reuse-media --create-missing
     ```
 - **Path C (Attaching an Existing Marked D1 Database)**:
-  - Bind its UUID (`STARTER_COMMERCE_DB_ID` or `STARTER_MEDIA_OWNER_DB_ID`) and verify the existing ownership marker and schema compatibility with `--remote-check` (if newer migrations are pending on that marked database, a standalone `--remote-check` intentionally reports `migrations pending` until approved), then apply pending migrations:
+  - For existing Commerce, follow the [read-only check and migration steps](../UPGRADING.md#commerce-migration-preflight) with the local file or remote UUID and profile. Add `--media` for shared Media. The old standalone script did not query the database. Record a recovery point, repeat the check with the new version, apply approved pending SQL and recheck. Handle the separate Owner database independently.
+  - Bind the same UUID (`STARTER_COMMERCE_DB_ID` or `STARTER_MEDIA_OWNER_DB_ID`) and use the verified profile (`default` here). Stop on `migrations pending` or any other deployment check error.
     ```sh
     pnpm run deploy --profile default --remote-check --url "$ORIGIN" --secrets-file "$SECRET_FILE"
-    pnpm run deploy --profile default --url "$ORIGIN" --secrets-file "$SECRET_FILE" --apply-migrations
+    ```
+  - Deploy the matching build only after the checks pass and deployment is approved.
+    ```sh
+    pnpm run deploy --profile default --url "$ORIGIN" --secrets-file "$SECRET_FILE"
     ```
 
 | Issue | Recovery Action |
@@ -162,6 +217,6 @@ When approved for cloud deployment, pick the matching database & resource path:
 | Container image uploaded before deploy finished | For an interrupted build with an existing local receipt, verify the exact tag via `pnpm exec cf containers images list --profile default --filter '^YOUR-WORKER-media$'`, then resume with `--resume-image-tag "$TAG"` using the same profile and without passing a new `--secrets-file`. |
 | Existing R2/Queue resources missing from local receipt | Confirm ownership, then pass `--reuse-media`. |
 | Missing Queue or Cron trigger on deployed version | Verify trigger list and pass `--repair-triggers`. |
-| D1 migration preflight error | Fix reported duplicate team owners or overlapping unrefunded charges manually before re-running migrations. |
+| Commerce migration check failed or silent | [Verify the target and read access](../UPGRADING.md#commerce-migration-preflight). Investigate schema or history gaps on a copy, reconcile duplicate owners or overlapping charges manually and recheck. |
 
 See [Cloudflare Deployment & Recovery](../template/cloudflare.md) for full details.

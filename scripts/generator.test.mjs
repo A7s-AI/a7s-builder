@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { cp, mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -644,7 +645,18 @@ async function materializeLegacyV103Project(target, name) {
   for (const added of ['src/media/ai/openrouter-text.ts', 'src/media/ai/text-script.ts', 'media/text-provider.ts']) {
     await rm(join(target, added), { force: true })
   }
+  // The v1.0.3 media starter ships the Commerce adapter even without a
+  // Commerce installation. Keep it paired with the original ledger types.
   await cp(legacyV103MediaFixture, target, { recursive: true, force: true })
+  await assertLegacyMediaCallersPreserved(target)
+}
+
+async function assertLegacyMediaCallersPreserved(target) {
+  const adapter = await readFile(join(target, 'src/media/commerce.ts'))
+  assert.equal(createHash('sha256').update(adapter).digest('hex'), '90f0b9a8f8ac9fa424527004613823425bafe59c3479dbcd0fbec9575a157cb6')
+  for (const path of ['src/media/commerce.ts', 'src/media/http.ts', 'src/media/MediaStudio.tsx', 'tests/media-ui.spec.ts']) {
+    assert.deepEqual(await readFile(join(target, path)), await readFile(join(legacyV103MediaFixture, path)), path)
+  }
 }
 
 function runCreateResult(target, ...args) {
@@ -743,6 +755,7 @@ export interface MediaEnv {
 
     const first = JSON.parse(create(project, '--add', 'marketing'))
     assert.ok(first.written > 0, `${scenario.label}: first --add marketing should write marketing and self-contained files`)
+    await assertLegacyMediaCallersPreserved(project)
     for (const added of selfContainedFiles) {
       assert.equal(existsSync(join(project, added)), true, `${scenario.label}: ${added} should be added as a self-contained file`)
     }
@@ -753,6 +766,7 @@ export interface MediaEnv {
 
     const second = JSON.parse(create(project, '--add', 'marketing'))
     assert.equal(second.written, 0, `${scenario.label}: second --add marketing must be idempotent`)
+    await assertLegacyMediaCallersPreserved(project)
     for (const item of preserved) {
       assert.equal(await readFile(item.path, 'utf8'), item.expected)
     }
@@ -801,6 +815,7 @@ defaultProviderRegistry.registerText('openrouter', ({ env }) => createUserOpenRo
   assert.equal(first.status, 0, first.stderr)
   assert.ok(JSON.parse(first.stdout).written > 0)
   assert.match(first.stderr, /Keeping existing customized src\/media\/ai\/openrouter-text\.ts \(not overwritten\)\./)
+  await assertLegacyMediaCallersPreserved(project)
   assert.equal(await readFile(customAdapterPath, 'utf8'), customAdapterContent)
   assert.equal(await readFile(regPath, 'utf8'), updatedReg)
   runPnpm(['run', 'typecheck'], { cwd: project, stdio: 'pipe' })
@@ -809,6 +824,7 @@ defaultProviderRegistry.registerText('openrouter', ({ env }) => createUserOpenRo
   assert.equal(second.status, 0, second.stderr)
   assert.equal(JSON.parse(second.stdout).written, 0)
   assert.match(second.stderr, /Keeping existing customized src\/media\/ai\/openrouter-text\.ts \(not overwritten\)\./)
+  await assertLegacyMediaCallersPreserved(project)
   assert.equal(await readFile(customAdapterPath, 'utf8'), customAdapterContent)
   runPnpm(['run', 'typecheck'], { cwd: project, stdio: 'pipe' })
 })
@@ -832,6 +848,7 @@ test('R4: user-owned src/media/ai/text-script.ts with different exports is prese
   assert.equal(first.status, 0, first.stderr)
   assert.ok(JSON.parse(first.stdout).written > 0)
   assert.match(first.stderr, /Keeping existing customized src\/media\/ai\/text-script\.ts \(not overwritten\)\./)
+  await assertLegacyMediaCallersPreserved(project)
   assert.equal(await readFile(customScriptPath, 'utf8'), customScriptContent)
   assert.equal(existsSync(join(project, 'src/media/ai/openrouter-text.ts')), true)
   runPnpm(['run', 'typecheck'], { cwd: project, stdio: 'pipe' })
@@ -840,6 +857,56 @@ test('R4: user-owned src/media/ai/text-script.ts with different exports is prese
   assert.equal(second.status, 0, second.stderr)
   assert.equal(JSON.parse(second.stdout).written, 0)
   assert.match(second.stderr, /Keeping existing customized src\/media\/ai\/text-script\.ts \(not overwritten\)\./)
+  await assertLegacyMediaCallersPreserved(project)
   assert.equal(await readFile(customScriptPath, 'utf8'), customScriptContent)
   runPnpm(['run', 'typecheck'], { cwd: project, stdio: 'pipe' })
+})
+
+test('Commerce add-ons keep the admin session spec paired with its fixtures and workspace', async t => {
+  const spec = 'tests/e2e-commerce/specs/admin-session.spec.ts'
+  const helpers = 'tests/fixtures.ts'
+  const workspace = 'src/routes/admin/route.tsx'
+  const cases = [
+    ['missing tab helpers', helpers, 'export const test = 1 // withRealTabs switchTabs\n'],
+    ['older workspace', workspace, "const key = 'starter:account-changed'\nexport const Route = {}\n"],
+    ['workspace suspended on tab switch', workspace, "const key = 'starter:account-changed'\n" +
+      "document.addEventListener('visibilitychange', () => document.hidden ? suspend() : resume())\n"],
+  ]
+  for (const [label, path, contents] of cases) {
+    await t.test(label, async t => {
+      const target = await fixture(t)
+      create(target, '--modules', 'commerce')
+      const file = join(target, spec)
+      await rm(file)
+      await writeFile(join(target, path), contents)
+      const plan = runCreateResult(target, '--add', 'marketing', '--plan')
+      const applied = runCreateResult(target, '--add', 'marketing')
+      for (const result of [plan, applied]) {
+        assert.equal(result.status, 0, result.stderr)
+        assert.match(result.stderr, /admin-session\.spec\.ts.*upgrade:starter.*--plan/)
+      }
+      assert.equal(JSON.parse(plan.stdout).wouldWrite, JSON.parse(applied.stdout).written)
+      assert.equal(existsSync(file), false)
+      assert.equal(JSON.parse(create(target, '--add', 'marketing', '--plan')).wouldWrite, 0)
+      assert.equal(JSON.parse(create(target, '--add', 'marketing')).written, 0)
+      assert.equal(await readFile(join(target, path), 'utf8'), contents)
+      const upgrade = JSON.parse(execFileSync(process.execPath, [join(root, 'scripts/upgrade.mjs'), '--target', target, '--plan']))
+      assert.ok(upgrade.newFiles.includes(spec))
+      assert.ok(upgrade.needsAgentMerge.includes(path))
+      await writeFile(file, 'local spec\n')
+      const existing = JSON.parse(create(target, '--add', 'a7s', '--plan'))
+      assert.equal(await readFile(file, 'utf8'), 'local spec\n')
+      assert.equal(JSON.parse(create(target, '--add', 'a7s')).written, existing.wouldWrite)
+      assert.equal(await readFile(file, 'utf8'), 'local spec\n')
+      assert.equal(await readFile(join(target, path), 'utf8'), contents)
+    })
+  }
+  const target = await fixture(t)
+  create(target, '--modules', 'image')
+  await writeFile(join(target, helpers), (await readFile(join(target, helpers), 'utf8')) + '\n// local helper\n')
+  create(target, '--add', 'commerce')
+  assert.deepEqual(await readFile(join(target, spec)), await readFile(join(root, 'template', spec)))
+  await rm(join(target, spec))
+  create(target, '--add', 'marketing')
+  assert.deepEqual(await readFile(join(target, spec)), await readFile(join(root, 'template', spec)))
 })

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
+import { mediaSql, migrationSql } from '../template/tests/media/migrations.mjs'
 import {
   formatWaitlistCsv,
   MemoryWaitlistStore,
@@ -46,20 +46,8 @@ test('admin HTTP adapter enforces origin, confirm token for high-risk writes, an
 
   const sqlite = new DatabaseSync(':memory:')
   t.after(() => sqlite.close())
-  for (const file of [
-    '0001_identity.sql',
-    '0002_billing.sql',
-    '0003_dodo_portal.sql',
-    '0004_account_settings.sql',
-    '0005_resources.sql',
-    '0006_auth_and_audit.sql',
-    '0007_integrity_and_verification.sql',
-    '0008_consistency_and_hardening.sql',
-    '0009_admin_platform.sql',
-  ]) {
-    sqlite.exec(readFileSync(new URL(`../modules/commerce/commerce/migrations/${file}`, import.meta.url), 'utf8'))
-  }
-  sqlite.exec(readFileSync(new URL('../template/media/migrations/0001_media_jobs.sql', import.meta.url), 'utf8'))
+  sqlite.exec(migrationSql('modules/commerce/commerce/migrations'))
+  sqlite.exec(mediaSql)
   sqlite.prepare("INSERT INTO starter_environment VALUES (1, 'https://admin.example.test', 'test')").run()
   sqlite.prepare("INSERT INTO starter_users(id, login_hash, email_verified) VALUES ('u-1', 'h-1', 1)").run()
 
@@ -200,20 +188,8 @@ test('media jobs admin actions preserve millisecond timeline, release credits on
     auditSqlite.close()
   })
 
-  mediaSqlite.exec(readFileSync(new URL('../template/media/migrations/0001_media_jobs.sql', import.meta.url), 'utf8'))
-  for (const file of [
-    '0001_identity.sql',
-    '0002_billing.sql',
-    '0003_dodo_portal.sql',
-    '0004_account_settings.sql',
-    '0005_resources.sql',
-    '0006_auth_and_audit.sql',
-    '0007_integrity_and_verification.sql',
-    '0008_consistency_and_hardening.sql',
-    '0009_admin_platform.sql',
-  ]) {
-    auditSqlite.exec(readFileSync(new URL(`../modules/commerce/commerce/migrations/${file}`, import.meta.url), 'utf8'))
-  }
+  mediaSqlite.exec(mediaSql)
+  auditSqlite.exec(migrationSql('modules/commerce/commerce/migrations'))
 
   const wrapSqlite = sqlite => {
     const prep = (query, values = []) => {

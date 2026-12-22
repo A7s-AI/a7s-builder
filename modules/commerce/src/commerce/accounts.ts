@@ -56,6 +56,7 @@ export async function emitAccountCreated(event: AccountCreatedEvent): Promise<vo
   }
 }
 import {
+  mailEnabled,
   renderMailTemplate,
   resolveMailBrand,
   resolveMailProvider,
@@ -330,15 +331,16 @@ export async function issueSessionForUser(db: Database, userId: string, url: URL
 export async function sendLogin(db: Database, env: IdentityEnv, request: Request, email: unknown, language: unknown, returnTo?: unknown) {
   const address = emailAddress(email)
   const identity = await resolveEmailUserIdentity(db, env, email)
-  const provider = resolveMailProvider(env)
-  if (!provider || !env.COMMERCE_EMAIL_FROM || !env.COMMERCE_ORIGIN) {
+  if (!mailEnabled(env) || !env.COMMERCE_EMAIL_FROM || !env.COMMERCE_ORIGIN) {
     throw new CommerceError('mail_unavailable', 503)
   }
   const when = now()
   const key = identity.legacyHash
   const client = request.headers.get('CF-Connecting-IP') ?? 'local'
-  const bucket = await loginHash(env, `ip:${Math.floor(when / 900)}:${client}`)
-  const addressBucket = await loginHash(env, `email-rate:${Math.floor(when / 900)}:${key}`)
+  const windowSeconds = 900
+  const windowId = Math.floor(when / windowSeconds)
+  const bucket = await loginHash(env, `ip:${windowId}:${client}`)
+  const addressBucket = await loginHash(env, `email-rate:${windowId}:${key}`)
   const hit = (bucketId: string, limit: number) => sql(db, `INSERT INTO starter_login_rate(bucket, hits, expires)
     VALUES (?, 1, ?) ON CONFLICT(bucket) DO UPDATE SET hits = hits + 1 WHERE hits < ?`,
   bucketId, when + 1800, limit)
@@ -350,7 +352,11 @@ export async function sendLogin(db: Database, env: IdentityEnv, request: Request
     hit(bucket, 20),
     hit(addressBucket, 3),
   ]) as Array<{ meta: { changes: number } }>
-  if (!limits[2].meta.changes || !limits[3].meta.changes) return
+  if (!limits[2].meta.changes || !limits[3].meta.changes) {
+    // Both buckets rotate at the same boundary. The longer expiry is only for cleanup.
+    const retryAfter = Math.max(1, (windowId + 1) * windowSeconds - now())
+    throw new CommerceError('rate_limited', 429, retryAfter)
+  }
   let linkLoginHash = key
   if (identity.userId) {
     const existingUser = await sql(db, 'SELECT login_hash FROM starter_users WHERE id = ?', identity.userId)
@@ -392,6 +398,7 @@ export async function sendLogin(db: Database, env: IdentityEnv, request: Request
       channel: delivery.channel ?? 'unknown',
       attempts: delivery.attempts,
     }))
+    throw new CommerceError('mail_unavailable', 503)
   }
 }
 

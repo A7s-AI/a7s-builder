@@ -9,10 +9,9 @@ import { directory, ownerConfirmToken } from '../../src/commerce/directory.ts'
 import { locales } from '../../src/commerce/messages.ts'
 import { resourceCopy } from '../../src/commerce/resource-copy.ts'
 import { availableCredits } from '../../src/commerce/tasks.ts'
-import { fixture, origin, request, seedIdentity } from './fixture.ts'
+import { applyMediaMigrations, fixture, origin, request, seedIdentity } from './fixture.ts'
 
 const migration = readFileSync(new URL('../migrations/0005_resources.sql', import.meta.url), 'utf8')
-const jobs = readFileSync(new URL('../../media/migrations/0001_media_jobs.sql', import.meta.url), 'utf8')
 const agent = (value: string) => new Request(origin + '/api/commerce/account', { headers: { Authorization: 'Bearer ' + value } })
 
 test('owner media and the official sample ignore Commerce credentials even in a combined project', async () => {
@@ -85,7 +84,8 @@ test('upgrade and replay preserve existing keys, converge on /api/commerce/keys 
 
 test('team ownership, switch during download, removal, failed purge, archive cleanup and disabled bindings', async () => {
   const { sqlite, db, env } = fixture()
-  sqlite.exec(migration + jobs)
+  sqlite.exec(migration)
+  applyMediaMigrations(sqlite)
   const a = await seedIdentity(sqlite, 'a')
   const b = await seedIdentity(sqlite, 'b')
   const team = await createTeam(db, a.context, token())

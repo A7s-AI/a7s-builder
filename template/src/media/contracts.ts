@@ -21,7 +21,10 @@ export interface MediaInput {
 }
 
 export interface AccountContext {
+  kind?: 'personal' | 'team'
+  role?: 'owner' | 'member'
   permission?: 'read' | 'media'
+  readOnlyViewAs?: boolean
   userId: string
   accountId: string
   scopeVersion: string | number
@@ -35,9 +38,13 @@ export interface D1Statement {
 }
 
 export interface D1 { prepare(sql: string): D1Statement }
+export interface ReviewGuard { condition: string; values: (string | number | null)[] }
 export type ReservationState = 'held' | 'spent' | 'released'
 export type SettleResult = ReservationState | 'account_deleted'
 export interface Commerce {
+  teamReviewGuard?(context: AccountContext, task: {
+    taskId: string; taskKey: string; inputHash: string; units: number; actor: string
+  }): ReviewGuard
   resolveAccount(request: Request, env: object): Promise<AccountContext | null>
   reserveTask(db: D1, context: AccountContext, request: {
     taskKey: string; inputHash: string; units: number
@@ -127,6 +134,9 @@ export type MediaStatus = 'reserving' | 'queued' | 'processing' | 'needs_review'
   'settling' | 'releasing' | 'succeeded' | 'failed' | 'canceled'
 
 export interface MediaView {
+  teamReview?: boolean
+  canCancel?: boolean
+  creditState?: ReservationState
   taskId: string | null
   taskKey: string
   mode: 'live'

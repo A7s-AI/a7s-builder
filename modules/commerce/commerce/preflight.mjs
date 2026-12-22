@@ -1,3 +1,9 @@
+import { copyFileSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { basename, isAbsolute, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { parseArgs } from 'node:util'
+
 /**
  * Shared read-only Commerce D1 migration preflight checks (SRP).
  * Used identically by both deployment (`scripts/resources.mjs`) and local preview (`commerce/local.mjs`)
@@ -131,6 +137,9 @@ const MIGRATION_0001 = '0001_identity.sql'
 const MIGRATION_0004 = '0004_account_settings.sql'
 const MIGRATION_0005 = '0005_resources.sql'
 const MIGRATION_0008 = '0008_consistency_and_hardening.sql'
+const MIGRATION_0013 = '0013_read_path_indexes.sql'
+const MIGRATION_0014 = '0014_account_scoped_balance_view.sql'
+const MEDIA_INDEX_MIGRATION = '0002_job_indexes.sql'
 
 const REQUIRED_TABLE_SOURCES = {
   starter_payment_event_details: MIGRATION_0008,
@@ -280,7 +289,7 @@ const POST_0008_TRIGGER_SOURCES = Object.fromEntries(
   POST_0008_CONTRACTS.flatMap(contract => contract.triggers.map(name => [name, contract.migration])),
 )
 
-function groupMissingObjectsByMigration(report) {
+function groupMissingObjectsByMigration(report, appliedMigrations = new Set()) {
   const grouped = new Map()
   const add = (migration, objectName) => {
     const target = migration || MIGRATION_0008
@@ -298,7 +307,8 @@ function groupMissingObjectsByMigration(report) {
     add(REQUIRED_COLUMN_SOURCES[col], col)
   }
   for (const view of report.missingViews ?? []) {
-    add(REQUIRED_VIEW_SOURCES[view], view)
+    const replaced = view === 'starter_batch_balance' && appliedMigrations.has(MIGRATION_0014)
+    add(replaced ? MIGRATION_0014 : REQUIRED_VIEW_SOURCES[view], view)
   }
   for (const trigger of report.missingTriggers ?? []) {
     add(REQUIRED_TRIGGER_SOURCES[trigger] ?? POST_0008_TRIGGER_SOURCES[trigger], trigger)
@@ -374,7 +384,7 @@ export function inspectRequiredSchemaContract(queryRows) {
     missingColumns,
     missingViews,
     missingTriggers,
-  })
+  }, appliedMigrations)
 
   return {
     compatible: missing.length === 0,
@@ -429,4 +439,309 @@ export function runCommerceMigrationPreflight(queryRows) {
   assertNoDuplicateAccountOwners(queryRows)
   assertCompatiblePaymentEventsSchema(queryRows)
   assertNoOverlappingActiveCharges(queryRows)
+}
+
+// Keep the CLI out of the deployment import path. resources.mjs imports this
+// module, so load it only after evaluation, without a circular top-level await.
+const usage = 'Usage: node commerce/preflight.mjs (--local <absolute SQLite file> | --remote <D1 UUID> --profile <name>) --origin <origin> --mode <test|live> [--media]'
+
+// Only messages we construct with fixed text and known option names are safe to print.
+class PreflightHint extends Error {}
+
+function validOrigin(origin) {
+  if (!URL.canParse(origin)) return false
+  const url = new URL(origin)
+  return ['http:', 'https:'].includes(url.protocol) && origin === url.origin
+}
+
+function parseTarget() {
+  const string = { type: 'string' }
+  const options = {
+    local: string, remote: string, profile: string, origin: string, mode: string, media: { type: 'boolean' },
+  }
+  let parsed
+  try {
+    parsed = parseArgs({ tokens: true, options })
+  } catch (error) {
+    const option = Object.keys(options).find(name => error.message.startsWith("Option '--" + name))
+    if (option) throw new PreflightHint(option === 'media' ? 'Use --media without a value.' : '--' + option + ' requires a value.')
+    throw new PreflightHint('Remove unknown options and positional arguments.')
+  }
+  const { values, tokens } = parsed
+  const seen = new Set()
+  for (const token of tokens) {
+    if (token.kind !== 'option') throw new PreflightHint('Use named options only.')
+    if (seen.has(token.name)) throw new PreflightHint('Specify --' + token.name + ' only once.')
+    seen.add(token.name)
+  }
+  const { local, remote, profile, origin, mode } = values
+  if ((local !== undefined) === (remote !== undefined)) throw new PreflightHint('Choose exactly one target, --local or --remote.')
+  if (local !== undefined) {
+    if (!isAbsolute(local)) throw new PreflightHint('Set --local to the absolute path of the existing SQLite file.')
+    if (/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(local)) throw new PreflightHint('Use a --local path without control characters or line breaks.')
+    if (profile !== undefined) throw new PreflightHint('Remove --profile for a local check.')
+  } else {
+    if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(remote)) {
+      throw new PreflightHint('Set --remote to the D1 database UUID (DB_ID) shown in Cloudflare.')
+    }
+    if (!profile || !/^[\w][\w.-]{0,63}$/.test(profile)) throw new PreflightHint('Specify a valid --profile name for a single account.')
+  }
+  if (!validOrigin(origin)) throw new PreflightHint('Set --origin to the exact http or https origin including any port, without a path or trailing slash.')
+  if (!['test', 'live'].includes(mode)) throw new PreflightHint('Set --mode to test or live as recorded in starter_environment.')
+  return values
+}
+
+// Even a read-only SQLite connection can create -shm beside a WAL database.
+// Inspect a private snapshot of a stopped database and its committed WAL.
+async function localReader(file, scratch) {
+  const { DatabaseSync } = await import('node:sqlite')
+  const snapshot = join(scratch, 'copy.sqlite')
+  const stamp = path => {
+    const stat = lstatSync(path, { bigint: true, throwIfNoEntry: false })
+    if (!stat) return null
+    if (!stat.isFile()) throw new PreflightHint('Use a regular file for --local. Check for a directory or symbolic link at the SQLite or WAL path.')
+    return [stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join('/')
+  }
+  const before = stamp(file)
+  if (!before) throw new PreflightHint('Local SQLite file not found. Check the absolute --local path under the existing D1 state directory.')
+  if (basename(file).toLowerCase() === 'metadata.sqlite') throw new PreflightHint('Select the Commerce database file in the D1 state directory. Exclude metadata.sqlite.')
+  const wal = stamp(file + '-wal')
+  if (!wal && !lstatSync(file).size) throw new PreflightHint('Empty SQLite file. Verify the existing database path and backup before continuing.')
+  if (stamp(file + '-journal')) throw new PreflightHint('A rollback journal exists. Stop writers and verify recovery on a copy before checking again.')
+  copyFileSync(file, snapshot)
+  if (wal) copyFileSync(file + '-wal', snapshot + '-wal')
+  if (before !== stamp(file) || wal !== stamp(file + '-wal') || stamp(file + '-journal')) {
+    throw new PreflightHint('The database changed during the check. Stop local writers and retry with a consistent snapshot.')
+  }
+  const db = new DatabaseSync(snapshot, { readOnly: true })
+  return {
+    close: () => db.close(),
+    read: args => {
+      const sql = args[args.indexOf('--sql') + 1]
+      const params = args.slice(args.indexOf('--sql') + 2).filter((_, i) => i % 2 === 1)
+      const rows = db.prepare(sql).all(...params).map(Object.values)
+      return [{ success: true, results: { rows } }]
+    },
+  }
+}
+
+function mediaCommand({ local, remote, profile, origin, mode }) {
+  // POSIX shells and PowerShell both accept literal single-quoted arguments.
+  const quote = value => "'" + value.replaceAll("'", process.platform === 'win32' ? "''" : "'\\''") + "'"
+  const selector = local ? '--local ' + quote(local) : '--remote ' + quote(remote) + ' --profile ' + quote(profile)
+  return 'node commerce/preflight.mjs ' + selector + ' --origin ' + quote(origin) + ' --mode ' + quote(mode) + ' --media'
+}
+
+function checkNumbers(group, applied) {
+  const numbers = new Map()
+  const released = group.table === 'd1_migrations'
+    ? [MIGRATION_0001, '0002_billing.sql', '0003_dodo_portal.sql', MIGRATION_0004, MIGRATION_0005,
+        '0006_auth_and_audit.sql', '0007_integrity_and_verification.sql', MIGRATION_0008,
+        ...POST_0008_CONTRACTS.map(contract => contract.migration), MIGRATION_0013, MIGRATION_0014]
+    : ['0001_media_jobs.sql', MEDIA_INDEX_MIGRATION]
+  for (const file of [...released, ...group.files, ...applied]) {
+    const number = /^(\d{4})_/.exec(file)?.[1]
+    if (!number) continue
+    if (numbers.has(number) && numbers.get(number) !== file) {
+      const expected = released.find(name => name.startsWith(number + '_'))
+      throw new PreflightHint('Migration history conflict at ' + number + ' in ' + group.table + '.' +
+        (expected ? ' The release expects ' + expected + '.' : '') +
+        ' Reconcile the project files with the ledger and preserve applied SQL.')
+    }
+    numbers.set(number, file)
+  }
+}
+
+// A pending history can still hide a missing legacy table, a half-applied
+// ALTER or a locally customized balance view that 0014 would replace.
+function checkHistory(group, tables, rows) {
+  const applied = tables.has(group.table) ? rows('SELECT name FROM ' + group.table + ' ORDER BY id').flat() : []
+  const commerce = group.table === 'd1_migrations'
+  if (!applied.length && (commerce || group.tables.some(name => tables.has(name)))) throw new Error('Missing history')
+  if (!group.files.includes(commerce ? MIGRATION_0014 : MEDIA_INDEX_MIGRATION) ||
+      group.files.some((file, i) => Number(file.slice(0, 4)) !== i + 1) ||
+      applied.some(file => !group.files.includes(file))) throw new Error('Check migration numbers')
+  const source = file => readFileSync(join(group.dir, file), 'utf8')
+  const normalize = sql => sql.replace('IF NOT EXISTS ', '').replace(/\s+/g, ' ').trim()
+  for (const file of applied) {
+    for (const [, name] of source(file).matchAll(/CREATE TABLE IF NOT EXISTS (starter_\w+)\s*\(/gi)) {
+      if (!tables.has(name)) throw new PreflightHint('Schema is missing table ' + name + '. Compare the applied migration with a verified backup.')
+    }
+  }
+  if (commerce && applied.includes(MIGRATION_0008)) {
+    for (const table of ['starter_login_links', 'starter_email_verifications']) {
+      const columns = rows("SELECT name FROM pragma_table_info('" + table + "')").flat()
+      const done = applied.includes(REQUIRED_0012_SCHEMA_CONTRACT.migration)
+      if (!columns.length || ['email_canon_hash', 'email_disposable'].some(name => columns.includes(name) !== done)) {
+        throw new Error('Partial 0012')
+      }
+    }
+    const view = applied.includes(MIGRATION_0014) ? MIGRATION_0014 : MIGRATION_0008
+    const expected = source(view).match(/CREATE VIEW (?:IF NOT EXISTS )?starter_batch_balance AS[^;]+/i)?.[0]
+    const actual = rows("SELECT sql FROM sqlite_schema WHERE type = 'view' AND name = 'starter_batch_balance'")[0]?.[0]
+    if (!actual || !expected || normalize(actual) !== normalize(expected)) throw new Error('Unexpected balance view')
+  }
+  // IF NOT EXISTS would silently skip a same-name index with a different definition.
+  const indexFile = commerce ? MIGRATION_0013 : MEDIA_INDEX_MIGRATION
+  const indexes = new Map(rows("SELECT name, sql FROM sqlite_schema WHERE type = 'index' AND sql IS NOT NULL"))
+  for (const [definition, name] of source(indexFile).matchAll(/CREATE INDEX IF NOT EXISTS (starter_\w+)[^;]+/gi)) {
+    const actual = indexes.get(name)
+    if (applied.includes(indexFile) ? !actual || normalize(actual) !== normalize(definition) : actual) {
+      throw new Error('Check index ownership and migration history')
+    }
+  }
+  return { table: group.table, applied, pending: group.files.filter(name => !applied.includes(name)) }
+}
+
+async function preflightCli() {
+  let target
+  try {
+    target = parseTarget()
+  } catch (error) {
+    if (error instanceof PreflightHint) console.error(error.message)
+    console.error(usage)
+    process.exitCode = 1
+    return
+  }
+  const { local, remote, profile, origin, mode, media } = target
+  const plan = { db: local ?? remote, origin, mode, resource: media }
+  const options = { local: Boolean(local) }
+  let failure = 'Check the upgraded project files and run from the project root.'
+  let reader
+  let scratch
+  try {
+    if (realpathSync('commerce/preflight.mjs') !== fileURLToPath(import.meta.url)) throw new Error('Wrong project')
+    const resources = await import('../scripts/resources.mjs')
+    const groups = await resources.histories(plan)
+    scratch = mkdtempSync(join(tmpdir(), 'commerce-preflight-'))
+    if (local) {
+      failure = 'Check read access to the stopped SQLite database and its WAL, and space for a private temporary copy.'
+      reader = await localReader(local, scratch)
+    } else {
+      failure = 'Check the installed project cf CLI and --profile configuration.'
+      const { client, verifyProfile } = await import('../scripts/cloudflare.mjs')
+      const cf = await client(profile)
+      failure = 'Could not verify --profile. Check sign-in and single-account access without credential overrides.'
+      verifyProfile(cf, profile)
+      failure = 'Could not verify DB_ID. Check the D1 database UUID in Cloudflare and confirm profile read access.'
+      resources.findDatabase(cf, undefined, remote)
+      // Keep project configuration and .env files out of remote query discovery.
+      reader = { read(args) {
+        const cwd = process.cwd()
+        try {
+          process.chdir(scratch)
+          return cf(args)
+        } finally {
+          process.chdir(cwd)
+        }
+      } }
+    }
+    let readFailed = false
+    const cf = args => {
+      const sql = args[args.indexOf('--sql') + 1]
+      if (args[0] !== 'd1' || args[1] !== 'raw' || args[2] !== plan.db || !args.includes('--sql') ||
+          !/^\s*(?:SELECT\s|WITH\s|PRAGMA table_info\(starter_payment_events\)$)/i.test(sql) || sql.includes(';')) {
+        throw new Error('Unsupported preflight query')
+      }
+      let result
+      try {
+        result = reader.read(args)
+        if (result?.length !== 1 || !result[0]?.success || !Array.isArray(result[0].results?.rows)) throw new Error()
+      } catch (error) {
+        readFailed = true
+        failure = local ? 'Check the local SQLite schema and file permissions against a verified backup.'
+          : 'D1 query failed. Verify DB_ID, profile read permissions and the database schema.'
+        if (local && [11, 26].includes(error.errcode)) {
+          failure = 'Invalid SQLite database or corrupt snapshot. Verify the file and its WAL against a trusted backup.'
+        }
+        throw new Error('Read failed')
+      }
+      // Diagnose the same marker read used by databaseStatus, without a second
+      // query or including either the stored or supplied tenant values.
+      if (sql === 'SELECT origin, mode FROM starter_environment WHERE slot = 1') {
+        const rows = result[0].results.rows
+        if (rows.length) {
+          const [actualOrigin, actualMode] = Array.isArray(rows[0]) ? rows[0] : []
+          if (rows.length !== 1 || !validOrigin(actualOrigin) || !['test', 'live'].includes(actualMode)) {
+            throw new PreflightHint('Invalid starter_environment marker. Check the schema and slot 1 against a trusted backup.')
+          }
+          const mismatch = [actualOrigin !== origin && '--origin', actualMode !== mode && '--mode'].filter(Boolean)
+          if (mismatch.length) {
+            const fields = mismatch.map(flag => flag === '--origin' ? 'STARTER_COMMERCE_ORIGIN' : 'STARTER_COMMERCE_MODE')
+            failure = 'Mismatch for ' + mismatch.join(' and ') + '. Check ' + fields.join(' and ') +
+              ' against starter_environment at slot 1 in the intended database.'
+          }
+        }
+      }
+      // databaseStatus reads these ledgers only after verifying the marker.
+      const group = groups.find(g => sql === 'SELECT name FROM ' + g.table + ' ORDER BY id')
+      if (group) {
+        const applied = result[0].results.rows.flat()
+        checkNumbers(group, applied)
+        if (applied.length === group.files.length) {
+          const missing = group.tables.find(name => !tables.has(name))
+          if (missing) throw new PreflightHint('Schema is missing table ' + missing + '. Check ' + group.table + ' against a verified backup.')
+        }
+      }
+      return result
+    }
+    failure = 'Check the Commerce schema against the applied migrations and a verified backup.'
+    const rows = sql => cf(['d1', 'raw', plan.db, ...(local ? ['--local'] : []), '--sql', sql])[0].results.rows
+    const tables = new Set(rows("SELECT name FROM sqlite_schema WHERE type = 'table'").flat())
+    const status = await resources.databaseStatus(cf, plan, options)
+    if (readFailed) throw new Error('Read failed')
+    const problems = []
+    if (!status.schemaCompatible) {
+      // These names are taken from the required contract, never from user rows.
+      const missing = ['Tables', 'Columns', 'Views', 'Triggers'].flatMap(kind =>
+        status['missing' + kind].map(name => 'missing ' + kind.slice(0, -1).toLowerCase() + ' ' + name))
+      problems.push('Commerce schema is incomplete (' + missing.join(', ') + '). Verify the applied migrations and restore missing definitions from a trusted backup.')
+    }
+    // An empty jobs table still belongs to Media. Listing migrations can
+    // leave an empty ledger in a Commerce-only database.
+    if (!media && (tables.has('starter_media_jobs') || (tables.has('starter_media_migrations') &&
+        rows('SELECT 1 FROM starter_media_migrations LIMIT 1').length))) {
+      problems.push('Shared Media detected in this Commerce database. Include its migration history by running\n' + mediaCommand(target))
+    }
+    if (problems.length) throw new PreflightHint(problems.join('\n'))
+    const histories = groups.map(group => checkHistory(group, tables, rows))
+    resources.assertNoDuplicateAccountOwners(cf, plan, options)
+    resources.assertCompatiblePaymentEventsSchema(cf, plan, options)
+    resources.assertNoOverlappingActiveCharges(cf, plan, options)
+    if (media && tables.has('starter_media_jobs') &&
+        rows('SELECT 1 FROM starter_media_jobs WHERE NOT json_valid(details) LIMIT 1').length) {
+      failure = 'Resolve invalid Media job JSON before building the Media indexes.'
+      throw new Error('Invalid Media data')
+    }
+    console.log(JSON.stringify({ target: local ? { local } : { remote, profile }, origin, mode, histories,
+      result: histories.some(h => h.pending.length) ? 'Ready to apply pending migrations after backup' : 'No pending migrations',
+    }, null, 2))
+  } catch (error) {
+    // The shared assertions include account identifiers and remediation SQL.
+    // Never echo their raw errors, database rows or cf output in CLI logs.
+    if (error instanceof PreflightHint) failure = error.message
+    if (error.message.startsWith('D1 is unmarked')) failure = 'Missing starter_environment marker. Check for slot 1 in the intended Commerce database. Do not initialize it.'
+    if (error.message.startsWith('Keep Commerce and owner')) failure = 'Found an Owner marker table. Select the separate Commerce database.'
+    if (error.message.startsWith('Unexpected D1 history') || ['Missing history', 'Check migration numbers'].includes(error.message)) {
+      failure = 'Verify migration history and order against the original numbered files. Do not replay or edit applied SQL.'
+    }
+    if (error.message.startsWith('Duplicate account owners')) failure = 'Resolve duplicate account owners before migrating.'
+    if (error.message.startsWith('Unsupported intermediate')) failure = 'Reconcile the starter_payment_events schema before migrating.'
+    if (error.message.startsWith('Overlapping')) failure = 'Reconcile overlapping active charges before migrating.'
+    if (error.message.startsWith('Check index')) failure = 'Check index ownership and migration history against the released SQL.'
+    if (error.message.startsWith('Unexpected balance')) failure = 'Compare the balance view schema with the original before replacing it.'
+    if (error.message.startsWith('Partial 0012')) failure = 'Reconcile the schema and history before applying 0012. Do not replay partial SQL.'
+    console.error('Preflight blocked. ' + failure)
+    process.exitCode = 1
+  } finally {
+    reader?.close?.()
+    if (scratch) rmSync(scratch, { recursive: true, force: true })
+  }
+}
+
+if (import.meta.main ?? (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url))) {
+  preflightCli().catch(() => {
+    console.error('Preflight failed. Check local file access and temporary storage.')
+    process.exitCode = 1
+  })
 }

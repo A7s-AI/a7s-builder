@@ -1,4 +1,14 @@
 /* Owner Live Media Studio · --a7s-* Rice-Paper Tokens */
+.media-task :is(.media-preview, .media-reason) {
+  margin-top: .5rem;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  font-size: .9rem;
+}
+.media-task .media-preview { color: var(--a7s-ink-muted, inherit); }
+.media-retry { display: flex; flex-wrap: wrap; gap: 0 1rem; margin-top: .5rem; }
+.media-retry button { min-height: 44px; white-space: normal; text-align: start; }
+
 .owner-media {
   color: var(--a7s-ink, #1D1C1A);
   background: var(--a7s-surface, #FFFDF9);

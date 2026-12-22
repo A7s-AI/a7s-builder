@@ -3,6 +3,7 @@ import { object, type AccountContext, type Commerce, type D1, type ReservationSt
 interface LedgerTask { id: string; accountId: string; actor: string; state: ReservationState; accountDeleted?: boolean }
 interface LedgerTaskStatus { task: LedgerTask; memberActive: boolean; accountDeleted: boolean }
 interface Ledger {
+  teamReviewGuard?: Commerce['teamReviewGuard']
   resolveAccount: Commerce['resolveAccount']
   reserveTask(db: D1, context: AccountContext, request: { taskKey: string; inputHash: string; units: number }):
     Promise<{ task: LedgerTask }>
@@ -29,6 +30,7 @@ export function adaptCommerce(candidate: unknown): Commerce | null {
   const ledger = candidate as Ledger
   return {
     resolveAccount: ledger.resolveAccount,
+    teamReviewGuard: ledger.teamReviewGuard,
     async reserveTask(db, context, request) {
       try {
         const { task } = await ledger.reserveTask(db, context, request)

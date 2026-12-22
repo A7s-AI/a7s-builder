@@ -8,7 +8,9 @@ import { diagnose } from './growth/site.mjs'
 import {
   checkBaseRuntimeCompatibility,
   checkCommerceMigrationPairing,
+  extractTopLevelRuntimeExports,
   planSharedBaseUpgrades,
+  stripJsCommentsOnly,
 } from './base-upgrade.mjs'
 import { planMediaTestUpgrade } from './media-upgrade.mjs'
 import { inspectMarketingPosters, marketingPosterFiles } from './upgrade.mjs'
@@ -457,6 +459,23 @@ async function create() {
     }
   }
   const kept = new Set(skip)
+  // An add-on can retain older test helpers and an older admin layout. Do not
+  // install the cross-tab spec by itself or replace those files to satisfy it.
+  const sessionSpec = 'tests/e2e-commerce/specs/admin-session.spec.ts'
+  if (fromStarter && outputs.has(sessionSpec) && !kept.has(sessionSpec)) {
+    const helpers = 'tests/fixtures.ts'
+    const layout = 'src/routes/admin/route.tsx'
+    const exported = kept.has(helpers) && extractTopLevelRuntimeExports(await readFile(join(target, helpers), 'utf8'))
+    const retained = kept.has(layout) ? stripJsCommentsOnly(await readFile(join(target, layout), 'utf8')) : null
+    const missingHelpers = exported && (!exported.has('switchTabs') || !exported.has('withRealTabs'))
+    const incompatibleLayout = retained !== null && (!retained.includes('starter:account-changed') ||
+      !retained.includes('visibilitychange') || /document\.hidden\s*\?\s*suspend\(/.test(retained))
+    if (missingHelpers || incompatibleLayout) {
+      outputs.delete(sessionSpec)
+      keptCustomNotes.push(`Defer ${sessionSpec} until the admin layout and test helpers are upgraded together. ` +
+        'Run pnpm upgrade:starter --target <project> --plan and merge the matching files.')
+    }
+  }
   const pending = [...outputs.keys()].filter(path => !kept.has(path))
   if (fromStarter && installCommerce) {
     const pairingConflicts = await checkCommerceMigrationPairing({ target, outputs, replacements, checkPath })

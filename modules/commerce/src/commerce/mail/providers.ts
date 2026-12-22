@@ -364,9 +364,5 @@ export async function sendMailWithFallback(
 }
 
 export function mailEnabled(env: MailEnv): boolean {
-  try {
-    return resolveMailProvider(env) !== null
-  } catch {
-    return false
-  }
+  return candidateMailProviders(env, globalThis.fetch).length > 0
 }

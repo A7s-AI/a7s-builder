@@ -1,17 +1,91 @@
-import { expect, test as base } from '@playwright/test'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { chromium, expect, test as base, type BrowserContext, type Page } from '@playwright/test'
 import { fixtureOrigin } from './fixture-ready'
+
+async function isolated(context: BrowserContext, origin: string | undefined, run: () => Promise<void>) {
+  const blocked: string[] = []
+  await context.route('**/*', route => {
+    const target = new URL(route.request().url())
+    if (target.origin === origin) return route.continue()
+    blocked.push(target.origin)
+    return route.abort()
+  })
+  await run()
+  expect(blocked, 'Unexpected external requests from the isolated browser').toEqual([])
+}
 
 export const test = base.extend({
   baseURL: async ({}, use) => { await use(fixtureOrigin()) },
-  context: async ({ context, baseURL }, use) => {
-    const blocked: string[] = []
-    await context.route('**/*', route => {
-      const target = new URL(route.request().url())
-      if (target.origin === baseURL) return route.continue()
-      blocked.push(target.origin)
-      return route.abort()
-    })
-    await use(context)
-    expect(blocked, 'Unexpected external requests from the isolated browser').toEqual([])
-  },
+  context: async ({ context, baseURL }, use) => isolated(context, baseURL, () => use(context)),
 })
+
+// Playwright normally keeps every page active. Use its full headless Chromium
+// with a private temporary profile and no focus overrides, including on CI.
+export async function withRealTabs(origin: string, use: (page: Page, other: Page) => Promise<void>) {
+  const dir = mkdtempSync(join(tmpdir(), 'starter-tabs-'))
+  const portFile = join(dir, 'DevToolsActivePort')
+  const child = spawn(chromium.executablePath(), [
+    '--headless=new', '--use-mock-keychain', '--password-store=basic', '--disable-extensions',
+    '--no-first-run', '--no-default-browser-check', '--disable-background-networking',
+    '--disable-component-update', '--disable-sync', '--remote-debugging-port=0', '--user-data-dir=' + dir, 'about:blank',
+  ], { stdio: 'ignore' })
+  const exited = once(child, 'exit')
+  const stop = () => {
+    if (child.exitCode === null && !child.signalCode) child.kill('SIGKILL')
+  }
+  process.once('exit', stop)
+  try {
+    await expect.poll(() => existsSync(portFile), { timeout: 15_000 }).toBe(true)
+    const [port, path] = readFileSync(portFile, 'utf8').trim().split(/\r?\n/)
+    const browser = await chromium.connectOverCDP('ws://127.0.0.1:' + port + path, { noDefaults: true })
+    try {
+      const [context] = browser.contexts()
+      const page = context.pages()[0] ?? await context.newPage()
+      const other = await context.newPage()
+      await page.bringToFront()
+      await isolated(context, origin, () => use(page, other))
+    } finally {
+      const session = await browser.newBrowserCDPSession()
+      await session.send('Browser.close')
+      await browser.close()
+    }
+  } finally {
+    process.off('exit', stop)
+    stop()
+    await exited
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
+  }
+}
+
+export async function switchTabs(page: Page, whileHidden?: (other: Page) => Promise<void>) {
+  const [other] = page.context().pages().filter(tab => tab !== page)
+  expect(await page.evaluate(() => document.visibilityState)).toBe('visible')
+  const events = await page.evaluateHandle(() => {
+    const states: Array<{ state: string; time: number; trusted?: boolean }> = [
+      { state: document.visibilityState, time: performance.now() },
+    ]
+    const record = (event: Event) => states.push({ state: document.visibilityState, time: performance.now(), trusted: event.isTrusted })
+    document.addEventListener('visibilitychange', record)
+    return () => {
+      document.removeEventListener('visibilitychange', record)
+      return states
+    }
+  })
+  await other.bringToFront()
+  await expect.poll(() => page.evaluate(() => document.visibilityState)).toBe('hidden')
+  expect(await other.evaluate(() => document.visibilityState)).toBe('visible')
+  await Promise.all([other.waitForTimeout(1500), whileHidden?.(other)])
+  await page.bringToFront()
+  await expect.poll(() => page.evaluate(() => document.visibilityState)).toBe('visible')
+  expect(await other.evaluate(() => document.visibilityState)).toBe('hidden')
+  const states = await events.evaluate(stop => stop())
+  await events.dispose()
+  console.log('Tab visibility', JSON.stringify(states))
+  expect(states.map(s => s.state)).toEqual(['visible', 'hidden', 'visible'])
+  expect(states.slice(1).every(s => s.trusted)).toBe(true)
+  expect(states[2].time - states[1].time).toBeGreaterThanOrEqual(1500)
+}

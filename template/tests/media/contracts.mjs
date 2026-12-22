@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
+import { mediaSql, migrationSql } from './migrations.mjs'
 import starter from '../../starter.json' with { type: 'json' }
 import { mediaHttp, liveTools, scopeTag, liveGuide, mediaHook } from '../../src/media/http.ts'
 import { configuration } from '../../src/media/config.ts'
@@ -43,7 +44,7 @@ function localD1(database) {
 function fixture(t, wire, renderer, settings = {}) {
   const database = new DatabaseSync(':memory:')
   t.after(() => database.close())
-  database.exec(readFileSync(new URL('../../media/migrations/0001_media_jobs.sql', import.meta.url), 'utf8'))
+  database.exec(mediaSql)
   const ledger = new Map()
   const files = new Map()
   const queue = []
@@ -221,7 +222,7 @@ test('authorization revoked before execution and cancellation both release a res
   f.revoked.add(me.accountId)
   await f.tick(personal.taskId)
   await f.tick(personal.taskId)
-  await f.service.cancel(other)
+  await f.service.cancel(other, team)
   await f.tick(other.taskId)
   const own = await f.service.store.task(personal.taskId)
   assert.equal(own.status, 'failed')
@@ -295,12 +296,10 @@ test('the actual commerce adapter can refund a committed reservation after an in
   const ledger = await import(pathToFileURL(resolve(root, 'src/commerce/tasks.ts')).href)
   const database = new DatabaseSync(':memory:')
   t.after(() => database.close())
-  for (const migration of ['0001_identity.sql', '0002_billing.sql']) {
-    database.exec(readFileSync(resolve(root, 'commerce/migrations', migration), 'utf8'))
-  }
-  database.exec(readFileSync(new URL('../../media/migrations/0001_media_jobs.sql', import.meta.url), 'utf8'))
+  database.exec(migrationSql(resolve(root, 'commerce/migrations')))
+  database.exec(mediaSql)
   database.exec(`
-    INSERT INTO starter_users VALUES ('person', 'fixture-login-hash');
+    INSERT INTO starter_users(id, login_hash, email_verified) VALUES ('person', 'fixture-login-hash', 1);
     INSERT INTO starter_accounts VALUES ('personal', 'personal', 'person'), ('team', 'team', NULL);
     INSERT INTO starter_members VALUES ('personal', 'person', 'owner'), ('team', 'person', 'owner');
     INSERT INTO starter_orders
@@ -381,6 +380,7 @@ test('launch runs all configured stages and stores the actual private 15-second 
     'public/sample/voiceover.mp3',
     'media/render.py',
     'media/migrations/0001_media_jobs.sql',
+    'media/migrations/0002_job_indexes.sql',
   ]) {
     assert.ok(hasFile(path), 'Missing Launch fixture: ' + path)
   }
@@ -569,14 +569,8 @@ test('NB1 real commerce ledger: lost DB ack after committing settling+files sett
   const database = new DatabaseSync(':memory:')
   t.after(() => database.close())
   database.exec('PRAGMA foreign_keys = ON')
-  for (const migration of [
-    '0001_identity.sql', '0002_billing.sql', '0003_dodo_portal.sql', '0004_account_settings.sql',
-    '0005_resources.sql', '0006_auth_and_audit.sql', '0007_integrity_and_verification.sql',
-    '0008_consistency_and_hardening.sql',
-  ]) {
-    database.exec(readFileSync(resolve(root, 'commerce/migrations', migration), 'utf8'))
-  }
-  database.exec(readFileSync(new URL('../../media/migrations/0001_media_jobs.sql', import.meta.url), 'utf8'))
+  database.exec(migrationSql(resolve(root, 'commerce/migrations')))
+  database.exec(mediaSql)
   const credential = await digest('nb1-real-session-token')
   database.exec(`
     INSERT INTO starter_environment VALUES (1, '${origin}', 'test');
@@ -688,14 +682,8 @@ test('NB1 round-3 real commerce ledger: spent-ack-lost recovery succeeds after l
     const database = new DatabaseSync(':memory:')
     t.after(() => database.close())
     database.exec('PRAGMA foreign_keys = ON')
-    for (const migration of [
-      '0001_identity.sql', '0002_billing.sql', '0003_dodo_portal.sql', '0004_account_settings.sql',
-      '0005_resources.sql', '0006_auth_and_audit.sql', '0007_integrity_and_verification.sql',
-      '0008_consistency_and_hardening.sql',
-    ]) {
-      database.exec(readFileSync(resolve(root, 'commerce/migrations', migration), 'utf8'))
-    }
-    database.exec(readFileSync(new URL('../../media/migrations/0001_media_jobs.sql', import.meta.url), 'utf8'))
+    database.exec(migrationSql(resolve(root, 'commerce/migrations')))
+    database.exec(mediaSql)
     const rawOld = 'a'.repeat(64)
     const oldCred = await digest(rawOld)
     const rawNew = 'b'.repeat(64)
@@ -838,14 +826,8 @@ test('I6 round-3 real commerce ledger: deleteSelfAccount racing inside first buc
   const database = new DatabaseSync(':memory:')
   t.after(() => database.close())
   database.exec('PRAGMA foreign_keys = ON')
-  for (const migration of [
-    '0001_identity.sql', '0002_billing.sql', '0003_dodo_portal.sql', '0004_account_settings.sql',
-    '0005_resources.sql', '0006_auth_and_audit.sql', '0007_integrity_and_verification.sql',
-    '0008_consistency_and_hardening.sql',
-  ]) {
-    database.exec(readFileSync(resolve(root, 'commerce/migrations', migration), 'utf8'))
-  }
-  database.exec(readFileSync(new URL('../../media/migrations/0001_media_jobs.sql', import.meta.url), 'utf8'))
+  database.exec(migrationSql(resolve(root, 'commerce/migrations')))
+  database.exec(mediaSql)
   const rawToken = 'c'.repeat(64)
   const cred = await digest(rawToken)
   database.exec(`
@@ -980,18 +962,12 @@ test('NB1 round-4 hardening: needs_review stays stable across 301s+, service.usa
   const root = resolve(process.env.STARTER_COMMERCE_FIXTURE)
   const ledger = await import(pathToFileURL(resolve(root, 'src/commerce/tasks.ts')).href)
 
-  const setupRealLedger = async (dropSettleAck) => {
+  const setupRealLedger = async (dropSettleAck, upstream = fetch, settings = {}) => {
     const database = new DatabaseSync(':memory:')
     t.after(() => database.close())
     database.exec('PRAGMA foreign_keys = ON')
-    for (const migration of [
-      '0001_identity.sql', '0002_billing.sql', '0003_dodo_portal.sql', '0004_account_settings.sql',
-      '0005_resources.sql', '0006_auth_and_audit.sql', '0007_integrity_and_verification.sql',
-      '0008_consistency_and_hardening.sql',
-    ]) {
-      database.exec(readFileSync(resolve(root, 'commerce/migrations', migration), 'utf8'))
-    }
-    database.exec(readFileSync(new URL('../../media/migrations/0001_media_jobs.sql', import.meta.url), 'utf8'))
+    database.exec(migrationSql(resolve(root, 'commerce/migrations')))
+    database.exec(mediaSql)
     const cred = await digest('c'.repeat(64))
     database.exec(`
       INSERT INTO starter_environment VALUES (1, '${origin}', 'test');
@@ -1048,15 +1024,17 @@ test('NB1 round-4 hardening: needs_review stays stable across 301s+, service.usa
       MEDIA_LIVE: 'true',
       COMMERCE_ORIGIN: origin,
       COMMERCE_DB: localD1(database),
-      MEDIA_UNITS: '{"launch-assistant":10}',
+      MEDIA_UNITS: '{"launch-assistant":10,"image":3}',
+      MEDIA_OUTPUT_HOSTS: 'outputs.test',
       MEDIA_CALLBACK_ORIGIN: origin,
       BF16_API_KEY: 'fixture-bf16',
       EVOLINK_API_KEY: 'fixture-evo',
       MEDIA_QUEUE: { async send() {} },
       MEDIA_BUCKET: bucket,
       MEDIA_RENDERER: fakeRenderer,
+      ...settings,
     }
-    const service = new MediaService(env, wrappedCommerce, () => true, fetch, () => clock)
+    const service = new MediaService(env, wrappedCommerce, () => true, upstream, () => clock)
     const ctx = { userId: 'u-r4', accountId: 'acc-r4', scopeVersion: 0, credential: cred, source: 'session' }
     const prepareSettling = async (taskKey) => {
       const job = await service.submit(ctx, { taskKey, kind: 'launch-assistant', intro: 'Focus timer', confirmUnits: 10 })
@@ -1074,6 +1052,93 @@ test('NB1 round-4 hardening: needs_review stays stable across 301s+, service.usa
       database, objects, service, ctx, prepareSettling,
       advanceClock: ms => { clock += ms },
     }
+  }
+
+  await t.test('review cancellation updates actual balances and the admin count before the queue runs', async () => {
+    const { listAdminMediaJobs } = await import('../../src/media/admin-jobs.ts')
+    const notices = []
+    const requests = []
+    const s = await setupRealLedger(false, async (url, init) => {
+      if (url === 'https://notify.test/review') {
+        notices.push(JSON.parse(init.body))
+        return new Response(null, { status: 204 })
+      }
+      requests.push(url)
+      throw new Error('upstream timeout')
+    }, { OPS_NOTIFY_ENABLED: 'true', OPS_NOTIFY_WEBHOOK_URL: 'https://notify.test/review' })
+    const { service, ctx, database } = s
+    const admin = () => listAdminMediaJobs(localD1(database), { status: 'needs_review' })
+    const { taskId } = await service.submit(ctx, form)
+    await Promise.all([service.process(taskId), service.process(taskId)])
+    const review = await service.store.task(taskId)
+    const active = await admin()
+    assert.equal(active.total, 1)
+    assert.equal(active.statusCounts.needs_review, 1)
+    assert.equal(active.items[0].taskId, taskId)
+    assert.equal(notices.length, 1)
+    assert.equal(notices[0].event, 'media.review')
+    assert.deepEqual(notices[0].data, { taskId, reason: 'submission_unconfirmed' })
+    assert.deepEqual(await service.usage(ctx), { availableUnits: 57, reservedUnits: 3, settledUnits: 0 })
+    const headers = { Origin: origin, Cookie: 'starter_account=' + 'c'.repeat(64), 'X-Media-Scope': await scopeTag(ctx) }
+    const cancel = () => mediaHttp(new Request(origin + '/api/media/tasks/' + taskId + '/cancel',
+      { method: 'POST', headers }), service, json)
+    const results = await Promise.all([cancel(), cancel(), cancel()])
+    for (const result of results) {
+      assert.equal(result.status, 202)
+      assert.equal(result.headers.get('Cache-Control'), 'private, no-store')
+    }
+    assert.deepEqual(await service.usage(ctx), { availableUnits: 60, reservedUnits: 0, settledUnits: 0 })
+    const final = await (await cancel()).json()
+    assert.equal(final.status, 'canceled')
+    assert.equal(final.creditState, 'released')
+    const cleared = await admin()
+    assert.equal(cleared.total, 0)
+    assert.equal(cleared.statusCounts.needs_review, 0)
+    s.advanceClock(25 * 3600_000)
+    for (let n = 0; n < 10; n++) assert.equal((await sendHint(s, review)).status, 404)
+    await service.sweep()
+    await service.process(taskId)
+    assert.equal((await service.submit(ctx, form)).status, 'canceled')
+    assert.equal(requests.length, 1)
+    assert.equal(notices.length, 1)
+    assert.equal(s.objects.size, 0)
+    const rows = database.prepare('SELECT action FROM starter_credit_ledger WHERE task_id = ? ORDER BY action').all(taskId)
+    assert.deepEqual(rows.map(row => row.action), ['hold', 'release'])
+  })
+
+  for (const recover of [true, false]) {
+    await t.test('real credit ledger after throttling and ' + (recover ? 'ten callbacks' : 'expiry'), async () => {
+      let posts = 0
+      const s = await setupRealLedger(false, async (url, options) => {
+        if (options.method === 'POST') {
+          posts++
+          return !recover || posts < 3 ? limited() : Response.json({ id: 'provider-image-test' })
+        }
+        return url.includes('/tasks/') ? imageResult() : new Response(png)
+      })
+      const { taskId } = await s.service.submit(s.ctx, form)
+      const run = () => s.service.process(taskId)
+      for (const delay of [0, 20, 40]) {
+        s.advanceClock(delay * 1000)
+        await Promise.all([run(), run()])
+      }
+      assert.equal(posts, 3)
+      if (recover) {
+        const job = await s.service.store.task(taskId)
+        await Promise.all(Array.from({ length: 10 }, () => sendHint(s, job)))
+      } else s.advanceClock(34 * 60_000)
+      await run()
+      await Promise.all([run(), run()])
+      const final = await s.service.store.task(taskId)
+      assert.equal(final.status, recover ? 'succeeded' : 'failed')
+      assert.equal(final.details.input.intro, '')
+      assert.equal(s.objects.size, recover ? 1 : 0)
+      assert.deepEqual(await s.service.usage(s.ctx), {
+        settledUnits: recover ? 3 : 0, reservedUnits: 0, availableUnits: recover ? 57 : 60,
+      })
+      const rows = s.database.prepare('SELECT action FROM starter_credit_ledger WHERE task_id = ? ORDER BY action').all(taskId)
+      assert.deepEqual(rows.map(row => row.action), ['hold', recover ? 'spend' : 'release'])
+    })
   }
 
   // Case 1: Spent + missing R2 film -> 151s -> needs_review, usage matches ledger 50/10/0, advancing 301s+ NEVER jumps to releasing/authorization_revoked.
@@ -1143,4 +1208,770 @@ test('NB1 round-4 hardening: needs_review stays stable across 301s+, service.usa
     assert.deepEqual(recovered.details.compensation.missingAssets, ['film'])
     assert.deepEqual(await s.service.usage(s.ctx), { settledUnits: 10, reservedUnits: 0, availableUnits: 50 })
   }
+})
+
+const limited = (retryAfter, extra = {}) => Response.json({
+  error: { code: 'rate_limit_exceeded', type: 'rate_limit_error' }, ...extra,
+}, { status: 429, headers: retryAfter ? { 'Retry-After': retryAfter } : {} })
+const imageResult = (status = 'completed') => Response.json({
+  id: 'provider-image-test', model: 'doubao-seedream-5.0-flash', status, results: ['https://outputs.test/image.png'],
+})
+
+test('throttling retries only rejected submissions with one reservation and the original idempotency key', async t => {
+  const keys = []
+  let polls = 0
+  const f = fixture(t, async (url, options) => {
+    if (options.method === 'POST') {
+      keys.push(options.headers['Idempotency-Key'])
+      return keys.length <= 2 ? limited() : Response.json({ id: 'provider-image-test' })
+    }
+    if (url.includes('/tasks/')) return ++polls === 1 ? limited('70') : imageResult()
+    return new Response(png)
+  })
+  const { taskId } = await f.service.submit(me, form)
+  const read = () => f.service.store.task(taskId)
+  await f.tick(taskId)
+  assert.equal((await read()).details.issue, 'upstream_busy')
+  await f.tick(taskId, 19_999)
+  assert.equal(keys.length, 1)
+  await Promise.all([f.tick(taskId, 1), f.tick(taskId)])
+  await f.tick(taskId, 40_000)
+  assert.equal((await read()).details.issue, undefined)
+  assert.equal(keys.length, 3)
+  assert.ok(keys[0] && new Set(keys).size === 1)
+  await f.tick(taskId, 20_000)
+  assert.equal((await read()).details.stage.providerId, 'provider-image-test')
+  await f.tick(taskId, 69_999)
+  assert.equal(polls, 1)
+  await f.tick(taskId, 1)
+  await Promise.all([f.tick(taskId), f.tick(taskId)])
+  assert.equal(keys.length, 3)
+  assert.equal(f.ledger.size, 1)
+  assert.equal(f.ledger.get(taskId).charges, 1)
+  assert.equal((await read()).status, 'succeeded')
+})
+
+test('throttling backs off to 300 seconds and releases once at 35 minutes from creation', async t => {
+  let posts = 0
+  const f = fixture(t, async () => { posts++; return limited() })
+  const release = t.mock.method(f.commerce, 'releaseTask')
+  const { taskId, createdAt } = await f.service.submit(me, form)
+  const read = () => f.service.store.task(taskId)
+  let elapsed = 0
+  await f.tick(taskId)
+  for (const delay of [20, 40, 80, 160, 300, 300, 300, 300, 300, 300]) {
+    const job = await read()
+    assert.equal(job.nextAt - createdAt - elapsed, delay * 1000)
+    assert.equal(job.status, 'processing')
+    assert.equal(job.details.stage, undefined)
+    assert.equal((await f.service.usage(me)).reservedUnits, 3)
+    elapsed += delay * 1000
+    await f.tick(taskId, delay * 1000)
+  }
+  assert.equal(elapsed, 35 * 60_000)
+  assert.equal(posts, 10)
+  assert.equal((await read()).status, 'releasing')
+  await Promise.all([f.tick(taskId), f.tick(taskId)])
+  await f.tick(taskId, 60_000)
+  assert.equal(release.mock.callCount(), 1)
+  assert.equal((await read()).status, 'failed')
+  assert.equal((await read()).details.input.intro, '')
+  assert.equal((await f.service.usage(me)).reservedUnits, 0)
+  assert.equal(f.ledger.get(taskId).charges, 0)
+})
+
+test('throttling respects Retry-After, never resubmits an accepted job or releases an unknown result', async t => {
+  for (const [hint, delay] of [['65', 65], ['720', 300], ['invalid', 20], [new Date(1_851_000).toUTCString(), 51]]) {
+    const f = fixture(t, async () => limited(hint))
+    const job = await f.service.submit(me, form)
+    await f.tick(job.taskId)
+    assert.equal((await f.service.store.task(job.taskId)).nextAt - job.createdAt, delay * 1000)
+  }
+  let posts = 0
+  const f = fixture(t, async (_, options) => {
+    if (options.method !== 'POST') return limited()
+    posts++
+    return Response.json({ id: 'provider-image-test' })
+  })
+  const { taskId } = await f.service.submit(me, form)
+  await f.tick(taskId)
+  await f.tick(taskId, 20_000)
+  await f.tick(taskId, 35 * 60_000)
+  assert.equal((await f.service.store.task(taskId)).status, 'needs_review')
+  assert.equal(f.ledger.get(taskId).state, 'held')
+  assert.equal(posts, 1)
+})
+
+test('throttling never treats conflicting or ambiguous results as rejection and alerts operations once', async t => {
+  for (const result of [() => limited(undefined, { id: 'provider-image-test' }),
+    () => limited(undefined, { status: 'processing' }), () => new Response(null, { status: 429 }),
+    () => Response.json({}, { status: 503 }), () => { throw new Error('timeout') }]) {
+    const notices = []
+    let posts = 0
+    const f = fixture(t, async (url, options) => {
+      if (url === 'https://notify.test/review') {
+        notices.push(JSON.parse(options.body))
+        throw new Error('offline')
+      }
+      posts++
+      return result()
+    }, undefined, { OPS_NOTIFY_ENABLED: 'true', OPS_NOTIFY_WEBHOOK_URL: 'https://notify.test/review' })
+    const { taskId } = await f.service.submit(me, form)
+    await Promise.all([f.tick(taskId), f.tick(taskId)])
+    await f.tick(taskId, 25 * 3600_000)
+    await f.service.sweep()
+    assert.equal(posts, 1)
+    assert.equal((await f.service.store.task(taskId)).status, 'needs_review')
+    assert.equal(f.ledger.get(taskId).state, 'held')
+    assert.equal(notices.length, 1)
+    assert.equal(notices[0].event, 'media.review')
+    assert.deepEqual(notices[0].data, { taskId, reason: 'submission_unconfirmed' })
+  }
+})
+
+test('throttling on text retries explicit BF16 concurrency rejection only', async t => {
+  const f = fixture(t, async () => Response.json({ error: { code: 'concurrency_limit_exceeded' } }, { status: 429 }),
+    undefined, { MEDIA_UNITS: '{"agent-api":3}' })
+  const job = await f.service.submit(me, { ...form, kind: 'agent-api' })
+  await f.tick(job.taskId)
+  assert.equal((await f.service.store.task(job.taskId)).details.issue, 'upstream_busy')
+})
+
+test('throttling cannot release spent credits or another account reservation', async t => {
+  for (const foreign of [true, false]) {
+    const f = fixture(t, async () => limited())
+    const release = t.mock.method(f.commerce, 'releaseTask')
+    const { taskId } = await f.service.submit(me, form)
+    await f.tick(taskId)
+    await f.tick(taskId, 35 * 60_000)
+    assert.equal((await f.service.store.task(taskId)).status, 'releasing')
+    if (foreign) f.ledger.get(taskId).accountId = team.accountId
+    else f.ledger.get(taskId).state = 'spent'
+    if (foreign) await assert.rejects(f.tick(taskId), /reservation_unavailable/)
+    else await f.tick(taskId)
+    assert.equal(release.mock.callCount(), 0)
+  }
+})
+
+test('retry drafts are bounded, pruned by task and scope, and tolerate unavailable storage', async t => {
+  const { rememberDraft, currentDrafts, clearDrafts } = await import('../../src/media/retry-drafts.ts')
+  const storage = new Map()
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'sessionStorage', previous)
+    else delete globalThis.sessionStorage
+  })
+  Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: {
+    getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key),
+  } })
+  const draft = { intro: 'Private draft', kind: 'image', music: false }
+  for (let n = 0; n < 35; n++) rememberDraft('primary', 'task-' + n, draft)
+  assert.equal(currentDrafts('primary', []).length, 30)
+  const tasks = ['succeeded', 'canceled', 'failed'].map((status, i) => ({ taskKey: 'task-' + (i + 5), kind: 'image', status }))
+  assert.equal(currentDrafts('primary', tasks).length, 28)
+  assert.deepEqual(currentDrafts('team', tasks), [])
+  assert.equal(storage.size, 0)
+  if (hasFile('src/commerce/account-events.ts')) {
+    const { announceChange, onOtherTabChange } = await import('../../src/commerce/account-events.ts')
+    const channel = globalThis.BroadcastChannel
+    const priorWindow = globalThis.window
+    try {
+      globalThis.window = new EventTarget()
+      globalThis.BroadcastChannel = undefined
+      const stop = onOtherTabChange(() => {})
+      rememberDraft('primary', 'task-90', draft)
+      window.dispatchEvent(Object.assign(new Event('storage'), { key: 'starter:account-changed' }))
+      stop()
+      assert.equal(storage.size, 0)
+      rememberDraft('primary', 'task-91', draft)
+      announceChange()
+      assert.equal(storage.size, 0)
+    } finally {
+      globalThis.BroadcastChannel = channel
+      if (priorWindow === undefined) delete globalThis.window
+      else globalThis.window = priorWindow
+    }
+  }
+  rememberDraft('primary', 'task-100', draft)
+  const now = Date.now()
+  t.mock.method(Date, 'now', () => now + 24 * 3600_000)
+  assert.deepEqual(currentDrafts('primary', []), [])
+  Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, get() { throw new Error('blocked') } })
+  rememberDraft('primary', 'task-100', draft)
+  assert.deepEqual(currentDrafts('primary', []), [])
+  clearDrafts()
+})
+
+const sendHint = (f, job, id = 'provider-image-test', token = job.details.stage.callback) =>
+  mediaHook(new Request(origin + '/api/media-hooks/' + job.id + '/' + token, {
+    method: 'POST', body: JSON.stringify({ id, status: 'completed', cost: 0, results: ['https://untrusted.test/file'] }),
+  }), f.service, json)
+
+test('completion hints wake a known job once, verify upstream, and never interrupt the upload lease', async t => {
+  const requests = []
+  const poll = Promise.withResolvers()
+  const started = Promise.withResolvers()
+  const f = fixture(t, async (url, options) => {
+    requests.push(url)
+    if (options.method === 'POST') return Response.json({ id: 'provider-image-test' })
+    if (url.includes('/tasks/')) {
+      started.resolve()
+      return poll.promise
+    }
+    return new Response(png)
+  })
+  const put = t.mock.method(f.env.MEDIA_BUCKET, 'put')
+  const settle = t.mock.method(f.commerce, 'settleTask')
+  const { taskId, createdAt } = await f.service.submit(me, form)
+  await f.tick(taskId)
+  const job = await f.service.store.task(taskId)
+  f.queue.length = 0
+  assert.equal((await sendHint(f, job, 'another-image')).status, 404)
+  assert.equal((await sendHint(f, job, undefined, crypto.randomUUID())).status, 404)
+  assert.equal(f.queue.length, 0)
+  const responses = await Promise.all(Array.from({ length: 10 }, () => sendHint(f, job)))
+  assert.equal(f.queue.length, 1)
+  assert.ok(responses.every(response => response.status === 204))
+  assert.equal((await f.service.store.task(taskId)).nextAt, createdAt)
+  const processing = f.tick(taskId)
+  await started.promise
+  await f.tick(taskId, 135_000)
+  await sendHint(f, job)
+  assert.equal((await f.service.store.task(taskId)).nextAt, createdAt + 150_000)
+  poll.resolve(imageResult())
+  await processing
+  await Promise.all([f.tick(taskId), f.tick(taskId)])
+  assert.equal((await sendHint(f, job)).status, 404)
+  assert.deepEqual(requests.map(url => new URL(url).pathname), ['/v1/images/generations', '/v1/tasks/provider-image-test', '/image.png'])
+  assert.equal(put.mock.callCount(), 1)
+  assert.equal(settle.mock.callCount(), 1)
+  assert.equal(f.ledger.get(taskId).charges, 1)
+})
+
+test('completion hints keep progressive polling without callbacks and wake delayed results', async t => {
+  let ready = false
+  const f = fixture(t, async (url, options) => {
+    if (options.method === 'POST') return Response.json({ id: 'provider-image-test' })
+    if (url.includes('/tasks/')) return imageResult(ready ? 'completed' : 'processing')
+    return new Response(png)
+  })
+  const { taskId, createdAt } = await f.service.submit(me, form)
+  let now = createdAt
+  await f.tick(taskId)
+  for (const seconds of [3, 5, 8, 12, 20, 20]) {
+    const job = await f.service.store.task(taskId)
+    assert.equal(job.nextAt - now, seconds * 1000)
+    now = job.nextAt
+    await f.tick(taskId, seconds * 1000)
+  }
+  await f.tick(taskId, 1000)
+  ready = true
+  await sendHint(f, await f.service.store.task(taskId))
+  await f.tick(taskId)
+  await f.tick(taskId)
+  assert.equal((await f.service.store.task(taskId)).status, 'succeeded')
+})
+
+test('completion hints cannot bypass query throttling, claim success or revive cancellation', async t => {
+  let polls = 0
+  const f = fixture(t, async (_, options) => {
+    if (options.method === 'POST') return Response.json({ id: 'provider-image-test' })
+    return ++polls === 1 ? limited() : imageResult('processing')
+  })
+  const { taskId } = await f.service.submit(me, form)
+  await f.tick(taskId)
+  const job = await f.service.store.task(taskId)
+  await sendHint(f, job)
+  await f.tick(taskId)
+  assert.equal(polls, 1)
+  await sendHint(f, job)
+  await f.tick(taskId, 19_999)
+  assert.equal(polls, 1)
+  await f.tick(taskId, 1)
+  assert.equal(polls, 2)
+  assert.equal(f.files.size, 0)
+  await f.service.cancel(await f.service.store.task(taskId), me)
+  assert.equal((await sendHint(f, job)).status, 404)
+  await f.tick(taskId)
+  assert.equal((await f.service.store.task(taskId)).status, 'canceled')
+  assert.equal(f.ledger.get(taskId).state, 'released')
+  assert.equal(f.ledger.get(taskId).charges, 0)
+})
+
+test('completion hints arriving before the submit response cannot replace a different accepted id', async t => {
+  const pending = Promise.withResolvers()
+  const started = Promise.withResolvers()
+  const f = fixture(t, async (_, options) => {
+    if (options.method === 'POST') {
+      started.resolve()
+      return pending.promise
+    }
+    return imageResult()
+  })
+  const { taskId } = await f.service.submit(me, form)
+  const sending = f.tick(taskId)
+  await started.promise
+  const job = await f.service.store.task(taskId)
+  await sendHint(f, job, 'different-provider-id')
+  await f.tick(taskId)
+  assert.equal(f.files.size, 0)
+  pending.resolve(Response.json({ id: 'provider-image-test' }))
+  await sending
+  assert.equal((await f.service.store.task(taskId)).details.stage.providerId, 'provider-image-test')
+  assert.equal((await sendHint(f, job, 'different-provider-id')).status, 404)
+})
+
+const openRouter = {
+  MEDIA_TEXT_PROVIDER: 'openrouter', OPENROUTER_MODEL: 'openai/example', OPENROUTER_API_KEY: 'fixture',
+  MEDIA_UNITS: '{"agent-api":3}',
+}
+const openRouterLimit = { code: 429, message: 'Rate limit exceeded', metadata: { error_type: 'rate_limit_exceeded' } }
+
+for (const [provider, url, error, settings] of [
+  ['EvoLink', 'https://api.evolink.ai/v1/images/generations',
+    '{"error": {"code": "rate_limit_exceeded", "message": "Too many requests, please try again later", "type": "rate_limit_error"}}', {}],
+  ['BF16', 'https://api.bf16.ai/v1/chat/completions',
+    '{"error":{"code":"concurrency_limit_exceeded","message":"Too many concurrent requests"}}', { MEDIA_UNITS: '{"agent-api":3}' }],
+  ['OpenRouter', 'https://openrouter.ai/api/v1/chat/completions', JSON.stringify({ error: openRouterLimit }), openRouter],
+  ['OpenRouter without metadata', 'https://openrouter.ai/api/v1/chat/completions',
+    '{"error":{"code":429,"message":"Rate limit exceeded"}}', openRouter],
+]) {
+  test('provider rate limits recover through the actual ' + provider + ' adapter', async t => {
+    const submissions = []
+    const f = fixture(t, async (address, options) => {
+      if (options.method === 'POST') {
+        submissions.push(address)
+        if (submissions.length <= 2) return new Response(error, {
+          status: 429, headers: { 'Content-Type': 'application/json', 'Retry-After': '23' },
+        })
+        return provider === 'EvoLink' ? Response.json({ id: 'provider-image-test' })
+          : Response.json({ choices: [{ finish_reason: 'stop', message: { content: 'Tidal calendar' } }] })
+      }
+      return address.includes('/tasks/') ? imageResult() : new Response(png)
+    }, undefined, settings)
+    const { taskId, createdAt } = await f.service.submit(me, { ...form, kind: provider === 'EvoLink' ? 'image' : 'agent-api' })
+    await f.tick(taskId)
+    for (const [due, wait] of [[23, 23], [63, 40]]) {
+      const job = await f.service.store.task(taskId)
+      assert.equal(job.status, 'processing')
+      assert.equal(job.details.issue, 'upstream_busy')
+      assert.equal(job.nextAt, createdAt + due * 1000)
+      await f.tick(taskId, wait * 1000)
+    }
+    await f.tick(taskId, 3000)
+    await f.tick(taskId)
+    assert.deepEqual(submissions, [url, url, url])
+    assert.equal(f.ledger.get(taskId).charges, 1)
+    assert.equal((await f.service.store.task(taskId)).status, 'succeeded')
+  })
+}
+
+test('provider rate limits never resubmit ambiguous OpenRouter responses or publish partial output', async t => {
+  for (const [label, response] of [
+    ['no body', new Response(null, { status: 429 })],
+    ['conflicting code', Response.json({ error: { code: 503, message: 'unknown' } }, { status: 429 })],
+    ['generation id', Response.json({ error: openRouterLimit, id: 'gen-123' }, { status: 429 })],
+    ['generation header', Response.json({ error: openRouterLimit }, { status: 429, headers: { 'X-Generation-Id': 'gen-123' } })],
+    ['conflicting metadata', Response.json({ error: { ...openRouterLimit, metadata: { error_type: 'server' } } }, { status: 429 })],
+    ['nested task', Response.json({ error: { ...openRouterLimit, metadata: { task_id: 'gen-123' } } }, { status: 429 })],
+    ['output', Response.json({ error: openRouterLimit, choices: [{ message: { content: 'partial' } }] }, { status: 429 })],
+    ['body error', Response.json({ error: openRouterLimit })],
+    ['partial output', Response.json({ choices: [{ error: openRouterLimit, message: { content: 'partial' } }] })],
+    ['incomplete', Response.json({ choices: [{ finish_reason: 'error', message: { content: 'partial' } }] })],
+    ['SSE error', new Response('data: {"error":{"code":429}}\n\n', { headers: { 'Content-Type': 'text/event-stream' } })],
+  ]) {
+    let posts = 0
+    const f = fixture(t, async () => { posts++; return response }, undefined, openRouter)
+    const { taskId } = await f.service.submit(me, { ...form, kind: 'agent-api' })
+    await f.tick(taskId)
+    await f.tick(taskId, 36 * 60_000)
+    assert.equal((await f.service.store.task(taskId)).status, 'needs_review', label)
+    assert.equal(posts, 1, label)
+    assert.equal(f.files.size, 0, label)
+    assert.equal(f.ledger.get(taskId).state, 'held', label)
+  }
+})
+
+test('review cancellation requires the submitting user, a writable session and a held task', async t => {
+  for (const variant of ['other member', 'read only', 'view as', 'already spent', 'revoked', 'foreign']) {
+    const f = fixture(t, async () => { throw new Error('timeout') })
+    const job = await f.service.submit(me, form)
+    await f.tick(job.taskId)
+    const actor = { ...me }
+    if (variant === 'other member') actor.userId = 'another-member'
+    if (variant === 'read only') actor.permission = 'read'
+    if (variant === 'view as') actor.readOnlyViewAs = true
+    if (variant === 'already spent') f.ledger.get(job.taskId).state = 'spent'
+    if (variant === 'revoked') f.revoked.add(me.accountId)
+    if (variant === 'foreign') actor.accountId = team.accountId
+    f.commerce.resolveAccount = async () => actor
+    const list = await (await f.call('GET', '/api/v1/media/tasks')).json()
+    assert.equal(list.tasks.some(task => task.canCancel), false, variant)
+    const result = await f.call('POST', '/api/v1/media/tasks/' + job.taskId + '/cancel', {})
+    assert.ok([403, 404, 409].includes(result.status), variant + ' ' + result.status)
+    const rpc = await liveTools(f.service, actor).call('cancel_media_task', { taskId: job.taskId })
+    assert.equal(rpc.error, true)
+    assert.equal((await f.service.store.task(job.taskId)).status, 'needs_review')
+    assert.equal(f.ledger.get(job.taskId).state, variant === 'already spent' ? 'spent' : 'held')
+  }
+})
+
+test('review cancellation rejects stale or missing scope and permits the original user only', async t => {
+  const f = fixture(t, async () => { throw new Error('timeout') })
+  const job = await f.service.submit(me, form)
+  await f.tick(job.taskId)
+  const web = { Origin: origin, Cookie: 'account=personal' }
+  const path = '/api/media/tasks/' + job.taskId + '/cancel'
+  for (const scope of ['', 'stale', await scopeTag(team)]) {
+    const res = await f.call('POST', path, {}, '', { ...web, 'X-Media-Scope': scope })
+    assert.equal(res.status, 409)
+    assert.equal(f.ledger.get(job.taskId).state, 'held')
+  }
+  const list = await (await f.call('GET', '/api/media/tasks', undefined, '', web)).json()
+  assert.equal(list.tasks[0].canCancel, true)
+  assert.equal(list.tasks[0].creditState, 'held')
+})
+
+test('review notification does not repeat when a delayed provider callback is replayed', async t => {
+  let notifications = 0
+  const f = fixture(t, async (url, options) => {
+    if (url === 'https://notify.test/review') {
+      notifications++
+      return new Response(null, { status: 204 })
+    }
+    if (options.method === 'POST') return Response.json({ id: 'provider-image-test' })
+    return imageResult('processing')
+  }, undefined, { OPS_NOTIFY_ENABLED: 'true', OPS_NOTIFY_WEBHOOK_URL: 'https://notify.test/review' })
+  const { taskId } = await f.service.submit(me, form)
+  await f.tick(taskId)
+  await f.tick(taskId, 36 * 60_000)
+  const job = await f.service.store.task(taskId)
+  assert.equal(job.status, 'needs_review')
+  for (let n = 0; n < 3; n++) {
+    await sendHint(f, job)
+    await f.tick(taskId)
+    await f.service.sweep()
+    await f.service.submit(me, form)
+    await f.tick(taskId)
+  }
+  assert.equal(notifications, 1)
+  assert.equal(f.ledger.get(taskId).state, 'held')
+})
+
+test('review notification does not offer admin resubmission when acceptance is unknown', async t => {
+  const { getAdminMediaJob, retryAdminMediaJob } = await import('../../src/media/admin-jobs.ts')
+  const f = fixture(t, async () => { throw new Error('timeout') })
+  const { taskId, id } = await f.service.submit(me, form)
+  await f.tick(taskId)
+  const job = await getAdminMediaJob(f.env.COMMERCE_DB, id)
+  assert.equal(job.summary.canRetry, false)
+  await assert.rejects(retryAdminMediaJob(f.env.COMMERCE_DB, f.env, {}, id, 'Check held task'),
+    { code: 'job_not_retryable' })
+  assert.equal((await f.service.store.task(taskId)).status, 'needs_review')
+})
+
+test('review cancellation survives an interrupted release and late callbacks without a second release', async t => {
+  const f = fixture(t, async () => { throw new Error('timeout') })
+  const { taskId } = await f.service.submit(me, form)
+  await f.tick(taskId)
+  const job = await f.service.store.task(taskId)
+  const release = f.commerce.releaseTask
+  let calls = 0
+  f.commerce.releaseTask = async (...args) => {
+    calls++
+    await release(...args)
+    throw new Error('release committed, acknowledgement lost')
+  }
+  const pending = await f.service.cancel(job, me)
+  assert.equal(pending.status, 'releasing')
+  assert.equal((await sendHint(f, job)).status, 404)
+  await Promise.all([f.tick(taskId), f.tick(taskId), f.service.cancel(job, me).catch(error => {
+    assert.equal(error.code, 'task_not_cancelable')
+  })])
+  const final = await f.service.store.task(taskId)
+  assert.equal(final.status, 'canceled')
+  assert.equal(final.details.creditState, 'released')
+  assert.equal(calls, 1)
+  assert.equal(f.ledger.get(taskId).charges, 0)
+})
+
+async function teamReviewFixture(t) {
+  const { resolve } = await import('node:path')
+  const { pathToFileURL } = await import('node:url')
+  const load = file => import(pathToFileURL(resolve(process.env.STARTER_COMMERCE_FIXTURE, file)).href)
+  const { fixture, seedIdentity, origin } = await load('commerce/tests/fixture.ts')
+  const { removeMember, transferTeamOwnership } = await load('src/commerce/accounts.ts')
+  const { digest } = await import('../../src/media/contracts.ts')
+  const { adaptCommerce } = await import('../../src/media/commerce.ts')
+  const commerce = adaptCommerce(await load('src/commerce/tasks.ts'))
+  const { db, sqlite, env } = fixture()
+  t.after(() => sqlite.close())
+  sqlite.exec(mediaSql)
+  const teamId = crypto.randomUUID()
+  sqlite.prepare("INSERT INTO starter_accounts VALUES (?, 'team', NULL)").run(teamId)
+  const users = {}
+  for (const label of ['creator', 'owner', 'peer']) {
+    const { cookie, context } = await seedIdentity(sqlite, label)
+    const role = label === 'owner' ? 'owner' : 'member'
+    sqlite.prepare('INSERT INTO starter_members VALUES (?, ?, ?)').run(teamId, context.userId, role)
+    sqlite.prepare('UPDATE starter_sessions SET account_id = ? WHERE token_hash = ?').run(teamId, context.credential)
+    users[label] = { cookie, personal: context.accountId, id: context.userId }
+  }
+  for (const [space, id, units] of [['team', teamId, 60], ['personal', users.creator.personal, 15], ['owner', users.owner.personal, 21]]) {
+    sqlite.prepare(`INSERT INTO starter_orders(id, account_id, buyer_id, request_key, provider, environment, sku, product_ref,
+      kind, units, minor_amount, currency, status, created)
+      VALUES (?, ?, ?, ?, 'stripe', 'test', 'pack', 'price_pack', 'pack', ?, 600, 'USD', 'paid', unixepoch() - 60)`)
+      .run('order-' + space, id, space === 'personal' ? users.creator.id : users.owner.id, 'request-' + space, units)
+    sqlite.prepare(`INSERT INTO starter_charges(id, order_id, provider, environment, payment_ref, cycle_ref, minor_amount, currency, units)
+      VALUES (?, ?, 'stripe', 'test', ?, 'once', 600, 'USD', ?)`).run('batch-' + space, 'order-' + space, 'payment-' + space, units)
+    sqlite.prepare('INSERT INTO starter_credit_batches(id, account_id, units, starts) VALUES (?, ?, ?, unixepoch() - 60)')
+      .run('batch-' + space, id, units)
+  }
+  const posts = []
+  const service = new MediaService({ ...fixtureSettings, ...env, MEDIA_CALLBACK_ORIGIN: origin,
+    MEDIA_QUEUE: { async send() {} }, MEDIA_BUCKET: { async delete() {} },
+  }, commerce, () => true, async url => { posts.push(url); throw new Error('unconfirmed') })
+  const session = name => service.account(new Request(origin, { headers: { Cookie: users[name].cookie } }), false)
+  const grant = async (name, permission = 'media') => {
+    const token = await digest(crypto.randomUUID())
+    const key = await digest(token)
+    sqlite.prepare('INSERT INTO starter_agent_tokens VALUES (?, ?, ?, unixepoch() + 3600)').run(key, users[name].id, teamId)
+    sqlite.prepare('UPDATE starter_key_history SET permission = ? WHERE token_hash = ?').run(permission, key)
+    return { Authorization: 'Bearer ' + token }
+  }
+  const call = (headers, path, method = 'GET') => mediaHttp(new Request(origin + path, { method, headers }), service, json)
+  const web = async (name, path, method = 'GET', extra = {}) => call({
+    Cookie: users[name].cookie, Origin: origin, 'X-Media-Scope': await scopeTag(await session(name)), ...extra,
+  }, '/api/media/tasks' + path, method)
+  const creator = await session('creator')
+  const owner = await session('owner')
+  const peer = await session('peer')
+  const leave = () => removeMember(db, creator)
+  const transfer = () => transferTeamOwnership(db, owner, peer.userId)
+  const { taskId } = await service.submit(creator, form)
+  const cancel = '/' + taskId + '/cancel'
+  await service.process(taskId)
+  const job = await service.store.task(taskId)
+  assert.equal(job.status, 'needs_review')
+  assert.equal((await service.usage(owner)).reservedUnits, 3)
+  return { owner, creator, peer, users, env, db, sqlite, teamId, service, session, call, web, grant, leave, transfer,
+    job, taskId, cancel, posts, load }
+}
+
+const teamReviewOptions = { skip: !process.env.STARTER_COMMERCE_FIXTURE }
+
+test('team review shows the current owner a held task even after the creator leaves', teamReviewOptions, async t => {
+  const f = await teamReviewFixture(t)
+  const departedKey = await f.grant('creator')
+  assert.equal((await f.service.accountView(f.job, '', f.creator)).canCancel, true)
+  await f.leave()
+  assert.equal((await f.web('creator', '/' + f.taskId)).status, 404)
+  assert.equal((await f.call(departedKey, '/api/v1/media/tasks/' + f.taskId)).status, 401)
+  const result = await f.web('owner', '')
+  assert.equal(result.headers.get('Cache-Control'), 'private, no-store')
+  const list = await result.json()
+  assert.equal(list.tasks[0].taskId, f.taskId)
+  assert.equal(list.tasks[0].creditState, 'held')
+  assert.equal(JSON.stringify(list).includes(form.intro), false)
+  assert.equal(list.tasks[0].canCancel, true)
+  assert.equal(list.tasks[0].teamReview, true)
+  assert.equal((await f.service.accountView(f.job, '', f.creator)).canCancel, false)
+})
+
+test('team review follows live ownership, never a cached role, view-as or administrative claim', teamReviewOptions, async t => {
+  const f = await teamReviewFixture(t)
+  const allowed = async context => (await f.service.accountView(f.job, '', context)).canCancel
+  assert.equal(await allowed(f.creator), true)
+  assert.equal(await allowed({ ...f.peer, role: 'owner', isAdmin: true, isEnvOwner: true }), false)
+  assert.equal(await allowed({ ...f.owner, source: 'view_as' }), false)
+  assert.equal(await allowed({ ...f.owner, readOnlyViewAs: true }), false)
+  assert.equal(await allowed({ ...f.owner, permission: 'read' }), false)
+  assert.equal(await allowed(f.owner), true)
+  await f.transfer()
+  assert.equal(await allowed(f.owner), false)
+  assert.equal(await allowed(await f.session('peer')), true)
+  assert.equal(await allowed(f.creator), true)
+  const stale = await f.web('owner', f.cancel, 'POST', { 'X-Role': 'owner' })
+  assert.equal(stale.status, 403)
+  for (const scope of ['', 'expired', await scopeTag(f.owner)]) {
+    assert.equal((await f.web('peer', f.cancel, 'POST', { 'X-Media-Scope': scope })).status, 409)
+  }
+  assert.equal((await f.service.usage(f.creator)).reservedUnits, 3)
+})
+
+test('team review only offers cancellation for a matching writable team key and a live hold', teamReviewOptions, async t => {
+  const f = await teamReviewFixture(t)
+  const writable = await f.grant('owner')
+  const reader = await f.grant('owner', 'read')
+  const api = headers => f.service.account(new Request(f.env.COMMERCE_ORIGIN, { headers }), true)
+  const caller = await api(writable)
+  const readonly = await api(reader)
+  const lookup = user => liveTools(f.service, user).call('get_media_task', { taskId: f.taskId })
+  assert.equal((await lookup(caller)).value.canCancel, true)
+  assert.equal((await lookup(readonly)).value.canCancel, false)
+  assert.equal((await f.call(reader, '/api/v1/media/tasks' + f.cancel, 'POST')).status, 403)
+  assert.equal((await liveTools(f.service, readonly).call('cancel_media_task', { taskId: f.taskId })).error, true)
+  f.sqlite.prepare('DELETE FROM starter_agent_tokens WHERE token_hash = ?').run(caller.credential)
+  assert.equal((await lookup(caller)).error, true)
+  for (const status of ['processing', 'queued', 'settling', 'releasing']) {
+    assert.equal((await f.service.accountView({ ...f.job, status }, '', f.owner)).canCancel, false)
+  }
+  const ledger = await f.load('src/commerce/tasks.ts')
+  assert.equal((await ledger.settleTask(f.db, f.taskId)).state, 'spent')
+  assert.equal((await f.service.accountView(f.job, '', f.owner)).canCancel, false)
+  assert.equal((await f.service.accountView(f.job, '', f.creator)).canCancel, false)
+})
+
+function assertTeamRelease(f) {
+  const entries = f.sqlite.prepare('SELECT batch_id, action, units FROM starter_credit_ledger WHERE task_id=? ORDER BY action')
+    .all(f.taskId)
+  assert.deepEqual(entries.map(row => [row.batch_id, row.action, row.units]), [
+    ['batch-team', 'hold', 3], ['batch-team', 'release', 3],
+  ])
+  const balances = f.sqlite.prepare("SELECT id, available FROM starter_batch_balance WHERE id != 'batch-team' ORDER BY id").all()
+  assert.deepEqual(balances.map(row => [row.id, row.available]), [['batch-owner', 21], ['batch-personal', 15]])
+  assert.equal(f.posts.length, 1)
+}
+
+test('team release returns a departed creator’s hold to the original team once and fences replays', teamReviewOptions, async t => {
+  const f = await teamReviewFixture(t)
+  await f.leave()
+  assert.equal((await f.web('creator', f.cancel, 'POST')).status, 404)
+  assert.equal((await f.web('peer', f.cancel, 'POST', { 'X-Role': 'owner' })).status, 403)
+  await assert.rejects(f.service.cancel(f.job, f.creator), { code: 'forbidden' })
+  const result = await f.web('owner', f.cancel, 'POST')
+  assert.equal(result.status, 202)
+  assert.equal((await result.json()).creditState, 'released')
+  assert.deepEqual(await f.service.usage(f.owner), { availableUnits: 60, reservedUnits: 0, settledUnits: 0 })
+  assert.equal((await f.web('owner', f.cancel, 'POST')).status, 202)
+  for (let i = 0; i < 10; i++) assert.equal((await sendHint(f, f.job)).status, 404)
+  await f.service.sweep()
+  await f.service.process(f.taskId)
+  const { tasks } = await (await f.web('owner', '')).json()
+  assert.equal(tasks.length, 1)
+  assert.equal(tasks[0].status, 'canceled')
+  assert.equal(tasks[0].canCancel, false)
+  assert.equal(JSON.stringify(tasks).includes(form.intro), false)
+  assert.equal((await f.service.store.task(f.taskId)).details.input.intro, '')
+  assertTeamRelease(f)
+})
+
+test('team release is idempotent when the creator and current owner race', teamReviewOptions, async t => {
+  const f = await teamReviewFixture(t)
+  const results = await Promise.all(['creator', 'owner', 'owner'].map(name => f.web(name, f.cancel, 'POST')))
+  assert.deepEqual(results.map(r => r.status), [202, 202, 202])
+  assert.equal((await f.service.submit(f.creator, form)).status, 'canceled')
+  assert.equal((await sendHint(f, f.job)).status, 404)
+  assertTeamRelease(f)
+})
+
+test('team release on REST and MCP rejects a previous owner and respects token permission', teamReviewOptions, async t => {
+  for (const route of ['rest', 'mcp']) {
+    const f = await teamReviewFixture(t)
+    const previous = await f.grant('owner')
+    const next = await f.grant('peer')
+    const readonly = await f.grant('peer', 'read')
+    await f.transfer()
+    await f.leave()
+    const request = headers => f.call(headers, '/api/v1/media/tasks' + f.cancel, 'POST')
+    const rpc = async headers => liveTools(f.service, await f.service.account(
+      new Request(f.env.COMMERCE_ORIGIN, { headers }), true)).call('cancel_media_task', { taskId: f.taskId })
+    for (const blocked of [previous, readonly]) {
+      assert.equal((await request(blocked)).status, 403)
+      assert.equal((await rpc(blocked)).error, true)
+    }
+    if (route === 'rest') assert.equal((await request(next)).status, 202)
+    else assert.equal((await rpc(next)).value.status, 'canceled')
+    assertTeamRelease(f)
+  }
+})
+
+test('team release checks membership at the write, including transfer or revocation during cancellation', teamReviewOptions, async t => {
+  for (const change of ['transfer', 'revoke', 'read', 'suspend']) {
+    const f = await teamReviewFixture(t)
+    const headers = await f.grant('owner')
+    const caller = change === 'read' ? await f.service.account(new Request(f.env.COMMERCE_ORIGIN, { headers }), true) : f.owner
+    let invoked = false
+    const update = f.service.store.update.bind(f.service.store)
+    f.service.store.update = async (...args) => {
+      if (!invoked) {
+        invoked = true
+        if (change === 'transfer') await f.transfer()
+        if (change === 'revoke') f.sqlite.prepare('DELETE FROM starter_sessions WHERE token_hash=?').run(caller.credential)
+        if (change === 'read') f.sqlite.prepare("UPDATE starter_key_history SET permission='read' WHERE token_hash=?").run(caller.credential)
+        if (change === 'suspend') f.sqlite.prepare('INSERT INTO starter_user_status(user_id,banned_at) VALUES (?,unixepoch())').run(caller.userId)
+      }
+      return update(...args)
+    }
+    await assert.rejects(f.service.cancel(f.job, caller), { code: 'forbidden' })
+    assert.equal(invoked, true)
+    assert.equal((await f.service.store.task(f.taskId)).status, 'needs_review')
+    assert.equal((await f.service.usage(f.creator)).reservedUnits, 3)
+  }
+})
+
+test('team release denies cross-space, inconsistent, non-review, spent, and impersonated attempts', teamReviewOptions, async t => {
+  const f = await teamReviewFixture(t)
+  const { job, owner } = f
+  f.sqlite.prepare("INSERT INTO starter_accounts VALUES ('second-team','team',NULL)").run()
+  f.sqlite.prepare("INSERT INTO starter_members VALUES ('second-team',?,'owner')").run(owner.userId)
+  const writable = await f.grant('owner')
+  for (const accountId of ['second-team', f.users.owner.personal]) {
+    f.sqlite.prepare('UPDATE starter_agent_tokens SET account_id=? WHERE user_id=?').run(accountId, owner.userId)
+    f.sqlite.prepare('UPDATE starter_key_history SET account_id=? WHERE user_id=?').run(accountId, owner.userId)
+    assert.equal((await f.call(writable, '/api/v1/media/tasks' + f.cancel, 'POST')).status, 404)
+  }
+  for (const actor of [{ ...owner, source: 'view_as' }, { ...owner, readOnlyViewAs: true },
+    { ...f.peer, role: 'owner', isAdmin: true }, { ...owner, permission: 'read' }]) {
+    await assert.rejects(f.service.cancel(job, actor), { code: 'forbidden' })
+  }
+  for (const changed of [{ ...job, status: 'processing' }, { ...job, status: 'queued' },
+    { ...job, units: job.units + 1 }, { ...job, inputHash: '0'.repeat(64) }]) {
+    await assert.rejects(f.service.cancel(changed, owner), { code: 'forbidden' })
+  }
+  const ledger = await f.load('src/commerce/tasks.ts')
+  assert.equal((await ledger.settleTask(f.db, f.taskId)).state, 'spent')
+  const response = await f.web('owner', f.cancel, 'POST')
+  assert.ok([403, 409].includes(response.status))
+  assert.equal((await ledger.taskOwner(f.db, f.taskId)).state, 'spent')
+  assert.equal(f.sqlite.prepare("SELECT COUNT(*) n FROM starter_credit_ledger WHERE action='release'").get().n, 0)
+})
+
+test('team release leaves a disputed batch frozen and cannot duplicate refund or reclaim', teamReviewOptions, async t => {
+  const f = await teamReviewFixture(t)
+  const { applyEvent } = await f.load('src/commerce/billing.ts')
+  const event = (id, details) => applyEvent(f.db, f.env, 'stripe', 'test', id, {
+    payment: 'payment-team', amount: 600, currency: 'USD', ...details,
+  })
+  await f.leave()
+  await event('evt_open', { type: 'dispute', dispute: 'du_team', status: 'open', at: 10000 })
+  assert.equal((await f.web('owner', f.cancel, 'POST')).status, 202)
+  assert.deepEqual(await f.service.usage(f.owner), { availableUnits: 0, reservedUnits: 0, settledUnits: 0 })
+  await event('evt_won', { type: 'dispute', dispute: 'du_team', status: 'won', at: 20000 })
+  assert.equal((await f.service.usage(f.owner)).availableUnits, 60)
+  for (const id of ['evt_refund', 'evt_refund', 'evt_refund_again']) {
+    await event(id, { type: 'refund', refund: 'refund_team', full: true })
+    await f.web('owner', f.cancel, 'POST')
+  }
+  assert.equal((await f.service.usage(f.owner)).availableUnits, 0)
+  assert.equal(f.sqlite.prepare("SELECT COUNT(*) n FROM starter_credit_ledger WHERE action='reclaim' AND batch_id='batch-team'").get().n, 1)
+  assertTeamRelease(f)
+})
+
+test('team review keeps a departed member’s held task discoverable beyond recent history', teamReviewOptions, async t => {
+  const f = await teamReviewFixture(t)
+  await f.leave()
+  for (let i = 1; i <= 31; i++) {
+    await f.service.store.create({ ...f.job, id: crypto.randomUUID(), taskKey: 'newer-task-key-' + i,
+      taskId: crypto.randomUUID(), status: 'failed', createdAt: f.job.createdAt + i,
+      details: { input: { ...form, intro: '' }, step: 0, total: 1, files: {}, source: {} } })
+  }
+  const recent = await (await f.web('owner', '')).json()
+  assert.equal(recent.tasks.filter(task => task.taskId === f.taskId && task.canCancel).length, 1)
+  assert.equal(recent.tasks.filter(task => task.status === 'failed').length, 30)
+  assert.equal(JSON.stringify(recent).includes(form.intro), false)
+  const peer = await (await f.web('peer', '')).json()
+  assert.equal(peer.tasks.length, 30)
+  await f.web('owner', f.cancel, 'POST')
+  assert.equal((await (await f.web('owner', '')).json()).tasks.length, 30)
 })

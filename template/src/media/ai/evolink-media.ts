@@ -63,6 +63,7 @@ abstract class EvoLinkBaseProvider {
         body: JSON.stringify({ ...body, callback_url: endpoint(this.env.MEDIA_CALLBACK_ORIGIN, '', callbackPath) }),
       },
       'submit',
+      'evolink',
     )
     const data = await readObject(response)
     if (!providerId(data?.id)) throw new ProviderError('unknown', 'upstream_unavailable')

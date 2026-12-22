@@ -4,11 +4,13 @@ import type { Work } from '../store'
 export class ProviderError extends Error {
   outcome: 'failed' | 'retry' | 'unknown'
   issue: string
+  retryAfter?: string
 
-  constructor(outcome: 'failed' | 'retry' | 'unknown', issue: string) {
+  constructor(outcome: 'failed' | 'retry' | 'unknown', issue: string, retryAfter?: string) {
     super(issue)
     this.outcome = outcome
     this.issue = issue
+    this.retryAfter = retryAfter
   }
 }
 

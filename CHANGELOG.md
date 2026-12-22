@@ -4,6 +4,67 @@ All notable user-visible changes to **A7s Builder** are documented in this file.
 
 Format: [Semantic Versioning](https://semver.org/) · Release notes are generated from `.changesets/` cards via `pnpm release:prepare`.
 
+## v1.5.0
+
+Released 2026-12-22 · [Compare with v1.4.3](https://github.com/A7s-AI/a7s-builder/compare/v1.4.3...v1.5.0)
+
+### Upgrade required for Commerce and Media
+
+**Existing sites with Commerce, credit packs or Media need a one-time database migration for the modules they use.** Prepare the v1.5.0 scripts, dependencies and SQL before switching the running service.
+
+1. Record and verify a recovery point for each database. **The previous standalone command did not query the database.** Even if it reported success, rerun the [v1.5.0 Commerce preflight](https://github.com/A7s-AI/a7s-builder/blob/v1.5.0/UPGRADING.md#commerce-migration-preflight) against the intended database, origin and mode before migrating. Add `--media` only when Media shares the Commerce database.
+2. Follow the [migration and verification steps](https://github.com/A7s-AI/a7s-builder/blob/v1.5.0/UPGRADING.md#migrate-and-verify-commerce). Apply only pending files, one at a time in recorded order. For Commerce, apply `0013` then `0014` in `d1_migrations` after `0012`. For Media, apply `0002` after `0001` in `starter_media_migrations` on the database that holds the jobs. On a shared database, finish Commerce first. Keep the Owner history separate.
+3. Recheck each applicable history for zero pending files. Verify personal and team balances and file access before switching the service and updating version metadata.
+
+Compatible sites on v1.3.0 or later with the standard schema through Commerce `0012` and shared Media `0001` where installed can consider keeping traffic online during a quiet period if history and data checks pass. Requests may wait or fail. Check custom writers separately.
+
+Schedule older sites for a low-traffic window and apply missing earlier migrations first. If the old service cannot safely write to the new schema, pause writes. On v1.1.4, email-link sign-in may briefly fail on the old service after migration. Verify the upgrade and switch promptly.
+
+### Features
+
+- Add a user-owned `src/commerce/account-custom.tsx` extension slot for customizing the `/account` workspace without editing generated route files.
+
+  - Introduces `AccountCustomization` in `src/commerce/account-custom.types.ts` and a default empty `accountCustomization` export in `src/commerce/account-custom.tsx`.
+  - Supports customizing the sidebar brand link, topbar return link (for example returning to `/` or a custom workspace route instead of `/studio`), extra topbar actions, extra sidebar navigation items/groups, custom cards on overview/profile/security routes, and billing offer filtering/notices.
+  - Registers `src/commerce/account-custom.tsx` as a create-if-missing user-owned file in `upgrade:starter` so downstream customizations survive future upgrades cleanly.
+
+  Thanks @netlogs (#37).
+
+### Bug Fixes
+
+- The standalone Commerce preflight now checks an explicitly selected database and reports pending migrations without changing the database.
+- Credit balances now read only the requested account’s batches and holds.
+- The admin access denied page now matches your site's name and sign-in theme.
+- The admin user directory now totals credits and purchases only for the users on the requested page.
+- The admin funnel now checks orders only for users who signed up in the selected period.
+- Returning to an admin list keeps its rows and scroll position while the same account refreshes its data. The console checks access on navigation and periodically while open. Losing access clears the private workspace, while a single restricted action shows its own error.
+- Administrators can open order links from another site and return to their filters after signing in.
+- The Chinese admin console now explains when an action requires a permission that the current account lacks.
+- The admin console now clears private rows and drafts when the active account or its permissions change. Upgrade the admin layout and API client together so that pending requests cannot restore data from a previous session.
+- Switching browser tabs now keeps unsaved admin replies, post drafts and order filters while the console rechecks access on return. If that check temporarily fails, the open page keeps your work and shows a retry notice. A new page requires a verified session.
+- The Commerce preflight now explains database and migration errors and shows the command to rerun when shared Media checks are missing.
+- Admin funnels, order pages and credit history now use indexes that keep large stores responsive.
+- Adding a module to an older project now defers the admin session test when its tab helpers or workspace support are missing. Use `pnpm upgrade:starter --target <project> --plan` to bring the admin layout, API client, test fixtures and session test up to date together while preserving local edits.
+- The admin user directory now loads the first page faster while keeping exact totals and users without signup dates.
+- Upgrade plans now list pending media files alongside Commerce migrations only when the corresponding module is installed.
+- The submitter or the current team owner can cancel a media task under review while its credits are still on hold. The team review card and confirmation show the credits held for that task.
+- Scheduled media jobs and pending file deletions now use dedicated indexes without slowing down personal file lists.
+- OpenRouter jobs now back off on confirmed rate limits and keep interrupted responses for review without charging for partial output.
+- Media tasks check for results sooner after a provider callback and verify every result before saving files or charging credits.
+- Failed media tasks now explain what happened to your credits and let you retry or edit a description saved in the same tab. Signing out or changing workspaces also clears saved descriptions in other tabs listening for account changes.
+- Media review cards now explain when you can cancel for an immediate credit return and refresh the balance across open tabs.
+- Canceling a media task under review now releases its held credits immediately and repeated provider updates no longer send duplicate review alerts.
+- Media jobs now retry confirmed rate-limit rejections, release unused credits after sustained throttling, and alert operators when a submission needs review.
+- File cleanup now looks up personal jobs by deleted user and keeps team files intact.
+- Upgrade plans now flag nondefault Commerce account customizations for manual review and explain how to add a missing export without replacing existing code.
+- Email sign-in now reports delivery failures and shows how long to wait before requesting another link.
+- Email sign-in shows waits longer than 90 seconds in rounded-up minutes.
+- Upgrade plans now leave recognized generated route trees in place and still flag customized files for manual review.
+
+### Documentation
+
+- The upgrade guide explains how to apply the new Commerce and Media migrations in the right order.
+
 ## v1.4.3
 
 Released 2026-12-22 · [Compare with v1.4.2](https://github.com/A7s-AI/a7s-builder/compare/v1.4.2...v1.4.3)

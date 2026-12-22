@@ -1,7 +1,13 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { matchPermission } from '../control-plane/ceiling'
+import { readHydratedAdminLocale } from './boot-locale'
 
 export const ADMIN_SESSION_LOST_EVENT = 'a7s:admin-session-lost'
+export const ADMIN_RECHECK_EVENT = 'a7s:admin-recheck'
+
+// The route loader and its lazy component share this client module. Only the
+// mounted layout supplies a check, never the session or its credentials.
+export const adminPageGuard: { check?: (pathname: string) => Promise<void> | undefined } = {}
 
 /**
  * Cancels in-flight slow requests first, then removes cached private entries so
@@ -90,17 +96,26 @@ export class AdminApiError extends Error {
   readonly status: number
   readonly code: string
   readonly details?: Record<string, unknown>
+  readonly retryAfter?: string | null
 
-  constructor(status: number, code: string, message?: string, details?: Record<string, unknown>) {
+  constructor(status: number, code: string, message?: string, details?: Record<string, unknown>, retryAfter?: string | null) {
     super(message || code)
     this.name = 'AdminApiError'
     this.status = status
     this.code = code
     this.details = details
+    this.retryAfter = retryAfter
   }
 }
 
 let cachedConfirmToken: string | null = null
+let requests: AbortController | undefined
+
+export function discardAdminRequests() {
+  cachedConfirmToken = null
+  requests?.abort()
+  requests = undefined
+}
 
 export function setAdminConfirmToken(token: string | null): void {
   cachedConfirmToken = token
@@ -118,6 +133,7 @@ export async function adminFetch<T>(
     query?: Record<string, string | number | boolean | undefined | null>
     body?: unknown
     confirmToken?: string | null
+    signal?: AbortSignal
   } = {},
 ): Promise<T> {
   const method = options.method ?? 'GET'
@@ -140,37 +156,67 @@ export async function adminFetch<T>(
     headers['X-Owner-Confirm-Token'] = token
   }
 
+  requests ??= new AbortController()
+  const signal = options.signal ?? requests.signal
   const response = await fetch(url.pathname + url.search, {
     method,
+    signal,
     credentials: 'same-origin',
     headers,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
   })
 
+  // A definitive session denial should not wait for a slow response body.
+  if (url.pathname === '/api/admin/session' && (response.status === 401 || response.status === 403)) {
+    throw new AdminApiError(response.status, `http_${response.status}`)
+  }
   const data = (await response.json().catch(() => ({}))) as Record<string, unknown>
+  signal.throwIfAborted()
   if (!response.ok) {
-    if (response.status === 401) {
-      setAdminConfirmToken(null)
-      if (typeof window !== 'undefined') {
+    // The session request reports its own failure directly to the layout.
+    if (url.pathname !== '/api/admin/session' && typeof window !== 'undefined') {
+      // Legacy analytics also reports "denied" for a missing read capability.
+      const denied = response.status === 403 && data.status === 'denied' && url.pathname !== '/api/admin/analytics'
+      if (response.status === 401 || denied) {
         window.dispatchEvent(new Event(ADMIN_SESSION_LOST_EVENT))
+      } else if (response.status === 403) {
+        window.dispatchEvent(new Event(ADMIN_RECHECK_EVENT))
       }
     }
+    // Translate only the admin adapter's capability errors, never provider text.
+    const message = typeof data.message === 'string' ? data.message : undefined
+    const missingPermission = response.status === 403 && data.status !== 'denied' &&
+      (data.error === 'forbidden' || data.error === 'capability_denied') &&
+      (!message || /^Missing required capability 'admin\.[a-z0-9_.-]+'\.?$/.test(message))
     throw new AdminApiError(
       response.status,
       typeof data.error === 'string' ? data.error : `http_${response.status}`,
-      typeof data.message === 'string' ? data.message : undefined,
+      missingPermission && readHydratedAdminLocale() === 'zh' ? '当前账号没有执行此操作的权限。' : message,
       typeof data.details === 'object' && data.details !== null
         ? (data.details as Record<string, unknown>)
         : undefined,
+      response.headers.get('Retry-After'),
     )
   }
   return data as T
 }
 
-export async function fetchAdminSession(): Promise<AdminSessionData> {
-  const data = await adminFetch<AdminSessionData>('/api/admin/session')
-  setAdminConfirmToken(data.confirmToken)
-  return data
+export async function fetchAdminSession(signal: AbortSignal): Promise<AdminSessionData> {
+  signal.throwIfAborted()
+  const request = new AbortController()
+  const abort = () => request.abort()
+  signal.addEventListener('abort', abort, { once: true })
+  const timeout = setTimeout(abort, 8000)
+  try {
+    const session = await adminFetch<AdminSessionData>('/api/admin/session', { signal: request.signal })
+    if (!session?.principal?.actorId || !Array.isArray(session.principal.capabilities) || !Array.isArray(session.principal.roles)) {
+      throw new Error('Invalid admin session response')
+    }
+    return session
+  } finally {
+    clearTimeout(timeout)
+    signal.removeEventListener('abort', abort)
+  }
 }
 
 export type AdminFormatLocale = 'en' | 'zh'

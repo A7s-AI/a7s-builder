@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { reportCompletion } from './completion'
-import { labels } from '../studio/liveWords'
+import { labels, recoveryWords, reviewWords, teamReviewWords } from '../studio/liveWords'
+import { clearDrafts, currentDrafts, rememberDraft, type RetryDraft } from './retry-drafts'
 import { ImportBrief } from '../studio/ui'
 import { translations, type Locale } from '../i18n'
 import { ownerCopy } from './owner-copy'
@@ -10,6 +11,7 @@ import type { MediaConfig, MediaKind, MediaView } from './contracts'
 const base = '/api/media'
 const busyStates = ['reserving', 'queued', 'processing', 'settling', 'releasing']
 const finalStates = ['succeeded', 'failed', 'canceled']
+const balanceChanged = 'starter:media-balance-changed'
 
 const TOP_UP_COPY: Record<string, { title: string; body: string; topUp: string; pricing: string; login: string }> = {
   en: { title: 'Not enough credits', body: 'Top up your balance to start this generation.', topUp: 'Top up credits', pricing: 'View plans', login: 'Sign in to continue' },
@@ -24,6 +26,47 @@ const TOP_UP_COPY: Record<string, { title: string; body: string; topUp: string; 
 interface History { tasks: MediaView[]; scope: string }
 interface Usage { reservedUnits: number; settledUnits: number; availableUnits?: number }
 
+function canCancel(task: MediaView) {
+  if (task.teamReview && (task.status !== 'needs_review' || !Number.isSafeInteger(task.units) || task.units <= 0)) return false
+  return task.canCancel === true && Boolean(task.taskId) && task.creditState !== 'spent' &&
+    task.issue !== 'spent_deliverable_missing' && (task.status === 'processing' || task.status === 'queued' ||
+      (task.status === 'needs_review' && task.creditState === 'held'))
+}
+
+function recoveryMessage(task: MediaView, locale: Locale, owner: boolean) {
+  const words = recoveryWords[locale]
+  const { issue, status } = task
+  const spent = task.creditState === 'spent' || issue === 'spent_deliverable_missing'
+  if (!owner && task.teamReview) {
+    if (spent) return words.spent
+    if (canCancel(task)) {
+      const team = teamReviewWords[locale]
+      return team.amount(task.units) + ' ' + team.held
+    }
+    return task.creditState === 'released' && (status === 'canceled' || status === 'failed') ? words.returned : words.check
+  }
+  let reason = ''
+  let credit = ''
+  if (status === 'needs_review') {
+    if (!owner && canCancel(task)) return reviewWords[locale].held
+    reason = ['submission_unconfirmed', 'provider_still_running', 'provider_status_unconfirmed'].includes(issue ?? '')
+      ? words.checking : words.review
+    credit = spent ? words.spent : task.creditState === 'held' ? words.held : words.check
+  } else if (status === 'processing' && (issue === 'upstream_busy' || issue === 'poll_throttled')) {
+    reason = issue === 'upstream_busy' ? words.busy : words.checking
+    credit = words.held
+  } else if (status === 'failed' || status === 'releasing' || status === 'canceled') {
+    if (issue === 'upstream_rejected') reason = words.declined
+    else if (['invalid_asset', 'invalid_asset_host', 'invalid_script', 'composition_failed', 'deliverable_missing',
+      'result_expired'].includes(issue ?? '')) reason = words.incomplete
+    else if (issue?.startsWith('upstream_') || issue?.startsWith('provider_')) reason = words.unavailable
+    else if (issue || status === 'failed') reason = words.unknown + ' ' + (task.taskId ?? task.taskKey)
+    if (status !== 'releasing') credit = spent ? words.spent :
+      !task.taskId || issue === 'account_deleted' ? words.check : words.returned
+  }
+  return [reason, owner ? '' : credit].filter(Boolean).join(' ')
+}
+
 async function read<T>(response: Response) {
   if (!response.ok) throw new Error(String(response.status))
   return response.json() as Promise<T>
@@ -33,6 +76,7 @@ export function MediaStudio({ config, kind, locale, analytics }: {
   config: MediaConfig; kind: MediaKind; locale: Locale; analytics?: string
 }) {
   const words = labels[locale]
+  const recovery = recoveryWords[locale]
   const text = translations[locale]
   const names = { 'launch-assistant': text.workspace, image: text.image, video: text.video, tts: text.voice, 'agent-api': text.agent }
   const topUpLabels = TOP_UP_COPY[locale] ?? TOP_UP_COPY.en!
@@ -46,6 +90,7 @@ export function MediaStudio({ config, kind, locale, analytics }: {
   const [intro, setIntro] = useState('')
   const [music, setMusic] = useState(false)
   const [history, setHistory] = useState<History | null>(null)
+  const [drafts, setDrafts] = useState<RetryDraft[]>([])
   const [usage, setUsage] = useState<Usage | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<'runError' | 'unknown' | 'ownerCode' | 'ownerCodeUsed' | 'ownerPending' | null>(null)
@@ -53,20 +98,27 @@ export function MediaStudio({ config, kind, locale, analytics }: {
   const [copied, setCopied] = useState(false)
   const [ownerCode, setOwnerCode] = useState('')
   const [approved, setApproved] = useState(false)
-  const pending = useRef<{ key: string; fingerprint: string } | null>(null)
+  const pending = useRef<{ key: string; fingerprint: string; retryOf?: string } | null>(null)
   const generation = useRef(0)
   const submitting = useRef(false)
+  const canceling = useRef(false)
+  const balanceChannel = useRef<BroadcastChannel | null>(null)
   const lastRead = useRef<History | null>(null)
   const units = config.units[kind]
   const running = Boolean(owner && history?.tasks.some(task => !finalStates.includes(task.status)))
 
   function resetScope(next: string | null) {
+    if (!next || (activeScope.current && activeScope.current !== next)) {
+      clearDrafts()
+      setDrafts([])
+    }
     if (activeScope.current !== next) {
       pending.current = null
       setIntro('')
       setMusic(false)
       setApproved(false)
       setError(null)
+      setErrorStatus(null)
       activeScope.current = next
     }
   }
@@ -75,11 +127,17 @@ export function MediaStudio({ config, kind, locale, analytics }: {
     const request = ++generation.current
     try {
       const list = await read<History>(await fetch(base + '/tasks', { signal }))
+      if (signal?.aborted || request !== generation.current) return
+      if (activeScope.current !== list.scope) {
+        resetScope(list.scope)
+        setHistory(null)
+        setUsage(null)
+      }
       const totals = await read<Usage>(await fetch(base + '/usage', { signal, headers: { 'X-Media-Scope': list.scope } }))
       if (!signal?.aborted && request === generation.current) {
-        resetScope(list.scope)
+        setDrafts(currentDrafts(list.scope, list.tasks))
         setLoad(null)
-        if (owner && list.tasks.some(task => task.taskKey === pending.current?.key)) {
+        if ((owner || pending.current?.retryOf) && list.tasks.some(task => task.taskKey === pending.current?.key)) {
           pending.current = null
           setApproved(false)
         }
@@ -95,7 +153,7 @@ export function MediaStudio({ config, kind, locale, analytics }: {
       if (!signal?.aborted && request === generation.current) {
         const signedOut = error instanceof Error && error.message === '401'
         setLoad(signedOut ? 'login' : 'runError')
-        if (signedOut) resetScope(null)
+        if (signedOut || (error instanceof Error && ['403', '409'].includes(error.message))) resetScope(null)
         lastRead.current = null
         setHistory(null)
         setUsage(null)
@@ -108,6 +166,25 @@ export function MediaStudio({ config, kind, locale, analytics }: {
     if (!config.accountReady) return
     const controller = new AbortController()
     void refresh(controller.signal)
+    const changed = 'starter:account-changed'
+    const invalidate = () => {
+      resetScope(null)
+      setHistory(null)
+      setUsage(null)
+      lastRead.current = null
+      void refresh(controller.signal)
+    }
+    const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(changed)
+    const syncBalance = () => { void refresh(controller.signal) }
+    balanceChannel.current = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(balanceChanged)
+    balanceChannel.current?.addEventListener('message', syncBalance)
+    const storage = (event: StorageEvent) => {
+      if (event.key === changed) invalidate()
+      if (event.key === balanceChanged) syncBalance()
+    }
+    channel?.addEventListener('message', invalidate)
+    window.addEventListener(changed, invalidate)
+    window.addEventListener('storage', storage)
     const resume = () => {
       if (document.visibilityState !== 'visible') return
       void refresh(controller.signal)
@@ -118,16 +195,37 @@ export function MediaStudio({ config, kind, locale, analytics }: {
     }, 4000)
     return () => {
       controller.abort()
+      channel?.close()
+      balanceChannel.current?.close()
+      balanceChannel.current = null
+      window.removeEventListener(changed, invalidate)
+      window.removeEventListener('storage', storage)
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', resume)
     }
   }, [config.accountReady, analytics, locale, config.ownerFirstRun])
 
-  async function generate(event: FormEvent) {
-    event.preventDefault()
-    if (!units || !history || !intro.trim() || busy || submitting.current || (owner && !approved)) return
+  function edit(draft?: RetryDraft) {
+    if (busy || submitting.current || pending.current || running) return
+    if (draft && (draft.scope !== activeScope.current || draft.kind !== kind)) return
+    if (draft) {
+      setIntro(draft.intro)
+      setMusic(draft.music && config.services.music)
+    }
+    setApproved(false)
+    document.getElementById('media-brief')?.focus()
+  }
+
+  async function generate(event?: FormEvent, draft?: RetryDraft) {
+    event?.preventDefault()
+    const description = draft?.intro ?? intro
+    if (!units || !history || !description.trim() || busy || submitting.current || (owner && !approved)) return
     const scope = history.scope
-    const input = { kind, intro: intro.normalize('NFC').trim(), music: kind === 'launch-assistant' && music }
+    if (scope !== activeScope.current) return
+    if (draft && (owner || draft.scope !== scope || draft.kind !== kind ||
+        (pending.current && pending.current.retryOf !== draft.taskKey) ||
+        !window.confirm(words.generate + ' · ' + units + ' ' + words.credits + '?'))) return
+    const input = { kind, intro: description.normalize('NFC').trim(), music: kind === 'launch-assistant' && (draft?.music ?? music) }
     const fingerprint = JSON.stringify([history.scope, input])
     setErrorStatus(null)
     if (pending.current && pending.current.fingerprint !== fingerprint) {
@@ -136,7 +234,8 @@ export function MediaStudio({ config, kind, locale, analytics }: {
     }
     const taskKey = pending.current?.key ?? crypto.randomUUID()
     submitting.current = true
-    pending.current = { key: taskKey, fingerprint }
+    pending.current = { key: taskKey, fingerprint, retryOf: draft?.taskKey }
+    rememberDraft(scope, taskKey, input)
     setBusy(true)
     setError(null)
     try {
@@ -159,7 +258,7 @@ export function MediaStudio({ config, kind, locale, analytics }: {
       }
       if (scope !== activeScope.current) return
       pending.current = null
-      setIntro('')
+      if (!draft) setIntro('')
       setApproved(false)
     } catch {
       if (scope === activeScope.current) setError('unknown')
@@ -183,6 +282,7 @@ export function MediaStudio({ config, kind, locale, analytics }: {
         return
       }
       setOwnerCode('')
+      if (!signIn) resetScope(null)
       setApproved(false)
       pending.current = null
       await refresh()
@@ -191,12 +291,40 @@ export function MediaStudio({ config, kind, locale, analytics }: {
   }
 
   async function cancel(task: MediaView) {
-    if (!history) return
-    const response = await fetch(base + '/tasks/' + task.taskId + '/cancel', {
-      method: 'POST', headers: { 'X-Media-Scope': history.scope },
-    }).catch(() => null)
-    if (!response?.ok) setError('runError')
-    await refresh()
+    if (!history || busy || canceling.current || history.scope !== activeScope.current || !canCancel(task)) return
+    if (task.status === 'needs_review' && !owner && !task.teamReview && !window.confirm(reviewWords[locale].confirm)) return
+    canceling.current = true
+    setBusy(true)
+    setError(null)
+    try {
+      if (task.teamReview) {
+        // Another member may have resolved the hold since the last list refresh.
+        const current = await fetch(base + '/tasks/' + task.taskId, {
+          headers: { 'X-Media-Scope': history.scope },
+        }).then(read<MediaView>).catch(() => null)
+        if (history.scope !== activeScope.current) return
+        if (!current) { setError('runError'); return }
+        if (!current.teamReview || !canCancel(current) || current.taskId !== task.taskId || current.units !== task.units) return
+        const team = teamReviewWords[locale]
+        if (!window.confirm(team.amount(current.units) + ' ' + team.confirm + '\n' + current.taskId)) return
+      }
+      const response = await fetch(base + '/tasks/' + task.taskId + '/cancel', {
+        method: 'POST', headers: { 'X-Media-Scope': history.scope },
+      }).catch(() => null)
+      if (!response?.ok) {
+        if (history.scope === activeScope.current) setError('runError')
+      } else {
+        // Only invalidate. Each tab reads its own authenticated history and balance.
+        if (balanceChannel.current) balanceChannel.current.postMessage(null)
+        else {
+          try { localStorage.setItem(balanceChanged, crypto.randomUUID()) } catch { /* Polling remains available. */ }
+        }
+      }
+    } finally {
+      await refresh()
+      canceling.current = false
+      setBusy(false)
+    }
   }
 
   async function copyGuide() {
@@ -265,6 +393,12 @@ export function MediaStudio({ config, kind, locale, analytics }: {
       <h3>{owner?.results ?? words.current}</h3>
       {!history.tasks.length && <p>{words.empty}</p>}
       {history.tasks.map(task => {
+        const draft = task.teamReview ? undefined : drafts.find(item =>
+          item.scope === history.scope && item.kind === task.kind && item.taskKey === task.taskKey)
+        const preview = draft && Array.from(draft.intro)
+        const message = recoveryMessage(task, locale, Boolean(owner))
+        const spent = task.creditState === 'spent' || task.issue === 'spent_deliverable_missing'
+        const locked = busy || running || Boolean(pending.current && pending.current.retryOf !== task.taskKey)
         const film = task.assets.find(file => file.asset === 'film')
         const image = task.assets.find(file => file.asset === 'image')
         const voice = task.assets.find(file => file.asset === 'voice')
@@ -275,8 +409,20 @@ export function MediaStudio({ config, kind, locale, analytics }: {
         return <article className="media-task" key={task.taskKey}>
           <div>{owner ? status : <><strong>{names[task.kind]}</strong> · {status}</>}
             {busyStates.includes(task.status) && <> · {task.completedSteps}/{task.totalSteps}</>}</div>
-          {task.taskId && !finalStates.includes(task.status) && !['settling', 'releasing'].includes(task.status) &&
-            <button type="button" className="text-button" onClick={() => void cancel(task)}>{owner?.close ?? words.cancel}</button>}
+          {preview && <div className="media-preview">{preview.slice(0, 60).join('')}{preview.length > 60 && '…'}</div>}
+          {task.teamReview && <div className="media-preview">{teamReviewWords[locale].task} · <bdi>{task.taskId}</bdi></div>}
+          {message && <div className="media-reason">{message}</div>}
+          {task.status === 'failed' && !spent && kind === task.kind && units && <div className="media-retry">
+            {draft && !owner && (!draft.music || config.services.music) &&
+              <button type="button" className="text-button" disabled={locked}
+                onClick={() => void generate(undefined, draft)}>{recovery.original} · {units} {words.credits}</button>}
+            <button type="button" className="text-button" disabled={locked || Boolean(pending.current)}
+              onClick={() => edit(draft)}>{draft ? recovery.edit : recovery.refill}</button>
+          </div>}
+          {canCancel(task) &&
+            <button type="button" className="text-button" disabled={busy} onClick={() => void cancel(task)}
+              aria-label={task.teamReview ? [words.cancel, teamReviewWords[locale].amount(task.units),
+                teamReviewWords[locale].task, task.taskId].join(' · ') : undefined}>{owner?.close ?? words.cancel}</button>}
           {!film && image && <img src={image.path} alt={text.image} loading="lazy" />}
           {!film && voice && <audio controls preload="none" src={voice.path} aria-label={text.voice}>
             <track kind="captions" src={captions?.path} label={text.captions} />

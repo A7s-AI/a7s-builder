@@ -6,7 +6,9 @@
 
 ## 安装与升级
 
-1. 安装 Commerce，按顺序对其 D1 数据库应用 `commerce/migrations` 下的所有迁移（至 `0008_consistency_and_hardening.sql`）。启用媒体时，在同一数据库应用 `media/migrations`。不要改变已有数据库的环境归属。生成器会保留已有源码。升级已定制的 Commerce 项目时，请先合入 Worker、账户和媒体模块变更，再启用面板。
+1. 安装 Commerce。升级已有 D1 库时先记录恢复点，再按[账户设置](setup.zh-CN.md)中的新版只读预检步骤核对目标，同库含 Media 时加 `--media`。按实际进度选择升级步骤，依次应用 `commerce/migrations` 下的待执行迁移（至 `0014_account_scoped_balance_view.sql`）。启用媒体时，在同一数据库应用 `media/migrations`。不要改变已有数据库的环境归属。生成器会保留已有源码。升级已定制的 Commerce 项目时，请先合入 Worker、账户和媒体模块变更，复查通过且无待迁移项后再切换服务并启用面板。
+
+   强制中断后约等 10 秒再按[中断复查步骤](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#migrate-and-verify-commerce)核实原操作结束且没有其他迁移正在执行。不要凭退出码、一次读数或等待时长重跑。反复核对账本、历史及结构，存疑就等待排查。稳定一致、无残留且预检通过才续跑待执行项，切勿手工重贴 SQL。
 2. `0005_resources.sql` 在迁移时不依赖媒体表，它会增加清理队列并为新旧密钥摘要建立管理记录。`0006_auth_and_audit.sql` 会重建修复后的跨批次退款触发器，并新增可选密码凭证、已验证 OAuth 身份关联、账户封禁/注销状态、站主不可变审计日志与复核结案表。`0007_integrity_and_verification.sql` 会安全重建历史订单、账本、任务与调分表，使业务语义、列默认值（`email_verified DEFAULT 0`）、索引与触发器保护在全部升级路径等价收敛，并补齐持久 `email_verified`、结构化 `task_kind` 与唯一 `request_id` 幂等键。`0008_consistency_and_hardening.sql` 保持 `starter_payment_events` 四列向后兼容，新增 `starter_payment_event_details`、`starter_pending_renewals`、`starter_early_refunds` 与 `starter_active_service_windows`，将 `starter_charges` 周期唯一约束改为仅生效于未退款有效记录，并在数据库层强制锁定审计表不可修改与不可删除。升级 Commerce 时须将运行时代码与编号迁移成套发布，并先通过重复 Owner 与存量重叠付款预检，切勿将新版迁移单独套用于旧版 Commerce 运行时代码。
 3. 账户页按启用的栏目分别挂载一次 `src/commerce/resource-slot.tsx` 中的 `AccountSlot`。组件自身提供标题和锚点。传入当前会话和账户信息，账户变更时清空界面，请求失效时通过账户页的刷新回调恢复。只保留一个密钥管理入口。
 4. 在一次性生成的项目中关闭线上媒体后，可运行以下本机检查。

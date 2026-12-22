@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, type Page } from '@playwright/test'
-import { fixture, seedIdentity } from '../commerce/tests/fixture.ts'
+import { applyMediaMigrations, fixture, seedIdentity } from '../commerce/tests/fixture.ts'
 import { createTeam } from '../src/commerce/accounts.ts'
 import { digest, token } from '../src/commerce/db.ts'
 import { commerce } from '../src/commerce/worker.ts'
@@ -19,7 +19,7 @@ test('private files and one-time keys follow the active session across standalon
   test.setTimeout(120_000)
   const { sqlite, db, env } = fixture()
   sqlite.exec(readFileSync('commerce/migrations/0005_resources.sql', 'utf8'))
-  sqlite.exec(readFileSync('media/migrations/0001_media_jobs.sql', 'utf8'))
+  applyMediaMigrations(sqlite)
   sqlite.prepare('UPDATE starter_environment SET origin = ?').run(baseURL!)
   const { context, cookie } = await seedIdentity(sqlite, 'local')
   const team = await createTeam(db, context, token())

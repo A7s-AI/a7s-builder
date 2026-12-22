@@ -9,6 +9,8 @@ import { readReport } from '../template/src/admin/report.ts'
 import { host, registration, statsDouble } from '../template/tests/admin-stats.ts'
 import { fixture, origin, seedIdentity } from '../modules/commerce/commerce/tests/fixture.ts'
 import * as accounts from '../modules/commerce/src/commerce/accounts.ts'
+import * as returns from '../modules/commerce/src/commerce/return.ts'
+import { CURATED_DESIGN_IDS } from '../template/src/theme.ts'
 
 const fakeOwner = 'private-owner@example.test'
 const base = { A7S_DOMAIN:host, A7S_SITE_ID:registration.id, A7S_OWNER_EMAIL:fakeOwner }
@@ -39,6 +41,8 @@ const hooks = registerHooks({
         .replaceAll('import.meta.env.DEV','false')
         .replace("import.meta.glob('./commerce/accounts.ts', { eager: true })",
           "{ accounts: await import('../../modules/commerce/src/commerce/accounts.ts') }")
+        .replace("import.meta.glob('./commerce/return.ts', { eager: true })",
+          "{ returns: await import('../../modules/commerce/src/commerce/return.ts') }")
         .replace(/import\.meta\.glob\([^)]*\)/g, '{}'),
     }
     return next(url, context)
@@ -46,6 +50,133 @@ const hooks = registerHooks({
 })
 const { default: worker } = await import('../template/src/server.ts')
 hooks.deregister()
+
+const navigation = {
+  'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': 'document',
+}
+
+test('only cross-site admin documents missing an account session retry in place', async t => {
+  const { sqlite, env } = fixture()
+  t.after(() => sqlite.close())
+  Object.assign(env, { A7S_ADMIN_AUTH:'account', A7S_OWNER_EMAIL:fakeOwner, COMMERCE_COOKIE_PREFIX:'north' })
+  const send = (path, headers = {}, method = 'GET', overrides = {}) =>
+    worker.fetch(new Request(origin + path, { method, headers:{ ...navigation, ...headers } }), { ...env, ...overrides })
+  for (const path of ['/admin', '/admin/orders?search=x%20y&lang=zh&token=private']) {
+    const res = await send(path)
+    assert.equal(res.status, 200)
+    assert.equal(res.headers.get('cache-control'), 'private, no-store')
+    assert.equal(res.headers.get('referrer-policy'), 'no-referrer')
+    assert.equal(res.headers.get('x-frame-options'), 'DENY')
+    assert.equal(res.headers.get('set-cookie'), null)
+    assert.equal(res.headers.get('location'), null)
+    const html = await res.text()
+    assert.match(html, /<meta http-equiv="refresh" content="0">/)
+    assert.doesNotMatch(html, /private|search|<script|href=|src=/i)
+    const retry = await send(path, { 'Sec-Fetch-Site':'same-origin' })
+    assert.equal(retry.status, 403)
+    assert.doesNotMatch(await retry.text(), /http-equiv="refresh"/i)
+  }
+  for (const headers of [
+    { Cookie:'starter_account=invalid' }, { Cookie:'other=x; north_account=' },
+    { Authorization:'Bearer invalid' }, { 'Cf-Access-Jwt-Assertion':'bad' },
+    { 'Sec-Fetch-Mode':'cors' }, { 'Sec-Fetch-Mode':'' }, { 'Sec-Fetch-Dest':'iframe' },
+    { 'Sec-Fetch-Dest':'empty' }, { 'Sec-Fetch-Site':'none' }, { 'Sec-Fetch-Site':'same-site' },
+    { 'Sec-Purpose':'prefetch' }, { Purpose:'prefetch' },
+  ]) assert.equal((await send('/admin', headers)).status, 403, JSON.stringify(headers))
+  for (const overrides of [
+    { A7S_ADMIN_AUTH:'access' }, { OFFICIAL_DEMO:'true' }, { MEDIA_OWNER_MODE:'true' },
+    { TEST_PROTECTION:'true' }, { COMMERCE_LOCAL_PREVIEW:'true' }, { DEMO_MODE:'true' },
+    { COMMERCE_ORIGIN:'https://wrong.invalid' }, { COMMERCE_DB:undefined },
+  ]) assert.equal((await send('/admin', {}, 'GET', overrides)).status, 403)
+  assert.equal((await send('/admin/orders', {}, 'POST')).status, 405)
+  assert.equal((await send('/admin', {}, 'HEAD')).status, 403)
+  const { default: ssr } = await import('data:text/javascript,export default {}')
+  ssr.fetch = async () => new Response('public page')
+  t.after(() => { delete ssr.fetch })
+  for (const path of ['/administrator', '/admin-other']) {
+    assert.equal(await (await send(path)).text(), 'public page')
+  }
+  for (const path of ['/api/admin/session', '/api/admin/orders', '/api/owner/executions']) {
+    const res = await send(path)
+    assert.doesNotMatch(await res.text(), /http-equiv="refresh"/i, path)
+    assert.notEqual(res.status, 200)
+  }
+})
+
+test('admin sign-in returns to the local order filters and still enforces membership and bans', async t => {
+  const { sqlite, env } = fixture()
+  t.after(() => sqlite.close())
+  Object.assign(env, { A7S_ADMIN_AUTH:'account', A7S_OWNER_EMAIL:fakeOwner })
+  const owner = await seedIdentity(sqlite, 'owner')
+  const member = await seedIdentity(sqlite, 'member')
+  sqlite.prepare('UPDATE starter_users SET login_hash = ? WHERE id = ?')
+    .run(await accounts.emailFingerprint(env, fakeOwner), owner.context.userId)
+  const path = '/admin/orders?lang=de&search=x%20y&page=2&Token=secret_marker&reset=secret_marker&returnTo=secret_marker'
+  const send = cookie => worker.fetch(new Request(origin + path, { headers:cookie ? { Cookie:cookie } : {} }), env)
+  const denied = await send()
+  assert.equal(denied.status, 403)
+  const html = await denied.text()
+  assert.doesNotMatch(html, /secret_marker/)
+  const link = new URL(html.match(/href="(\/sign-in\?[^"]+)"/)?.[1]?.replaceAll('&amp;', '&') ?? '/', origin)
+  assert.equal(link.pathname, '/sign-in')
+  assert.equal(link.searchParams.get('lang'), 'de')
+  assert.equal(link.searchParams.get('returnTo'), '/admin/orders?search=x+y&page=2')
+  assert.equal((await send(member.cookie)).status, 403)
+  assert.equal((await send(owner.cookie)).status, 200)
+  sqlite.prepare('INSERT INTO starter_user_status(user_id, banned_at) VALUES (?, unixepoch())').run(owner.context.userId)
+  assert.equal((await send(owner.cookie)).status, 403)
+})
+
+test('sign-in uses one safe return path for query and localized URLs, including email verification', () => {
+  for (const path of ['/sign-in/', '/sign-up', '/forgot-password/', '/reset-password', '/api/commerce',
+    '//remote.invalid', 'https://remote.invalid', '/%2Fremote.invalid', '/\\remote.invalid']) {
+    assert.equal(returns.destination(path), '/account', path)
+    assert.equal(returns.signInHref(path, 'zh'), '/sign-in?lang=zh')
+  }
+  for (const path of ['/verify-email', '/pricing', '/zh/pricing', '/admin/orders']) {
+    const href = returns.signInHref(path + '?lang=zh&sku=pro&password=hide&auth=hide#login=hide&token=hide', 'zh')
+    assert.equal(href, '/sign-in?lang=zh&returnTo=' + encodeURIComponent(path + '?sku=pro'))
+  }
+  assert.equal(returns.signInHref('/account?lang=zh', 'bad'), '/sign-in?lang=en')
+  assert.equal(returns.signInHref('/verify-email', 'de'), '/sign-in?lang=de&returnTo=%2Fverify-email')
+})
+
+test('denied admin pages use the public brand and sign-in theme without loading the admin client', async t => {
+  const { sqlite, env } = fixture()
+  t.after(() => sqlite.close())
+  const get = (path, theme, mode, auth = 'account') => worker.fetch(new Request(origin + path), {
+    ...env, A7S_ADMIN_AUTH:auth, A7S_OWNER_EMAIL:fakeOwner, BRAND_NAME:'North & <Pine>',
+    THEME_PRESET:theme, THEME_MODE:mode,
+  })
+  for (const theme of CURATED_DESIGN_IDS) {
+    for (const mode of ['light', 'dark']) {
+      const res = await get('/admin/orders?lang=zh', theme, mode)
+      assert.equal(res.status, 403)
+      assert.equal(res.headers.get('cache-control'), 'private, no-store')
+      assert.equal(res.headers.get('referrer-policy'), 'no-referrer')
+      assert.equal(res.headers.get('x-frame-options'), 'DENY')
+      assert.equal(res.headers.get('cross-origin-resource-policy'), 'same-origin')
+      const html = await res.text()
+      assert.ok(html.includes('North &amp; &lt;Pine&gt;'))
+      assert.ok(html.includes('需要管理员权限'))
+      assert.ok(html.includes('data-preset="' + theme + '"'))
+      assert.ok(html.includes('data-theme="' + mode + '"'))
+      assert.match(html, /href="\/sign-in\?lang=zh&amp;returnTo=%2Fadmin%2Forders"/)
+      assert.match(html, /href="\/\?lang=zh"/)
+      assert.doesNotMatch(html, /<Pine>|A7s Analytics|http-equiv="refresh"|<script[^>]*src=|<link|<img|\/api\/admin/i)
+      assert.ok(!html.includes(fakeOwner) && !html.includes(env.COMMERCE_AUTH_SECRET))
+      const nonce = html.match(/<style nonce="([^"]+)">/)?.[1]
+      assert.ok(nonce)
+      assert.ok(html.includes('<script nonce="' + nonce + '">/*a7s-theme*/'))
+      assert.equal(res.headers.get('content-security-policy'),
+        "default-src 'none'; connect-src 'none'; script-src 'nonce-" + nonce + "'; style-src 'nonce-" + nonce +
+        "'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+    }
+  }
+  const access = await get('/admin?lang=de', 'apple', 'system', 'access')
+  assert.equal(access.status, 403)
+  assert.doesNotMatch(await access.text(), /\/sign-in|\/account/)
+})
 
 test('only the explicitly designated personal session may read config, page and API', async () => {
   const { sqlite, env } = fixture()

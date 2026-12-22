@@ -1156,6 +1156,40 @@ test('all localized documentation cards reuse their published homepage cover', (
   }
 })
 
+test('Commerce preflight examples stay individually copyable in localized HTML and Markdown', () => {
+  const preflight = code => code.includes('commerce/preflight.mjs') || code.includes('miniflare-D1DatabaseObject')
+  const examples = markdown => [...markdown.matchAll(/```sh\n([\s\S]*?)\n```/g)]
+    .map(([, command]) => command)
+    .filter(preflight)
+  const commands = examples(get('/start.md'))
+  assert.equal(commands.length, 3)
+  for (const lang of all) {
+    const path = homePath(lang) + 'docs/commerce'
+    assert.deepEqual(examples(get(path + '.md')), commands, path)
+    const rendered = [...readHTML(path + '/').matchAll(/<pre\b[^>]*><code\b[^>]*>([\s\S]*?)<\/code><\/pre>/g)]
+      .map(([, code]) => code.replace(/<[^>]+>/g, '').replaceAll('&quot;', '"').replaceAll('&#39;', "'")
+        .replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&'))
+      .filter(preflight)
+    assert.deepEqual(rendered, commands, path)
+  }
+})
+
+test('German Commerce names the Owner migration table in both outputs', () => {
+  for (const doc of [get('/de/docs/commerce.md'), readHTML('/de/docs/commerce/')]) {
+    assert.doesNotMatch(doc, /Owner-Konto/i)
+    assert.ok(doc.includes('starter_owner_migrations'))
+  }
+})
+
+test('every Commerce translation links to the same maintenance and migration procedure', () => {
+  const target = 'https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#migrate-and-verify-commerce'
+  for (const lang of all) {
+    const path = homePath(lang) + 'docs/commerce'
+    assert.ok(get(path + '.md').includes('](' + target + ')'), path)
+    assert.ok(readHTML(path + '/').includes('href="' + target + '"'), path)
+  }
+})
+
 test('docs navigation follows the same group order in the sidebar, hub and pager', () => {
   for (const lang of all) {
     const base = homePath(lang) + 'docs/'

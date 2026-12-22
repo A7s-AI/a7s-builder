@@ -44,6 +44,11 @@ function isMissingTable(error: unknown): boolean {
   return error instanceof Error && /no such table:\s*(?:main\.)?starter_/i.test(error.message)
 }
 
+function uncertainSubmission(job: Job) {
+  return !job.details.stage?.providerId &&
+    (job.details.issue === 'submission_unconfirmed' || job.details.stage?.state === 'sending')
+}
+
 function toSummary(job: Job): AdminMediaJobSummary {
   const issue = job.details.issue ?? null
   const hasCompensation = Boolean(job.details.compensation)
@@ -52,7 +57,7 @@ function toSummary(job: Job): AdminMediaJobSummary {
   const canRetry =
     job.status === 'needs_review' &&
     Boolean(job.taskId) &&
-    !hasCompensation &&
+    !hasCompensation && !uncertainSubmission(job) &&
     issue !== 'spent_deliverable_missing'
   const canCancel =
     !NON_CANCELABLE_STATUSES.has(job.status) &&
@@ -151,7 +156,7 @@ export async function listAdminMediaJobs(
       const parsed: Job = { ...row, details: JSON.parse(row.details) as Job['details'] }
       return toSummary(parsed)
     })
-    const statusCounts: Record<string, number> = {}
+    const statusCounts: Record<string, number> = { needs_review: 0 }
     for (const s of statusRes.results) {
       statusCounts[s.status] = Number(s.count ?? 0)
     }
@@ -215,6 +220,9 @@ export async function retryAdminMediaJob(
       'Job has no active taskId / credit hold to resume; the user must submit a new request.',
       409,
     )
+  }
+  if (uncertainSubmission(job)) {
+    throw new AdminOperationError('job_not_retryable', 'Confirm the original submission before retrying this task.', 409)
   }
   if (job.details.compensation || job.details.issue === 'spent_deliverable_missing') {
     throw new AdminOperationError(

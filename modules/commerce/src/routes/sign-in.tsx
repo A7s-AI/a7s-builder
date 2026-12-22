@@ -5,7 +5,7 @@ import { announceChange, onOtherTabChange } from '../commerce/account-events.ts'
 import { getAuthCopy } from '../commerce/auth/auth-copy.ts'
 import { resolveAuthErrorMessage } from '../commerce/auth/auth-errors.ts'
 import { AuthShell, persistAuthLocale, resolveInitialAuthLocale } from '../commerce/auth/AuthShell.tsx'
-import { commerceApi, type CommerceStatusResponse } from '../commerce/auth/client.ts'
+import { commerceApi, CommerceClientError, type CommerceStatusResponse } from '../commerce/auth/client.ts'
 import { GoogleOneTap } from '../commerce/google-one-tap.tsx'
 import { type locale, messages } from '../commerce/messages.ts'
 import { destination, destinationWithLocale } from '../commerce/return.ts'
@@ -31,19 +31,61 @@ function readReturnToParam(): string {
   return destination(url.searchParams.get('returnTo'))
 }
 
+// Keep waits in this page only. Editing the address must neither bypass a wait nor
+// carry it over to another recipient. Recompute from deadlines after a background tab wakes.
+function useLoginMailWait(email: string) {
+  const [waits, setWaits] = useState<Map<string, { until: number; limited: boolean }>>(new Map())
+  const [now, setNow] = useState(0)
+  const address = email.trim().toLowerCase()
+  const wait = waits.get(address)
+  const until = wait?.until ?? 0
+
+  useEffect(() => {
+    if (!until) return
+    function tick() {
+      const time = Date.now()
+      setNow(time)
+      if (time >= until) {
+        setWaits(current => new Map([...current].filter(([, entry]) => entry.until > time)))
+      }
+    }
+    tick()
+    const timer = window.setInterval(tick, 1000)
+    document.addEventListener('visibilitychange', tick)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', tick)
+    }
+  }, [until])
+
+  function start(seconds: number, limited: boolean) {
+    const time = Date.now()
+    setNow(time)
+    setWaits(current => {
+      const active = new Map([...current].filter(([, entry]) => entry.until > time))
+      return active.set(address, { until: time + seconds * 1000, limited })
+    })
+  }
+
+  const seconds = Math.max(0, Math.ceil((until - now) / 1000))
+  return { seconds, limited: seconds > 0 && wait?.limited, start }
+}
+
 function SignInPage() {
   const [language, setLanguage] = useState<Language>(initialLocale)
   const [service, setService] = useState<CommerceStatusResponse>()
   const [checking, setChecking] = useState(true)
   const [busy, setBusy] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
-  const [infoMsg, setInfoMsg] = useState('')
+  const [mailError, setMailError] = useState('')
   const [loginToken, setLoginToken] = useState('')
   const [returnTo, setReturnTo] = useState('/account')
   const [tab, setTab] = useState<'password' | 'magic'>('password')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [magicSentEmail, setMagicSentEmail] = useState('')
+  const sending = useRef(false)
+  const mailWait = useLoginMailWait(email)
   const [turnstileToken, setTurnstileToken] = useState('')
   const [turnstileReset, setTurnstileReset] = useState(0)
 
@@ -215,10 +257,10 @@ function SignInPage() {
   }
 
   function switchTab(next: string) {
-    if (next !== 'password' && next !== 'magic') return
+    if (sending.current || (next !== 'password' && next !== 'magic')) return
     setTab(next)
     setErrorMsg('')
-    setInfoMsg('')
+    setMailError('')
     resetTurnstile()
   }
 
@@ -325,16 +367,17 @@ function SignInPage() {
   async function handleMagicLinkSubmit(event: FormEvent) {
     event.preventDefault()
     const signal = controllerRef.current?.signal
-    if (busy || !signal) return
+    if (busy || sending.current || mailWait.seconds || !signal || signal.aborted) return
     if (service?.turnstileSiteKey && !turnstileToken) {
-      setErrorMsg(resolveAuthErrorMessage(language, 'turnstile_required'))
+      setMailError('turnstile_required')
       return
     }
+    sending.current = true
     setBusy(true)
     setErrorMsg('')
-    setInfoMsg('')
+    setMailError('')
     try {
-      await commerceApi('login', {
+      const result = await commerceApi<{ accepted: boolean }>('login', {
         form: {
           email: email.trim(),
           language,
@@ -343,14 +386,21 @@ function SignInPage() {
         },
         signal,
       })
+      if (result.accepted !== true) throw new CommerceClientError('mail_unavailable', 503)
       setMagicSentEmail(email.trim())
-      setInfoMsg(copy.sent)
+      mailWait.start(60, false)
     } catch (err) {
       if (!signal.aborted) {
-        setErrorMsg(resolveAuthErrorMessage(language, err))
+        setMagicSentEmail('')
+        if (err instanceof CommerceClientError && err.status === 429 && err.retryAfter && err.retryAfter > 0) {
+          mailWait.start(err.retryAfter, true)
+        } else {
+          setMailError(err instanceof CommerceClientError && err.code !== 'commerce_error' ? err.code : 'mail_unavailable')
+        }
         resetTurnstile()
       }
     } finally {
+      sending.current = false
       if (!signal.aborted) setBusy(false)
     }
   }
@@ -359,6 +409,67 @@ function SignInPage() {
   const googleLogin = Boolean(service?.canGoogle || service?.googleOneTapClientId)
   const needsTurnstile = Boolean(service?.turnstileSiteKey && !turnstileToken)
   const showTabs = Boolean(service?.canPassword && service?.canEmail)
+
+  const minutes = mailWait.seconds > 90 ? Math.ceil(mailWait.seconds / 60) : 0
+  const mailIssue = mailWait.limited ? 'rate_limited' : mailError
+  const mailMessage = mailWait.limited && minutes
+    ? ui.loginRateLimited
+    : mailIssue && resolveAuthErrorMessage(language, mailIssue)
+  const alertMessage = errorMsg || (tab === 'magic' ? mailMessage : '')
+  const inputId = showTabs ? 'signin-email-magic' : 'signin-email-only-magic'
+  const countdown = minutes
+    ? ui.loginResendInMinutes.replace('{minutes}', String(minutes))
+    : mailWait.seconds ? ui.verifyResendIn.replace('{seconds}', String(mailWait.seconds)) : undefined
+  const mailForm = (
+    <form onSubmit={event => void handleMagicLinkSubmit(event)} className="space-y-4">
+      {!magicSentEmail && (
+        <div className="space-y-1.5">
+          <label htmlFor={inputId} className="block text-xs font-medium text-foreground">
+            {copy.email}
+          </label>
+          <Input
+            id={inputId}
+            type="email"
+            required
+            disabled={busy}
+            maxLength={254}
+            autoComplete="email"
+            value={email}
+            onChange={event => {
+              setEmail(event.target.value)
+              setMailError('')
+            }}
+            placeholder="you@example.com"
+          />
+        </div>
+      )}
+      {!mailWait.seconds && (
+        <TurnstileWidget
+          siteKey={service?.turnstileSiteKey}
+          action="login"
+          resetKey={turnstileReset}
+          onToken={setTurnstileToken}
+        />
+      )}
+      <Button
+        type="submit"
+        size="lg"
+        className="w-full"
+        aria-label={countdown}
+        disabled={busy || needsTurnstile || mailWait.seconds > 0}
+      >
+        {busy ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+        {countdown ? (
+          <span role="timer" aria-live="off" className="tabular-nums">{countdown}</span>
+        ) : (
+          <span>{magicSentEmail ? copy.resend : copy.send}</span>
+        )}
+      </Button>
+      <span aria-live="polite" className="sr-only">
+        {magicSentEmail && !countdown && !needsTurnstile && !busy ? copy.resend : ''}
+      </span>
+    </form>
+  )
 
   return (
     <AuthShell
@@ -428,17 +539,19 @@ function SignInPage() {
           </div>
           <div className="space-y-1.5">
             <p className="text-sm font-medium text-foreground" role="status">
-              {infoMsg || copy.sent}
+              {copy.sent}
             </p>
-            <p className="text-xs text-muted-foreground">{magicSentEmail}</p>
+            <p className="break-all text-xs text-muted-foreground">{magicSentEmail}</p>
           </div>
+          {mailForm}
           <Button
             type="button"
             variant="outline"
+            disabled={busy}
             className="w-full"
             onClick={() => {
               setMagicSentEmail('')
-              setInfoMsg('')
+              setMailError('')
               resetTurnstile()
             }}
           >
@@ -447,10 +560,10 @@ function SignInPage() {
         </div>
       ) : (
         <div className="space-y-5">
-          {errorMsg && (
+          {alertMessage && (
             <div role="alert" className="flex items-start gap-2 rounded-[var(--radius-sm)] border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-destructive-ink">
               <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              <span>{errorMsg}</span>
+              <span>{alertMessage}</span>
             </div>
           )}
 
@@ -564,33 +677,7 @@ function SignInPage() {
               </TabsContent>
 
               <TabsContent value="magic" className="pt-2">
-                <form onSubmit={event => void handleMagicLinkSubmit(event)} className="space-y-4">
-                  <div className="space-y-1.5">
-                    <label htmlFor="signin-email-magic" className="block text-xs font-medium text-foreground">
-                      {copy.email}
-                    </label>
-                    <Input
-                      id="signin-email-magic"
-                      type="email"
-                      required
-                      maxLength={254}
-                      autoComplete="email"
-                      value={email}
-                      onChange={event => setEmail(event.target.value)}
-                      placeholder="you@example.com"
-                    />
-                  </div>
-                  <TurnstileWidget
-                    siteKey={service.turnstileSiteKey}
-                    action="login"
-                    resetKey={turnstileReset}
-                    onToken={setTurnstileToken}
-                  />
-                  <Button type="submit" size="lg" className="w-full" disabled={busy || needsTurnstile}>
-                    {busy ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
-                    <span>{copy.send}</span>
-                  </Button>
-                </form>
+                {mailForm}
               </TabsContent>
             </Tabs>
           ) : service.canPassword ? (
@@ -645,33 +732,7 @@ function SignInPage() {
               </Button>
             </form>
           ) : service.canEmail ? (
-            <form onSubmit={event => void handleMagicLinkSubmit(event)} className="space-y-4">
-              <div className="space-y-1.5">
-                <label htmlFor="signin-email-only-magic" className="block text-xs font-medium text-foreground">
-                  {copy.email}
-                </label>
-                <Input
-                  id="signin-email-only-magic"
-                  type="email"
-                  required
-                  maxLength={254}
-                  autoComplete="email"
-                  value={email}
-                  onChange={event => setEmail(event.target.value)}
-                  placeholder="you@example.com"
-                />
-              </div>
-              <TurnstileWidget
-                siteKey={service.turnstileSiteKey}
-                action="login"
-                resetKey={turnstileReset}
-                onToken={setTurnstileToken}
-              />
-              <Button type="submit" size="lg" className="w-full" disabled={busy || needsTurnstile}>
-                {busy ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
-                <span>{copy.send}</span>
-              </Button>
-            </form>
+            mailForm
           ) : null}
 
           {googleLogin && service.canEmail && (

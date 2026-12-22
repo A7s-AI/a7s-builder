@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -18,9 +19,43 @@ const commerce = ['0001_identity.sql', '0002_billing.sql', '0003_dodo_portal.sql
   '0004_account_settings.sql', '0005_resources.sql', '0006_auth_and_audit.sql',
   '0007_integrity_and_verification.sql', '0008_consistency_and_hardening.sql',
   '0009_admin_platform.sql', '0010_admin_agent_control_plane.sql',
-  '0011_redeem_and_invoices.sql', '0012_disputes_signup_bonus_and_view_as.sql']
+  '0011_redeem_and_invoices.sql', '0012_disputes_signup_bonus_and_view_as.sql',
+  '0013_read_path_indexes.sql', '0014_account_scoped_balance_view.sql']
 const owner = ['0001_owner_media.sql']
-const media = ['0001_media_jobs.sql']
+const media = ['0001_media_jobs.sql', '0002_job_indexes.sql']
+
+test('setup and upgrade guides identify both migration histories and the current balance view', () => {
+  for (const path of ['START.md', 'UPGRADING.md']) {
+    const guide = readFileSync(path, 'utf8')
+    for (const file of [...commerce.slice(-2), media.at(-1)]) assert.ok(guide.includes(file), path + ' ' + file)
+    for (const table of ['d1_migrations', 'starter_media_migrations']) assert.ok(guide.includes(table), path + ' ' + table)
+  }
+  assert.ok(readFileSync('modules/commerce/commerce/setup.md', 'utf8').includes(commerce.at(-1)))
+})
+
+test('published migration bytes stay immutable across upgrades', () => {
+  const hashes = {
+    'modules/commerce/commerce/migrations/0001_identity.sql': '2178955bbc3049345d6424ba1b7db170caedbdcc79844017453660c1ab9fc33d',
+    'modules/commerce/commerce/migrations/0002_billing.sql': '96e54a9abd38ef2538b42252da7408e202e8a23552afc7621c41c905cc353100',
+    'modules/commerce/commerce/migrations/0003_dodo_portal.sql': '8f630c43eba8c23421d9e2f7dadfef4ebec72d39d6f70a7c7b8a6a9f2e3c138c',
+    'modules/commerce/commerce/migrations/0004_account_settings.sql': '588ca3936a8187bebbf45dd60afaeecc5fcc37f9cd904755381cb62b87817bee',
+    'modules/commerce/commerce/migrations/0005_resources.sql': '6f2ac54159f0066bfb386386322cf157f3da9d953366e7ff06ecc35e2afbf107',
+    'modules/commerce/commerce/migrations/0006_auth_and_audit.sql': '5fe37fc03bd520cab841137a4950eebae6e3800a1f79dd55c2b043ede7ce196c',
+    'modules/commerce/commerce/migrations/0007_integrity_and_verification.sql': '9e578b07d4072b31772ace181ba9259e10f541a9d51e1ca82f178a7f1e502e61',
+    'modules/commerce/commerce/migrations/0008_consistency_and_hardening.sql': 'bf8753f44d188daa1aeb4af6184ea933f2203ff67b45ac9fb04e30c1cc742c31',
+    'modules/commerce/commerce/migrations/0009_admin_platform.sql': '529f95b9c3d81361d5418f4c583c3c3f26a0ec36796948dc223912c709e8069c',
+    'modules/commerce/commerce/migrations/0010_admin_agent_control_plane.sql': '6b6ceb888b14a6f8d6e9ab76609349ac16e12dd24970d5a49a3e31e8d3bf5e34',
+    'modules/commerce/commerce/migrations/0011_redeem_and_invoices.sql': '43153c39b250cdd5aa14277f82fdb159e5b58f23bde1fec24d18803bddf377b0',
+    'modules/commerce/commerce/migrations/0012_disputes_signup_bonus_and_view_as.sql': '1708062d2f6228cb03502dbcdc520df9d5d1ddb2516c99d4a69867f5e142e09d',
+    'modules/commerce/commerce/migrations/0013_read_path_indexes.sql': 'dee7f7eedaebb219d3f4763ab7365490ca3bdf86d020a92feb37d4f21c3abe81',
+    'modules/commerce/commerce/migrations/0014_account_scoped_balance_view.sql': 'd9192e31f4485cf238ab85e139465665ffd45bd410db4839efa8f1b2b71761c8',
+    'template/media/migrations/0001_media_jobs.sql': '24e99959ae7e267873053f78849ae80c076eda41d0d8275764c5bbceb421815d',
+    'template/media/migrations/0002_job_indexes.sql': '118cae9266dec05a3d20468f9898a2cda0ec3c1bb34189341fd4d63cb21bf605',
+  }
+  for (const [path, expected] of Object.entries(hashes)) {
+    assert.equal(createHash('sha256').update(readFileSync(path, 'utf8').replaceAll('\r\n', '\n')).digest('hex'), expected, path)
+  }
+})
 
 test('deployment reads existing Commerce and owner migration ledgers separately, including a resource-first upgrade', async t => {
   const root = process.cwd()
@@ -64,7 +99,7 @@ test('deployment reads existing Commerce and owner migration ledgers separately,
   assert.deepEqual((await status(independent)).pending, [])
   assert.deepEqual((await status(account)).pending.map(g => g.table), ['d1_migrations'])
   const db = databases.get(account.db)
-  for (const name of [commerce[3], commerce[5], commerce[6], commerce[7], commerce[8], commerce[9], commerce[10], commerce[11]]) {
+  for (const name of [commerce[3], ...commerce.slice(5)]) {
     db.exec(readFileSync(join(groups[0].dir, name), 'utf8'))
     db.prepare('INSERT INTO d1_migrations(name) VALUES (?)').run(name)
   }
@@ -277,10 +312,18 @@ test('deployment reads existing Commerce and owner migration ledgers separately,
       () => assertRequiredSchemaContract(runPartialCf, accountNoMedia, { local: true }),
       new RegExp(name),
     )
+    const source = kind === 'view' ? '0014_account_scoped_balance_view' : '0008_consistency_and_hardening'
     await assert.rejects(
       migrate(runPartialCf, accountNoMedia, { local: true, apply: true }),
-      new RegExp(`Incompatible or incomplete 0008_consistency_and_hardening\\.sql[\\s\\S]*${name}`),
+      new RegExp(`Incompatible or incomplete[\\s\\S]*commerce/migrations/${source}\\.sql: ${name}`),
     )
+    if (kind === 'view') {
+      partialDb.prepare('DELETE FROM d1_migrations WHERE name = ?').run('0014_account_scoped_balance_view.sql')
+      assert.throws(
+        () => assertRequiredSchemaContract(runPartialCf, accountNoMedia, { local: true }),
+        /commerce\/migrations\/0008_consistency_and_hardening\.sql: starter_batch_balance/,
+      )
+    }
   }
 
   // R8-5: Remediation guidance must map each missing object to its exact authoritative last-defining

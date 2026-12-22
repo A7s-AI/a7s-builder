@@ -36,6 +36,7 @@ async function checkMissingInputs(t, dir) {
     'public/sample/voiceover.mp3',
     'media/render.py',
     'media/migrations/0001_media_jobs.sql',
+    'media/migrations/0002_job_indexes.sql',
   ]) {
     await t.test('without ' + path, () => without(dir, path, () => checkLaunch(dir, 'fail', path)))
   }

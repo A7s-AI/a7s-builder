@@ -92,7 +92,7 @@ pnpm install --frozen-lockfile
 
 ### 第 2 层：`commerce` 内部按开关渐进启用
 
-安装 `commerce` / `credit-packs` 后，你可以先只开放免费登录和 `/account` 用户中心（关闭结账）；后续随时通过环境变量开关渐进开启 **Cloudflare Email（默认，支持原生绑定与 REST API 回退）**、**Google OAuth**、**PBKDF2 邮箱密码登录**、**团队空间**、**Agent API 密钥**、**兑换码**、**验邮新人积分礼遇** 以及 **Stripe / Dodo Payments / Waffo Pancake** 收款，无需拆改 `0001..0012` D1 迁移链（`0009..0011` 新增管理后台、Admin Agent/MCP 控制面与兑换码/发票收据表；`0012` 新增支付争议、邮箱别名归一化、迎新积分防刷台账、只读排障 View-As 会话与 Last-Owner 加固触发器；已发布的 `0001..0012` 保持不可变）。详见[环境变量与配置手册](CONFIGURATION.zh-CN.md)。
+安装 `commerce` / `credit-packs` 后，你可以先只开放免费登录和 `/account` 用户中心（关闭结账）；后续随时通过环境变量开关渐进开启 **Cloudflare Email（默认，支持原生绑定与 REST API 回退）**、**Google OAuth**、**PBKDF2 邮箱密码登录**、**团队空间**、**Agent API 密钥**、**兑换码**、**验邮新人积分礼遇** 以及 **Stripe / Dodo Payments / Waffo Pancake** 收款，无需拆改 `0001..0014` D1 迁移链（`0009..0011` 新增管理后台、Admin Agent/MCP 控制面与兑换码/发票收据表；`0012` 新增支付争议、邮箱别名归一化、迎新积分防刷台账、只读排障 View-As 会话与 Last-Owner 加固触发器；`0013` 增加读取索引，`0014` 让余额查询按账户读取。请保留已有迁移原文）。详见[环境变量与配置手册](CONFIGURATION.zh-CN.md)。
 
 ---
 
@@ -114,6 +114,57 @@ pnpm install --frozen-lockfile
 | 真实 AI 生成与冷启动验收 | **约 $10 合计** | 按需分配给 [BF16.ai](https://bf16.ai/?ref=s7racemv)（**官方赞助首充多送 20%**，官方赞助活动权益，具体适用细则以 BF16.ai 账户充值页为准）与 [EvoLink](https://evolink.ai/signup?aff=GGx8) |
 
 ---
+
+## 升级已有 Commerce 数据库
+
+**定位本地库。** 在站点原配置中自行核对 `STARTER_COMMERCE_DB_ID`、`STARTER_COMMERCE_ORIGIN` 和 `STARTER_COMMERCE_MODE`。默认 Commerce 预览使用 `http://127.0.0.1:5173`（换成实际端口）和 `test`。站点标记中的 `test` 或 `live` 与 `cf` 配置模式相互独立。不要发送密钥或预览状态文件。默认预览的库 ID 只需在本机查看 `.cloudflare/commerce-preview-<port>.json` 的 `database` 字段。
+
+先停止本地写入。在项目根目录，将 `ORIGIN` 和 `MODE` 设为预期的站点来源和 Commerce 模式。用 Node 24 在 POSIX shell 中运行下方命令（`cf` 1.0.0）。它只查询私有临时副本，复制数据库时会带上已有的 `-wal`。用过 `--persist-to` 时，将 `$PWD/.cloudflare/state` 替换为当时的状态目录。
+
+```sh
+node --input-type=module -e '
+import { copyFileSync, lstatSync, mkdtempSync, readdirSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join, resolve } from "node:path"
+import { DatabaseSync } from "node:sqlite"
+const [origin, mode, state] = process.argv.slice(1)
+const dir = resolve(state, "v3/d1/miniflare-D1DatabaseObject")
+const scratch = mkdtempSync(join(tmpdir(), "d1-"))
+try {
+  if (!origin || !["test", "live"].includes(mode)) throw Error()
+  const matches = []
+  for (const name of readdirSync(dir)) {
+    if (!name.endsWith(".sqlite") || name === "metadata.sqlite") continue
+    const file = join(dir, name), copy = join(scratch, name)
+    if (lstatSync(file + "-journal", { throwIfNoEntry: false })) throw Error()
+    for (const suffix of ["", "-wal"]) {
+      const info = lstatSync(file + suffix, { throwIfNoEntry: false })
+      if (!info && suffix) continue
+      if (!info?.isFile()) throw Error()
+      copyFileSync(file + suffix, copy + suffix)
+    }
+    const db = new DatabaseSync(copy, { readOnly: true })
+    try {
+      if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type=? AND name=?").get("table", "starter_environment")) continue
+      const rows = db.prepare("SELECT origin, mode FROM starter_environment WHERE slot=1").all()
+      if (rows.length > 1) throw Error()
+      if (rows[0]?.origin === origin && rows[0].mode === mode) matches.push(file)
+    } finally { db.close() }
+  }
+  if (matches.length !== 1) throw Error()
+  console.log(matches[0])
+} catch {
+  console.error("Stop. Check the state directory, database ID, expected origin and mode.")
+  process.exitCode = 1
+} finally { rmSync(scratch, { recursive: true }) }
+' "$ORIGIN" "$MODE" "$PWD/.cloudflare/state"
+```
+
+只有唯一匹配时才输出路径。将 `SQLITE_FILE` 设为该绝对路径。不要默认取第一个文件，也不要选 `metadata.sqlite`。缺少标记、指向别站或无法唯一确定时，停下核对库 ID 和状态目录。确认库无误后，只改填错的参数。`--origin` 保留协议和端口，不带路径或末尾斜杠，`--mode` 与库内记录一致。切勿为通过预检而修改标记或初始化数据库。
+
+在备好新版文件的生成项目中，按[只读预检步骤](../UPGRADING.md#commerce-migration-preflight)检查已确认的本地文件或远端 UUID 和 profile。同库使用 Media 时追加 `--media`。
+
+强制中断后约等 10 秒再按[中断复查步骤](../UPGRADING.md#migrate-and-verify-commerce)核实原操作结束且没有其他迁移正在执行。不要凭退出码、一次读数或等待时长重跑。反复核对账本、历史及结构，存疑就等待排查。稳定一致、无残留且预检通过才续跑待执行项，切勿手工重贴 SQL。
 
 ## 部署验收与断点续跑排错表
 
@@ -150,10 +201,14 @@ pnpm run deploy:check --profile default
     pnpm run deploy --profile default --url "$ORIGIN" --secrets-file "$SECRET_FILE" --init-empty --apply-migrations --reuse-media --create-missing
     ```
 - **路径 C（接管已有且已带匹配标记的数据库）**：
-  - 绑定其 UUID（`STARTER_COMMERCE_DB_ID` 或 `STARTER_MEDIA_OWNER_DB_ID`），先用 `--remote-check` 核验所有权标记与 schema 兼容（若该已标记库尚有新版本待执行迁移，单独跑 `--remote-check` 会如期提示 `migrations pending` 并退出非零，确认后再执行迁移）：
+  - 已有 Commerce 库先按[只读预检与迁移步骤](../UPGRADING.md#commerce-migration-preflight)指定本地文件或远端 UUID 和 profile。同库含 Media 时加 `--media`。旧独立脚本未查库，请先记录恢复点，用新版重查，获批后只迁移待执行项，再复查。独立 Owner 库按其单独流程处理。
+  - 绑定同一 UUID（`STARTER_COMMERCE_DB_ID` 或 `STARTER_MEDIA_OWNER_DB_ID`），沿用已核实的 profile（示例为 `default`）。若部署检查报 `migrations pending` 或其他错误，停止部署并复核。
     ```sh
     pnpm run deploy --profile default --remote-check --url "$ORIGIN" --secrets-file "$SECRET_FILE"
-    pnpm run deploy --profile default --url "$ORIGIN" --secrets-file "$SECRET_FILE" --apply-migrations
+    ```
+  - 检查通过且获批后部署配套版本。
+    ```sh
+    pnpm run deploy --profile default --url "$ORIGIN" --secrets-file "$SECRET_FILE"
     ```
 
 | 常见问题 | 恢复与排查方式 |
@@ -162,6 +217,6 @@ pnpm run deploy:check --profile default
 | 容器镜像已上传但部署中断 | 针对同一待完成构建且本地收据存在时，用 `pnpm exec cf containers images list --profile default --filter '^YOUR-WORKER-media$'` 核对精确标签后，沿用同一 profile 传 `--resume-image-tag "$TAG"` 续跑（且不同时传入新 `--secrets-file`）。 |
 | 本地收据缺失但云端已有 R2/Queue | 确认资源归属后追加 `--reuse-media` 接管。 |
 | 已发布版本缺少 Queue 或 Cron 触发器 | 核对触发器清单后追加 `--repair-triggers`。 |
-| D1 迁移 `preflight` 报错 | 按提示手工处理重复团队 Owner 或重叠未退订阅收费后再重跑迁移，切勿绕过 preflight。 |
+| Commerce 迁移预检失败或无报告 | 按[预检指南](../UPGRADING.md#commerce-migration-preflight)核对库和读取权限。结构或历史异常先在副本排查，人工核实重复 Owner 或重叠收费，处理后重查。 |
 
 完整部署与恢复手册见 [Cloudflare 部署与恢复](../template/cloudflare.zh-CN.md)。

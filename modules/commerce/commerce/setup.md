@@ -22,7 +22,9 @@ The installer preserves the homepage, data, migrations and existing project file
 
 ## Local simulation
 
-Run this in the generated project with live media disabled.
+These commands write to a local preview database. For an existing database, record a recovery point and follow the [read-only check](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#commerce-migration-preflight) in the updated `.agents/skills/upgrade-a7s/SKILL.md`. Include `--media` for shared Media. Run the following simulation only in a disposable project with live media disabled.
+
+After a forced interruption, wait about 10 seconds before [checking again](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#migrate-and-verify-commerce). Confirm the original operation ended and no other migration is running. Never rely on exit status, one read or elapsed time. Recheck the ledger, histories and schema until stable and consistent. Wait and investigate any doubt. Resume only pending files after ruling out partial changes and passing preflight. Never replay SQL by hand.
 
 ```sh
 pnpm install
@@ -112,7 +114,7 @@ Use `resolveAccount(request, env)` and `requireCurrentScope(request, context)` w
 
 ## Customer sign-in and settings
 
-Customer sign-in is optional on self-hosted sites. It does not unlock the protected demo, enable a merchant or replace site-owner access. Keep the same authentication secret, database, environment marker and origin when upgrading, and deploy matching Commerce runtime code and numbered migrations through `0008_consistency_and_hardening.sql` together (never run legacy Commerce writers against newer migrations). Migration preflight checks verify duplicate team owners, overlapping unrefunded subscription charges, and unsupported intermediate 5-column `starter_payment_events` schemas before applying; resolve any duplicate owners (`UPDATE starter_members SET role = 'member' WHERE account_id = '<account_id>' AND user_id = '<user_id>';`) or overlapping charges manually — preflight never silently demotes an owner or reverses historical usage.
+Customer sign-in is optional on self-hosted sites. It does not unlock the protected demo, enable a merchant or replace site-owner access. Keep the same authentication secret, database, environment marker and origin when upgrading. Stop on duplicate owners, overlapping unrefunded charges or a five-column `starter_payment_events` table. Review ownership, billing or schema issues manually and recheck after correction. Record a recovery point before the check. Follow the path for the actual history when applying pending files in `d1_migrations` order. After `0012`, apply `0013_read_path_indexes.sql` before `0014_account_scoped_balance_view.sql`. Recheck for a clean result with no pending SQL before switching to the matching runtime.
 
 - **Multi-channel transactional mail**: Supports Cloudflare Email Service (`COMMERCE_EMAIL`), Resend HTTP API (`COMMERCE_RESEND_API_KEY`), and generic HTTPS SMTP relay bridges (`COMMERCE_SMTP_RELAY_URL`). All emails ship with responsive eight-language HTML and plain-text bodies with strict HTML escaping. Team invitations automatically email the invitee when a mail channel is configured while keeping the invitation code as fallback.
 - **Passwordless magic links & optional email + password with persistent verification**: Magic links expire in 15 minutes and require explicit confirmation, marking the mailbox as verified (`email_verified = 1`). When `STARTER_COMMERCE_PASSWORD=true` is enabled, password sign-ups start unverified (`email_verified = 0`) and cannot merge Google accounts, accept team invitations, or claim owner/review privileges until verified via `#verify-email=` (`POST /api/commerce/auth/verify-email`), a magic link, or password reset. Passwords use Web Crypto `PBKDF2-SHA256` (100,000 iterations, random 16-byte salt, constant-time comparison).

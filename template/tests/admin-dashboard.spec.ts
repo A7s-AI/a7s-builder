@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { readReport } from '../src/admin/report'
 import { host, registration, statsDouble } from './admin-stats'
-import { test } from './fixtures'
+import { switchTabs, test, withRealTabs } from './fixtures'
 
 // Exercise the client routes with local doubles. The demo Worker denies direct admin requests.
 async function visit(page: Page, path: string) {
@@ -11,7 +11,7 @@ async function visit(page: Page, path: string) {
   }, path)
 }
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page, baseURL }) => {
   await page.route('https://a7s.ai/js/a7s.js', route => route.fulfill({ contentType: 'application/javascript', body: '' }))
   await page.route('**/api/admin/**', route => {
     const path = new URL(route.request().url()).pathname
@@ -24,7 +24,7 @@ test.beforeEach(async ({ page }) => {
     return route.fulfill({ json: { items: [], total: 0, steps: [], facets: {} } })
   })
   const config = page.waitForResponse('**/api/config')
-  await page.goto('/')
+  await page.goto(baseURL!)
   await config
 })
 
@@ -413,6 +413,7 @@ test('an out-of-range success corrects the page but a forbidden page keeps the p
   await next.click()
   await expect(table).toContainText('Permission required', { timeout: 5000 })
   await expect(table).toContainText('2 / —')
+  await expect(table.getByRole('textbox')).toHaveValue('another')
   await expect(table.getByRole('button', { name: 'Retry' })).toHaveCount(0)
   await expect(table).not.toContainText(/first-entry|of 0/)
 })
@@ -594,4 +595,586 @@ test('retry after an HTTP error does not steal focus if the operator moves away'
   release()
   await expect(traffic.getByText('88', { exact: true })).toBeVisible()
   await expect(other).toBeFocused()
+})
+
+const tabTest = test.extend({
+  page: async ({ baseURL }, use) => withRealTabs(baseURL!, use),
+})
+
+tabTest('changing admins drops rows, typed filters and a late page response before the next session loads', async ({ page }) => {
+  let actor = 'first'
+  function gate() {
+    let resolve!: () => void
+    const promise = new Promise<void>(done => { resolve = done })
+    return { resolve, promise }
+  }
+  const allowSession = gate()
+  const allowOldPage = gate()
+  const oldPage = gate()
+  const newSession = gate()
+  await page.route('**/api/admin/session', async route => {
+    if (actor === 'second') {
+      newSession.resolve()
+      await allowSession.promise
+    }
+    await route.fulfill({ json: {
+      principal: { kind: 'human_owner', actorId: actor, capabilities: ['*'], roles: [] },
+      installedModules: ['commerce'], canPersist: true, environment: 'test', badges: {},
+    } })
+  })
+  await page.route('**/api/admin/orders?*', async route => {
+    const params = new URL(route.request().url()).searchParams
+    const sku = actor + '-private-' + params.get('page')
+    if (sku === 'first-private-2') {
+      oldPage.resolve()
+      await allowOldPage.promise
+    }
+    await route.fulfill({ json: { total: 40, items: [
+      { id: sku, sku, buyerId: actor, provider: 'stripe', kind: 'pack', units: 10, status: 'open', created: 1750000000 },
+    ] } })
+  })
+  await visit(page, '/admin/orders')
+  const table = page.locator('[data-slot="data-table"]')
+  await expect(table).toContainText('first-private-1')
+  const query = page.waitForResponse('**/api/admin/orders?*search=secret*')
+  await table.getByRole('textbox').fill('secret')
+  await query
+  await table.getByRole('button', { name: 'Next' }).click()
+  await oldPage.promise
+  actor = 'second'
+  try {
+    await switchTabs(page, async other => {
+      await other.goto(new URL('/api/config', page.url()).href)
+      await other.evaluate(() => {
+        const bus = new BroadcastChannel('starter:account-changed')
+        bus.postMessage(null)
+        bus.close()
+      })
+      await expect(table).toHaveCount(0, { timeout: 1000 })
+      await newSession.promise
+      allowOldPage.resolve()
+      await expect(page.locator('body')).not.toContainText('first-private')
+    })
+  } finally {
+    allowOldPage.resolve()
+    allowSession.resolve()
+  }
+  await expect(table).toContainText('second-private-1')
+  await expect(table.getByRole('textbox')).toHaveValue('')
+  await expect(table).not.toContainText('first-private')
+})
+
+tabTest('session revalidation respects permission loss and re-entry inside the cache lifetime', async ({ page }) => {
+  let allowed = true
+  await page.route('**/api/admin/session', route => allowed
+    ? route.fulfill({ json: {
+      principal: { kind: 'human_owner', actorId: 'writer', capabilities: ['*'], roles: [] },
+      installedModules: ['commerce'], canPersist: true, environment: 'test', badges: {},
+    } })
+    : route.fulfill({ status: 403, json: { error: 'forbidden' } }))
+  await page.route('**/api/admin/orders?*', route => route.fulfill({ json: { total: 1, items: [
+    { id: 'restricted', sku: 'private-order', buyerId: 'buyer', provider: 'stripe', kind: 'pack', units: 10, status: 'open', created: 1750000000 },
+  ] } }))
+  await visit(page, '/admin/orders')
+  await expect(page.locator('body')).toContainText('private-order')
+  await switchTabs(page, async () => { allowed = false })
+  await expect(page.getByText('Administrator Access Required')).toBeVisible({ timeout: 2000 })
+  await expect(page.locator('body')).not.toContainText('private-order')
+  allowed = true
+  const [other] = page.context().pages().filter(tab => tab !== page)
+  await other.goto(new URL('/api/config', page.url()).href)
+  await other.evaluate(() => localStorage.setItem('starter:account-changed', crypto.randomUUID()))
+  await expect(page.locator('body')).toContainText('private-order')
+  await visit(page, '/')
+  await expect(page.locator('body')).not.toContainText('private-order')
+  allowed = false
+  await visit(page, '/admin/orders')
+  await expect(page.getByText('Administrator Access Required')).toBeVisible({ timeout: 2000 })
+  await expect(page.locator('body')).not.toContainText('private-order')
+})
+
+test.describe('real tab visibility', () => {
+  async function checkRecovery(page: Page, check: () => Promise<void>, fault: 'server' | 'limit' | 'timeout' | 'offline') {
+    const requests: number[] = []
+    const warning = page.getByRole('status').filter({ hasText: /Connection unstable|连接不稳定/ })
+    const denied = page.getByText(/Administrator Access Required|需要管理员权限/)
+    const watch = await page.evaluateHandle(() => {
+      const problems = new Set<string>()
+      const sample = () => {
+        if (document.querySelector('[data-slot=skeleton]')) problems.add('skeleton')
+        if (/Administrator Access Required|需要管理员权限/.test(document.body.textContent ?? '')) problems.add('denied')
+      }
+      const observer = new MutationObserver(sample)
+      observer.observe(document.body, { subtree: true, childList: true })
+      return () => {
+        observer.disconnect()
+        return [...problems]
+      }
+    })
+    await page.route('**/api/admin/session', async route => {
+      requests.push(Date.now())
+      if (requests.length <= 2) {
+        if (fault === 'offline') return route.abort('internetdisconnected')
+        if (fault === 'timeout') return route.abort('timedout')
+        if (fault === 'limit') return route.fulfill({ status: 429, headers: { 'Retry-After': '2' }, json: {} })
+        return route.fulfill({ status: 500, json: {} })
+      }
+      await route.fulfill({ json: {
+        principal: { kind: 'human_owner', actorId: 'fixture', displayName: 'Reconnected', capabilities: ['*'], roles: [] },
+        installedModules: ['commerce', 'media'], canPersist: true, environment: 'test', badges: {},
+      } })
+    })
+    await switchTabs(page)
+    await expect(warning).toBeVisible({ timeout: 3000 })
+    await expect(warning).toHaveText(fault === 'offline' ? '连接不稳定，正在重试' : 'Connection unstable, retrying')
+    const box = await warning.boundingBox()
+    expect(box?.y).toBeLessThan(80)
+    await expect(denied).toHaveCount(0)
+    await check()
+    await expect.poll(() => requests.length, { timeout: 4000 }).toBe(2)
+    await expect(warning).toBeVisible()
+    await check()
+    await expect(page.locator('body')).toContainText('Reconnected', { timeout: 5000 })
+    await expect(warning).toHaveCount(0)
+    await check()
+    expect(requests).toHaveLength(3)
+    expect(requests[1] - requests[0]).toBeGreaterThanOrEqual(fault === 'limit' ? 1900 : 900)
+    expect(requests[2] - requests[1]).toBeGreaterThanOrEqual(1900)
+    expect(await watch.evaluate(stop => stop())).toEqual([])
+    await watch.dispose()
+  }
+
+  async function checkReturn(page: Page, fault: 'server' | 'limit' | 'timeout', check: () => Promise<void>) {
+    let release!: () => void
+    const pending = new Promise<void>(resolve => { release = resolve })
+    await page.route('**/api/admin/session', async route => {
+      await pending
+      await route.fulfill({ json: {
+        principal: { kind: 'human_owner', actorId: 'fixture', displayName: 'Verified owner', capabilities: ['*'], roles: [] },
+        installedModules: ['commerce', 'media'], canPersist: true, environment: 'test', badges: {},
+      } })
+    })
+    await check()
+    try {
+      const checking = page.waitForRequest('**/api/admin/session')
+      await switchTabs(page)
+      await checking
+      await check()
+    } finally {
+      release()
+    }
+    await expect(page.locator('body')).toContainText('Verified owner')
+    await check()
+    await checkRecovery(page, check, fault)
+  }
+
+  tabTest('keeps a ticket reply and its open sheet while checking the same account', async ({ page }) => {
+    const ticket = {
+      id: 't1', userId: null, subject: 'Account request', category: 'other', priority: 'normal',
+      status: 'open', locale: 'en', hasReplyEmail: false, messageCount: 0, updatedAt: 1750000000,
+    }
+    await page.route('**/api/admin/tickets?*', route => route.fulfill({ json: { items: [ticket], total: 1 } }))
+    await page.route('**/api/admin/tickets/t1', route => route.fulfill({ json: { ticket, messages: [] } }))
+    await visit(page, '/admin/tickets')
+    await page.getByText('Account request').click()
+    const reply = page.locator('textarea:visible')
+    await reply.fill('A private reply')
+    await checkReturn(page, 'server', async () => {
+      expect(await page.getByRole('dialog').isVisible()).toBe(true)
+      expect(await reply.inputValue({ timeout: 1000 })).toBe('A private reply')
+    })
+  })
+
+  tabTest('keeps the open post editor and its unsaved text while checking the same account', async ({ page }) => {
+    await page.route('**/api/admin/blog/posts?*', route => route.fulfill({ json: { items: [], total: 0, canWrite: true } }))
+    await visit(page, '/admin/posts')
+    await page.getByRole('button', { name: 'New Post' }).click()
+    const title = page.locator('#post-field-title')
+    const body = page.locator('#post-field-body')
+    await title.fill('Unpublished')
+    await body.fill('My unsubmitted article')
+    await checkReturn(page, 'limit', async () => {
+      expect(await page.getByRole('dialog').isVisible()).toBe(true)
+      expect(await title.inputValue()).toBe('Unpublished')
+      expect(await body.inputValue()).toBe('My unsubmitted article')
+    })
+  })
+
+  tabTest('keeps the order filter, page and scroll position while checking the same account', async ({ page }) => {
+    await page.route('**/api/admin/orders?*', route => {
+      const params = new URL(route.request().url()).searchParams
+      const current = Number(params.get('page'))
+      const items = Array.from({ length: 20 }, (_, i) => ({
+        id: 'order-' + i, sku: 'batch-' + current + '-' + params.get('provider'), buyerId: 'buyer',
+        provider: 'stripe', kind: 'pack', units: 10, status: 'open', created: 1750000000,
+      }))
+      return route.fulfill({ json: { items, total: 80, page: current, pageSize: 20 } })
+    })
+    await visit(page, '/admin/orders')
+    const table = page.locator('[data-slot="data-table"]')
+    const provider = table.getByRole('combobox', { name: 'Filter provider' })
+    await provider.selectOption('stripe')
+    await expect(table).toContainText('batch-1-stripe')
+    await table.getByRole('button', { name: 'Next' }).click()
+    await expect(table).toContainText('batch-2-stripe')
+    await page.evaluate(() => window.scrollTo(0, 620))
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(620)
+    await checkReturn(page, 'timeout', async () => {
+      expect(await page.evaluate(() => window.scrollY)).toBe(620)
+      expect(await provider.inputValue()).toBe('stripe')
+      expect(await table.textContent()).toContain('2 / 4')
+      expect(await table.textContent()).toContain('batch-2-stripe')
+    })
+  })
+
+  tabTest('keeps unsaved settings and announces retries in Chinese', async ({ page }) => {
+    await page.route('**/api/admin/settings', route => route.fulfill({ json: {
+      groups: [{ id: 'general', label: 'General', fields: [{ key: 'SITE_TITLE', label: 'Title', type: 'text' }] }],
+      values: {}, infraStatus: {}, corruptedKeys: [], canPersist: true,
+    } }))
+    await visit(page, '/admin/settings?lang=zh')
+    const field = page.locator('#setting-field-SITE_TITLE')
+    await field.fill('未保存的站名')
+    await checkRecovery(page, async () => {
+      expect(await field.inputValue()).toBe('未保存的站名')
+      await expect(page.getByText('项未保存更改', { exact: true })).toBeVisible()
+    }, 'offline')
+  })
+
+  for (const failure of ['role loss', 'unauthorized', 'forbidden']) {
+    tabTest('clears private rows on return after ' + failure, async ({ page }) => {
+      let allowed = true
+      await page.route('**/api/admin/session', route => {
+        if (!allowed && failure !== 'role loss') return route.fulfill({ status: failure === 'forbidden' ? 403 : 401, json: {} })
+        return route.fulfill({ json: {
+          principal: { kind: 'human_rbac', actorId: 'member', roles: ['operator'],
+            capabilities: allowed ? ['admin.access', 'admin.orders.read'] : ['admin.access'] },
+          installedModules: ['commerce'], canPersist: true, environment: 'test', badges: {},
+        } })
+      })
+      await page.route('**/api/admin/orders?*', route => route.fulfill({ json: { total: 1, items: [
+        { id: 'order', sku: 'hidden-product', buyerId: 'buyer', provider: 'stripe', kind: 'pack', units: 10, status: 'open', created: 1750000000 },
+      ] } }))
+      await visit(page, '/admin/orders')
+      await expect(page.locator('body')).toContainText('hidden-product')
+      await switchTabs(page, async () => { allowed = false })
+      await expect(page.getByText('Administrator Access Required')).toBeVisible({ timeout: 3000 })
+      await expect(page.locator('body')).not.toContainText('hidden-product')
+    })
+  }
+})
+
+test('a late session cannot restore an earlier admin after a second account switch', async ({ page }) => {
+  let actor = 'initial'
+  let release!: () => void
+  const pending = new Promise<void>(done => { release = done })
+  await page.route('**/api/admin/session', async route => {
+    const current = actor
+    if (current === 'slow') await pending
+    await route.fulfill({ json: {
+      principal: { kind: 'human_owner', actorId: current, displayName: current + '-admin', roles: [], capabilities: ['*'] },
+      installedModules: ['commerce'], canPersist: true, environment: 'test', badges: {},
+    } })
+  })
+  await visit(page, '/admin/orders')
+  await expect(page.locator('body')).toContainText('initial-admin')
+  const switchAccount = async (name: string) => {
+    actor = name
+    const check = page.waitForRequest('**/api/admin/session', { timeout: 3000 })
+    await page.evaluate(() => {
+      const bus = new BroadcastChannel('starter:account-changed')
+      bus.postMessage(null)
+      bus.close()
+    })
+    await check
+  }
+  try {
+    await switchAccount('slow')
+    await expect(page.locator('body')).not.toContainText('initial-admin')
+    await switchAccount('latest')
+    await expect(page.locator('body')).toContainText('latest-admin')
+  } finally {
+    release()
+  }
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  await expect(page.locator('body')).not.toContainText('slow-admin')
+  await expect(page.locator('body')).toContainText('latest-admin')
+})
+
+test('orders restore their rows and scroll when revisited before and after a stale refresh', async ({ page }) => {
+  test.setTimeout(65_000)
+  let version = 0
+  let release!: () => void
+  const pending = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/api/admin/orders?*', async route => {
+    const sku = 'saved-list-' + ++version
+    if (version > 1) await pending
+    const items = Array.from({ length: 20 }, (_, i) => ({
+      id: 'order-' + i, sku, buyerId: 'buyer', provider: 'stripe', kind: 'pack', units: 10, status: 'open', created: 1750000000,
+    }))
+    await route.fulfill({ json: { items, total: 80, page: 1, pageSize: 20 } })
+  })
+  await visit(page, '/admin/subscriptions')
+  const sidebar = page.locator('[data-slot=sidebar-item]')
+  await sidebar.filter({ hasText: 'Orders' }).click({ timeout: 5000 })
+  const table = page.locator('[data-slot="data-table"]')
+  await expect(table).toContainText('saved-list-1')
+  await page.evaluate(() => window.scrollTo(0, 620))
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(620)
+  for (const away of [500, 31_000]) {
+    await page.waitForTimeout(180)
+    await sidebar.filter({ hasText: 'Subscriptions' }).click({ timeout: 3500 })
+    await expect(page).toHaveURL(/admin\/subscriptions/)
+    await expect(table).not.toContainText('saved-list-1')
+    // Exercise the actual query freshness boundary without altering the browser clock.
+    await page.waitForTimeout(away)
+    await page.goBack()
+    await expect(page).toHaveURL(/admin\/orders/)
+    if (away > 30_000) await expect(table.getByRole('status')).toHaveText('Updating', { timeout: 5000 })
+    await page.waitForTimeout(250)
+    const snapshot = await table.evaluate(el => ({
+      skeletons: el.querySelectorAll('tbody [data-slot="skeleton"]').length, rows: el.querySelectorAll('tbody tr').length,
+      cached: el.textContent?.includes('saved-list-1'), top: window.scrollY,
+    }))
+    expect(version).toBe(away > 30_000 ? 2 : 1)
+    expect.soft(snapshot).toEqual({ skeletons: 0, rows: 20, cached: true, top: 620 })
+  }
+  release()
+  await expect(table).toContainText('saved-list-2')
+  expect(await page.evaluate(() => window.scrollY)).toBe(620)
+})
+
+test('returning to a cached list checks access before showing rows even inside the freshness window', async ({ page }) => {
+  let allowed = true
+  let release!: () => void
+  const pending = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/api/admin/session', async route => {
+    if (!allowed) await pending
+    await route.fulfill({ json: {
+      principal: { kind: 'human_rbac', actorId: 'operator', roles: ['operator'],
+        capabilities: allowed ? ['*'] : ['admin.access', 'admin.subscriptions.read'] },
+      installedModules: ['commerce'], canPersist: true, environment: 'test', badges: {},
+    } })
+  })
+  await page.route('**/api/admin/orders?*', route => route.fulfill({ json: { total: 1, items: [
+    { id: 'order', sku: 'restricted-order', buyerId: 'buyer', provider: 'stripe', kind: 'pack', units: 10, status: 'open', created: 1750000000 },
+  ] } }))
+  await visit(page, '/admin/orders')
+  const body = page.locator('body')
+  await expect(body).toContainText('restricted-order')
+  await page.locator('[data-slot=sidebar-item]').filter({ hasText: 'Subscriptions' }).click()
+  await expect(body).not.toContainText('restricted-order')
+  allowed = false
+  const leaked = await page.evaluateHandle(() => {
+    let seen = false
+    const observer = new MutationObserver(() => {
+      if (document.body.textContent?.includes('restricted-order')) seen = true
+    })
+    observer.observe(document.body, { childList: true, characterData: true, subtree: true })
+    return () => {
+      observer.disconnect()
+      return seen
+    }
+  })
+  try {
+    const check = page.waitForRequest('**/api/admin/session', { timeout: 3000 })
+    await page.goBack()
+    await check
+    expect(await body.textContent()).not.toContain('restricted-order')
+  } finally {
+    release()
+  }
+  await expect(page.getByText('Administrator Access Required')).toBeVisible()
+  expect(await leaked.evaluate(stop => stop())).toBe(false)
+  await leaked.dispose()
+})
+
+for (const status of [401, 403]) {
+  tabTest('an explicit admin denial clears private inputs before session revalidation ' + status, async ({ page }) => {
+    let expired = false
+    let release!: () => void
+    const pending = new Promise<void>(resolve => { release = resolve })
+    await page.route('**/api/admin/session', async route => {
+      if (!expired) return route.fallback()
+      await pending
+      await route.fulfill({ status: 403, json: { error: 'forbidden', status: 'denied' } })
+    })
+    await page.route('**/api/admin/orders?*', route => {
+      if (expired) return route.fulfill({ status, json: { error: status === 401 ? 'unauthorized' : 'forbidden', status: 'denied' } })
+      return route.fulfill({ json: { total: 1, items: [
+        { id: 'order', sku: 'sensitive-order', buyerId: 'buyer', provider: 'stripe', kind: 'pack', units: 10, status: 'open', created: 1750000000 },
+      ] } })
+    })
+    await visit(page, '/admin/orders')
+    const table = page.locator('[data-slot="data-table"]')
+    await expect(table).toContainText('sensitive-order')
+    await page.route('**/api/admin/session', route =>
+      route.fulfill({ status: 429, headers: { 'Retry-After': '30' }, json: {} }), { times: 1 })
+    await switchTabs(page)
+    await expect(page.getByRole('status').filter({ hasText: 'Connection unstable' })).toBeVisible({ timeout: 3000 })
+    expired = true
+    try {
+      const check = page.waitForRequest('**/api/admin/session', { timeout: 3000 })
+      await table.getByRole('textbox').fill('private search')
+      await check
+      await expect(table).toHaveCount(0, { timeout: 1000 })
+      expect(await page.locator('input').evaluateAll(fields => fields.some(field => field instanceof HTMLInputElement && field.value === 'private search'))).toBe(false)
+    } finally {
+      release()
+    }
+    await expect(page.getByText('Administrator Access Required')).toBeVisible()
+  })
+}
+
+test('an idle admin page rechecks silent permission loss within a minute', async ({ page }) => {
+  test.setTimeout(75_000)
+  let expired = false
+  await page.route('**/api/admin/session', route => expired
+    ? route.fulfill({ status: 403, json: { error: 'forbidden', status: 'denied' } })
+    : route.fallback())
+  await page.route('**/api/admin/orders?*', route => route.fulfill({ json: { total: 1, items: [
+    { id: 'idle', sku: 'private-idle', buyerId: 'buyer', provider: 'stripe', kind: 'pack', units: 10, status: 'open', created: 1750000000 },
+  ] } }))
+  await visit(page, '/admin/orders')
+  await expect(page.locator('body')).toContainText('private-idle')
+  expired = true
+  const start = Date.now()
+  await page.route('**/api/admin/session', route => route.fulfill({ status: 500, json: {} }), { times: 1 })
+  await page.waitForResponse('**/api/admin/session', { timeout: 59_000 })
+  expect(Date.now() - start).toBeGreaterThan(50_000)
+  await expect(page.getByRole('status').filter({ hasText: 'Connection unstable' })).toBeVisible({ timeout: 3000 })
+  await expect(page.locator('body')).toContainText('private-idle')
+  await expect(page.getByText('Administrator Access Required')).toBeVisible({ timeout: 3000 })
+  expect(Date.now() - start).toBeLessThan(60_000)
+  await expect(page.locator('body')).not.toContainText('private-idle')
+})
+
+for (const [locale, message, expected] of [
+  ['zh', "Missing required capability 'admin.tickets.write'", '当前账号没有执行此操作的权限。'],
+  ['zh', '', '当前账号没有执行此操作的权限。'],
+  ['en', "Missing required capability 'admin.tickets.write'", "Missing required capability 'admin.tickets.write'"],
+  ['zh', 'Provider declined this change', 'Provider declined this change'],
+]) {
+  test('local permission errors keep the ticket open in ' + locale + ' with ' + message, async ({ page }) => {
+    const ticket = {
+      id: 't1', subject: 'Priority change', category: 'other', status: 'open', priority: 'normal',
+      locale: 'en', messageCount: 0, updatedAt: 1750000000,
+    }
+    await page.route('**/api/admin/tickets?*', route => route.fulfill({ json: { items: [ticket], total: 1 } }))
+    await page.route('**/api/admin/tickets/t1', route => route.request().method() === 'PATCH'
+      ? route.fulfill({ status: 403, json: { error: 'forbidden', message } })
+      : route.fulfill({ json: { ticket, messages: [] } }))
+    await visit(page, '/admin/tickets?lang=' + locale)
+    await page.getByText('Priority change').click()
+    const editor = page.locator('textarea:visible')
+    await editor.fill('Unsaved reply')
+    await page.getByLabel(locale === 'zh' ? '更新工单优先级' : 'Update ticket priority').selectOption('urgent')
+    await expect(page.locator('[data-sonner-toast]')).toContainText(expected, { timeout: 3000 })
+    await expect(editor).toHaveValue('Unsaved reply')
+  })
+}
+
+test('an unavailable session without verified data offers a safe retry before and after an account change', async ({ page }) => {
+  let available = false
+  let actor = 'first'
+  const reads: string[] = []
+  await page.route('**/api/admin/session', route => available
+    ? route.fulfill({ json: {
+      principal: { kind: 'human_owner', actorId: actor, capabilities: ['*'], roles: [] },
+      installedModules: ['commerce'], canPersist: true, environment: 'test', badges: {},
+    } })
+    : route.fulfill({ status: 503, json: {} }))
+  await page.route('**/api/admin/orders?*', route => {
+    reads.push(actor)
+    return route.fulfill({ json: { total: 1, items: [
+      { id: actor, sku: actor + '-order', buyerId: 'buyer', provider: 'stripe', kind: 'pack', units: 10, status: 'open', created: 1750000000 },
+    ] } })
+  })
+  await visit(page, '/admin/orders')
+  const body = page.locator('body')
+  const retry = page.getByRole('button', { name: 'Retry', exact: true })
+  for (const name of ['first', 'second']) {
+    if (name === 'second') {
+      available = false
+      actor = name
+      await page.evaluate(() => {
+        const bus = new BroadcastChannel('starter:account-changed')
+        bus.postMessage(null)
+        bus.close()
+      })
+    }
+    await expect(retry).toBeVisible({ timeout: 3000 })
+    await expect(body).not.toContainText(/first-order|second-order|Administrator Access Required/)
+    expect(reads).toHaveLength(name === 'first' ? 0 : 1)
+    available = true
+    await retry.click()
+    await expect(body).toContainText(name + '-order')
+  }
+  expect(reads).toEqual(['first', 'second'])
+  await expect(body).not.toContainText('first-order')
+})
+
+for (const change of ['account', 'environment']) {
+  tabTest('a session retry isolates a different ' + change, async ({ page }) => {
+    let updated = false
+    await page.route('**/api/admin/orders?*', route => route.fulfill({ json: { total: 1, items: [
+      { id: 'order', sku: updated ? 'new-order' : 'previous-order', buyerId: 'buyer', provider: 'stripe', kind: 'pack', units: 10, status: 'open', created: 1750000000 },
+    ] } }))
+    await visit(page, '/admin/orders')
+    const body = page.locator('body')
+    const search = page.locator('[data-slot="data-table"]').getByRole('textbox')
+    await search.fill('previous search')
+    await expect(body).toContainText('previous-order')
+    await page.route('**/api/admin/session', route => {
+      updated = true
+      return route.fulfill({ json: {
+        principal: { kind: 'human_owner', actorId: change === 'account' ? 'next' : 'fixture', roles: [], capabilities: ['*'] },
+        installedModules: ['commerce', 'media'], canPersist: true, environment: change === 'environment' ? 'live' : 'test', badges: {},
+      } })
+    })
+    await page.route('**/api/admin/session', route => route.fulfill({ status: 503, json: {} }), { times: 1 })
+    await switchTabs(page)
+    await expect(page.getByRole('status').filter({ hasText: 'Connection unstable' })).toBeVisible({ timeout: 3000 })
+    await expect(search).toHaveValue('previous search')
+    await expect(body).toContainText('new-order', { timeout: 4000 })
+    await expect(search).toHaveValue('')
+    await expect(body).not.toContainText('previous-order')
+  })
+}
+
+test('a failed navigation check cannot authorize another cached page', async ({ page }) => {
+  await page.route('**/api/admin/orders?*', route => route.fulfill({ json: { total: 1, items: [
+    { id: 'order', sku: 'private-cached-order', buyerId: 'buyer', provider: 'stripe', kind: 'pack', units: 10, status: 'open', created: 1750000000 },
+  ] } }))
+  await visit(page, '/admin/orders')
+  const body = page.locator('body')
+  await expect(body).toContainText('private-cached-order')
+  await page.locator('[data-slot=sidebar-item]').filter({ hasText: 'Subscriptions' }).click()
+  await expect(body).not.toContainText('private-cached-order')
+  await page.route('**/api/admin/session', route => route.fulfill({ status: 503, json: {} }))
+  const cached = await page.evaluateHandle(() => {
+    let seen = false
+    const observer = new MutationObserver(() => {
+      if (document.body.textContent?.includes('private-cached-order')) seen = true
+    })
+    observer.observe(document.body, { childList: true, characterData: true, subtree: true })
+    return () => {
+      observer.disconnect()
+      return seen
+    }
+  })
+  await page.goBack()
+  await expect(page.getByText('Unable to load the admin session.')).toBeVisible({ timeout: 3000 })
+  await expect(body).not.toContainText(/private-cached-order|Administrator Access Required/)
+  expect(await cached.evaluate(stop => stop())).toBe(false)
+  await cached.dispose()
+  await page.goForward()
+  await expect(page).toHaveURL(/admin\/subscriptions/)
+  await expect(page.getByText('Unable to load the admin session.')).toBeVisible({ timeout: 2000 })
+  await page.goBack()
+  await expect(page).toHaveURL(/admin\/orders/)
+  await expect(page.getByText('Unable to load the admin session.')).toBeVisible({ timeout: 2000 })
+  await page.unroute('**/api/admin/session')
+  await page.getByRole('button', { name: 'Retry' }).click()
+  await expect(body).toContainText('private-cached-order')
 })

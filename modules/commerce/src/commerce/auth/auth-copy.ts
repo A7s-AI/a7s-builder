@@ -16,6 +16,8 @@ export interface AuthAndAccountCopy {
   verifySubtitle: string
   tabPassword: string
   tabMagicLink: string
+  loginRateLimited: string
+  loginResendInMinutes: string
   orContinueWith: string
   confirmPassword: string
   passwordsMismatch: string
@@ -155,6 +157,8 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
     verifySubtitle: 'Confirm your email address to unlock Google linking and team access.',
     tabPassword: 'Password',
     tabMagicLink: 'Email link',
+    loginRateLimited: 'Too many attempts.',
+    loginResendInMinutes: 'Resend in about {minutes} minutes',
     orContinueWith: 'or continue with',
     confirmPassword: 'Confirm password',
     passwordsMismatch: 'Passwords do not match.',
@@ -284,6 +288,8 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
     verifySubtitle: '完成邮箱验证后即可绑定 Google 账号、接受团队邀请并使用完整权益。',
     tabPassword: '密码登录',
     tabMagicLink: '邮箱免密链接',
+    loginRateLimited: '操作过于频繁。',
+    loginResendInMinutes: '约 {minutes} 分钟后可重发',
     orContinueWith: '或使用以下方式继续',
     confirmPassword: '确认密码',
     passwordsMismatch: '两次输入的密码不一致。',
@@ -413,6 +419,8 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
     verifySubtitle: 'Google 連携やチーム招待を利用するためにメール確認を完了してください。',
     tabPassword: 'パスワード',
     tabMagicLink: 'メールリンク',
+    loginRateLimited: '試行回数が多すぎます。',
+    loginResendInMinutes: '約{minutes}分後に再送可能',
     orContinueWith: 'または',
     confirmPassword: 'パスワード（確認）',
     passwordsMismatch: 'パスワードが一致しません。',
@@ -542,6 +550,8 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
     verifySubtitle: 'Google 연결과 팀 협업을 위해 이메일 주소를 인증해 주세요.',
     tabPassword: '비밀번호',
     tabMagicLink: '이메일 링크',
+    loginRateLimited: '시도 횟수가 너무 많습니다.',
+    loginResendInMinutes: '약 {minutes}분 후 재전송 가능',
     orContinueWith: '또는 계속하기',
     confirmPassword: '비밀번호 확인',
     passwordsMismatch: '비밀번호가 일치하지 않습니다.',
@@ -671,6 +681,8 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
     verifySubtitle: 'Bestätige deine E-Mail für Google-Verknüpfung und Teamzugriff.',
     tabPassword: 'Passwort',
     tabMagicLink: 'E-Mail-Link',
+    loginRateLimited: 'Zu viele Versuche.',
+    loginResendInMinutes: 'In ca. {minutes} Min. erneut senden',
     orContinueWith: 'oder weiter mit',
     confirmPassword: 'Passwort bestätigen',
     passwordsMismatch: 'Die Passwörter stimmen nicht überein.',
@@ -800,6 +812,8 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
     verifySubtitle: 'Confirmez votre adresse pour activer Google et l’accès équipe.',
     tabPassword: 'Mot de passe',
     tabMagicLink: 'Lien par e-mail',
+    loginRateLimited: 'Trop de tentatives.',
+    loginResendInMinutes: 'Renvoyer dans environ {minutes} min',
     orContinueWith: 'ou continuer avec',
     confirmPassword: 'Confirmer le mot de passe',
     passwordsMismatch: 'Les mots de passe ne correspondent pas.',
@@ -929,6 +943,8 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
     verifySubtitle: 'Confirma tu correo para vincular Google y acceder a equipos.',
     tabPassword: 'Contraseña',
     tabMagicLink: 'Enlace por correo',
+    loginRateLimited: 'Demasiados intentos.',
+    loginResendInMinutes: 'Reenviar en unos {minutes} minutos',
     orContinueWith: 'o continúa con',
     confirmPassword: 'Confirmar contraseña',
     passwordsMismatch: 'Las contraseñas no coinciden.',
@@ -1058,6 +1074,8 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
     verifySubtitle: 'Confirme seu e-mail para vincular Google e acessar equipes.',
     tabPassword: 'Senha',
     tabMagicLink: 'Link por e-mail',
+    loginRateLimited: 'Demasiadas tentativas.',
+    loginResendInMinutes: 'Reenviar em cerca de {minutes} minutos',
     orContinueWith: 'ou continue com',
     confirmPassword: 'Confirmar senha',
     passwordsMismatch: 'As senhas não coincidem.',

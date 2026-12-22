@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import {
   Activity,
@@ -29,14 +29,19 @@ import {
   Ticket,
   Users,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ComponentType } from 'react'
+import { createPortal } from 'react-dom'
 import {
+  ADMIN_RECHECK_EVENT,
   ADMIN_SESSION_LOST_EVENT,
+  AdminApiError,
   adminFetch,
-  clearPrivateAdminQueries,
+  adminPageGuard,
+  discardAdminRequests,
   fetchAdminSession,
   hasAdminCapability,
   navigateInternalHref,
+  setAdminConfirmToken,
   type AdminSessionData,
 } from '../../admin/ui/api'
 import { AdminSessionContext } from '../../admin/ui/context'
@@ -56,6 +61,9 @@ import { cn } from '../../lib/cn'
 import { applyThemeMode, resolveEffectiveColorScheme } from '../../theme'
 
 export const Route = createFileRoute('/admin')({
+  beforeLoad: ({ preload, location }) => {
+    if (!preload && typeof window !== 'undefined') return adminPageGuard.check?.(location.pathname)
+  },
   head: () => ({ meta: [{ name: 'robots', content: 'noindex, nofollow' }] }),
   component: AdminLayoutWrapper,
 })
@@ -156,10 +164,7 @@ function buildNavGroups(
       if (!hasModule(def.requireModule)) continue
       if (def.requirePersist && (!session?.canPersist || session?.humanControlPlaneEnabled === false)) continue
       if (def.humanOnly && session?.principal.kind === 'admin_agent') continue
-      const allowed = def.anyCapability
-        ? def.anyCapability.some(cap => hasAdminCapability(session, cap))
-        : hasAdminCapability(session, def.capability)
-      if (!allowed) continue
+      if (!canOpen(session, def)) continue
       const badgeVal = def.badgeKey ? session?.badges[def.badgeKey] : undefined
       items.push({
         id: def.id,
@@ -223,29 +228,171 @@ function resolveBreadcrumbs(
   return [{ label: t('adminConsole') }]
 }
 
+function canOpen(session: AdminSessionData | undefined, page: StaticNavDef) {
+  return page.anyCapability
+    ? page.anyCapability.some(cap => hasAdminCapability(session, cap))
+    : hasAdminCapability(session, page.capability)
+}
+
+const sessionCheckInterval = 55_000
+
+class SessionUnavailable extends Error {
+  readonly delay: number
+  readonly retryAt: number
+
+  constructor(previous: unknown, cause: unknown) {
+    super('Admin session unavailable')
+    this.delay = previous instanceof SessionUnavailable ? Math.min(30_000, previous.delay * 2) : 1000
+    const hint = cause instanceof AdminApiError ? cause.retryAfter?.trim() : undefined
+    const now = Date.now()
+    const wait = hint && /^\d+$/.test(hint) ? Number(hint) * 1000 : Date.parse(hint ?? '') - now
+    this.retryAt = now + Math.min(sessionCheckInterval, Math.max(this.delay, wait || 0))
+  }
+}
+
 function AdminLayoutWrapper() {
+  // Never reuse a session from a previous visit to the admin routes.
+  const [sessions] = useState(() => new QueryClient())
+  const [revision, setRevision] = useState(0)
+  const [suspended, setSuspended] = useState(false)
+  // Read the committed match with its outlet. The pending URL changes before
+  // the guard completes and the resolved location changes after the first paint.
+  const pathname = useRouterState({ select: state => state.matches.at(-1)?.pathname })
   const sessionQuery = useQuery({
-    queryKey: ['admin-session'],
-    queryFn: fetchAdminSession,
+    queryKey: ['admin-session', revision],
+    queryFn: async ({ signal, queryKey }) => {
+      try {
+        return await fetchAdminSession(signal)
+      } catch (error) {
+        signal.throwIfAborted()
+        if (error instanceof AdminApiError && (error.status === 401 || error.status === 403)) return null
+        // A refetch error retains only this revision's last verified data.
+        throw new SessionUnavailable(sessions.getQueryState(queryKey)?.error, error)
+      }
+    },
+    enabled: !suspended,
+    networkMode: 'always',
+    refetchOnWindowFocus: false,
     staleTime: 60_000,
     retry: false,
-  })
+    gcTime: 0,
+  }, sessions)
 
+  // Share in-flight checks and respect the same deadline for focus, visibility
+  // and navigation. Account changes discard this query and its deadline.
+  const recheck = useCallback(() => sessions.refetchQueries({
+    type: 'active',
+    predicate: ({ state }) => !(state.error instanceof SessionUnavailable && state.error.retryAt > Date.now()),
+  }, { cancelRefetch: false }), [sessions])
+
+  const { error, data } = sessionQuery
+  useEffect(() => {
+    if (suspended || !data || !(error instanceof SessionUnavailable)) return
+    const timer = window.setTimeout(() => {
+      if (sessions.getQueryState(['admin-session', revision])?.error === error) void recheck()
+    }, Math.max(0, error.retryAt - Date.now()) + 1)
+    return () => window.clearTimeout(timer)
+  }, [data, error, recheck, revision, sessions, suspended])
+
+  useLayoutEffect(() => {
+    adminPageGuard.check = next => {
+      if (next !== pathname) return recheck()
+    }
+    return () => { adminPageGuard.check = undefined }
+  }, [pathname, recheck])
+
+  useLayoutEffect(() => {
+    const changed = 'starter:account-changed'
+    const invalidate = () => {
+      discardAdminRequests()
+      sessions.clear()
+      setRevision(value => value + 1)
+    }
+    const interval = window.setInterval(recheck, sessionCheckInterval)
+    const suspend = () => {
+      setSuspended(true)
+      invalidate()
+    }
+    const resume = () => setSuspended(false)
+    // A tab switch keeps the live workspace and its account-change listeners.
+    // Only pagehide suspends the document for history navigation.
+    const visibility = () => {
+      if (!document.hidden) recheck()
+    }
+    const storage = (event: StorageEvent) => {
+      if (event.key === changed) invalidate()
+    }
+    const bus = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(changed)
+    bus?.addEventListener('message', invalidate)
+    window.addEventListener(changed, invalidate)
+    window.addEventListener('storage', storage)
+    window.addEventListener(ADMIN_SESSION_LOST_EVENT, invalidate)
+    window.addEventListener(ADMIN_RECHECK_EVENT, recheck)
+    window.addEventListener('focus', recheck)
+    document.addEventListener('visibilitychange', visibility)
+    window.addEventListener('pagehide', suspend)
+    window.addEventListener('pageshow', resume)
+    return () => {
+      window.clearInterval(interval)
+      bus?.close()
+      window.removeEventListener(changed, invalidate)
+      window.removeEventListener('storage', storage)
+      window.removeEventListener(ADMIN_SESSION_LOST_EVENT, invalidate)
+      window.removeEventListener(ADMIN_RECHECK_EVENT, recheck)
+      window.removeEventListener('focus', recheck)
+      document.removeEventListener('visibilitychange', visibility)
+      window.removeEventListener('pagehide', suspend)
+      window.removeEventListener('pageshow', resume)
+      sessions.clear()
+    }
+  }, [sessions, recheck])
+
+  // A temporary failure may keep an already open page, never authorize a new one.
+  const [verifiedPage, setVerifiedPage] = useState<string>()
+  useLayoutEffect(() => {
+    if (sessionQuery.isSuccess && data) setVerifiedPage(pathname)
+    else if (!data || verifiedPage !== pathname) setVerifiedPage(undefined)
+  }, [data, pathname, sessionQuery.isSuccess, verifiedPage])
+
+  const session = sessionQuery.data ?? undefined
+  const principal = session?.principal
+  const scope = JSON.stringify([
+    revision, session?.environment, principal?.actorId, principal?.userId, principal?.kind,
+    principal?.isEnvOwner, principal?.roles, principal?.capabilities, session?.operations,
+    session?.canPersist, session?.agentControlPlaneEnabled, session?.humanControlPlaneEnabled,
+  ])
+
+  // Own the private client above the keyed subtree. Replacing the scope also
+  // discards portals and local inputs, while badge and token updates keep them.
+  const parent = useQueryClient()
+  const workspace = useMemo(() => ({
+    scope, client: new QueryClient({ defaultOptions: parent.getDefaultOptions() }),
+  }), [parent, scope])
+  useLayoutEffect(() => () => {
+    discardAdminRequests()
+    workspace.client.clear()
+  }, [workspace])
+  const token = session?.confirmToken ?? null
+  useLayoutEffect(() => { setAdminConfirmToken(token) })
+  if (suspended) return null
   return (
-    <AdminLocaleProvider defaultLocale={sessionQuery.data?.site?.defaultLocale}>
-      <AdminLayoutInner sessionQuery={sessionQuery} />
-    </AdminLocaleProvider>
+    <QueryClientProvider key={workspace.scope} client={workspace.client}>
+      <AdminLocaleProvider defaultLocale={session?.site?.defaultLocale}>
+        <AdminLayoutInner sessionQuery={sessionQuery} samePage={verifiedPage === pathname} recheck={recheck} />
+      </AdminLocaleProvider>
+    </QueryClientProvider>
   )
 }
 
 function AdminLayoutInner({
-  sessionQuery,
+  sessionQuery, samePage, recheck,
 }: {
-  sessionQuery: ReturnType<typeof useQuery<AdminSessionData>>
+  sessionQuery: ReturnType<typeof useQuery<AdminSessionData | null>>
+  samePage: boolean
+  recheck: () => Promise<void>
 }) {
   const navigate = useNavigate()
   const pathname = useRouterState({ select: state => state.location.pathname })
-  const queryClient = useQueryClient()
   const { locale, setLocale, t } = useAdminLocale()
 
   const [commandOpen, setCommandOpen] = useState(false)
@@ -277,52 +424,11 @@ function AdminLayoutInner({
     return () => window.clearTimeout(timer)
   }, [commandOpen, commandQuery])
 
-  const session = sessionQuery.data
+  const session = sessionQuery.data ?? undefined
   const canSearchUsers = Boolean(session?.canPersist && session?.environment && hasAdminCapability(session, 'admin.users.read'))
   const canSearchOrders = Boolean(session?.canPersist && session?.environment && hasAdminCapability(session, 'admin.orders.read'))
 
-  // Cancel and evict private caches whenever the acting principal changes (account switch).
   const actorId = session?.principal.actorId
-  const previousActorIdRef = useRef<string | undefined>(undefined)
-  useEffect(() => {
-    if (!actorId) return
-    if (previousActorIdRef.current && previousActorIdRef.current !== actorId) {
-      void clearPrivateAdminQueries(queryClient, { includeSession: false })
-    }
-    previousActorIdRef.current = actorId
-  }, [actorId, queryClient])
-
-  // Session-expired (401) and cross-tab logout purge private caches immediately.
-  useEffect(() => {
-    let running = false
-    const purgeAndRefreshSession = async () => {
-      if (running) return
-      running = true
-      try {
-        await clearPrivateAdminQueries(queryClient)
-        await queryClient.invalidateQueries({ queryKey: ['admin-session'] })
-      } finally {
-        running = false
-      }
-    }
-    const onSessionLost = () => {
-      void clearPrivateAdminQueries(queryClient)
-    }
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === 'starter:account-changed') void purgeAndRefreshSession()
-    }
-    const bus = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('starter:account-changed') : null
-    const onBusMessage = () => void purgeAndRefreshSession()
-    window.addEventListener(ADMIN_SESSION_LOST_EVENT, onSessionLost)
-    window.addEventListener('storage', onStorage)
-    bus?.addEventListener('message', onBusMessage)
-    return () => {
-      window.removeEventListener(ADMIN_SESSION_LOST_EVENT, onSessionLost)
-      window.removeEventListener('storage', onStorage)
-      bus?.removeEventListener('message', onBusMessage)
-      bus?.close()
-    }
-  }, [queryClient])
 
   const liveSearchQuery = useQuery({
     queryKey: ['admin-cmd-search', debouncedCmdQuery, canSearchUsers, canSearchOrders, actorId],
@@ -459,7 +565,21 @@ function AdminLayoutInner({
     )
   }
 
-  if (sessionQuery.isError || !session) {
+  if (sessionQuery.isError && (!session || !samePage)) {
+    return (
+      <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
+        <h1 role="alert" className="text-xl font-semibold text-foreground">{t('sessionLoadFailed')}</h1>
+        <Button type="button" disabled={sessionQuery.isFetching} onClick={() => void sessionQuery.refetch({ cancelRefetch: false })}>
+          {t('common.retry')}
+        </Button>
+      </main>
+    )
+  }
+
+  // Do not reopen a URL-backed detail sheet for an admin who cannot read the list.
+  const section = BUILTIN_NAV_ITEMS.find(item => item.href !== '/admin' &&
+    (pathname === item.href || pathname.startsWith(item.href + '/')))
+  if (!session || (section && !canOpen(session, section))) {
     return (
       <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
         <div className="flex size-12 items-center justify-center rounded-[var(--radius-card)] bg-destructive/10 text-destructive-ink ring-1 ring-destructive/20">
@@ -494,9 +614,7 @@ function AdminLayoutInner({
     <AdminSessionContext.Provider
       value={{
         session,
-        refreshSession: async () => {
-          await queryClient.invalidateQueries({ queryKey: ['admin-session'] })
-        },
+        refreshSession: recheck,
       }}
     >
       <AppShell
@@ -638,6 +756,13 @@ function AdminLayoutInner({
         onQueryChange={setCommandQuery}
         isSearching={liveSearchQuery.isFetching}
       />
+      {sessionQuery.isError && createPortal(
+        <div role="status" aria-live="polite" aria-atomic="true"
+          className="pointer-events-none fixed inset-x-0 top-2 z-[70] mx-auto w-fit max-w-[calc(100vw-2rem)] rounded-[var(--radius-card)] bg-popover px-4 py-2 text-sm font-medium text-popover-foreground shadow-lg ring-1 ring-border">
+          {t('sessionRetrying')}
+        </div>,
+        document.body,
+      )}
     </AdminSessionContext.Provider>
   )
 }

@@ -26,6 +26,11 @@ function systemPromptForText(launch: boolean): string {
 function parseChatCompletionScript(payload: Record<string, unknown> | null, launch: boolean): TextScript {
   if (!payload) throw new ProviderError('unknown', 'upstream_unavailable')
   const choice = Array.isArray(payload.choices) ? object(payload.choices[0]) : null
+  // A 200 can include an error alongside billable partial output.
+  if (payload.error != null || !choice || choice.error != null ||
+      (choice.finish_reason !== undefined && choice.finish_reason !== 'stop')) {
+    throw new ProviderError('unknown', 'upstream_unavailable')
+  }
   const content = validText(object(choice?.message)?.content, 2400)
   if (!launch) return { copy: content, scene: '', lines: [] }
   let script: Record<string, unknown> | null
@@ -103,6 +108,10 @@ export class OpenRouterTextProvider implements TextProvider {
       },
       'submit',
     )
+    if (response.headers.get('Content-Type')?.toLowerCase().includes('text/event-stream')) {
+      await response.body?.cancel()
+      throw new ProviderError('unknown', 'upstream_unavailable')
+    }
     const payload = await readObject(response)
     return {
       script: parseChatCompletionScript(payload, launch),

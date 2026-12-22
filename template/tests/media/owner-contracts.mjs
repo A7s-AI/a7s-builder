@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, posix, win32 } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
+import { mediaSql } from './migrations.mjs'
 import { ownerSetup } from '../../media/owner-setup.mjs'
 import { privateJson, writePrivate } from '../../media/private-files.mjs'
 import { deploymentSecret, inside } from '../../scripts/secret-paths.mjs'
@@ -43,9 +44,8 @@ function binding(sqlite) {
 async function fixture(t, wire, render) {
   const db = new DatabaseSync(':memory:')
   t.after(() => db.close())
-  for (const path of ['media/migrations/0001_media_jobs.sql', 'media/owner-migrations/0001_owner_media.sql']) {
-    db.exec(readFileSync(new URL('../../' + path, import.meta.url), 'utf8'))
-  }
+  db.exec(readFileSync(new URL('../../media/owner-migrations/0001_owner_media.sql', import.meta.url), 'utf8'))
+  db.exec(mediaSql)
   db.exec("CREATE TABLE starter_owner_environment (slot INTEGER PRIMARY KEY, origin TEXT NOT NULL, mode TEXT NOT NULL)")
   db.prepare("INSERT INTO starter_owner_environment VALUES(1, ?, 'owner')").run(origin)
   const queued = []

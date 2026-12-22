@@ -118,6 +118,38 @@ export async function readTask(db: Database, context: AccountContext, taskId: st
     taskId, context.accountId, ...guard.values).first<Task>()
 }
 
+// Used for both the review card and the conditional write that claims cancellation.
+// The authority comes from current membership, never from a role snapshot on the job.
+export function teamReviewGuard(context: AccountContext, task: {
+  taskId: string; taskKey: string; inputHash: string; units: number; actor: string
+}) {
+  if (context.kind !== 'team' || context.readOnlyViewAs || context.permission === 'read' ||
+      !(context.source === 'session' || (context.source === 'agent' && context.permission === 'media'))) {
+    return { condition: '0', values: [] }
+  }
+  const scope = scopeGuard(context)
+  const agent = context.source === 'agent'
+  return {
+    condition: `${scope.condition}
+      AND EXISTS (
+        SELECT 1 FROM starter_tasks task
+        JOIN starter_accounts space ON space.id = task.account_id AND space.kind = 'team'
+        JOIN starter_members member ON member.account_id = task.account_id AND member.user_id = ?
+        LEFT JOIN starter_user_status status ON status.user_id = member.user_id
+        WHERE task.id = ? AND task.account_id = ? AND task.actor = ? AND task.task_key = ?
+          AND task.input_hash = ? AND task.units = ? AND task.task_kind = 'usage' AND task.state = 'held'
+          AND (member.user_id = task.actor OR member.role = 'owner')
+          AND status.deleted_at IS NULL
+          AND (status.banned_at IS NULL OR status.banned_until <= unixepoch())
+      )${agent ? ` AND EXISTS (
+        SELECT 1 FROM starter_key_history WHERE token_hash = ? AND account_id = ? AND user_id = ?
+          AND permission = 'media' AND revoked IS NULL AND expires > unixepoch()
+      )` : ''}`,
+    values: [...scope.values, context.userId, task.taskId, context.accountId, task.actor, task.taskKey,
+      task.inputHash, task.units, ...(agent ? [context.credential, context.accountId, context.userId] : [])],
+  }
+}
+
 export async function claimTask(db: Database, taskId: string, seconds = 300) {
   if (!Number.isInteger(seconds) || seconds < 1 || seconds > 3600) throw new CommerceError('invalid_request')
   const lease = token()

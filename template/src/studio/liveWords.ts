@@ -56,3 +56,137 @@ export const labels = {
     { reserving: 'Reservando', queued: 'Na fila', processing: 'Gerando', needs_review: 'Aguardando revisão',
       settling: 'Cobrando', releasing: 'Liberando créditos', succeeded: 'Pronto', failed: 'Falha', canceled: 'Cancelado' }),
 } satisfies Record<Locale, ReturnType<typeof live>>
+
+function recovery(original: string, edit: string, refill: string, returned: string, held: string,
+  spent: string, check: string, declined: string, incomplete: string, unavailable: string,
+  busy: string, checking: string, review: string, unknown: string) {
+  return { original, edit, refill, returned, held, spent, check, declined, incomplete, unavailable,
+    busy, checking, review, unknown }
+}
+
+export const recoveryWords = {
+  en: recovery('Retry original', 'Edit and retry', 'Enter a new description', 'Credits returned.', 'Credits on hold.',
+    'Credits already charged.', 'Check your balance.', 'The service declined this request. Try rewording it.',
+    'The result was incomplete. Try a different description.', 'The service could not finish this task.',
+    'The service is busy. We’re retrying automatically.', 'We’re checking the result with the provider.',
+    'The site owner needs to check this task.', 'Something went wrong. Task'),
+  zh: recovery('用原描述重试', '修改后再试', '重新填写', '积分已退回。', '积分暂时冻结。',
+    '积分已扣除。', '请核对积分余额。', '生成服务未接受这次请求，可以换个说法再试。',
+    '结果不完整，建议修改描述后再试。', '生成服务未能完成这次任务。',
+    '生成服务繁忙，正在自动重试。', '正在向生成服务核实结果。', '这项任务需要站主核查。', '生成出错，任务编号'),
+  ja: recovery('元の説明で再試行', '編集して再試行', '説明を再入力', 'クレジットを返却しました。', 'クレジットは保留中です。',
+    'クレジットは使用済みです。', '残高をご確認ください。', 'リクエストが拒否されました。表現を変えてください。',
+    '結果が不完全です。説明を変更してください。', 'サービスが処理を完了できませんでした。',
+    '混雑のため自動で再試行しています。', 'サービスに結果を確認中です。', '管理者の確認が必要です。', 'エラーが発生しました。タスク'),
+  ko: recovery('원문으로 재시도', '수정 후 재시도', '설명 다시 입력', '크레딧이 반환되었습니다.', '크레딧이 보류 중입니다.',
+    '이미 크레딧이 차감되었습니다.', '잔액을 확인하세요.', '요청이 거절되었습니다. 표현을 바꿔 보세요.',
+    '결과가 불완전합니다. 설명을 수정해 보세요.', '서비스가 작업을 완료하지 못했습니다.',
+    '서비스가 혼잡하여 자동으로 재시도 중입니다.', '서비스에 결과를 확인하고 있습니다.', '관리자 확인이 필요합니다.', '오류가 발생했습니다. 작업'),
+  de: recovery('Unverändert wiederholen', 'Bearbeiten und erneut versuchen', 'Beschreibung neu eingeben',
+    'Credits zurückgegeben.', 'Credits reserviert.', 'Credits bereits abgebucht.', 'Bitte prüfe dein Guthaben.',
+    'Der Dienst hat die Anfrage abgelehnt. Versuche eine andere Formulierung.',
+    'Das Ergebnis war unvollständig. Ändere die Beschreibung.', 'Der Dienst konnte die Aufgabe nicht abschließen.',
+    'Der Dienst ist ausgelastet. Wir versuchen es automatisch erneut.', 'Wir prüfen das Ergebnis beim Anbieter.',
+    'Der Betreiber muss diese Aufgabe prüfen.', 'Ein Fehler ist aufgetreten. Aufgabe'),
+  fr: recovery('Réessayer à l’identique', 'Modifier et réessayer', 'Saisir une description', 'Crédits restitués.',
+    'Crédits réservés.', 'Crédits déjà débités.', 'Vérifiez votre solde.', 'Le service a refusé la demande. Reformulez-la.',
+    'Résultat incomplet. Modifiez la description.', 'Le service n’a pas pu terminer la tâche.',
+    'Service occupé. Nouvel essai automatique en cours.', 'Nous vérifions le résultat auprès du prestataire.',
+    'Le responsable du site doit vérifier cette tâche.', 'Une erreur est survenue. Tâche'),
+  es: recovery('Reintentar sin cambios', 'Editar y reintentar', 'Escribir otra descripción', 'Créditos devueltos.',
+    'Créditos retenidos.', 'Créditos ya cobrados.', 'Comprueba tu saldo.', 'El servicio rechazó la solicitud. Prueba a reformularla.',
+    'Resultado incompleto. Modifica la descripción.', 'El servicio no pudo completar la tarea.',
+    'Servicio ocupado. Se reintentará automáticamente.', 'Estamos verificando el resultado con el proveedor.',
+    'El responsable del sitio debe revisar la tarea.', 'Se produjo un error. Tarea'),
+  pt: recovery('Repetir sem alterações', 'Editar e tentar de novo', 'Inserir nova descrição', 'Créditos devolvidos.',
+    'Créditos reservados.', 'Créditos já cobrados.', 'Verifica o saldo.', 'O serviço recusou o pedido. Tenta reformulá-lo.',
+    'Resultado incompleto. Altera a descrição.', 'O serviço não conseguiu concluir a tarefa.',
+    'Serviço ocupado. Vamos tentar de novo automaticamente.', 'Estamos a verificar o resultado com o fornecedor.',
+    'O responsável do site deve verificar a tarefa.', 'Ocorreu um erro. Tarefa'),
+} satisfies Record<Locale, ReturnType<typeof recovery>>
+
+export const reviewWords = {
+  en: {
+    held: 'We’re checking the result with the provider. Credits on hold. If you’d rather not wait, cancel for an immediate return of your credits.',
+    confirm: 'Cancel this task and return the held credits? The provider may still finish processing it.',
+  },
+  zh: {
+    held: '正在和生成服务核对结果，积分暂时冻结。不想等可以取消，积分会立即退回。',
+    confirm: '确认取消本次任务并退回冻结积分？生成服务仍可能继续处理。',
+  },
+  ja: {
+    held: '生成サービスに結果を確認中です。クレジットは一時保留中です。待たずにキャンセルすると、すぐに返却されます。',
+    confirm: 'タスクをキャンセルし、保留中のクレジットを返却しますか？生成サービスでの処理は続く場合があります。',
+  },
+  ko: {
+    held: '생성 서비스에 결과를 확인하고 있습니다. 크레딧은 일시 보류 중입니다. 기다리지 않고 취소하면 즉시 반환됩니다.',
+    confirm: '작업을 취소하고 보류된 크레딧을 돌려받으시겠어요? 생성 서비스는 처리를 계속할 수 있습니다.',
+  },
+  de: {
+    held: 'Wir prüfen das Ergebnis beim Anbieter. Deine Credits sind reserviert. Wenn du nicht warten möchtest, kannst du abbrechen und erhältst die Credits sofort zurück.',
+    confirm: 'Aufgabe abbrechen und reservierte Credits zurückerhalten? Der Anbieter kann die Bearbeitung fortsetzen.',
+  },
+  fr: {
+    held: 'Nous vérifions le résultat auprès du prestataire. Vos crédits sont réservés. Si vous ne souhaitez pas attendre, annulez pour les récupérer immédiatement.',
+    confirm: 'Annuler la tâche et récupérer les crédits réservés ? Le prestataire peut poursuivre le traitement.',
+  },
+  es: {
+    held: 'Estamos comprobando el resultado con el proveedor. Tus créditos están retenidos temporalmente. Si no quieres esperar, cancela para recuperarlos de inmediato.',
+    confirm: '¿Cancelar la tarea y recuperar los créditos retenidos? El proveedor podría seguir procesándola.',
+  },
+  pt: {
+    held: 'Estamos a verificar o resultado com o fornecedor. Os teus créditos estão reservados. Se não quiseres esperar, cancela para os recuperares de imediato.',
+    confirm: 'Cancelar a tarefa e recuperar os créditos reservados? O fornecedor pode continuar o processamento.',
+  },
+} satisfies Record<Locale, { held: string; confirm: string }>
+
+export const teamReviewWords = {
+  en: {
+    task: 'Team task',
+    amount: units => `This task has ${units} ${units === 1 ? 'credit' : 'credits'} on hold.`,
+    held: 'The result is unconfirmed. As team owner, you can cancel to return the held credits to the team.',
+    confirm: 'Cancel this task and return the credits to the team? The provider may still finish processing it.',
+  },
+  zh: {
+    task: '团队任务编号',
+    amount: units => `本项已冻结 ${units} 积分。`,
+    held: '生成结果尚未确认。你是团队所有者，可以取消这项任务，将冻结的积分退回团队。',
+    confirm: '确认取消这项任务并把冻结的积分退回团队？生成服务仍可能继续处理。',
+  },
+  ja: {
+    task: 'チームのタスク',
+    amount: units => `このタスクで ${units} クレジットを保留中です。`,
+    held: '結果は未確認です。チームオーナーはタスクをキャンセルして、保留中のクレジットをチームに戻せます。',
+    confirm: 'タスクをキャンセルしてチームにクレジットを戻しますか？生成サービスでの処理は続く場合があります。',
+  },
+  ko: {
+    task: '팀 작업',
+    amount: units => `이 작업에 ${units}크레딧이 보류되어 있습니다.`,
+    held: '결과가 아직 확인되지 않았습니다. 팀 소유자는 작업을 취소하고 보류된 크레딧을 팀에 돌려줄 수 있습니다.',
+    confirm: '작업을 취소하고 크레딧을 팀에 반환할까요? 생성 서비스는 처리를 계속할 수 있습니다.',
+  },
+  de: {
+    task: 'Teamaufgabe',
+    amount: units => `Für diese Aufgabe ${units === 1 ? 'ist 1 Credit' : `sind ${units} Credits`} reserviert.`,
+    held: 'Das Ergebnis steht noch aus. Als Teaminhaber kannst du die Aufgabe abbrechen und die reservierten Credits ans Team zurückgeben.',
+    confirm: 'Aufgabe abbrechen und Credits ans Team zurückgeben? Der Anbieter kann die Bearbeitung fortsetzen.',
+  },
+  fr: {
+    task: 'Tâche de l’équipe',
+    amount: units => `${units} ${units === 1 ? 'crédit est réservé' : 'crédits sont réservés'} pour cette tâche.`,
+    held: 'Le résultat reste à confirmer. En tant que propriétaire de l’équipe, vous pouvez annuler la tâche pour lui restituer les crédits réservés.',
+    confirm: 'Annuler cette tâche et restituer les crédits à l’équipe ? Le prestataire peut poursuivre le traitement.',
+  },
+  es: {
+    task: 'Tarea del equipo',
+    amount: units => `Esta tarea tiene ${units} ${units === 1 ? 'crédito retenido' : 'créditos retenidos'}.`,
+    held: 'El resultado aún no está confirmado. Como propietario del equipo puedes cancelar la tarea y devolver los créditos retenidos al equipo.',
+    confirm: '¿Cancelar esta tarea y devolver los créditos al equipo? El proveedor podría seguir procesándola.',
+  },
+  pt: {
+    task: 'Tarefa da equipa',
+    amount: units => `Esta tarefa tem ${units} ${units === 1 ? 'crédito reservado' : 'créditos reservados'}.`,
+    held: 'O resultado ainda não foi confirmado. Como proprietário da equipa, podes cancelar a tarefa para devolver os créditos reservados à equipa.',
+    confirm: 'Cancelar a tarefa e devolver os créditos à equipa? O fornecedor pode continuar o processamento.',
+  },
+} satisfies Record<Locale, { task: string; amount: (units: number) => string; held: string; confirm: string }>

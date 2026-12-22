@@ -5,9 +5,15 @@ function events() {
   return bus
 }
 
+function invalidateTab() {
+  // The studio may be unmounted on the sign-out or workspace switch page.
+  try { sessionStorage.removeItem('starter.mediaDrafts') } catch { /* Optional storage. */ }
+  window.dispatchEvent(new Event(changed))
+}
+
 // Notifications are invalidations only. No credentials, account data or drafts leave the tab.
 export function announceChange() {
-  window.dispatchEvent(new Event(changed))
+  invalidateTab()
   const channel = events()
   if (channel) channel.postMessage(null)
   else {
@@ -18,7 +24,7 @@ export function announceChange() {
 export function onOtherTabChange(update: () => void) {
   const channel = events()
   const receive = () => {
-    window.dispatchEvent(new Event(changed))
+    invalidateTab()
     update()
   }
   const storage = (event: StorageEvent) => { if (event.key === changed) receive() }

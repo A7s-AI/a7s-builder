@@ -7,7 +7,7 @@ export function locale(value: unknown): Locale {
 }
 
 type Copy = {
-  title: string; email: string; send: string; sent: string; editEmail: string; open: string; signOut: string
+  title: string; email: string; send: string; sent: string; resend: string; editEmail: string; open: string; signOut: string
   personal: string; team: string; create: string; leave: string; invite: string; accept: string; remove: string
   credits: string; entitlements: string; orders: string; checkout: string; manage: string
   disabled: string; unavailable: string; changed: string; invalid: string; pending: string; error: string
@@ -31,7 +31,7 @@ export const messages: Record<Locale, Copy> = {
     featureName: "Watermark removal", featureDetail: "Export without a watermark", loginHeading: "Sign in to your account",
     oneTimeCredits: "{units} credits added once", cycleCredits: "{units} credits per billing period", portalUnavailable: "Billing portal unavailable for this order.",
     checking: "Loading account…",
-    editEmail: 'Resend or change email address',
+    resend: 'Resend sign-in link', editEmail: 'Change email address',
     title: 'Account', email: 'Email', send: 'Send sign-in link', sent: 'Check your email for a sign-in link.', open: 'Confirm sign-in', signOut: 'Sign out',
     personal: 'Personal', team: 'Team', create: 'Create team', leave: 'Leave team', invite: 'Create invitation', accept: 'Accept invitation', remove: 'Remove member',
     credits: 'Available credits', entitlements: 'Current access', orders: 'Orders', checkout: 'Checkout', manage: 'Manage billing',
@@ -51,7 +51,7 @@ export const messages: Record<Locale, Copy> = {
     featureName: "去水印", featureDetail: "导出不含水印的作品", loginHeading: "登录账户",
     oneTimeCredits: "一次性到账 {units} 积分", cycleCredits: "每个账期到账 {units} 积分", portalUnavailable: "该订单暂无法打开账单门户。",
     checking: "正在加载账户…",
-    editEmail: '重新发送或更换邮箱',
+    resend: '重新发送登录链接', editEmail: '更换邮箱',
     title: '账户', email: '电子邮箱', send: '发送登录链接', sent: '请查收登录邮件。', open: '确认登录', signOut: '退出登录',
     personal: '个人', team: '团队', create: '创建团队', leave: '退出团队', invite: '创建邀请', accept: '接受邀请', remove: '移除成员',
     credits: '可用积分', entitlements: '当前权益', orders: '订单', checkout: '结账', manage: '管理账单',
@@ -71,7 +71,7 @@ export const messages: Record<Locale, Copy> = {
     featureName: "透かしの削除", featureDetail: "透かしなしで書き出し", loginHeading: "アカウントにログイン",
     oneTimeCredits: "{units}クレジットを一括追加", cycleCredits: "請求期間ごとに{units}クレジット", portalUnavailable: "この注文の請求ポータルは利用できません。",
     checking: "読み込み中…",
-    editEmail: '再送信またはメールアドレスを変更',
+    resend: 'ログインリンクを再送信', editEmail: 'メールアドレスを変更',
     title: 'アカウント', email: 'メールアドレス', send: 'ログインリンクを送信', sent: 'ログインリンクをメールでご確認ください。', open: 'ログインを確認', signOut: 'ログアウト',
     personal: '個人', team: 'チーム', create: 'チームを作成', leave: 'チームを退出', invite: '招待を作成', accept: '招待を承認', remove: 'メンバーを削除',
     credits: '利用可能なクレジット', entitlements: '現在利用できる機能', orders: '注文', checkout: '決済へ進む', manage: '請求を管理',
@@ -91,7 +91,7 @@ export const messages: Record<Locale, Copy> = {
     featureName: "워터마크 제거", featureDetail: "워터마크 없이 내보내기", loginHeading: "계정 로그인",
     oneTimeCredits: "크레딧 {units}개 한 번 충전", cycleCredits: "결제 주기마다 크레딧 {units}개", portalUnavailable: "이 주문의 결제 포털을 열 수 없습니다.",
     checking: "계정 불러오는 중…",
-    editEmail: '다시 보내기 또는 이메일 주소 변경',
+    resend: '로그인 링크 다시 보내기', editEmail: '이메일 주소 변경',
     title: '계정', email: '이메일', send: '로그인 링크 보내기', sent: '이메일에서 로그인 링크를 확인하세요.', open: '로그인 확인', signOut: '로그아웃',
     personal: '개인', team: '팀', create: '팀 만들기', leave: '팀 나가기', invite: '초대 만들기', accept: '초대 수락', remove: '멤버 삭제',
     credits: '사용 가능한 크레딧', entitlements: '이용 중인 기능', orders: '주문', checkout: '결제', manage: '청구 관리',
@@ -111,7 +111,7 @@ export const messages: Record<Locale, Copy> = {
     featureName: "Wasserzeichen entfernen", featureDetail: "Ohne Wasserzeichen exportieren", loginHeading: "Beim Konto anmelden",
     oneTimeCredits: "Einmalig {units} Credits", cycleCredits: "{units} Credits pro Abrechnungszeitraum", portalUnavailable: "Für diese Bestellung ist kein Abrechnungsportal verfügbar.",
     checking: "Konto wird geladen…",
-    editEmail: 'Erneut senden oder E-Mail-Adresse ändern',
+    resend: 'Anmeldelink erneut senden', editEmail: 'E-Mail-Adresse ändern',
     title: 'Konto', email: 'E-Mail-Adresse', send: 'Anmeldelink senden', sent: 'Prüfe deine E-Mails auf den Anmeldelink.', open: 'Anmeldung bestätigen', signOut: 'Abmelden',
     personal: 'Privat', team: 'Team', create: 'Team erstellen', leave: 'Team verlassen', invite: 'Einladung erstellen', accept: 'Einladung annehmen', remove: 'Mitglied entfernen',
     credits: 'Verfügbare Credits', entitlements: 'Aktueller Zugriff', orders: 'Bestellungen', checkout: 'Zur Kasse', manage: 'Abrechnung verwalten',
@@ -131,7 +131,7 @@ export const messages: Record<Locale, Copy> = {
     featureName: "Suppression du filigrane", featureDetail: "Exporter sans filigrane", loginHeading: "Se connecter",
     oneTimeCredits: "{units} crédits ajoutés une fois", cycleCredits: "{units} crédits par période de facturation", portalUnavailable: "Le portail de facturation est indisponible pour cette commande.",
     checking: "Chargement du compte…",
-    editEmail: 'Renvoyer le lien ou changer d’adresse e-mail',
+    resend: 'Renvoyer le lien de connexion', editEmail: 'Changer d’adresse e-mail',
     title: 'Compte', email: 'Adresse e-mail', send: 'Envoyer le lien de connexion', sent: 'Consultez vos e-mails pour ouvrir le lien de connexion.', open: 'Confirmer la connexion', signOut: 'Se déconnecter',
     personal: 'Personnel', team: 'Équipe', create: 'Créer une équipe', leave: 'Quitter l’équipe', invite: 'Créer une invitation', accept: 'Accepter l’invitation', remove: 'Retirer un membre',
     credits: 'Crédits disponibles', entitlements: 'Accès actuel', orders: 'Commandes', checkout: 'Passer au paiement', manage: 'Gérer la facturation',
@@ -151,7 +151,7 @@ export const messages: Record<Locale, Copy> = {
     featureName: "Eliminar marca de agua", featureDetail: "Exportar sin marca de agua", loginHeading: "Acceder a tu cuenta",
     oneTimeCredits: "{units} créditos en una sola recarga", cycleCredits: "{units} créditos por ciclo de facturación", portalUnavailable: "El portal de facturación no está disponible para este pedido.",
     checking: "Cargando la cuenta…",
-    editEmail: 'Reenviar el enlace o cambiar el correo',
+    resend: 'Reenviar el enlace de acceso', editEmail: 'Cambiar el correo',
     title: 'Cuenta', email: 'Correo electrónico', send: 'Enviar enlace de acceso', sent: 'Revisa tu correo para abrir el enlace de acceso.', open: 'Confirmar el acceso', signOut: 'Cerrar sesión',
     personal: 'Personal', team: 'Equipo', create: 'Crear equipo', leave: 'Salir del equipo', invite: 'Crear invitación', accept: 'Aceptar invitación', remove: 'Eliminar miembro',
     credits: 'Créditos disponibles', entitlements: 'Acceso actual', orders: 'Pedidos', checkout: 'Pagar', manage: 'Gestionar facturación',
@@ -171,7 +171,7 @@ export const messages: Record<Locale, Copy> = {
     featureName: "Remoção de marca-d’água", featureDetail: "Exportar sem marca-d’água", loginHeading: "Entrar na sua conta",
     oneTimeCredits: "{units} créditos em uma única recarga", cycleCredits: "{units} créditos por ciclo de cobrança", portalUnavailable: "O portal de cobrança está indisponível para este pedido.",
     checking: "Carregando a conta…",
-    editEmail: 'Reenviar o link ou alterar o e-mail',
+    resend: 'Reenviar o link de acesso', editEmail: 'Alterar o e-mail',
     title: 'Conta', email: 'E-mail', send: 'Enviar link de acesso', sent: 'Confira seu e-mail para abrir o link de acesso.', open: 'Confirmar o acesso', signOut: 'Sair',
     personal: 'Pessoal', team: 'Equipe', create: 'Criar equipe', leave: 'Sair da equipe', invite: 'Criar convite', accept: 'Aceitar convite', remove: 'Remover membro',
     credits: 'Créditos disponíveis', entitlements: 'Acesso atual', orders: 'Pedidos', checkout: 'Pagar', manage: 'Gerenciar cobrança',

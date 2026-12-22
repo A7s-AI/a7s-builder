@@ -29,7 +29,8 @@ import { handleOwnerControlPlaneRequest, isOwnerControlPlanePath } from './admin
 import { ADMIN_PRIVATE_HEADERS, handleAdminApiRequest } from './admin/control-plane/http-adapter'
 import { recordClientEvent } from './admin/events'
 import { createAdminOperationRegistry } from './admin/operations/index'
-import { panel } from './admin/route'
+import { panel, recoverAdminNavigation } from './admin/route'
+import { adminDenied } from './admin/denied'
 import type { AdminTimelineProvider } from './kernel/contracts'
 import adminCss from './admin/panel.css?raw'
 import adminClient from './admin/client.js?raw'
@@ -90,6 +91,9 @@ interface Env extends AdminEnv, RateLimitEnv, TurnstileEnv {
 
 const accounts = Object.values(import.meta.glob('./commerce/accounts.ts', { eager: true }))[0] as {
   resolveAccount?: (request: Request, env: unknown) => Promise<{ userId: string; accountId: string; source: string }>
+} | undefined
+const commerceReturn = Object.values(import.meta.glob('./commerce/return.ts', { eager: true }))[0] as {
+  signInHref?: (path: string, lang: string) => string
 } | undefined
 const marketingApi = Object.values(import.meta.glob('./marketing/waitlist-api.ts', { eager: true }))[0] as { handleWaitlist?: (request: Request, env: Env, url: URL) => Promise<Response> } | undefined
 const marketingSitemap = Object.values(import.meta.glob('./marketing/sitemap.ts', { eager: true }))[0] as {
@@ -393,7 +397,14 @@ const baseWorker = {
       }
       const principal = await resolveAdminPrincipal(request, reqEnv, accounts)
       if (!principal) {
-        return panel(url, 'denied', adminCss, '', reqEnv.A7S_ADMIN_AUTH === 'account')
+        const recovery = accounts && recoverAdminNavigation(request, reqEnv)
+        if (recovery) return recovery
+        const [site, overrides] = await Promise.all([
+          resolveRequestPublicSiteConfig(reqEnv, false),
+          resolveRuntimeThemeOverrides(reqEnv as unknown as Record<string, unknown>),
+        ])
+        return adminDenied(request, site, overrides,
+          reqEnv.A7S_ADMIN_AUTH === 'account' ? commerceReturn?.signInHref : undefined)
       }
       if (principal.kind === 'admin_agent') {
         return Response.json({ error: 'forbidden' }, { status: 403, headers: ADMIN_PRIVATE_HEADERS })

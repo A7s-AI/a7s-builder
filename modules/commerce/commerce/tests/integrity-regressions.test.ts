@@ -25,7 +25,7 @@ import { enforceRateLimit } from '../../src/commerce/rate-limit.ts'
 import { availableCredits, creditUsageSummary, releaseTask, reserveTask, settleTask } from '../../src/commerce/tasks.ts'
 import { commerce } from '../../src/commerce/worker.ts'
 import { serializeD1Batch, serializeD1Param } from '../local.mjs'
-import { fixture, origin, request, seedIdentity, setting } from './fixture.ts'
+import { applyMediaMigrations, commerceMigrations, fixture, origin, request, seedIdentity, setting } from './fixture.ts'
 
 const { createTeam, emailFingerprint, resolveAccount, switchAccount } = accounts
 
@@ -284,13 +284,8 @@ test('B1: legacy f711fd3 database upgraded through 0007 matches fresh schema 100
   const beforeBalance = upgraded.prepare('SELECT id, units, available, spent, held FROM starter_batch_balance').all()
   assert.equal((beforeBalance[0] as { available: number }).available, 50)
 
-  // Apply 0007, 0008, 0009, 0010, and 0011 forward migrations with PRAGMA foreign_keys = ON enforced throughout.
-  upgraded.exec(readMig('0007_integrity_and_verification.sql'))
-  upgraded.exec(readMig('0008_consistency_and_hardening.sql'))
-  upgraded.exec(readMig('0009_admin_platform.sql'))
-  upgraded.exec(readMig('0010_admin_agent_control_plane.sql'))
-  upgraded.exec(readMig('0011_redeem_and_invoices.sql'))
-  upgraded.exec(readMig('0012_disputes_signup_bonus_and_view_as.sql'))
+  // Apply the entire forward chain with foreign keys enabled.
+  for (const name of commerceMigrations.slice(6)) upgraded.exec(readMig(name))
   assert.deepEqual(upgraded.prepare('PRAGMA foreign_key_check').all(), [])
   assert.equal((upgraded.prepare('PRAGMA foreign_keys').get() as { foreign_keys: number }).foreign_keys, 1)
 
@@ -566,8 +561,7 @@ test('I5: reserveTask rejects reserved admin-adjust- prefix while directory uses
 
 test('I6: team owner can transfer ownership or dissolve empty team, and personal self-deletion queues personal media purges without touching team files', async () => {
   const { db, env, sqlite } = fixture()
-  const jobsSql = readFileSync(new URL('../../media/migrations/0001_media_jobs.sql', import.meta.url), 'utf8')
-  sqlite.exec(jobsSql)
+  applyMediaMigrations(sqlite)
 
   const founder = await seedIdentity(sqlite, 'i6-founder')
   const mate = await seedIdentity(sqlite, 'i6-mate')

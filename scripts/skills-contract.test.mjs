@@ -354,6 +354,12 @@ test('P1-5: security-scan downgrades gitignored local .dev.vars to INFO, flags t
   await writeFile(mig0009, (await readFile(mig0009, 'utf8')) + '\n-- tampered\n')
   const mig0010 = join(dir, 'commerce', 'migrations', '0010_admin_agent_control_plane.sql')
   await writeFile(mig0010, (await readFile(mig0010, 'utf8')) + '\n-- tampered\n')
+  const additions = [
+    'commerce/migrations/0013_read_path_indexes.sql',
+    'commerce/migrations/0014_account_scoped_balance_view.sql',
+    'media/migrations/0002_job_indexes.sql',
+  ]
+  for (const file of additions) await writeFile(join(dir, file), '-- replacement\n')
   const modRes = spawnSync(process.execPath, [scanScript, '--target', dir, '--json'], { encoding: 'utf8' })
   assert.equal(modRes.status, 1)
   const modJson = JSON.parse(modRes.stdout)
@@ -362,6 +368,10 @@ test('P1-5: security-scan downgrades gitignored local .dev.vars to INFO, flags t
   )
   assert.ok(flaggedFiles.has('commerce/migrations/0009_admin_platform.sql'))
   assert.ok(flaggedFiles.has('commerce/migrations/0010_admin_agent_control_plane.sql'))
+  for (const file of additions) {
+    assert.ok(modJson.findings.some(f => f.file === file && f.severity === 'HIGH' &&
+      f.rule === 'immutable-' + file.split('/')[0] + '-migration'), file)
+  }
 })
 
 test('P0-U1: upgrade:starter --plan accepts unmodified real v1.1.3 (a4aa4dc) Commerce/Full projects with 0 conflicts and groups migrations with billing.ts', async t => {
@@ -457,6 +467,7 @@ test('P1-6: upgrade:starter --plan reports zero false-positive autoUpgrade or ne
     const plan = await planStarterUpgrade({ target: dir, repoRoot })
     assert.deepEqual(plan.autoUpgrade, [], `${label} unexpected autoUpgrade`)
     assert.deepEqual(plan.needsAgentMerge, [], `${label} unexpected needsAgentMerge`)
+    assert.ok(!plan.notes.some(note => note.includes('account-custom.tsx')), `${label} unexpected account review`)
     assert.deepEqual(plan.conflicts, [], `${label} unexpected conflicts`)
     if (label === 'base' || label === 'marketing') {
       for (const file of ['src/commerce/account-custom.tsx', 'src/commerce/account-custom.types.ts']) {
@@ -474,22 +485,48 @@ test('upgrade:starter preserves customized src/commerce/account-custom.tsx and c
   const gen = spawnSync(process.execPath, [createScript, '--target', dir, '--add', 'commerce'], { encoding: 'utf8' })
   assert.equal(gen.status, 0, gen.stderr)
 
-  const customPath = join(dir, 'src/commerce/account-custom.tsx')
-  await writeFile(
-    customPath,
-    "import type { AccountCustomization } from './account-custom.types.ts'\nexport const accountCustomization: AccountCustomization = { hideUnavailableSkuCode: true }\n",
-  )
-
-  const customizedPlan = await planStarterUpgrade({ target: dir, repoRoot })
-  assert.ok(customizedPlan.userOwned.includes('src/commerce/account-custom.tsx'))
-  assert.ok(!customizedPlan.autoUpgrade.includes('src/commerce/account-custom.tsx'))
-  assert.ok(!customizedPlan.needsAgentMerge.includes('src/commerce/account-custom.tsx'))
-  assert.deepEqual(customizedPlan.conflicts, [])
+  const file = 'src/commerce/account-custom.tsx'
+  const customPath = join(dir, file)
+  const stock = await readFile(customPath)
+  for (const [label, source] of [
+    ['zero bytes', ''],
+    ['unrelated export', 'export const existing = true\r\n'],
+    ['valid customization', "import type { AccountCustomization } from './account-custom.types.ts'\r\n" +
+      'export const accountCustomization: AccountCustomization = { hideUnavailableSkuCode: true }\r\n'],
+    ['same length edit', stock.toString().replace('User-owned', 'Site-owned')],
+  ]) {
+    await t.test(label, async () => {
+      await writeFile(customPath, source)
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const plan = await planStarterUpgrade({ target: dir, repoRoot })
+        assert.deepEqual(await readFile(customPath), Buffer.from(source))
+        assert.ok(plan.userOwned.includes(file))
+        assert.ok(!plan.autoUpgrade.includes(file))
+        assert.ok(!plan.newFiles.includes(file))
+        assert.deepEqual(plan.conflicts, [])
+        assert.ok(plan.needsAgentMerge.includes(file))
+        const note = plan.notes.find(text => text.includes(file))
+        assert.match(note, /TS2306/)
+        assert.match(note, /TS2305/)
+        assert.ok(note.includes("import type { AccountCustomization } from './account-custom.types.ts'"))
+        assert.match(note, /export const accountCustomization: AccountCustomization = \{\}/)
+      }
+    })
+  }
 
   await rm(customPath)
   const missingPlan = await planStarterUpgrade({ target: dir, repoRoot })
-  assert.ok(missingPlan.autoUpgrade.includes('src/commerce/account-custom.tsx'))
-  assert.ok(missingPlan.newFiles.includes('src/commerce/account-custom.tsx'))
-  assert.ok(!missingPlan.userOwned.includes('src/commerce/account-custom.tsx'))
+  assert.ok(missingPlan.autoUpgrade.includes(file))
+  assert.ok(missingPlan.newFiles.includes(file))
+  assert.ok(!missingPlan.userOwned.includes(file))
+  assert.ok(!missingPlan.needsAgentMerge.includes(file))
+  assert.ok(!missingPlan.notes.some(note => note.includes(file)))
+  await assert.rejects(lstat(customPath), { code: 'ENOENT' })
   assert.deepEqual(missingPlan.conflicts, [])
+
+  await writeFile(customPath, stock)
+  const restored = await planStarterUpgrade({ target: dir, repoRoot })
+  assert.ok(restored.userOwned.includes(file))
+  assert.ok(!restored.needsAgentMerge.includes(file))
+  assert.ok(!restored.notes.some(note => note.includes(file)))
 })

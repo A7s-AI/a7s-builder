@@ -202,27 +202,21 @@ test('sql-lexer preserves BEGIN TRANSACTION inside comments/strings and parses q
   assert.match(parts[0], /BEGIN TRANSACTION; it''s ok/)
   assert.match(parts[1], /^CREATE TRIGGER trg/)
 
-  // Verify round-trip across all 16 SQL migration files in the repo.
+  // Verify round-trip after each step of every migration chain.
   for (const dir of MIGRATION_DIRS) {
+    const wholeDb = new DatabaseSync(':memory:')
+    const splitDb = new DatabaseSync(':memory:')
     for (const file of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
       const raw = readFileSync(join(dir, file), 'utf8')
       const split = splitSqlStatements(raw)
       assert.ok(split.length > 0, file)
-      const wholeDb = new DatabaseSync(':memory:')
-      const splitDb = new DatabaseSync(':memory:')
-      if (dir === 'modules/commerce/commerce/migrations') {
-        for (const prev of readdirSync(dir).filter((f) => f.endsWith('.sql') && f < file).sort()) {
-          wholeDb.exec(readFileSync(join(dir, prev), 'utf8'))
-          splitDb.exec(readFileSync(join(dir, prev), 'utf8'))
-        }
-      }
       wholeDb.exec(raw)
       for (const s of split) splitDb.exec(s)
       const schemaQuery = "SELECT type, name FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name"
       assert.deepEqual(splitDb.prepare(schemaQuery).all(), wholeDb.prepare(schemaQuery).all(), `${dir}/${file}`)
-      wholeDb.close()
-      splitDb.close()
     }
+    wholeDb.close()
+    splitDb.close()
   }
 
   assert.equal(parseQuotedSqlLiteral('NULL'), null)

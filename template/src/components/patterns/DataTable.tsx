@@ -81,11 +81,15 @@ export function DataTable<T>({
   const [localSearch, setLocalSearch] = useState(searchValue ?? '')
   // The query owns the rows. Only retain them for the same principal and
   // environment, and never carry a placeholder over to a new search URL.
+  // On route remount the new query observer can already have a result for
+  // this exact key in the verified workspace. Keep its height during refetch.
   const [rowScope, setRowScope] = useState<{
     principal: typeof principal
     environment: typeof environment
     searchValue?: string
-  }>()
+  } | undefined>(() => principal && !isLoading && !error && rows.length
+    ? { principal, environment, searchValue }
+    : undefined)
 
   useEffect(() => {
     if (isLoading || error) setRowScope(undefined)

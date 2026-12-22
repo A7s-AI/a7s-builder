@@ -30,8 +30,9 @@ const LEGACY_ACCOUNT_SECTIONS: Readonly<Record<string, string>> = {
 const RETURN_LOCALES = new Set(['en', 'zh', 'ja', 'ko', 'de', 'fr', 'es', 'pt'])
 const DEFAULT_RETURN_PATH = '/account'
 const DUMMY_ORIGIN = 'https://return-target.invalid'
+// Verification explicitly sends signed-out users through sign-in, then back.
+const AUTH_RETURN_PATHS = new Set(['/sign-in', '/sign-up', '/forgot-password', '/reset-password'])
 const DROP_QUERY_KEYS = new Set(['token', 'login', 'reset', 'verify-email', 'password', 'turnstiletoken', 'auth', 'returnto'])
-const DROP_HASH_KEYS = new Set(['login', 'reset', 'verify-email'])
 
 function cleanFragment(rawHash: string): string {
   const hash = rawHash.replace(/^#/, '')
@@ -39,7 +40,7 @@ function cleanFragment(rawHash: string): string {
   if (hash.includes('=')) {
     const params = new URLSearchParams(hash)
     for (const key of Array.from(params.keys())) {
-      if (DROP_HASH_KEYS.has(key.toLowerCase())) params.delete(key)
+      if (DROP_QUERY_KEYS.has(key.toLowerCase())) params.delete(key)
     }
     const value = params.toString()
     return value ? `#${value}` : ''
@@ -66,7 +67,8 @@ export function destination(value: unknown): string {
     if (url.origin !== DUMMY_ORIGIN) return DEFAULT_RETURN_PATH
     const pathname = url.pathname
     if (!pathname.startsWith('/') || pathname.startsWith('//') || pathname.includes('\\')) return DEFAULT_RETURN_PATH
-    if (pathname === '/api' || pathname.startsWith('/api/') || pathname === '/sign-in') return DEFAULT_RETURN_PATH
+    const route = pathname.replace(/\/+$/, '').toLowerCase()
+    if (route === '/api' || route.startsWith('/api/') || AUTH_RETURN_PATHS.has(route)) return DEFAULT_RETURN_PATH
 
     const query = new URLSearchParams()
     for (const [key, entry] of url.searchParams.entries()) {
@@ -82,6 +84,16 @@ export function destination(value: unknown): string {
   } catch {
     return DEFAULT_RETURN_PATH
   }
+}
+
+/** Keep the locale on the sign-in page. destinationWithLocale restores it after authentication. */
+export function signInHref(returnTarget: unknown, lang: string): string {
+  const target = new URL(destination(returnTarget), DUMMY_ORIGIN)
+  target.searchParams.delete('lang')
+  const returnTo = target.pathname + target.search + target.hash
+  const params = new URLSearchParams({ lang: RETURN_LOCALES.has(lang) ? lang : 'en' })
+  if (returnTo !== DEFAULT_RETURN_PATH) params.set('returnTo', returnTo)
+  return '/sign-in?' + params
 }
 
 /**

@@ -84,7 +84,7 @@ export function accountSessionCookieName(env: AdminEnv, url?: URL | null): strin
   return 'starter_account'
 }
 
-function hasAccountSessionCookie(request: Request, env: AdminEnv): boolean {
+export function hasAccountSessionCookie(request: Request, env: AdminEnv): boolean {
   const cookieHeader = request.headers.get('Cookie')
   if (!cookieHeader) return false
   let url: URL | null = null
