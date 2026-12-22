@@ -1,6 +1,6 @@
 {
   "name": "@a7s-ai/builder-website",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "license": "MIT",
   "author": "A7s AI <builder@a7s.ai>",
   "homepage": "https://builder.a7s.ai",
@@ -28,6 +28,7 @@
     "dev": "pnpm generate && cf dev",
     "preview": "vite preview",
     "test:e2e": "playwright test",
+    "test:first-screen": "pnpm generate && node check-first-screen.mjs",
     "check:deploy": "pnpm build && cf workers versions create --prebuilt --mode production --dry-run"
   },
   "devDependencies": {

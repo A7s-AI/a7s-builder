@@ -503,12 +503,12 @@ export function buildDocsSite({ fontCSS, brandMark, icon, lastmod, sitemapUrls, 
       }),
     )
 
-    const llmsLangContent = buildLlmsIndex({ lang, modules, ui })
+    const llmsLangContent = buildLlmsIndex({ lang, modules: navigation, ui })
     writeOut(`llms-${lang}.txt`, llmsLangContent)
     if (lang === 'en') writeOut('llms.txt', llmsLangContent)
   }
 
-  writeOut('llms-full.txt', buildLlmsFull(modules))
+  writeOut('llms-full.txt', buildLlmsFull(navigation))
 
   // Emit module HTML + pure Agent Markdown twins
   for (const mod of modules) {

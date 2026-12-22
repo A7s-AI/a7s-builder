@@ -1102,7 +1102,7 @@ test('demo clips include smaller fast-start variants for both aspect ratios', ()
   }
 })
 
-test('Chinese homepage cold resources fit 180 KB with either poster', () => {
+test('Chinese homepage cold resources fit 180 KB including analytics with either poster', () => {
   const assets = new URL('../public/assets/', import.meta.url)
   const logo = readFileSync(new URL(readdirSync(assets).find(f => f.startsWith('evolink-logo.')), assets))
   assert.deepEqual([logo.readUInt32BE(16), logo.readUInt32BE(20)], [96, 85])
@@ -1120,19 +1120,22 @@ test('Chinese homepage cold resources fit 180 KB with either poster', () => {
   assert.equal(images.length, 6)
   const text = [html, get('/favicon.svg'), ...scriptsAndStyles.map(f => get('/assets/' + f))]
   const options = { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } }
-  const compressed = text.reduce((n, body) => n + brotliCompressSync(body, options).length, 0)
-  // Reserve room for response headers on the eleven initial requests.
-  const base = 8_000 + compressed + images.reduce((n, f) => n + statSync(new URL(f, assets)).size, 0)
+  // Budget for less aggressive edge compression as well as local Brotli quality 5.
+  const brotli = text.reduce((n, body) => n + brotliCompressSync(body, options).length, 0)
+  const gzip = text.reduce((n, body) => n + gzipSync(body, { level: 4 }).length, 0)
+  // Eleven static response headers, plus the production analytics script, event and speculation rules.
+  const overhead = 8_000 + 3_600 + 750 + 500
+  const base = overhead + Math.max(brotli, gzip) + images.reduce((n, f) => n + statSync(new URL(f, assets)).size, 0)
   for (const poster of [caseMedia.widePosterSmall, caseMedia.widePoster]) {
     const bytes = base + statSync(new URL('../public' + poster, import.meta.url)).size
     assert.ok(bytes <= 180_000, poster + ' gives ' + bytes + ' bytes')
   }
 })
 
-test('chapter 01 labels the whole demo section above the tabs', () => {
+test('chapter 01 begins the product introduction below the demo tabs', () => {
   for (const [path, html] of pages) {
-    const number = html.indexOf('id="a7s-case-num">01')
-    assert.ok(number > html.indexOf('id="sample"') && number < html.indexOf('class="a7s-casebar"'), path)
+    assert.match(html, /class="a7s-stage">\s*<div class="a7s-intro">\s*<div class="a7s-case-kicker"><span id="a7s-case-num">01<\/span>/, path)
+    assert.ok(html.indexOf('class="a7s-casebar"') < html.indexOf('class="a7s-stage"'), path)
   }
 })
 
@@ -1238,4 +1241,45 @@ test('only validated English homepage responses get the private revalidation pol
     assert.equal(response.status, status)
     assert.equal(response.headers.get('cache-control'), 'private, no-store')
   }
+})
+
+function guideSlugs(lang) {
+  const hub = readHTML(homePath(lang) + 'docs/')
+  const slugs = [...hub.matchAll(/class="a7s-hub-card" href="[^"]*\/docs\/([^/]+)\/"/g)].map(([, slug]) => slug)
+  assert.equal(slugs.length, 10)
+  assert.deepEqual(slugs.slice(6, 9), ['media-containers', 'sandbox', 'marketing-blog'])
+  return slugs
+}
+
+for (const [file, languages] of [['README.md', ['en', 'zh']], ['README.zh-CN.md', ['zh', 'en']]]) {
+  test(file + ' numbers both HTML and Markdown links in docs hub order', () => {
+    const rows = read('../../' + file).split('\n').filter(line => /^\| \d\d \| .*\/docs\//.test(line))
+    const slugs = guideSlugs(languages[0])
+    assert.equal(rows.length, slugs.length)
+    for (const [i, slug] of slugs.entries()) {
+      const columns = rows[i].split('|').map(s => s.trim())
+      assert.equal(columns[1], String(i + 1).padStart(2, '0'))
+      assert.deepEqual(columns.slice(3, -1), languages.map(lang => {
+        const url = root + homePath(lang) + 'docs/' + slug
+        return '[HTML](' + url + '/) · [`.md`](' + url + '.md)'
+      }))
+    }
+  })
+}
+
+for (const lang of all) {
+  test('llms index follows the docs hub for ' + lang, () => {
+    const index = get('/llms-' + lang + '.txt')
+    const guides = [...index.matchAll(/^- \[.+?\]\((https:\/\/[^)]+\/docs\/[^/]+\.md)\):/gm)]
+    assert.deepEqual(guides.map(([, url]) => url), guideSlugs(lang).map(slug => root + homePath(lang) + 'docs/' + slug + '.md'))
+    if (lang === 'en') assert.equal(get('/llms.txt'), index)
+  })
+}
+
+test('llms-full pairs HTML and Markdown links in docs hub order', () => {
+  const links = get('/llms-full.txt').split('\n').filter(line => /^(Canonical|Raw Markdown): /.test(line))
+  assert.deepEqual(links, guideSlugs('en').flatMap(slug => [
+    'Canonical: ' + root + '/docs/' + slug + '/',
+    'Raw Markdown: ' + root + '/docs/' + slug + '.md',
+  ]))
 })

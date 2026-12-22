@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { realpathSync } from 'node:fs'
 import { lstat, readdir, readFile } from 'node:fs/promises'
 import { join, posix, resolve } from 'node:path'
@@ -27,7 +28,19 @@ const USER_OWNED_PATHS = new Set([
   'README.zh-CN.md',
   'LICENSE',
 ])
-const CREATE_IF_MISSING_USER_OWNED = new Set(['src/styles/design-tokens.css'])
+// The JPEG is identical across v1.0.0–v1.4.2. Responsive posters first shipped in v1.4.2.
+const RELEASED_JPEG = 'd5773862d4827691c691d35aff8aef20971cf6e72eef601057bf27b24760edcc'
+const RELEASED_WEBP = new Map([
+  [640, '6aec08836a3a45e080cad0e7195b3aa5fa7188ce862b44b95f2cba0b8852f8c0'],
+  [960, '2aedee3b00246dd9bdcc9dca98110f4ef60cc4e96ea162326e6b509c6f58194f'],
+  [1280, '13aaa55c50194be6efb068590ae40079ab6af59d24bb476d7b5dd7e302bd0196'],
+])
+const posterPath = width => `/sample/poster-${width}.webp`
+const MARKETING_POSTERS = new Set([...RELEASED_WEBP.keys()].map(width => 'public' + posterPath(width)))
+export const marketingPosterFiles = ['poster.jpg', ...Array.from(MARKETING_POSTERS, file => posix.basename(file))]
+const HERO = 'src/blocks/hero.tsx'
+const HERO_TEST = 'tests/marketing/navigation.spec.ts'
+const CREATE_IF_MISSING_USER_OWNED = new Set(['src/styles/design-tokens.css', ...MARKETING_POSTERS])
 const USER_OWNED_PREFIXES = ['public/sample/', 'app-migrations/', 'src/routes/app/']
 
 async function safeLstat(filePath) {
@@ -46,6 +59,48 @@ async function checkPath(target, relativePath) {
     const item = await safeLstat(cursor)
     if (item?.isSymbolicLink()) throw new Error(`Refusing symbolic link: ${relativePath}`)
   }
+}
+
+async function posterKind(target, path, releasedHash) {
+  await checkPath(target, path)
+  const file = join(target, path)
+  const stat = await safeLstat(file)
+  if (!stat) return 'missing'
+  if (!stat.isFile()) throw new Error(`Expected a regular file: ${path}`)
+  return createHash('sha256').update(await readFile(file)).digest('hex') === releasedHash ? 'stock' : 'custom'
+}
+
+export async function inspectMarketingPosters(target) {
+  const custom = []
+  let stock = 0
+  for (const [width, hash] of RELEASED_WEBP) {
+    const kind = await posterKind(target, 'public' + posterPath(width), hash)
+    if (kind === 'custom') custom.push(width)
+    if (kind === 'stock') stock++
+  }
+  const jpeg = await posterKind(target, 'public/sample/poster.jpg', RELEASED_JPEG)
+  return posterPolicy(jpeg, custom, stock)
+}
+
+function posterPolicy(jpeg, custom, stock) {
+  if (!custom.length && jpeg !== 'custom') return null
+
+  // A browser can pick any width. Never mix an owner's artwork with sample candidates.
+  const src = jpeg === 'custom' ? '/sample/poster.jpg' : posterPath(custom.at(-1))
+  const srcSet = custom.map(width => `${posterPath(width)} ${width}w`).join(', ')
+  const warning = stock === RELEASED_WEBP.size
+    ? 'An existing default hero shows the official WebP samples instead of your JPEG. Keep that selection unless you choose to switch back. '
+    : stock ? 'The default hero can select an official WebP at some widths. ' : ''
+  const note = 'Keeping custom posters. Check the hero image currentSrc on /landing at mobile and desktop sizes. ' +
+    warning + `Create or merge ${HERO} from the marketing module, preserving custom edits. ` +
+    `To show your artwork, set src="${src}" and ` +
+    (srcSet
+      ? `use only srcSet="${srcSet}". Keep sizes. On error remove srcSet once to fall back to src without retrying. `
+      : 'remove srcSet and sizes so the browser loads the JPEG directly. ') +
+    `Use the same src for any video poster. Adjust the image selector and expected URL in ${HERO_TEST} accordingly. ` +
+    'Keep all existing files. For responsive images, export your original locally to a separate directory at 640, 960 and 1280 pixels wide ' +
+    'as poster-<width>.webp, verify each image, then install only missing sizes and reference only your own files.'
+  return { src, srcSet, widths: custom, note, complete: custom.length === RELEASED_WEBP.size }
 }
 
 async function filesUnder(directory, prefix = '') {
@@ -105,7 +160,9 @@ const KNOWN_RELEASE_COMMITS = {
   '1.2.0': 'fc3a397',
 }
 
-const PUBLIC_BUILDER = 'https://github.com/A7s-AI/a7s-builder.git'
+const PUBLIC_REPO = 'https://github.com/A7s-AI/a7s-builder'
+const PUBLIC_BUILDER = PUBLIC_REPO + '.git'
+const OFFICIAL_ORIGINS = new Set([PUBLIC_REPO, PUBLIC_REPO + '/', PUBLIC_BUILDER, PUBLIC_BUILDER + '/'])
 
 function historyGit(repoRoot, args, timeout = 10_000) {
   return execFileSync('git', ['-C', repoRoot, '--no-replace-objects', ...args], {
@@ -113,7 +170,15 @@ function historyGit(repoRoot, args, timeout = 10_000) {
     stdio: ['ignore', 'pipe', 'ignore'],
     env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1' },
     timeout,
-  }).trim()
+  }).replace(/\r?\n$/, '')
+}
+
+function hasOfficialOrigin(repoRoot) {
+  // Check both the configured clone URL and Git's effective URLs after insteadOf rewrites.
+  const origin = historyGit(repoRoot, ['config', '--get-all', 'remote.origin.url'])
+  return OFFICIAL_ORIGINS.has(origin) &&
+    historyGit(repoRoot, ['remote', 'get-url', 'origin']) === origin &&
+    historyGit(repoRoot, ['ls-remote', '--get-url', PUBLIC_BUILDER]) === PUBLIC_BUILDER
 }
 
 function localRelease(repoRoot, ref, version) {
@@ -148,8 +213,7 @@ async function resolveHistoricalCommit(repoRoot, starterMeta, fromVersion, notes
     if (starterMeta.version === fromVersion && /^\d+\.\d+\.\d+$/.test(fromVersion) &&
         releases.split(/\r?\n/).includes(`## v${fromVersion}`) &&
         historyGit(repoRoot, ['rev-parse', '--is-shallow-repository']) === 'true' &&
-        historyGit(repoRoot, ['remote', 'get-url', 'origin']) === PUBLIC_BUILDER &&
-        historyGit(repoRoot, ['ls-remote', '--get-url', PUBLIC_BUILDER]) === PUBLIC_BUILDER) {
+        hasOfficialOrigin(repoRoot)) {
       reason = 'the official release could not be fetched or verified'
       const opts = ['-c', 'http.followRedirects=false']
       const peeled = tag + '^{}'
@@ -309,7 +373,8 @@ async function buildExpectedOutputs({ repoRoot, projectName, installedModules })
   for (const relative of await filesUnder(templateDir)) {
     if (['starter.json', 'src/starter-meta.ts', 'media/route.tsx.template'].includes(relative)) continue
     if (!withCommerce && (relative === 'playwright.commerce.config.ts' || relative.startsWith('tests/e2e-commerce/'))) continue
-    if (relative.startsWith('src/features/installed/') || relative.startsWith('public/sample/')) continue
+    if (relative.startsWith('src/features/installed/')) continue
+    if (relative.startsWith('public/sample/') && !(withMarketing && MARKETING_POSTERS.has(relative))) continue
     if (RENDER_ONLY_FILES.has(relative) && !(withMedia && withLaunch)) continue
 
     const input = await readFile(join(templateDir, relative))
@@ -445,6 +510,8 @@ export async function planStarterUpgrade({ target: targetArg, repoRoot = DEFAULT
   const withMarketing = installedModules.includes('marketing')
   const withMedia = installedModules.includes('media')
 
+  const posters = withMarketing && await inspectMarketingPosters(target)
+  const posterMerge = posters && !posters.complete && posters.note
   const outputs = await buildExpectedOutputs({
     repoRoot,
     projectName: starterMeta.name,
@@ -482,13 +549,19 @@ export async function planStarterUpgrade({ target: targetArg, repoRoot = DEFAULT
   const userOwned = []
   const needsAgentMerge = []
   const notes = [...basePlan.notes]
+  if (posterMerge) notes.push(posterMerge)
   const baseCommit = await resolveHistoricalCommit(repoRoot, starterMeta, fromVersion, notes)
   const historicalRepoPaths = buildHistoricalRepoPathMap(repoRoot, baseCommit, installedModules)
 
   for (const [relative, expectedBytes] of outputs.entries()) {
     await checkPath(target, relative)
     const stat = await safeLstat(join(target, relative))
+    if (posterMerge && (relative === HERO || relative === HERO_TEST)) {
+      needsAgentMerge.push(relative)
+      continue
+    }
     if (!stat) {
+      if (posterMerge && MARKETING_POSTERS.has(relative)) continue
       if (!isUserOwnedPath(relative) || CREATE_IF_MISSING_USER_OWNED.has(relative)) {
         autoUpgradeSet.add(relative)
         newFilesSet.add(relative)

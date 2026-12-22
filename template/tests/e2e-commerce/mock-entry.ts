@@ -368,7 +368,10 @@ async function handleSeed(request: Request, env: MockEnv): Promise<Response> {
   const db = env.COMMERCE_DB as Database
   const body = (await request.json()) as {
     op: 'set_email_verified' | 'create_redeem_batch' | 'revoke_redeem_record' | 'grant_credits' | 'order_proof'
+      | 'create_admin_ticket' | 'ticket_state'
     userId?: string
+    viewerId?: string
+    ticketId?: string
     orderId?: string
     accountId?: string
     emailVerified?: number
@@ -382,6 +385,23 @@ async function handleSeed(request: Request, env: MockEnv): Promise<Response> {
     units?: number
   }
   const nowSec = Math.floor(Date.now() / 1000)
+
+  if (body.op === 'create_admin_ticket' && body.userId && body.viewerId && body.ticketId) {
+    await db.batch([
+      sql(db, 'UPDATE starter_users SET email_verified = 1 WHERE id IN (?, ?)', body.userId, body.viewerId),
+      sql(db, `INSERT INTO starter_admin_user_roles(user_id, role_id, granted_by, granted_at)
+               VALUES (?, 'role_support', 'e2e', ?), (?, 'role_viewer', 'e2e', ?)`,
+        body.userId, nowSec, body.viewerId, nowSec),
+      sql(db, 'INSERT INTO starter_support_tickets(id, subject, created_at, updated_at) VALUES (?, ?, ?, ?)',
+        body.ticketId, body.ticketId, nowSec, nowSec),
+    ])
+    return Response.json({ ok: true })
+  }
+  if (body.op === 'ticket_state' && body.ticketId) {
+    return Response.json(await sql(db, `SELECT status, priority, updated_at,
+      (SELECT COUNT(*) FROM starter_admin_audit WHERE action = 'ticket_status_update' AND target_id = t.id) AS edits
+      FROM starter_support_tickets t WHERE t.id = ?`, body.ticketId).first())
+  }
 
   if (body.op === 'order_proof' && body.orderId) {
     const order = await sql(db, 'SELECT * FROM starter_orders WHERE id = ?', body.orderId).first<Order>()
@@ -468,6 +488,10 @@ export default {
       if (url.pathname === '/__e2e/seed' && request.method === 'POST') {
         if (!requireAdminHelperToken(request, reqEnv)) return Response.json({ error: 'forbidden' }, { status: 403 })
         return handleSeed(request, reqEnv)
+      }
+      // Local preview deliberately denies all admins. Exercise real account RBAC on the admin surface.
+      if (url.pathname.startsWith('/admin/') || url.pathname.startsWith('/api/admin/')) {
+        return baseWorker.fetch(request, { ...reqEnv, COMMERCE_LOCAL_PREVIEW: 'false' } as Parameters<typeof baseWorker.fetch>[1], ctx)
       }
       if (url.pathname.startsWith('/api/commerce/')) {
         return commerce(

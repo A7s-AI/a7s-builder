@@ -334,9 +334,9 @@ pnpm dev
 | 04 | **商业化与支付** | [HTML](https://builder.a7s.ai/zh/docs/commerce/) · [`.md`](https://builder.a7s.ai/zh/docs/commerce.md) | [HTML](https://builder.a7s.ai/docs/commerce/) · [`.md`](https://builder.a7s.ai/docs/commerce.md) |
 | 05 | **管理后台** | [HTML](https://builder.a7s.ai/zh/docs/admin-console/) · [`.md`](https://builder.a7s.ai/zh/docs/admin-console.md) | [HTML](https://builder.a7s.ai/docs/admin-console/) · [`.md`](https://builder.a7s.ai/docs/admin-console.md) |
 | 06 | **Agent 与 MCP** | [HTML](https://builder.a7s.ai/zh/docs/agent-mcp/) · [`.md`](https://builder.a7s.ai/zh/docs/agent-mcp.md) | [HTML](https://builder.a7s.ai/docs/agent-mcp/) · [`.md`](https://builder.a7s.ai/docs/agent-mcp.md) |
-| 07 | **营销与博客** | [HTML](https://builder.a7s.ai/zh/docs/marketing-blog/) · [`.md`](https://builder.a7s.ai/zh/docs/marketing-blog.md) | [HTML](https://builder.a7s.ai/docs/marketing-blog/) · [`.md`](https://builder.a7s.ai/docs/marketing-blog.md) |
-| 08 | **媒体与容器池** | [HTML](https://builder.a7s.ai/zh/docs/media-containers/) · [`.md`](https://builder.a7s.ai/zh/docs/media-containers.md) | [HTML](https://builder.a7s.ai/docs/media-containers/) · [`.md`](https://builder.a7s.ai/docs/media-containers.md) |
-| 09 | **沙箱执行** | [HTML](https://builder.a7s.ai/zh/docs/sandbox/) · [`.md`](https://builder.a7s.ai/zh/docs/sandbox.md) | [HTML](https://builder.a7s.ai/docs/sandbox/) · [`.md`](https://builder.a7s.ai/docs/sandbox.md) |
+| 07 | **媒体与容器池** | [HTML](https://builder.a7s.ai/zh/docs/media-containers/) · [`.md`](https://builder.a7s.ai/zh/docs/media-containers.md) | [HTML](https://builder.a7s.ai/docs/media-containers/) · [`.md`](https://builder.a7s.ai/docs/media-containers.md) |
+| 08 | **沙箱执行** | [HTML](https://builder.a7s.ai/zh/docs/sandbox/) · [`.md`](https://builder.a7s.ai/zh/docs/sandbox.md) | [HTML](https://builder.a7s.ai/docs/sandbox/) · [`.md`](https://builder.a7s.ai/docs/sandbox.md) |
+| 09 | **营销与博客** | [HTML](https://builder.a7s.ai/zh/docs/marketing-blog/) · [`.md`](https://builder.a7s.ai/zh/docs/marketing-blog.md) | [HTML](https://builder.a7s.ai/docs/marketing-blog/) · [`.md`](https://builder.a7s.ai/docs/marketing-blog.md) |
 | 10 | **分析与运维** | [HTML](https://builder.a7s.ai/zh/docs/analytics-ops/) · [`.md`](https://builder.a7s.ai/zh/docs/analytics-ops.md) | [HTML](https://builder.a7s.ai/docs/analytics-ops/) · [`.md`](https://builder.a7s.ai/docs/analytics-ops.md) |
 
 ### 仓库内文档与配置参考

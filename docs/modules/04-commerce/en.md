@@ -50,7 +50,7 @@ Per `SCHEMA_INVENTORY`, Commerce migrations `0001..0012` account for **63 Commer
 - **Never use `db.transaction()` on D1**: mutations run inside atomic `db.batch()` calls guarded by `BEFORE INSERT/UPDATE/DELETE` triggers and `chunkByD1Params` (`<= 80` bound parameters per query).
 - **Duplicate subscription guard**: parallel or repeat subscription checkouts on an active paid group return HTTP `409 subscription_already_active`.
 - **Redeem code protection**: enable via `COMMERCE_REDEEM_ENABLED=true`; redeeming over an active paid subscription returns `409 redeem_paid_subscription_conflict`, and revoking shifts overlapping windows cleanly.
-- **Immutable `0001..0011`**: append new migrations after `0012` instead of editing released SQL files.
+- **Immutable `0001..0012`**: append new migrations after `0012` instead of editing released SQL files.
 
 ![A7s Builder account billing history showing pack purchases, subscriptions, and paid order receipts](/docs/assets/docs/commerce/account-billing-en.webp)
 

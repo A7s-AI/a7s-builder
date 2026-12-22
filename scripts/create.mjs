@@ -11,6 +11,7 @@ import {
   planSharedBaseUpgrades,
 } from './base-upgrade.mjs'
 import { planMediaTestUpgrade } from './media-upgrade.mjs'
+import { inspectMarketingPosters, marketingPosterFiles } from './upgrade.mjs'
 import { configureProjectChecks, syncModuleLock } from './project-checks.mjs'
 import { combinedEntry, combinedFile, configureMediaTypes, configureModules, replaceProjectFile } from './media-install.mjs'
 import { compileDesignMarkdown } from '../template/scripts/design-compiler.mjs'
@@ -34,7 +35,7 @@ const features = {
   'agent-api': ['launch-copy.txt'],
   media: [],
   a7s: [],
-  marketing: ['poster.jpg', 'poster-640.webp', 'poster-960.webp', 'poster-1280.webp'],
+  marketing: marketingPosterFiles,
   sandbox: [],
 }
 
@@ -194,6 +195,28 @@ async function checkPath(target, path) {
   }
 }
 
+// Only adapt the module's new files. The normal exclusive writes preserve existing components.
+function withOwnerPosters(relative, bytes, { src, srcSet, widths }) {
+  if (relative === 'src/blocks/hero.tsx') {
+    const hero = bytes.toString('utf8')
+    const attributes = /src="\/sample\/poster-960\.webp"\s+srcSet="[^"]+"(\s+sizes="[^"]+")/
+    if (!attributes.test(hero)) throw new Error('Cannot safely configure the marketing hero for custom posters.')
+    const image = `src="${src}"` + (srcSet
+      ? `\n                  srcSet="${srcSet}"\n                  onError={event => event.currentTarget.removeAttribute('srcset')}`
+      : '')
+    return hero.replace(attributes, (_, sizes) => image + (srcSet ? sizes : ''))
+      .replace("'/sample/poster.jpg'", `'${src}'`)
+  }
+  if (relative === 'tests/marketing/navigation.spec.ts') {
+    // The protected preview test uses a 700px image slot at 1x.
+    const width = widths.find(value => value >= 700) ?? widths.at(-1)
+    return bytes.toString('utf8')
+      .replace('/sample/poster-960.webp', width ? `/sample/poster-${width}.webp` : src)
+      .replaceAll('main img[srcset]', 'main img[src*="/sample/poster"]')
+  }
+  return bytes
+}
+
 function defaultWorkerName(target) {
   const slug = basename(target).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
   const start = /^[a-z]/.test(slug) ? slug : slug ? 'studio-' + slug : 'launch-studio'
@@ -241,6 +264,10 @@ async function create() {
   if (fromStarter && name !== metadata.name) throw new Error('Use the generated project name. Edit the Cloudflare config explicitly to rename a Worker.')
   const assets = new Set(selected.flatMap(feature => features[feature] ?? []))
   if (assets.size) assets.add('MEDIA-LICENSE.txt')
+  const posters = fromStarter && selected.includes('marketing') && await inspectMarketingPosters(target)
+  if (posters) {
+    for (const file of marketingPosterFiles) assets.delete(file)
+  }
   const alreadyInstalled = async feature => {
     const marker = 'src/features/installed/' + feature + '.ts'
     await checkPath(target, marker)
@@ -316,7 +343,7 @@ async function create() {
     const { mountCommerceNavigation } = commerceInstaller ?? await import('./commerce-install.mjs')
     outputs.set('src/routes/__root.tsx', Buffer.from(mountCommerceNavigation(outputs.get('src/routes/__root.tsx').toString('utf8'))))
   }
-  const keptCustomNotes = []
+  const keptCustomNotes = posters ? [posters.note] : []
   let baseUpgrades = []
   let baseConflicts = []
   if (fromStarter) {
@@ -355,7 +382,8 @@ async function create() {
   }
   if (selected.includes('marketing')) {
     for (const relative of await filesUnder(marketingSource)) {
-      outputs.set(relative, await readFile(join(marketingSource, relative)))
+      const bytes = await readFile(join(marketingSource, relative))
+      outputs.set(relative, posters ? withOwnerPosters(relative, bytes, posters) : bytes)
     }
   }
   if (selected.includes('sandbox')) {

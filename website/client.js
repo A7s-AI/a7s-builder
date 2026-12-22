@@ -523,6 +523,7 @@ function initThreeCases() {
 function initFilmCase(F, MEDIA, movie, notify, trackDemo) {
   const theater = $('#a7s-theater')
   const scrub = $('#a7s-scrub')
+  const poster = $('#a7s-poster')
   const cover = $('#a7s-cover')
   const playBtn = $('#a7s-play')
   const soundBtn = $('#a7s-sound')
@@ -583,11 +584,6 @@ function initFilmCase(F, MEDIA, movie, notify, trackDemo) {
   }
 
   const smallScreen = matchMedia('(max-width: 810px)')
-  function syncPoster() {
-    movie.poster = ratio === 'tall' ? MEDIA.tallPoster : smallScreen.matches ? MEDIA.widePosterSmall : MEDIA.widePoster
-  }
-  smallScreen.addEventListener('change', syncPoster)
-  syncPoster()
 
   function videoUrl(r) {
     if (smallScreen.matches || navigator.connection?.saveData) {
@@ -610,25 +606,28 @@ function initFilmCase(F, MEDIA, movie, notify, trackDemo) {
     loadedRatio = ratio
     movie.src = videoUrl(ratio)
     movie.muted = wasMuted
-    movie.addEventListener(
-      'loadedmetadata',
-      () => {
-        if (desiredTime > 0) movie.currentTime = Math.min(desiredTime, totalDur())
-        syncPlayback()
-      },
-      { once: true },
-    )
+    movie.onloadedmetadata = () => {
+      if (desiredTime > 0) movie.currentTime = Math.min(desiredTime, totalDur())
+      syncPlayback()
+    }
     movie.load()
+  }
+
+  function recoverPlayback() {
+    if (!loadedRatio) return
+    poster.hidden = false
+    loadedRatio = ''
+    movie.removeAttribute('src')
+    movie.load()
+    syncPlayback()
+    notify(F.playError)
   }
 
   function startPlay(targetTime) {
     ensureLoaded(targetTime)
     if (movie.ended && targetTime == null) movie.currentTime = 0
     movie.play().catch((err) => {
-      if (err && err.name !== 'AbortError') {
-        syncPlayback()
-        notify(F.playError)
-      }
+      if (err.name !== 'AbortError') recoverPlayback()
     })
   }
 
@@ -649,34 +648,20 @@ function initFilmCase(F, MEDIA, movie, notify, trackDemo) {
     if (nextRatio === ratio) return
     const wasLoaded = Boolean(loadedRatio && movie.getAttribute('src'))
     const wasPlaying = !movie.paused
-    const wasMuted = movie.muted
     if (wasLoaded && movie.readyState > 0) point = movie.currentTime
     if (wasPlaying) movie.pause()
     ratio = nextRatio
     const tall = ratio === 'tall'
     theater.classList.toggle('a7s-vertical', tall)
     formats.forEach((btn) => btn.setAttribute('aria-pressed', String(btn.dataset.ratio === ratio)))
-    syncPoster()
+    poster.querySelector('source').media = tall ? 'all' : 'not all'
+    poster.hidden = false
     saveMovie.href = tall ? MEDIA.tallVideo : MEDIA.wideVideo
     saveMovie.download = tall ? 'next-stop-vertical.mp4' : 'next-stop.mp4'
     qualityEl.textContent = tall ? F.qualityTall : F.qualityWide
-    if (wasLoaded) {
-      loadedRatio = ratio
-      movie.src = videoUrl(ratio)
-      movie.muted = wasMuted
-      movie.addEventListener(
-        'loadedmetadata',
-        () => {
-          if (point > 0) movie.currentTime = Math.min(point, totalDur())
-          syncPlayback()
-        },
-        { once: true },
-      )
-      movie.load()
-      if (wasPlaying) startPlay()
-    } else {
-      syncTime(point)
-    }
+    if (wasPlaying) startPlay()
+    else if (wasLoaded) ensureLoaded()
+    else syncTime(point)
   }
 
   function syncSound() {
@@ -749,6 +734,14 @@ function initFilmCase(F, MEDIA, movie, notify, trackDemo) {
       jumpTo(base + (e.key === 'ArrowLeft' ? -1 : 1))
     }
   })
+  // A paused seek can display a frame without ever firing "playing".
+  function revealFrame() {
+    if (loadedRatio !== ratio || !movie.currentSrc || movie.currentSrc !== movie.src || movie.error) return
+    if (!movie.seeking && movie.readyState >= movie.HAVE_CURRENT_DATA) poster.hidden = true
+  }
+  movie.addEventListener('playing', revealFrame)
+  movie.addEventListener('seeked', revealFrame)
+  movie.addEventListener('error', recoverPlayback)
   movie.addEventListener('play', syncPlayback)
   movie.addEventListener('pause', syncPlayback)
   movie.addEventListener('ended', syncPlayback)

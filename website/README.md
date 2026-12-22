@@ -31,3 +31,9 @@ The browser suite uses a local Playwright Chromium installation and starts its o
 这里是 [A7s Builder 官网](https://builder.a7s.ai/zh/) 的独立源码。页面中的三个互动产品案例（动画 MV 工作室、视频博主报价助手、电商对账助手）、积分小票与渠道数据均为免登录预制示例。Builder 自有代码已按 MIT 协议免费开源。八种语言共用唯一英文启动文档 `/start.md`。
 
 安装依赖后，在本目录依次运行 `pnpm test`、`pnpm build`、`pnpm check:deploy` 与 `pnpm test:e2e`，检查静态页面、Worker、八语布局、交互与无障碍。运行浏览器测试前，先关闭当前工作区手动启动的 Vite 预览服务。
+
+## First-screen release check
+
+Run `pnpm test:first-screen` from this directory with Chromium installed and full Git history available. The check renders the public v1.4.1 tree and the generated homepage in the same browser at 1440×900 and 390×844 in both themes for all eight languages. It compares visible element bounds and text, the exact instruction copied to the clipboard, and full viewport PNGs. A second reference capture uses only the pinned v1.4.2 responsive poster bytes on the original video element. Neither comparison masks any area of the viewport. The command prints the temporary directory containing PNGs and a JSON report.
+
+The root `pnpm release:check` runs this after both generated project checks. The release workflow checks the resolved tag commit before publication and requires the same commit when publishing.

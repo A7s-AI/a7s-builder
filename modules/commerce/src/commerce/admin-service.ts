@@ -400,6 +400,7 @@ export async function getAdminFunnel(
   environment: Mode,
   input: {
     days?: number
+    localOnly?: boolean
     utm_source?: string
     utm_medium?: string
     utm_campaign?: string
@@ -440,7 +441,7 @@ export async function getAdminFunnel(
   const attrWhere = attrClauses.join(' AND ')
 
   const [a7sReport, signupsRow, checkoutsRow, paidRow, activeRow, breakdownRes, ...facetResults] = await Promise.all([
-    Object.keys(activeFilters).length === 0
+    !input.localOnly && Object.keys(activeFilters).length === 0
       ? readReport(env, days, fetchImpl, new Date(nowEpoch * 1000)).catch(() => ({ status: 'unavailable' as const }))
       : Promise.resolve({ status: 'filtered' as const }),
     db
@@ -521,7 +522,11 @@ export async function getAdminFunnel(
       )
       .bind(environment, environment, ...attrParams)
       .all<{ value: string; signups: number; activated: number; checkouts: number; paid: number }>()
-      .catch(() => ({ results: [] as Array<{ value: string; signups: number; activated: number; checkouts: number; paid: number }> })),
+      .catch(error => {
+        // Preserve the legacy partial response, but never report a failed local read as an empty cohort.
+        if (input.localOnly) throw error
+        return { results: [] }
+      }),
     // Unfiltered full facet dropdown sets for all 7 dimensions.
     ...FUNNEL_DIMENSIONS.map(dim =>
       db

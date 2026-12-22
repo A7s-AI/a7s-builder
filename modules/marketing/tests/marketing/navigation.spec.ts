@@ -8,25 +8,33 @@ const navigation = (page: Page, locale: 'zh' | 'de') => page.getByRole('banner')
   name: locale === 'zh' ? '网站导航' : 'Website-Navigation', exact: true,
 })
 
+const has = (mode: string) => existsSync('src/features/installed/' + mode + '.ts')
+const singleFilm = has('video') && !has('image') && !has('launch-assistant')
+
+async function openStage(page: Page, baseURL: string) {
+  const session = await page.request.post('/api/session', {
+    headers: { Origin: baseURL }, data: { code: process.env.STUDIO_TEST_CODE },
+  })
+  expect(session.ok()).toBe(true)
+  await page.route('https://a7s.ai/js/a7s.js', route => route.fulfill({ contentType: 'application/javascript', body: '' }))
+  await Promise.all([page.waitForResponse('**/api/config'), page.goto('/landing?lang=en')])
+}
+
 test('the stage only offers installed previews and loads one protected responsive image', async ({ page, baseURL }) => {
-  const has = (mode: string) => existsSync('src/features/installed/' + mode + '.ts')
   const launch = has('launch-assistant')
   const tabs = [has('image') || launch, has('video') || launch, launch].filter(Boolean).length
   const poster = '/sample/poster-960.webp'
   expect((await page.request.get(poster)).status()).toBe(401)
-  const session = await page.request.post('/api/session', {
-    headers: { Origin: baseURL! }, data: { code: process.env.STUDIO_TEST_CODE },
-  })
-  expect(session.ok()).toBe(true)
   const downloads: string[] = []
   page.on('request', req => {
-    if (req.url().includes('/sample/poster')) downloads.push(new URL(req.url()).pathname)
+    if (req.url().includes('/sample/')) downloads.push(new URL(req.url()).pathname)
   })
-  await page.route('https://a7s.ai/js/a7s.js', route => route.fulfill({ contentType: 'application/javascript', body: '' }))
   await page.setViewportSize({ width: 748, height: 980 })
-  await Promise.all([page.waitForResponse('**/api/config'), page.goto('/landing')])
+  await openStage(page, baseURL!)
   const stage = page.getByRole('tab')
   await expect(stage).toHaveCount(tabs > 1 ? tabs : 0)
+  await expect(page.getByRole('button', { name: '15s Film', exact: true })).toHaveCount(singleFilm ? 1 : 0)
+  await expect(page.locator('main video')).toHaveCount(0)
   const img = page.locator('main img[srcset]')
   await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0)
   expect(downloads).toEqual([poster])
@@ -42,6 +50,60 @@ test('the stage only offers installed previews and loads one protected responsiv
     await expect(stage.first()).toBeFocused()
   }
 })
+
+if (singleFilm) {
+  test.describe('single film', () => {
+    test.use({ viewport: { width: 390, height: 844 } })
+
+    test.beforeEach(async ({ page, baseURL }) => {
+      await openStage(page, baseURL!)
+    })
+
+    test('the play target clears the poster and a pointer click keeps the viewport in place', async ({ page }) => {
+      const poster = page.locator('main img[srcset]')
+      const play = page.getByRole('button', { name: '15s Film', exact: true })
+      await expect(play).toBeVisible()
+      const image = await poster.boundingBox()
+      const button = await play.boundingBox()
+      if (!image || !button) throw new Error('Expected a visible poster and play button')
+      expect(button.y).toBeGreaterThanOrEqual(image.y + image.height)
+      expect(button.height).toBeGreaterThanOrEqual(44)
+      expect(button.width).toBeGreaterThanOrEqual(44)
+      expect(button.x).toBeGreaterThanOrEqual(0)
+      expect(button.x + button.width).toBeLessThanOrEqual(390)
+      await play.evaluate(el => el.scrollIntoView({ block: 'center' }))
+      const scroll = await page.evaluate(() => window.scrollY)
+      await play.click()
+      const video = page.locator('main video')
+      await expect(video).toHaveJSProperty('paused', false)
+      await expect(video).not.toBeFocused()
+      expect(await page.evaluate(() => window.scrollY)).toBe(scroll)
+    })
+
+    for (const key of ['Enter', 'Space']) {
+      test(`${key} hands visible focus to the mounted player and Space controls playback`, async ({ page }) => {
+        await page.locator('main a[href^="/pricing"]').first().press('Tab')
+        await expect(page.getByRole('button', { name: '15s Film', exact: true })).toBeFocused()
+        await page.keyboard.press(key)
+        const video = page.locator('main video')
+        await expect(video).toBeVisible()
+        expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('VIDEO')
+        await expect(video).toBeFocused()
+        expect(await video.evaluate(el => {
+          const style = getComputedStyle(el)
+          return el.matches(':focus-visible') && style.outlineStyle === 'solid' &&
+            parseFloat(style.outlineWidth) >= 2 && parseFloat(style.outlineOffset) <= -parseFloat(style.outlineWidth)
+        })).toBe(true)
+        await expect(video).toHaveJSProperty('controls', true)
+        await expect.poll(() => video.evaluate(el => (el as HTMLVideoElement).currentTime)).toBeGreaterThan(0)
+        await page.keyboard.press('Space')
+        await expect(video).toHaveJSProperty('paused', true)
+        await page.keyboard.press('Space')
+        await expect(video).toHaveJSProperty('paused', false)
+      })
+    }
+  })
+}
 
 test('marketing links keep the document, locale and blog history while Studio opens a fresh page', async ({ page }) => {
   const documents: string[] = []

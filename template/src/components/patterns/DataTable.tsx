@@ -1,6 +1,7 @@
 import { AlertTriangle, ChevronLeft, ChevronRight, Loader2, Lock, RefreshCw, Search } from 'lucide-react'
-import { useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { useContext, useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { AdminApiError } from '../../admin/ui/api'
+import { AdminSessionContext } from '../../admin/ui/context'
 import { cn } from '../../lib/cn'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
@@ -74,7 +75,22 @@ export function DataTable<T>({
   const emptyTitle = emptyTitleProp ?? t('common.noRecords')
   const emptyDescription = emptyDescriptionProp ?? t('common.noRecordsDesc')
 
+  const session = useContext(AdminSessionContext)?.session
+  const principal = session?.principal
+  const environment = session?.environment
   const [localSearch, setLocalSearch] = useState(searchValue ?? '')
+  // The query owns the rows. Only retain them for the same principal and
+  // environment, and never carry a placeholder over to a new search URL.
+  const [rowScope, setRowScope] = useState<{
+    principal: typeof principal
+    environment: typeof environment
+    searchValue?: string
+  }>()
+
+  useEffect(() => {
+    if (isLoading || error) setRowScope(undefined)
+    else if (!isFetching) setRowScope({ principal, environment, searchValue })
+  }, [principal, environment, searchValue, isLoading, isFetching, error])
 
   useEffect(() => {
     setLocalSearch(searchValue ?? '')
@@ -84,20 +100,51 @@ export function DataTable<T>({
     if (!onSearchChange) return
     if (localSearch === (searchValue ?? '')) return
     const timer = window.setTimeout(() => {
+      setRowScope(scope => scope && { ...scope, searchValue: localSearch })
       onSearchChange(localSearch)
     }, 300)
     return () => window.clearTimeout(timer)
   }, [localSearch, onSearchChange, searchValue])
 
-  const totalPages = Math.max(1, Math.ceil(total / Math.max(1, pageSize)))
-  const effectivePage = Math.min(Math.max(1, page), totalPages)
+  // keepPreviousData also spans filter changes. Trust its total only for a page
+  // change initiated here, without keeping a separate copy of private results.
+  const [target, setTarget] = useState<{
+    page: number
+    pageSize: number
+    searchValue?: string
+    session: typeof session
+  }>()
+
+  const paging = isFetching && !isLoading && !error && rows.length > 0 && total > 0 &&
+    target?.page === page && target.pageSize === pageSize && target.searchValue === searchValue && target.session === session
+  const waiting = isLoading || (isFetching && !paging && !error)
+  const refreshing = waiting && !isLoading && rows.length > 0 && rowScope &&
+    rowScope.principal === principal && rowScope.environment === environment && rowScope.searchValue === searchValue
+  const totalPages = error || waiting ? null : Math.max(1, Math.ceil(total / Math.max(1, pageSize)))
+  const effectivePage = totalPages === null ? page : Math.min(Math.max(1, page), totalPages)
+
+  useEffect(() => {
+    if (target && !paging) setTarget(undefined)
+  }, [target, paging])
 
   useEffect(() => {
     if (effectivePage !== page) onPageChange(effectivePage)
   }, [effectivePage, page, onPageChange])
 
+  function requestPage(next: number) {
+    // Prev can still be used while a new search has no confirmed total.
+    setTarget(totalPages === null ? undefined : { page: next, pageSize, searchValue, session })
+    onPageChange(next)
+  }
+
   const startIdx = total === 0 ? 0 : (effectivePage - 1) * pageSize + 1
   const endIdx = total === 0 ? 0 : Math.min(total, effectivePage * pageSize)
+  const updating = isFetching && !isLoading ? (
+    <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
+      <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+      {t('common.updating')}
+    </span>
+  ) : null
 
   function isFromInnerControl(target: EventTarget | null): boolean {
     return target instanceof Element && Boolean(target.closest(INTERACTIVE_SELECTOR))
@@ -135,19 +182,17 @@ export function DataTable<T>({
                 onChange={e => setLocalSearch(e.target.value)}
                 placeholder={searchPlaceholder}
                 aria-label={searchPlaceholder}
-                className="pl-9"
+                className={cn('pl-9', refreshing && 'pr-24')}
               />
+              {refreshing ? (
+                <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2">{updating}</span>
+              ) : null}
             </div>
           ) : (
             <div />
           )}
           <div className="flex flex-wrap items-center gap-2">
-            {isFetching && !isLoading ? (
-              <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
-                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                {t('common.updating')}
-              </span>
-            ) : null}
+            {paging || refreshing ? null : updating}
             {toolbarExtra}
           </div>
         </div>
@@ -171,7 +216,7 @@ export function DataTable<T>({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {isLoading ? (
+            {waiting && !refreshing ? (
               Array.from({ length: Math.min(pageSize, 6) }, (_, idx) => `sk-${idx}`).map(skKey => (
                 <TableRow key={skKey}>
                   {columns.map(col => (
@@ -248,10 +293,14 @@ export function DataTable<T>({
         </Table>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/80 bg-muted/25 px-4 py-2.5 text-xs text-muted-foreground">
-          <span className="tabular-nums">
-            {locale === 'zh'
-              ? `共 ${total} 条，当前显示 ${startIdx}–${endIdx} 条`
-              : `Showing ${startIdx}–${endIdx} of ${total}`}
+          {/* Keep the controls in place even when the toolbar would wrap on a narrow screen. */}
+          <span className="relative tabular-nums">
+            <span className={paging || refreshing ? 'invisible' : undefined}>
+              {totalPages === null && !refreshing ? null : locale === 'zh'
+                ? `共 ${total} 条，当前显示 ${startIdx}–${endIdx} 条`
+                : `Showing ${startIdx}–${endIdx} of ${total}`}
+            </span>
+            {paging || (refreshing && !onSearchChange) ? <span className="absolute inset-0">{updating}</span> : null}
           </span>
           <div className="flex items-center gap-1.5">
             <Button
@@ -260,21 +309,21 @@ export function DataTable<T>({
               size="sm"
               className="h-8 gap-1 px-2.5"
               disabled={effectivePage <= 1}
-              onClick={() => onPageChange(effectivePage - 1)}
+              onClick={() => requestPage(effectivePage - 1)}
             >
               <ChevronLeft className="size-3.5" aria-hidden="true" />
               {t('common.prev')}
             </Button>
             <span className="px-2 tabular-nums">
-              {effectivePage} / {totalPages}
+              {effectivePage} / {totalPages ?? '—'}
             </span>
             <Button
               type="button"
               variant="outline"
               size="sm"
               className="h-8 gap-1 px-2.5"
-              disabled={effectivePage >= totalPages}
-              onClick={() => onPageChange(effectivePage + 1)}
+              disabled={totalPages === null || effectivePage >= totalPages}
+              onClick={() => requestPage(effectivePage + 1)}
             >
               {t('common.next')}
               <ChevronRight className="size-3.5" aria-hidden="true" />

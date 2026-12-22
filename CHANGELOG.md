@@ -4,6 +4,30 @@ All notable user-visible changes to **A7s Builder** are documented in this file.
 
 Format: [Semantic Versioning](https://semver.org/) · Release notes are generated from `.changesets/` cards via `pnpm release:prepare`.
 
+## v1.4.3
+
+Released 2026-12-22 · [Compare with v1.4.2](https://github.com/A7s-AI/a7s-builder/compare/v1.4.2...v1.4.3)
+
+### Bug Fixes
+
+- Admin tables keep their rows visible during background refreshes. Rapid clicks and repeated Enter presses advance through pages, and a failed page stays selected so you can retry it.
+- Updating a support ticket’s status or priority now refreshes both the list and the open ticket.
+- The conversion funnel shows local counts while visitor statistics load. Retrying updates both views without losing keyboard focus. The dashboard distinguishes unavailable statistics from missing setup and empty results.
+- The Builder homepage shows the demo cover before scripts load and restores it if playback fails. Seeking or switching formats while paused reveals the selected frame. The chapter label is back beside the product introduction, and the four storyboard images are smaller at the same resolution.
+- Marketing pages put the play button below the poster and move keyboard focus to the player when playback starts.
+- Upgrade plans recognize the official shallow clone used by the admin panel. Adding Marketing to a project with custom artwork no longer fills missing sizes with sample posters.
+
+### Upgrading a marketing site
+
+1. From the updated Builder checkout, run `pnpm upgrade:starter --target <project> --plan`. Review the plan before applying changes. With unchanged sample artwork, missing sample WebPs are listed in `newFiles` and `autoUpgrade`. The plan itself writes nothing.
+2. If you ran `--add marketing` with v1.4.2, check `/landing` at mobile and desktop widths, including a high-density display. In DevTools, select the hero image and inspect the selected `img` element’s `currentSrc` property (for example, `$0.currentSrc` in the Console). Open the selected file and verify that each size shows your artwork. Existing sample WebPs can still take precedence over a custom JPEG.
+3. Follow `needsAgentMerge` for `src/blocks/hero.tsx` and its navigation test. To use your own JPEG directly, set `src="/sample/poster.jpg"` and remove `srcSet` and `sizes`. For responsive images, export your own 640, 960 and 1280 pixel WebPs locally to a separate folder. Verify them, preserve existing files and point the hero only at your own images. Recheck `img.currentSrc` and the displayed image at each size.
+
+### Documentation
+
+- Generated skills, Commerce guides and contribution checklists identify all twelve released Commerce migrations as immutable.
+- The README tables and machine-readable indexes list the ten guides in the same order as the documentation site.
+
 ## v1.4.2
 
 Released 2026-12-22 · [Compare with v1.4.1](https://github.com/A7s-AI/a7s-builder/compare/v1.4.1...v1.4.2)

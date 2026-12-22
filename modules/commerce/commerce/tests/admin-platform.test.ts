@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
+import { existsSync, globSync } from 'node:fs'
 import test from 'node:test'
+import ts from 'typescript'
 import { createAdminOperationRegistry } from '../../src/admin/operations/index.ts'
 import type { AdminDatabase, AdminPrincipal } from '../../src/admin/control-plane/contracts.ts'
 import { emailFingerprint } from '../../src/commerce/accounts.ts'
@@ -17,6 +19,8 @@ import { buildDirectGrantSubscriptionRef, grantPlanToAccount } from '../../src/c
 import { executeProactiveRefund, REFUND_CLAIM_TIMEOUT_SECONDS } from '../../src/commerce/refund-claim.ts'
 import { createSupportTicket, replyAdminSupportTicket } from '../../src/commerce/support.ts'
 import { availableCredits, reserveTask } from '../../src/commerce/tasks.ts'
+import { VIEW_AS_EXIT_PATH, VIEW_AS_START_PATH, VIEW_AS_STATUS_PATH } from '../../src/kernel/view-as-guard.ts'
+import { mediaAdminOperations } from '../../src/media/admin-jobs.ts'
 import { host, registration, statsDouble } from '../../tests/admin-stats.ts'
 import { fixture, seedIdentity, setting } from './fixture.ts'
 
@@ -60,6 +64,37 @@ test('local dashboard reads never fetch analytics and the legacy overview still 
   assert.ok('sections' in legacy.a7s)
   assert.equal((legacy.a7s.sections.previous as { visitors: number }).visitors, 847)
   assert.ok(calls.includes('/api/sites'))
+})
+
+test('the local funnel skips analytics and keeps legacy counts and direct filters compatible', async t => {
+  const { sqlite, db, env } = fixture()
+  t.after(() => sqlite.close())
+  const { context } = await seedIdentity(sqlite, 'funnel-local')
+  sqlite.prepare('INSERT INTO starter_user_attributions(user_id, created_at) VALUES (?, unixepoch())').run(context.userId)
+  const operation = createAdminOperationRegistry(commerceAdminOperations).get('analytics.funnel.get')!
+  assert.equal(operation.capability, 'admin.analytics.read')
+  const calls: string[] = []
+  const run = async (input: Record<string, unknown>) => {
+    const { output } = await operation.parseAndRun({ days: 7, ...input }, {
+      requestId: 'funnel-local', principal: superOwner, channel: 'web',
+      env: { ...env, A7S_DOMAIN: host, A7S_SITE_ID: registration.id, A7S_STATS_API_KEY: crypto.randomUUID() },
+      db: db as unknown as AdminDatabase, environment: 'test', origin: 'https://starter.example.test',
+      nowEpoch: Math.floor(Date.now() / 1000), fetch: statsDouble('', url => calls.push(url.pathname)), markAuditWritten() {},
+    })
+    return output as Awaited<ReturnType<typeof getAdminFunnel>>
+  }
+  const local = await run({ localOnly: true })
+  assert.deepEqual(local.steps.map(step => step.count), [null, 1, 0, 0, 0])
+  assert.equal(local.steps[1].conversionFromPrevPct, null)
+  const direct = await run({ utm_source: '' })
+  assert.equal(direct.steps[0].count, null)
+  assert.deepEqual(calls, [])
+  const legacy = await run({})
+  assert.equal(legacy.steps[0].count, 1022)
+  assert.equal(legacy.steps[1].conversionFromPrevPct, 0.1)
+  assert.deepEqual(legacy.breakdown, local.breakdown)
+  assert.deepEqual(legacy.facets, local.facets)
+  assert.equal(calls.filter(path => path === '/api/sites').length, 1)
 })
 
 test('direct plan grant writes deterministic non-null subscription_ref passing 0008 triggers, extends same SKU, and blocks conflicts', async () => {
@@ -449,4 +484,182 @@ test('configured A7S_OWNER_EMAIL root owner is strictly protected from lower-pri
   }
 
   sqlite.close()
+})
+
+// Run ADMIN_HTTP_TRACE=1 pnpm test:commerce in the full generated project for a call-site report.
+// Like server.ts, load the real operations, including Marketing only when installed.
+const marketing = existsSync('src/marketing')
+const marketingAdminOperations = marketing
+  ? (await import(new URL('../../src/marketing/admin-operations.ts', import.meta.url).href)).marketingAdminOperations
+  : []
+const registry = createAdminOperationRegistry([
+  ...commerceAdminOperations, ...marketingAdminOperations, ...mediaAdminOperations,
+])
+
+// These requests are dispatched before (or outside) AdminOperationRegistry.matchHttp.
+// Keep exceptions narrow: a new method or an unknown path in these namespaces must fail.
+function directHandler(method: string, path: string) {
+  const key = `${method} ${path}`
+  if (key === 'GET /api/admin/session' || key === 'GET /api/admin/analytics') return 'http-adapter.ts'
+  if ([`POST ${VIEW_AS_START_PATH}`, `POST ${VIEW_AS_EXIT_PATH}`, `GET ${VIEW_AS_STATUS_PATH}`].includes(key)) {
+    return 'view-as-guard.ts'
+  }
+  if (/^GET \/api\/owner\/(agent\/operations|executions)$/.test(key)) return 'control-plane/http.ts'
+  if (/^(GET|POST) \/api\/owner\/agents(\/param\/keys)?$/.test(key) ||
+      /^PATCH \/api\/owner\/agents\/param$/.test(key) ||
+      /^POST \/api\/owner\/agents\/param\/(disable|enable|keys\/param\/revoke)$/.test(key) ||
+      key === 'GET /api/owner/approvals' || /^POST \/api\/owner\/approvals\/param\/(approve|reject)$/.test(key)) {
+    return 'owner-plane.ts'
+  }
+  if (key === 'GET /api/owner/directory' || /^POST \/api\/owner\/directory\/(ban|credits|reviews\/resolve)$/.test(key)) {
+    return 'commerce/directory.ts'
+  }
+  if (key === 'GET /api/commerce/status' || key === 'GET /api/commerce/support-context') {
+    return 'commerce/worker.ts (site UI)'
+  }
+}
+
+function location(node: ts.Node) {
+  const file = node.getSourceFile()
+  return `${file.fileName}:${file.getLineAndCharacterOfPosition(node.getStart()).line + 1}`
+}
+
+function requestMethod(options?: ts.Expression) {
+  if (!options) return 'GET'
+  assert(ts.isObjectLiteralExpression(options), 'dynamic request options')
+  let method = 'GET'
+  for (const prop of options.properties) {
+    assert(!ts.isSpreadAssignment(prop) && !ts.isComputedPropertyName(prop.name), 'dynamic option keys')
+    if (prop.name.getText().replace(/['"]/g, '') !== 'method') continue
+    assert(ts.isPropertyAssignment(prop) && ts.isStringLiteralLike(prop.initializer), 'dynamic method')
+    method = prop.initializer.text
+  }
+  return method
+}
+
+function callsIn(file: ts.SourceFile) {
+  const calls: ts.CallExpression[] = []
+  function visit(node: ts.Node) {
+    if (ts.isCallExpression(node)) calls.push(node)
+    ts.forEachChild(node, visit)
+  }
+  visit(file)
+  return calls
+}
+
+// Resolve local forwarding parameters (fetchLocalMetrics, legacy directory mutate),
+// encoded identifiers and typed action unions. Never guess an unknown action is an ID.
+function pathsFor(expr: ts.Expression, checker: ts.TypeChecker, calls: ts.CallExpression[], depth = 0): string[] {
+  assert(depth < 10, 'recursive URL expression')
+  const resolve = (part: ts.Expression) => pathsFor(part, checker, calls, depth + 1)
+  if (ts.isStringLiteralLike(expr)) return [expr.text]
+  if (ts.isCallExpression(expr) && expr.expression.getText() === 'encodeURIComponent') return ['param']
+  if (ts.isConditionalExpression(expr)) return [...resolve(expr.whenTrue), ...resolve(expr.whenFalse)]
+  if (ts.isBinaryExpression(expr) && expr.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+    return resolve(expr.left).flatMap(left => /[?#]/.test(left) ? [left] : resolve(expr.right).map(right => left + right))
+  }
+  if (ts.isTemplateExpression(expr)) {
+    let paths = [expr.head.text]
+    for (const span of expr.templateSpans) {
+      paths = paths.flatMap(path => /[?#]/.test(path) ? [path] :
+        resolve(span.expression).map(value => path + value + span.literal.text))
+    }
+    return paths
+  }
+  const type = checker.getTypeAtLocation(expr)
+  const variants = type.isUnion() ? type.types : [type]
+  if (variants.every(t => t.isStringLiteral())) return variants.map(t => t.value)
+  const declaration = checker.getSymbolAtLocation(expr)?.valueDeclaration
+  if (declaration && ts.isParameter(declaration) && ts.isFunctionDeclaration(declaration.parent)) {
+    const fn = declaration.parent
+    const index = fn.parameters.indexOf(declaration)
+    const callers = calls.filter(call => checker.getSymbolAtLocation(call.expression)?.valueDeclaration === fn)
+    assert(callers.length, `no callers for ${fn.name?.text}`)
+    return callers.flatMap(call => resolve(call.arguments[index]!))
+  }
+  throw new Error(`unresolved URL part ${expr.getText()}`)
+}
+
+function match(method: string, raw: string): { kind: 'direct' | 'registered'; target: string } {
+  const url = new URL(raw, 'https://local.test')
+  assert.equal(url.origin, 'https://local.test')
+  const path = url.pathname
+  const direct = directHandler(method, path)
+  if (direct) return { kind: 'direct', target: direct }
+  const matched = registry.matchHttp(method, path)
+  if (matched) return { kind: 'registered', target: matched.spec.http.path }
+  const methods = new Set(registry.listAll().map(op => op.http.method))
+  const allowed = [...methods].filter(candidate => registry.matchHttp(candidate, path))
+  throw new Error(allowed.length ? 'expected ' + allowed.join('/') : 'unregistered path')
+}
+
+test('admin UI requests match the installed HTTP operations and explicit non-registry handlers', t => {
+  const files = globSync([
+    'src/routes/admin/**/*.{ts,tsx,js}', 'src/admin/ui/**/*.{ts,tsx,js}', 'src/components/**/*.{ts,tsx,js}',
+    'src/lib/**/*.{ts,tsx,js}', 'src/hooks/**/*.{ts,tsx,js}',
+    'src/admin/client.js', 'src/commerce/directory.js',
+  ]).sort()
+  const program = ts.createProgram(files, { allowJs: true, noResolve: true, types: [], jsx: ts.JsxEmit.ReactJSX })
+  assert.deepEqual(program.getSyntacticDiagnostics().map(d => d.messageText), [])
+  const checker = program.getTypeChecker()
+  const problems: string[] = []
+  const counts = { sites: 0, registered: 0, direct: 0, uninstalled: 0, unresolved: 0, unmatched: 0 }
+  const routes = new Set<string>()
+  let transport = 0
+  for (const name of files) {
+    const file = program.getSourceFile(name)!
+    const calls = callsIn(file)
+    for (const call of calls) {
+      const imported = checker.getSymbolAtLocation(call.expression)?.declarations?.[0]
+      const callee = imported && ts.isImportSpecifier(imported) && imported.propertyName
+        ? imported.propertyName.text : call.expression.getText()
+      if (!/(^|\.)(adminFetch|fetch)$/.test(callee)) continue
+      const [url, options] = call.arguments
+      // adminFetch is the transport for the calls checked below, not a separate endpoint.
+      if (name === 'src/admin/ui/api.ts' && callee === 'fetch') {
+        assert.equal(url.getText(), 'url.pathname + url.search')
+        assert.match(options!.getText(), /^\{\s*method,/)
+        assert.match(file.text, /const method = options\.method \?\? 'GET'/)
+        assert.match(file.text, /const url = new URL\(path,/)
+        transport++
+        continue
+      }
+      const site = location(call)
+      counts.sites++
+      try {
+        const method = requestMethod(options)
+        for (const raw of pathsFor(url, checker, calls)) {
+          const description = `${site} ${method} ${raw}`
+          if (!marketing && /^src\/routes\/admin\/(categories|posts|waitlist)\.tsx$/.test(name) &&
+              /^\/api\/admin\/(blog|waitlist)(\/|$)/.test(raw)) {
+            counts.uninstalled++
+            t.diagnostic(description + ' -> Marketing not installed')
+            continue
+          }
+          try {
+            const { kind, target } = match(method, raw)
+            counts[kind]++
+            if (kind === 'registered') routes.add(method + ' ' + target)
+            if (process.env.ADMIN_HTTP_TRACE || kind === 'direct') t.diagnostic(description + ' -> ' + target)
+          } catch (error) {
+            counts.unmatched++
+            problems.push(description + ' ' + String(error))
+          }
+        }
+      } catch (error) {
+        counts.unresolved++
+        problems.push(site + ' ' + String(error))
+      }
+    }
+  }
+  t.diagnostic(JSON.stringify({ ...counts, distinct: routes.size, registry: registry.listAll().length }))
+  assert.equal(transport, 1)
+  assert.deepEqual(problems, [])
+  assert(routes.has('PATCH /api/admin/tickets/:id'))
+})
+
+test('admin HTTP checks distinguish methods, nested paths and query strings', () => {
+  assert.equal(match(requestMethod(), '/api/admin/users/param/timeline?page=1').target, '/api/admin/users/:id/timeline')
+  assert.throws(() => match('PUT', '/api/admin/tickets/param'), /expected GET\/PATCH/)
+  assert.throws(() => match('PATCH', '/api/admin/tickets/param/status'), /unregistered path/)
 })

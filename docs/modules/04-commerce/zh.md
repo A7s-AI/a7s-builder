@@ -50,7 +50,7 @@ flowchart LR
 - **禁止 `db.transaction()`**：全部账务变更走 `db.batch()`、SQLite 触发器与 `chunkByD1Params`（单条语句 `<= 80` 个绑定参数）。
 - **防重复订阅**：同一分组已有生效中订阅时，再次结账直接返回 `409 subscription_already_active`。
 - **兑换码防冲突**：设 `COMMERCE_REDEEM_ENABLED=true` 开启；撞上活跃付费订阅返回 `409 redeem_paid_subscription_conflict`，撤销兑换会联动顺移权益周期。
-- **迁移只增不改**：`0001..0011` 不可改动，自定义业务表请放独立目录或追加在 `0012` 之后。
+- **迁移只增不改**：`0001..0012` 不可改动，自定义业务表请放独立目录或追加在 `0012` 之后。
 
 ![A7s Builder 账户账单页，展示积分包、订阅与已支付订单记录](/docs/assets/docs/commerce/account-billing-en.webp)
 

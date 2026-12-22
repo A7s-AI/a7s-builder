@@ -30,7 +30,43 @@ permissions:
   contents: read
 
 jobs:
+  first-screen:
+    name: Verify the tagged homepage against v1.4.1
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      commit_sha: ${{ steps.target.outputs.commit_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Resolve the release commit
+        id: target
+        env:
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: node scripts/release/tag-policy.mjs --github-output "$GITHUB_OUTPUT" -- "$TAG"
+      - name: Render the tag and compare all 32 first screens
+        env:
+          TARGET_SHA: ${{ steps.target.outputs.commit_sha }}
+        run: |
+          pnpm --dir website install --frozen-lockfile
+          pnpm --dir website exec playwright install --with-deps chromium
+          candidate=$(mktemp -d)
+          git archive "$TARGET_SHA" | tar -x -C "$candidate"
+          cd "$candidate/website"
+          pnpm install --frozen-lockfile
+          pnpm generate
+          node "$GITHUB_WORKSPACE/website/check-first-screen.mjs"
+
   github-release:
+    needs: first-screen
     name: Publish GitHub Release
     runs-on: ubuntu-latest
     permissions:
@@ -67,6 +103,12 @@ jobs:
             TAG="$REF_NAME"
           fi
           node scripts/release/tag-policy.mjs --github-output "$GITHUB_OUTPUT" -- "$TAG"
+
+      - name: Require the exact commit checked by the first-screen job
+        env:
+          CHECKED_SHA: ${{ needs.first-screen.outputs.commit_sha }}
+          RELEASE_SHA: ${{ steps.policy.outputs.commit_sha }}
+        run: test -n "$CHECKED_SHA" && test "$CHECKED_SHA" = "$RELEASE_SHA"
 
       - name: Extract authoritative English release notes
         env:

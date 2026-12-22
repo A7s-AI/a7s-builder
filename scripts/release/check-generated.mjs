@@ -33,10 +33,22 @@ export function checkBrowserCoverage(feature, suites) {
   }
 }
 
-export async function checkGeneratedProjects(root) {
+function pnpmCommand() {
   const pnpm = process.env.npm_execpath ?? 'pnpm'
   // Like the generated test runner, support both the JavaScript and standalone pnpm entries.
-  const [executable, ...prefix] = /\.[cm]?js$/i.test(pnpm) ? [process.execPath, pnpm] : [pnpm]
+  return /\.[cm]?js$/i.test(pnpm) ? [process.execPath, pnpm] : [pnpm]
+}
+
+export function checkFirstScreen(root) {
+  const [executable, ...prefix] = pnpmCommand()
+  const cwd = join(root, 'website')
+  for (const args of [['install', '--frozen-lockfile'], ['run', 'test:first-screen']]) {
+    execFileSync(executable, [...prefix, ...args], { cwd, stdio: 'inherit' })
+  }
+}
+
+export async function checkGeneratedProjects(root) {
+  const [executable, ...prefix] = pnpmCommand()
   const dir = await mkdtemp(join(tmpdir(), 'builder-release-'))
   try {
     for (const feature of Object.keys(requiredSpecs)) {

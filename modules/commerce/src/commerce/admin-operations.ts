@@ -114,6 +114,7 @@ const overviewSchema = strictObject({
 })
 const funnelSchema = strictObject({
   days: optional(int({ min: 7, max: 30 })),
+  localOnly: optional(bool()),
   utm_source: optional(str({ max: 120 })),
   utm_medium: optional(str({ max: 120 })),
   utm_campaign: optional(str({ max: 160 })),
@@ -338,7 +339,7 @@ export const commerceAdminOperations: readonly ErasedAdminOperationSpec[] = [
     risk: 'low',
     capability: 'admin.analytics.read',
     summary: 'Get 7-dimension full-funnel attribution',
-    description: 'Read 5-step A7s-to-Commerce conversion funnel with 7 attribution drilldown filters and full facet dropdowns.',
+    description: 'Read the 5-step conversion funnel with 7 attribution filters and facets. Set localOnly to omit visitors when using analytics.report.get separately.',
     http: { method: 'GET', path: '/api/admin/funnel' },
     inputSchema: funnelSchema.jsonSchema,
     parseInput: funnelSchema.parse,

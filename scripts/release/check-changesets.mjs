@@ -5,7 +5,7 @@ import { parseArgs } from 'node:util'
 import { loadChangesets } from './changeset.mjs'
 import { assertBalancedFences, extractReleaseNotes, getLatestChangelogVersion } from './changelog.mjs'
 import { verifyVersionTargets } from './versions.mjs'
-import { checkGeneratedProjects } from './check-generated.mjs'
+import { checkFirstScreen, checkGeneratedProjects } from './check-generated.mjs'
 
 const DEFAULT_ROOT = fileURLToPath(new URL('../../', import.meta.url))
 
@@ -71,8 +71,9 @@ async function main() {
   const root = resolve(values.root ?? DEFAULT_ROOT)
   const summary = await checkReleaseState(root)
   await checkGeneratedProjects(root)
+  checkFirstScreen(root)
   process.stdout.write(
-    `Release check passed: ${summary.tag} (${summary.versionFiles.length} version files synced, ${summary.changesetCount} pending changeset(s), CHANGELOG.md and generated projects verified).\n`,
+    `Release check passed: ${summary.tag} (${summary.versionFiles.length} version files synced, ${summary.changesetCount} pending changeset(s), CHANGELOG.md, generated projects and homepage verified).\n`,
   )
 }
 

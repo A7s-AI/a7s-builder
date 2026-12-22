@@ -57,30 +57,61 @@ test('a shallow plan fetches just the verified release, preserves refs and leave
   assert.deepEqual(untrusted.needsAgentMerge, ['custom.ts', 'shared.ts'])
   assert.match(untrusted.notes[0], /v1\.1\.4.*git clone/)
   assert.equal(requests.length, 0)
-  git(shallow, 'remote', 'set-url', 'origin', upstream)
-  offline = true
-  assert.match((await plan(shallow)).notes[0], /v1\.1\.4.*git clone/)
-  assert.equal(requests.length, 1)
-  offline = false
-  requests.length = 0
-  const refs = git(shallow, 'show-ref')
-  const fetchHead = join(shallow, '.git/FETCH_HEAD')
-  writeFileSync(fetchHead, 'preserve')
-  const actual = await plan(shallow)
-  assert.deepEqual(actual, expected)
-  assert.equal(requests.length, 2)
-  assert.ok(requests[0].includes('refs/tags/v1.1.4'))
-  assert.deepEqual(requests[1].slice(-2), [upstream, source])
-  for (const flag of ['--no-tags', '--depth=1', '--no-recurse-submodules', '--no-write-fetch-head']) {
-    assert.ok(requests[1].includes(flag), flag)
+  const updates = readFileSync(new URL('../template/src/admin/updates.ts', import.meta.url), 'utf8')
+  const adminOrigin = updates.split('export const CROSS_PLATFORM_PLAN_COMMAND =')[1].match(/https:\/\/[\w./-]+/)[0]
+  assert.equal(adminOrigin, 'https://github.com/A7s-AI/a7s-builder')
+  for (const origin of [
+    adminOrigin + '-fork', upstream + '/extra', adminOrigin + '?ref=main', adminOrigin + ' ',
+    adminOrigin + '//', adminOrigin.replace('https:', 'http:'), adminOrigin.replace('github.com', 'github.com.example.org'),
+  ]) {
+    git(shallow, 'remote', 'set-url', 'origin', origin)
+    assert.deepEqual(await plan(shallow), untrusted)
+    assert.equal(requests.length, 0, origin)
   }
-  assert.equal(git(shallow, 'show-ref'), refs)
-  assert.equal(readFileSync(fetchHead, 'utf8'), 'preserve')
-  assert.equal(readFileSync(join(target, 'custom.ts'), 'utf8'), 'preserve')
-  assert.equal(readFileSync(join(target, 'shared.ts'), 'utf8'), '1.1.4')
-  await plan(shallow)
-  assert.equal(requests.length, 2, 'no network when the object is already local')
+  git(shallow, 'remote', 'set-url', 'origin', 'https://example.org/fork')
+  git(shallow, 'config', `url.${adminOrigin}.insteadOf`, 'https://example.org/fork')
+  assert.deepEqual(await plan(shallow), untrusted)
+  assert.equal(requests.length, 0, 'a rewritten fork is not an official clone')
+  git(shallow, 'config', '--unset', `url.${adminOrigin}.insteadOf`)
+  git(shallow, 'remote', 'set-url', 'origin', adminOrigin)
+  git(shallow, 'config', 'url.https://example.org/.insteadOf', upstream)
+  assert.deepEqual(await plan(shallow), untrusted)
+  assert.equal(requests.length, 0, 'the fixed fetch destination must not be rewritten')
+  git(shallow, 'config', '--unset', 'url.https://example.org/.insteadOf')
+  for (const origin of [adminOrigin, upstream, upstream + '/', adminOrigin + '/']) {
+    const variant = mkdtempSync(join(root, 'variant-'))
+    cpSync(shallow, variant, { recursive: true })
+    offline = true
+    git(variant, 'remote', 'set-url', 'origin', origin)
+    const fallback = await plan(variant)
+    assert.match(fallback.notes[0], /v1\.1\.4.*git clone/)
+    assert.deepEqual(fallback.needsAgentMerge, untrusted.needsAgentMerge)
+    assert.equal(requests.length, 1, origin)
+    assert.ok(requests.pop().includes(upstream))
+
+    offline = false
+    const refs = git(variant, 'show-ref')
+    const config = readFileSync(join(variant, '.git/config'))
+    const fetchHead = join(variant, '.git/FETCH_HEAD')
+    writeFileSync(fetchHead, 'preserve')
+    const actual = await plan(variant)
+    assert.deepEqual(actual, expected)
+    assert.equal(requests.length, 2)
+    assert.ok(requests[0].includes('refs/tags/v1.1.4'))
+    assert.deepEqual(requests[1].slice(-2), [upstream, source])
+    for (const flag of ['--no-tags', '--depth=1', '--no-recurse-submodules', '--no-write-fetch-head']) {
+      assert.ok(requests[1].includes(flag), flag)
+    }
+    assert.equal(git(variant, 'show-ref'), refs)
+    assert.deepEqual(readFileSync(join(variant, '.git/config')), config)
+    assert.equal(readFileSync(fetchHead, 'utf8'), 'preserve')
+    assert.equal(readFileSync(join(target, 'custom.ts'), 'utf8'), 'preserve')
+    assert.equal(readFileSync(join(target, 'shared.ts'), 'utf8'), '1.1.4')
+    await plan(variant)
+    assert.equal(requests.length, 2, 'no network when the object is already local')
+    requests.length = 0
+  }
   writeFileSync(marker, JSON.stringify({ generator: 'a7s-builder', version: '1.1.5', source: head }))
   assert.deepEqual((await plan(shallow)).needsAgentMerge, ['custom.ts', 'shared.ts'])
-  assert.equal(requests.length, 2, 'no network for an unpublished version')
+  assert.equal(requests.length, 0, 'no network for an unpublished version')
 })

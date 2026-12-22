@@ -10,7 +10,7 @@ import {
   Users,
   X,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { AdminApiError, adminFetch, formatMoney, hasAdminCapability, navigateInternalHref } from '../../admin/ui/api'
 import { useAdminSession } from '../../admin/ui/context'
 import { useAdminLocale } from '../../admin/ui/i18n'
@@ -99,7 +99,7 @@ function buildFunnelStepView(
   key: string,
   count: number | null,
   values: Record<string, number | null>,
-  hasActiveFilters: boolean,
+  visitorState: 'filtered' | 'pending' | 'setup' | 'unavailable' | 'ready',
   zh: boolean,
 ): FunnelStepView {
   if (key === 'visitors') {
@@ -109,13 +109,13 @@ function buildFunnelStepView(
         caption: zh ? '漏斗入口' : 'Funnel Entry',
         ratioText: null,
         barPct: null,
-        note: hasActiveFilters
-          ? zh
-            ? '按归因筛选时匿名访客不拆分统计'
-            : 'Anonymous visitors are not segmented under attribution filters'
-          : zh
-            ? '未接入 A7s 访客报表（配置 A7S_SITE_ID 后开启）'
-            : 'A7s visitor report not connected',
+        note: visitorState === 'filtered'
+          ? (zh ? '按归因筛选时匿名访客不拆分统计' : 'Anonymous visitors are not segmented under attribution filters')
+          : visitorState === 'setup'
+            ? (zh ? '未接入 A7s 访客报表（配置 A7S_SITE_ID 后开启）' : 'A7s visitor report not connected')
+            : visitorState === 'unavailable'
+              ? (zh ? '访客数据暂时不可用' : 'Visitor data is temporarily unavailable')
+              : undefined,
       }
     }
     return { key, caption: zh ? '漏斗入口基准' : 'Funnel entry baseline', ratioText: '100%', barPct: 100 }
@@ -182,24 +182,33 @@ function buildFunnelStepView(
   }
 }
 
-async function fetchOverview(days: number) {
+async function fetchLocalMetrics<T>(path: string, query: Record<string, number | string>) {
   try {
-    return await adminFetch<OverviewResponse>('/api/admin/overview', { query: { days, localOnly: true } })
+    return await adminFetch<T>(path, { query: { ...query, localOnly: true } })
   } catch (error) {
     // During a rolling upgrade only an older Worker rejecting this field needs the original request.
     if (error instanceof AdminApiError && error.status === 400 && error.code === 'unknown_field' &&
         error.details?.field === 'localOnly') {
-      return adminFetch<OverviewResponse>('/api/admin/overview', { query: { days } })
+      return adminFetch<T>(path, { query })
     }
     throw error
   }
 }
 
-function TrafficCard({ days }: { days: 7 | 14 | 30 }) {
+function TrafficCard({ report }: { report: ReturnType<typeof useAdminReport> }) {
   const { locale, t } = useAdminLocale()
   const zh = locale === 'zh'
-  const report = useAdminReport(days)
   const data = report.isError ? undefined : report.data
+  const retryFocused = useRef(false)
+
+  // Follow a focused retry to its replacement, unless the user has tabbed away.
+  function focusResult(link: HTMLAnchorElement | null) {
+    if (link && retryFocused.current) {
+      retryFocused.current = false
+      link.focus({ preventScroll: true })
+    }
+  }
+
   const title = (
     <CardHeader className="flex flex-row items-center justify-between pb-2">
       <CardTitle className="text-xs font-medium text-muted-foreground">{t('overview.a7sTraffic')}</CardTitle>
@@ -211,7 +220,7 @@ function TrafficCard({ days }: { days: 7 | 14 | 30 }) {
   const cardClass = 'h-full transition-colors group-hover:bg-accent/25 group-hover:ring-primary-ink/25'
   if (data?.status === 'setup') {
     return (
-      <Link to="/admin/settings" search={{ group: 'analytics' }} className={linkClass}>
+      <Link ref={focusResult} to="/admin/settings" search={{ group: 'analytics' }} className={linkClass}>
         <Card className={cardClass}>
           {title}
           <CardContent>
@@ -230,12 +239,25 @@ function TrafficCard({ days }: { days: 7 | 14 | 30 }) {
       <Card aria-busy={report.isFetching}>
         {title}
         <CardContent>
-          {report.isFetching ? (
+          {report.isPending && !report.errorUpdatedAt ? (
             <Skeleton className="h-8" />
           ) : (
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              <span role="status">{zh ? '暂时无法获取 A7s 统计数据' : 'A7s Analytics is unavailable'}</span>
-              <Button type="button" variant="outline" size="sm" onClick={() => void report.refetch()}>
+              <span role="status">
+                {report.isFetching ? t('common.updating') : zh ? '暂时无法获取 A7s 统计数据' : 'A7s Analytics is unavailable'}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="aria-disabled:cursor-wait aria-disabled:opacity-60"
+                aria-disabled={report.isFetching}
+                onFocus={() => { retryFocused.current = true }}
+                onBlur={() => { retryFocused.current = false }}
+                onClick={() => {
+                  if (!report.isFetching) void report.refetch({ cancelRefetch: false })
+                }}
+              >
                 {t('common.retry')}
               </Button>
             </div>
@@ -247,7 +269,7 @@ function TrafficCard({ days }: { days: 7 | 14 | 30 }) {
 
   const current = data.current
   return (
-    <Link to="/admin/analytics" className={linkClass}>
+    <Link ref={focusResult} to="/admin/analytics" className={linkClass}>
       <Card className={cardClass}>
         {title}
         <CardContent>
@@ -281,16 +303,14 @@ function AdminOverviewPage() {
 
   const overviewQuery = useQuery({
     queryKey: ['admin-overview', session.principal.actorId, session.environment, days],
-    queryFn: () => fetchOverview(days),
+    queryFn: () => fetchLocalMetrics<OverviewResponse>('/api/admin/overview', { days }),
   })
 
+  const report = useAdminReport(days)
   const funnelQuery = useQuery({
-    queryKey: ['admin-funnel', days, groupBy, funnelFilters, session.principal.actorId],
+    queryKey: ['admin-funnel', session.principal.actorId, session.environment, days, groupBy, funnelFilters],
     enabled: Boolean(session.canPersist && session.environment),
-    queryFn: () =>
-      adminFetch<FunnelResponse>('/api/admin/funnel', {
-        query: { days, groupBy, ...funnelFilters },
-      }),
+    queryFn: () => fetchLocalMetrics<FunnelResponse>('/api/admin/funnel', { days, groupBy, ...funnelFilters }),
   })
 
   const data = overviewQuery.data
@@ -298,11 +318,20 @@ function AdminOverviewPage() {
   const primaryRev = revenues[0]
   const extraRevs = revenues.slice(1)
 
-  const steps = funnelQuery.data?.steps ?? []
+  const activeFilterEntries = Object.entries(funnelFilters)
+  const traffic = report.isError ? undefined : report.data
+  const visitorState = activeFilterEntries.length > 0 ? 'filtered'
+    : traffic?.status === 'ok' && traffic.current ? 'ready'
+    : traffic?.status === 'setup' ? 'setup'
+    : report.isFetching ? 'pending' : 'unavailable'
+  // Use the same report as the traffic card, even when an older Worker returns an embedded count.
+  const visitors = visitorState === 'ready' ? traffic?.current?.visitors ?? null : null
+  const steps = (funnelQuery.data?.steps ?? []).map(step =>
+    step.key === 'visitors' ? { ...step, count: visitors } : step,
+  )
   const stepValues: Record<string, number | null> = {}
   for (const s of steps) stepValues[s.key] = s.count
   const activeDimLabel = FUNNEL_DIMS.find(d => d.key === groupBy)?.[locale] ?? groupBy
-  const activeFilterEntries = Object.entries(funnelFilters)
   const pickerOptions = funnelQuery.data?.facets[filterDimPicker] ?? []
 
   function stepHref(key: string): string | null {
@@ -514,7 +543,7 @@ function AdminOverviewPage() {
             </Link>
           </>
         )}
-        {hasAdminCapability(session, 'admin.analytics.read') ? <TrafficCard days={days} /> : null}
+        {hasAdminCapability(session, 'admin.analytics.read') ? <TrafficCard report={report} /> : null}
       </div>
 
       {/* Full-Width Responsive Pointer-Events + Keyboard Accessible Daily Trend Chart */}
@@ -676,8 +705,11 @@ function AdminOverviewPage() {
 
             {/* Stepped Funnel Cards — bar width and caption ratio share one exact basis */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+              {funnelQuery.isPending ? ['visitors', 'signups', 'active', 'checkouts', 'paid'].map(key => (
+                <Skeleton key={key} className="h-32" />
+              )) : null}
               {steps.map((step, idx) => {
-                const view = buildFunnelStepView(step.key, step.count, stepValues, activeFilterEntries.length > 0, zh)
+                const view = buildFunnelStepView(step.key, step.count, stepValues, visitorState, zh)
                 const href = stepHref(step.key)
                 return (
                   <button
@@ -702,7 +734,9 @@ function AdminOverviewPage() {
                       ) : null}
                     </div>
                     <div className="mt-2 font-display text-2xl font-semibold tabular-nums text-foreground">
-                      {step.count === null ? '—' : step.count.toLocaleString()}
+                      {step.key === 'visitors' && visitorState === 'pending'
+                        ? <Skeleton className="h-8 w-20" role="status" aria-label={t('common.updating')} />
+                        : step.count === null ? '—' : step.count.toLocaleString()}
                     </div>
                     <div className="mt-3 space-y-1.5">
                       <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted/80">
@@ -752,7 +786,16 @@ function AdminOverviewPage() {
                 <span className="text-[11px] text-muted-foreground">{t('overview.clickRowDrill')}</span>
               </div>
 
-              {(funnelQuery.data?.breakdown?.length ?? 0) > 0 ? (
+              {funnelQuery.isPending ? (
+                <Skeleton className="h-20" role="status" aria-label={t('common.updating')} />
+              ) : funnelQuery.isError ? (
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <span role="alert">{zh ? '漏斗数据加载失败' : 'Failed to load funnel data'}</span>
+                  <Button type="button" variant="outline" size="sm" onClick={() => void funnelQuery.refetch()}>
+                    {t('common.retry')}
+                  </Button>
+                </div>
+              ) : (funnelQuery.data.breakdown?.length ?? 0) > 0 ? (
                 <div className="relative">
                   <div className="overflow-x-auto rounded-[var(--radius-card)] ring-1 ring-foreground/8">
                     <table className="w-full min-w-[660px] text-left text-xs">

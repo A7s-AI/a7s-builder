@@ -26,13 +26,13 @@ pnpm upgrade:starter --target /path/to/this-project --plan
 
 Review the emitted file categories and metadata carefully:
 - **`autoUpgrade`**: Unmodified stock base files and pure new files safe to write without touching user customizations.
-- **`newFiles`** and **`migrationsToApply`**: Files that do not yet exist in your project (pure additions, never overwrites). `migrationsToApply` lists new SQL migrations (for example `0009..0011`) that must be applied in ascending filename order together with matching `src/commerce/*` runtime in one release window — never editing historical migrations `0001..0008`.
+- **`newFiles`** and **`migrationsToApply`**: Files that do not yet exist in your project (pure additions, never overwrites). For example, a project through `0008` needs `0009..0012`. Apply the SQL migrations listed in `migrationsToApply` in ascending filename order together with the matching `src/commerce/*` runtime in one release window. Never edit the released migrations `0001..0012`.
 - **Binary assets (`.woff2` fonts, images)**: apply by direct byte-for-byte shell copy (`cp`) or Node `copyFileSync` from the upstream checkout (and copy their license files); never use text editors or text merge on binary files. List `src/assets/fonts/` and its styles together so font URLs never outrun binaries.
 - **`userOwned`**: Project-owned files (`src/routes/index.tsx`, `site.config.json`, bespoke styles/routes) that must never be overwritten.
 - **`needsAgentMerge`**: Shared base files you previously customized that differ from the new template — merge these deliberately rather than overwriting.
 
 Also verify `conflicts` is empty.
-Apply `starterMetaPatch` (`starter.json` and `src/starter-meta.ts` target `version`) only after all file copies, merges, and migrations complete. Pass optional `--to <version>` to plan against a specific target version. If Commerce is installed, never mix older Commerce runtime code with newer numbered migrations (`commerce/migrations/0001..0011`); upgrade the full matched Commerce release set together.
+Apply `starterMetaPatch` (`starter.json` and `src/starter-meta.ts` target `version`) only after all file copies, merges, and migrations complete. Pass optional `--to <version>` to plan against a specific target version. If Commerce is installed, never mix older Commerce runtime code with newer numbered migrations (`commerce/migrations/0001..0012`); upgrade the full matched Commerce release set together.
 
 ## 3. Apply `UPGRADING.md` Entries in Version Order
 

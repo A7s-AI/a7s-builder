@@ -1,5 +1,5 @@
 import { ArrowRight, Check, Film, Image as ImageIcon, Package, Play } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { installed } from '../features'
 import type { Locale } from '../i18n'
 import { cn } from '../lib/cn'
@@ -89,6 +89,7 @@ export function HeroBlock({
   const tabbed = previews.length > 1
   const [stageTab, setStageTab] = useState<'poster' | 'film' | 'kit'>('poster')
   const singleFilm = !tabbed && previews[0]?.id === 'film'
+  const focusFilmOnMount = useRef(false)
   const panel = tabbed ? {
     role: 'tabpanel',
     id: 'hero-stage-panel',
@@ -219,18 +220,14 @@ export function HeroBlock({
                   className="size-full object-cover"
                 />
               )}
-              {singleFilm && stageTab === 'poster' && (
-                <button
-                  type="button"
-                  onClick={() => setStageTab('film')}
-                  className="absolute inset-0 m-auto inline-flex h-12 w-fit items-center gap-2 rounded-[var(--radius-button)] bg-primary px-5 text-sm font-medium text-primary-foreground shadow-lg"
-                >
-                  <Play aria-hidden="true" className="size-4" />{stage.film}
-                </button>
-              )}
-
               {stageTab === 'film' && (
                 <video
+                  ref={video => {
+                    if (video && focusFilmOnMount.current) {
+                      focusFilmOnMount.current = false
+                      video.focus()
+                    }
+                  }}
                   src="/sample/launch-film.mp4"
                   poster={singleFilm ? undefined : '/sample/poster.jpg'}
                   autoPlay={singleFilm}
@@ -238,7 +235,7 @@ export function HeroBlock({
                   controls
                   playsInline
                   preload="none"
-                  className="size-full bg-black object-contain"
+                  className="size-full bg-black object-contain focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white"
                 >
                   <track kind="captions" src="/sample/captions.vtt" srcLang="en" label={locale === 'zh' ? '字幕' : 'Captions'} />
                 </video>
@@ -272,6 +269,19 @@ export function HeroBlock({
                 </div>
               )}
             </div>
+            {singleFilm && stageTab === 'poster' && (
+              <button
+                type="button"
+                onClick={event => {
+                  // Keyboard and assistive clicks have no pointer click count.
+                  focusFilmOnMount.current = event.detail === 0
+                  setStageTab('film')
+                }}
+                className="flex min-h-[48px] w-full items-center justify-center gap-2 bg-primary px-5 text-sm font-medium text-primary-foreground focus-visible:-outline-offset-4 focus-visible:outline-current"
+              >
+                <Play aria-hidden="true" className="size-4" />{stage.film}
+              </button>
+            )}
           </div>
         </div>
       </div>

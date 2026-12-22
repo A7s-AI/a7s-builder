@@ -44,7 +44,7 @@ Released 2026-12-22
   - `src/studio/nextStepsCopy.ts`
   - `src/i18n/`
 - **Manual handoff**:
-  - For Marketing, run `pnpm create:starter --target <project> --add marketing --plan` to review missing samples. Merge `src/blocks/hero.tsx` and `src/server.ts` together and supply the JPEG and matching 640, 960 and 1280 pixel WebP posters in `public/sample/`. Check your own share image URL.
+  - For Marketing, review `pnpm upgrade:starter --target <project> --plan` first. Merge `src/blocks/hero.tsx` and `src/server.ts` together. If you already added Marketing, inspect the hero image’s `currentSrc` on `/landing` at mobile and desktop sizes. A sample WebP can take precedence over your custom JPEG. To restore your JPEG, set `src="/sample/poster.jpg"` and remove `srcSet` and `sizes`. For responsive artwork, export your own 640, 960 and 1280 pixel WebPs locally to a separate folder, verify them, then point `src` and `srcSet` only at your own files. Keep existing assets and check your share image URL.
   - Run `pnpm test` in the upgraded project. For Commerce, run `pnpm run test:e2e:commerce:mock` separately.
   - This patch adds no production migrations or secrets. Keep all previously applied SQL files unchanged.
 

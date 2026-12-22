@@ -217,7 +217,7 @@ function AdminTicketsPage() {
 
   const statusMutation = useMutation({
     mutationFn: (payload: { status: TicketSummary['status']; priority?: TicketSummary['priority'] }) =>
-      adminFetch(`/api/admin/tickets/${encodeURIComponent(selectedTicketId!)}/status`, {
+      adminFetch(`/api/admin/tickets/${encodeURIComponent(selectedTicketId!)}`, {
         method: 'PATCH',
         body: payload,
       }),

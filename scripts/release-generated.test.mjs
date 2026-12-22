@@ -49,3 +49,28 @@ test('release checks require the relevant browser specs to run in the default su
     account, checkout, google, suite('e2e-commerce/specs/checkout-pack.spec.ts'),
   ]), /e2e-commerce/)
 })
+
+test('release:check propagates a first-screen failure after both generated projects pass', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'builder release-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const pnpm = join(dir, 'pnpm.cjs')
+  await writeFile(pnpm, `
+    const fs = require('node:fs')
+    const args = process.argv.slice(2).join(' ')
+    if (args === 'install --frozen-lockfile') process.exit(0)
+    if (args === 'test') {
+      const suites = ['account-ui.spec.ts', 'checkout-return.spec.ts', 'google-one-tap.spec.ts', 'marketing/navigation.spec.ts']
+        .map(file => ({ file, specs: [{ tests: [{ results: [{ status: 'passed' }] }] }] }))
+      fs.writeFileSync(process.env.PLAYWRIGHT_JSON_OUTPUT_FILE, JSON.stringify({ suites }))
+    } else if (args === 'run test:first-screen' && fs.existsSync('check-first-screen.mjs')) {
+      console.error('Simulated homepage mismatch')
+      process.exit(7)
+    } else process.exit(2)
+  `)
+  const result = spawnSync(process.execPath, ['scripts/release/check-changesets.mjs'], {
+    encoding: 'utf8', env: { ...process.env, npm_execpath: pnpm },
+  })
+  assert.equal(result.status, 1, result.stdout + result.stderr)
+  assert.match(result.stderr, /Simulated homepage mismatch/)
+  assert.doesNotMatch(result.stdout, /Release check passed/)
+})
