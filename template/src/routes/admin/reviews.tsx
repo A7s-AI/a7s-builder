@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { adminFetch, formatMoney, hasAdminCapability } from '../../admin/ui/api'
+import { adminFetch, formatAdminError, formatMoney, hasAdminCapability } from '../../admin/ui/api'
 import { useAdminSession } from '../../admin/ui/context'
 import { formatEpochPrecise } from '../../admin/ui/format'
 import { useAdminLocale } from '../../admin/ui/i18n'
@@ -426,7 +426,7 @@ function AdminReviewsPage() {
         refreshSession(),
       ])
     },
-    onError: err => toast.error(err.message),
+    onError: err => toast.error(formatAdminError(err)),
   })
 
   const disputeNoteMutation = useMutation({
@@ -448,7 +448,7 @@ function AdminReviewsPage() {
         queryClient.invalidateQueries({ queryKey: ['admin-reviews'] }),
       ])
     },
-    onError: err => toast.error(err.message),
+    onError: err => toast.error(formatAdminError(err)),
   })
 
   const counts: DisputeCounts =

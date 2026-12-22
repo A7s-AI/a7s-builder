@@ -4,7 +4,7 @@ import { Check, LayoutGrid, List, Minus, Pencil, Plus, Search, ShieldAlert, Tras
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { matchPermission } from '../../admin/control-plane/ceiling'
-import { adminFetch, hasAdminCapability } from '../../admin/ui/api'
+import { adminFetch, formatAdminError, hasAdminCapability } from '../../admin/ui/api'
 import { useAdminSession } from '../../admin/ui/context'
 import { useAdminLocale } from '../../admin/ui/i18n'
 import { permResourceLabel, permTitle } from '../../admin/ui/perm-zh'
@@ -142,7 +142,7 @@ function AdminPermissionsPage() {
       setIsSensitive(false)
       await queryClient.invalidateQueries({ queryKey: ['admin-rbac-permissions'] })
     },
-    onError: err => toast.error(err.message),
+    onError: err => toast.error(formatAdminError(err)),
   })
 
   const updateMutation = useMutation({
@@ -156,7 +156,7 @@ function AdminPermissionsPage() {
       setEditTarget(null)
       await queryClient.invalidateQueries({ queryKey: ['admin-rbac-permissions'] })
     },
-    onError: err => toast.error(err.message),
+    onError: err => toast.error(formatAdminError(err)),
   })
 
   const deleteMutation = useMutation({
@@ -166,7 +166,7 @@ function AdminPermissionsPage() {
       toast.success(zh ? '自定义权限已删除' : 'Permission deleted')
       await queryClient.invalidateQueries({ queryKey: ['admin-rbac-permissions'] })
     },
-    onError: err => toast.error(err.message),
+    onError: err => toast.error(formatAdminError(err)),
   })
 
   async function handleDelete(perm: PermissionItem) {

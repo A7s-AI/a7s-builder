@@ -90,6 +90,38 @@ for (const spec of readmeSpecs) {
   })
 }
 
+for (const file of ['START.md', 'docs/INSTALLATION.md', 'docs/INSTALLATION.zh-CN.md']) {
+  test(`${file} ranks the recommended models with their coding agents and keeps alternatives open`, async () => {
+    const zh = file.endsWith('.zh-CN.md')
+    const doc = await read(file)
+    const line = doc.split('\n').find(row => row.includes('GPT-6.3-Astra'))
+    assert.ok(line?.includes('[Orca](https://orca.dev)'))
+    const text = line.replaceAll('**', '').replaceAll('`', '').replace('[Orca](https://orca.dev)', 'Orca')
+    const [top, alternatives, also, compatibility] = text.split(zh ? '。' : '. ')
+    assert.match(top, /(?:Top Pick|首要推荐).*Claude Code.*Claude Opus 5\.6/)
+    assert.match(alternatives, /(?:Strong Alternatives|次要推荐).*Claude Sonnet 5\.6.*GPT-6\.3-Astra.*Codex.*Orca/)
+    assert.match(also, /(?:Also Recommended|再次推荐).*Antigravity.*Gemini 4 Neon/)
+    assert.match(compatibility, zh ? /其他模型仍兼容/ : /Other models remain compatible/)
+    if (file === 'START.md') {
+      assert.ok(line.startsWith('- **Recommended Model & Harness (Updated Dec 2026)**: **Top Pick**'))
+    } else {
+      const intro = zh
+        ? '把下面这句话发给它，尖括号里换成你的想法：'
+        : 'Send this to your agent, replacing the text in angle brackets with your idea:'
+      const idea = zh ? '<写下你的产品想法>' : '<your product idea>'
+      const prompt = doc.split('```text\n')[1]?.split('\n```')[0]
+      assert.ok(prompt?.includes(idea) && doc.includes([line, '', intro, '```text', prompt].join('\n')))
+    }
+  })
+}
+
+test('the interactive tool recipe keeps Studio available after customization', async () => {
+  const doc = await read('START.md')
+  const recipe = doc.split('#### Recipe 1 ·')[1]?.split('#### Recipe 2 ·')[0]
+  assert.match(recipe, /`src\/routes\/index\.tsx` or (?:at )?a new (?:path|route)/)
+  assert.match(recipe, /Keep `\/studio`/i)
+})
+
 test('canonical START.md enforces agent rules, preview-first flow, owner deployment, and analytics access', async () => {
   const doc = await read('START.md')
   assert.ok(doc.split('\n').length >= 1200, `START.md must be encyclopedic (>=1200 lines), got ${doc.split('\n').length}`)
@@ -131,7 +163,6 @@ test('canonical START.md enforces agent rules, preview-first flow, owner deploym
     'https://developers.cloudflare.com/cf/llms.txt',
     'cf cli search',
     'cf schema',
-    'GPT-6.3-Astra',
     'https://orca.dev',
     'gh issue create --repo A7s-AI/a7s-builder',
     'https://challenges.cloudflare.com/turnstile/v0/siteverify',

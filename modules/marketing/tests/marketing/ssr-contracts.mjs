@@ -110,7 +110,29 @@ test('built SSR HTML emits at most one canonical per page, returns true 404 + no
   const server = await startPreview(projectRoot, await previewPort())
   t.after(server.close)
   const baseUrl = server.url
+  const baseOrigin = new URL(baseUrl).origin
   const request = url => fetch(url, { signal: AbortSignal.timeout(15_000), redirect: 'error' })
+
+  // Allow custom homepages at `/` to redirect to another same-origin page (e.g. /landing, /studio, or a custom path).
+  async function requestHome() {
+    let current = new URL('/', baseUrl)
+    const visited = new Set([current.href])
+    for (let hop = 0; hop <= 5; hop++) {
+      const res = await fetch(current.href, { signal: AbortSignal.timeout(15_000), redirect: 'manual' })
+      if (res.status >= 300 && res.status < 400) {
+        const location = res.headers.get('location')
+        assert.ok(location, `Redirect from ${current.pathname} is missing Location header`)
+        const next = new URL(location, current)
+        assert.equal(next.origin, baseOrigin, `/ redirected outside this site to ${next.href}`)
+        assert.ok(!visited.has(next.href), `/ redirect loop detected at ${next.href}`)
+        visited.add(next.href)
+        current = next
+        continue
+      }
+      return { res, finalPath: current.pathname }
+    }
+    assert.fail('/ exceeded maximum same-origin redirects')
+  }
 
   const blogDir = join(projectRoot, 'src/marketing/content/blog')
   const blog = blogRoutes(blogDir)
@@ -129,15 +151,18 @@ test('built SSR HTML emits at most one canonical per page, returns true 404 + no
   ]
 
   for (const path of routes) {
-    const res = await request(`${baseUrl}${path}`)
-    assert.equal(res.status, 200, `Expected HTTP 200 for ${path}`)
+    const { res, finalPath } = path === '/' ? await requestHome() : { res: await request(`${baseUrl}${path}`), finalPath: path }
+    assert.equal(res.status, 200, `Expected HTTP 200 for ${path}${finalPath !== path ? ` (redirected to ${finalPath})` : ''}`)
     const html = await res.text()
     const canonicals = [...html.matchAll(/<link[^>]+rel="canonical"[^>]*>/gi)].map(match => match[0])
-    if (configuredOrigin) {
-      assert.equal(canonicals.length, 1, `${path} expected 1 canonical, got ${canonicals.length}`)
-      assert.equal(canonicalHref(canonicals[0]), configuredOrigin + path, `${path} canonical mismatch: ${canonicals[0]}`)
+    if (configuredOrigin && (path !== '/' || finalPath === '/' || routes.includes(finalPath))) {
+      assert.equal(canonicals.length, 1, `${finalPath} expected 1 canonical, got ${canonicals.length}`)
+      assert.equal(canonicalHref(canonicals[0]), configuredOrigin + finalPath, `${finalPath} canonical mismatch: ${canonicals[0]}`)
     } else {
-      assert.ok(canonicals.length <= 1, `${path} must never emit duplicate canonicals`)
+      assert.ok(canonicals.length <= 1, `${finalPath} must never emit duplicate canonicals`)
+      if (configuredOrigin && canonicals.length === 1) {
+        assert.equal(canonicalHref(canonicals[0]), configuredOrigin + finalPath, `${finalPath} canonical mismatch: ${canonicals[0]}`)
+      }
     }
   }
 

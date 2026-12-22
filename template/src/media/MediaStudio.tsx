@@ -12,6 +12,8 @@ const base = '/api/media'
 const busyStates = ['reserving', 'queued', 'processing', 'settling', 'releasing']
 const finalStates = ['succeeded', 'failed', 'canceled']
 const balanceChanged = 'starter:media-balance-changed'
+const HISTORY_REFRESH_TIMEOUT_MS = 20_000
+const TEAM_REVIEW_TIMEOUT_MS = 10_000
 
 const TOP_UP_COPY: Record<string, { title: string; body: string; topUp: string; pricing: string; login: string }> = {
   en: { title: 'Not enough credits', body: 'Top up your balance to start this generation.', topUp: 'Top up credits', pricing: 'View plans', login: 'Sign in to continue' },
@@ -33,16 +35,23 @@ function canCancel(task: MediaView) {
       (task.status === 'needs_review' && task.creditState === 'held'))
 }
 
+function sameTeamReview(card: MediaView, task?: MediaView) {
+  return task?.teamReview === true && canCancel(task) && task.taskId === card.taskId &&
+    task.taskKey === card.taskKey && task.kind === card.kind && task.units === card.units
+}
+
+function teamMessage(locale: Locale, units: number, message: 'held' | 'confirm') {
+  const team = teamReviewWords[locale]
+  return team.amount(units) + (locale === 'zh' || locale === 'ja' ? '' : ' ') + team[message]
+}
+
 function recoveryMessage(task: MediaView, locale: Locale, owner: boolean) {
   const words = recoveryWords[locale]
   const { issue, status } = task
   const spent = task.creditState === 'spent' || issue === 'spent_deliverable_missing'
   if (!owner && task.teamReview) {
     if (spent) return words.spent
-    if (canCancel(task)) {
-      const team = teamReviewWords[locale]
-      return team.amount(task.units) + ' ' + team.held
-    }
+    if (canCancel(task)) return teamMessage(locale, task.units, 'held')
     return task.creditState === 'released' && (status === 'canceled' || status === 'failed') ? words.returned : words.check
   }
   let reason = ''
@@ -72,6 +81,20 @@ async function read<T>(response: Response) {
   return response.json() as Promise<T>
 }
 
+async function readTeamReview(task: MediaView, scope: string, controller: AbortController) {
+  const { signal } = controller
+  // Bound the entire read, including the body, even if the transport ignores abort.
+  const stopped = new Promise<null>(resolve => signal.addEventListener('abort', () => resolve(null), { once: true }))
+  const timer = window.setTimeout(() => controller.abort(), TEAM_REVIEW_TIMEOUT_MS)
+  try {
+    const detail = await Promise.race([stopped, fetch(base + '/tasks/' + task.taskId, {
+      signal, headers: { 'X-Media-Scope': scope },
+    }).then(read<MediaView>)])
+    return signal.aborted ? null : detail
+  } catch { return null }
+  finally { window.clearTimeout(timer) }
+}
+
 export function MediaStudio({ config, kind, locale, analytics }: {
   config: MediaConfig; kind: MediaKind; locale: Locale; analytics?: string
 }) {
@@ -93,19 +116,26 @@ export function MediaStudio({ config, kind, locale, analytics }: {
   const [drafts, setDrafts] = useState<RetryDraft[]>([])
   const [usage, setUsage] = useState<Usage | null>(null)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<'runError' | 'unknown' | 'ownerCode' | 'ownerCodeUsed' | 'ownerPending' | null>(null)
+  const [error, setError] = useState<'runError' | 'unknown' | 'ownerCode' | 'ownerCodeUsed' | 'ownerPending' | 'reviewChanged' | null>(null)
   const [errorStatus, setErrorStatus] = useState<number | null>(null)
   const [copied, setCopied] = useState(false)
   const [ownerCode, setOwnerCode] = useState('')
   const [approved, setApproved] = useState(false)
   const pending = useRef<{ key: string; fingerprint: string; retryOf?: string } | null>(null)
   const generation = useRef(0)
+  const activeRefresh = useRef<{ controller: AbortController; promise: Promise<void> } | null>(null)
   const submitting = useRef(false)
   const canceling = useRef(false)
+  const reviewCheck = useRef<AbortController | null>(null)
   const balanceChannel = useRef<BroadcastChannel | null>(null)
   const lastRead = useRef<History | null>(null)
   const units = config.units[kind]
   const running = Boolean(owner && history?.tasks.some(task => !finalStates.includes(task.status)))
+
+  function stopReviewCheck() {
+    reviewCheck.current?.abort()
+    reviewCheck.current = null
+  }
 
   function resetScope(next: string | null) {
     if (!next || (activeScope.current && activeScope.current !== next)) {
@@ -113,6 +143,7 @@ export function MediaStudio({ config, kind, locale, analytics }: {
       setDrafts([])
     }
     if (activeScope.current !== next) {
+      stopReviewCheck()
       pending.current = null
       setIntro('')
       setMusic(false)
@@ -123,18 +154,54 @@ export function MediaStudio({ config, kind, locale, analytics }: {
     }
   }
 
-  async function refresh(signal?: AbortSignal) {
+  function refresh(signal?: AbortSignal, options?: { force?: boolean }) {
+    if (!options?.force && activeRefresh.current && !activeRefresh.current.controller.signal.aborted) {
+      return activeRefresh.current.promise
+    }
+    if (activeRefresh.current) {
+      activeRefresh.current.controller.abort()
+      activeRefresh.current = null
+    }
+    const requestController = new AbortController()
+    const promise = loadHistory(signal, requestController).finally(() => {
+      if (activeRefresh.current?.controller === requestController) activeRefresh.current = null
+    })
+    activeRefresh.current = { controller: requestController, promise }
+    return promise
+  }
+
+  async function loadHistory(parentSignal: AbortSignal | undefined, requestController: AbortController) {
     const request = ++generation.current
+    const onParentAbort = () => {
+      if (activeRefresh.current?.controller === requestController) activeRefresh.current = null
+      requestController.abort()
+    }
+    if (parentSignal?.aborted) {
+      requestController.abort()
+      return
+    }
+    parentSignal?.addEventListener('abort', onParentAbort, { once: true })
+    let timedOut = false
+    const { signal } = requestController
+    const stopped = new Promise<never>((_, reject) => {
+      signal.addEventListener('abort', () => reject(new Error(timedOut ? 'timeout' : 'aborted')), { once: true })
+    })
+    const timer = window.setTimeout(() => {
+      timedOut = true
+      requestController.abort()
+    }, HISTORY_REFRESH_TIMEOUT_MS)
     try {
-      const list = await read<History>(await fetch(base + '/tasks', { signal }))
-      if (signal?.aborted || request !== generation.current) return
+      const list = await Promise.race([stopped, fetch(base + '/tasks', { signal }).then(read<History>)])
+      if (parentSignal?.aborted || signal.aborted || request !== generation.current) return
       if (activeScope.current !== list.scope) {
         resetScope(list.scope)
         setHistory(null)
         setUsage(null)
       }
-      const totals = await read<Usage>(await fetch(base + '/usage', { signal, headers: { 'X-Media-Scope': list.scope } }))
-      if (!signal?.aborted && request === generation.current) {
+      const totals = await Promise.race([stopped, fetch(base + '/usage', {
+        signal, headers: { 'X-Media-Scope': list.scope },
+      }).then(read<Usage>)])
+      if (!parentSignal?.aborted && !signal.aborted && request === generation.current) {
         setDrafts(currentDrafts(list.scope, list.tasks))
         setLoad(null)
         if ((owner || pending.current?.retryOf) && list.tasks.some(task => task.taskKey === pending.current?.key)) {
@@ -150,14 +217,19 @@ export function MediaStudio({ config, kind, locale, analytics }: {
         setUsage(totals)
       }
     } catch (error) {
-      if (!signal?.aborted && request === generation.current) {
-        const signedOut = error instanceof Error && error.message === '401'
-        setLoad(signedOut ? 'login' : 'runError')
-        if (signedOut || (error instanceof Error && ['403', '409'].includes(error.message))) resetScope(null)
-        lastRead.current = null
-        setHistory(null)
-        setUsage(null)
-      }
+      if (parentSignal?.aborted || request !== generation.current) return
+      if (signal.aborted && !timedOut) return
+      const signedOut = error instanceof Error && error.message === '401'
+      setLoad(signedOut ? 'login' : 'runError')
+      if (signedOut || (error instanceof Error && ['403', '409'].includes(error.message))) resetScope(null)
+      // A later successful retry must not revive a check that lost its list.
+      reviewCheck.current?.abort()
+      lastRead.current = null
+      setHistory(null)
+      setUsage(null)
+    } finally {
+      window.clearTimeout(timer)
+      parentSignal?.removeEventListener('abort', onParentAbort)
     }
   }
 
@@ -172,7 +244,7 @@ export function MediaStudio({ config, kind, locale, analytics }: {
       setHistory(null)
       setUsage(null)
       lastRead.current = null
-      void refresh(controller.signal)
+      void refresh(controller.signal, { force: true })
     }
     const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(changed)
     const syncBalance = () => { void refresh(controller.signal) }
@@ -194,6 +266,7 @@ export function MediaStudio({ config, kind, locale, analytics }: {
       if (document.visibilityState === 'visible') void refresh(controller.signal)
     }, 4000)
     return () => {
+      stopReviewCheck()
       controller.abort()
       channel?.close()
       balanceChannel.current?.close()
@@ -263,7 +336,7 @@ export function MediaStudio({ config, kind, locale, analytics }: {
     } catch {
       if (scope === activeScope.current) setError('unknown')
     } finally {
-      await refresh()
+      await refresh(undefined, { force: true })
       submitting.current = false
       setBusy(false)
     }
@@ -285,7 +358,7 @@ export function MediaStudio({ config, kind, locale, analytics }: {
       if (!signIn) resetScope(null)
       setApproved(false)
       pending.current = null
-      await refresh()
+      await refresh(undefined, { force: true })
     } catch { setError('runError') }
     finally { setBusy(false) }
   }
@@ -296,18 +369,24 @@ export function MediaStudio({ config, kind, locale, analytics }: {
     canceling.current = true
     setBusy(true)
     setError(null)
+    let submitted = false
     try {
       if (task.teamReview) {
-        // Another member may have resolved the hold since the last list refresh.
-        const current = await fetch(base + '/tasks/' + task.taskId, {
-          headers: { 'X-Media-Scope': history.scope },
-        }).then(read<MediaView>).catch(() => null)
-        if (history.scope !== activeScope.current) return
-        if (!current) { setError('runError'); return }
-        if (!current.teamReview || !canCancel(current) || current.taskId !== task.taskId || current.units !== task.units) return
-        const team = teamReviewWords[locale]
-        if (!window.confirm(team.amount(current.units) + ' ' + team.confirm + '\n' + current.taskId)) return
+        setErrorStatus(null)
+        const controller = new AbortController()
+        reviewCheck.current = controller
+        const current = await readTeamReview(task, history.scope, controller)
+        if (reviewCheck.current !== controller || history.scope !== activeScope.current) return
+        reviewCheck.current = null
+        if (!current || !lastRead.current) { setError('runError'); return }
+        const latest = lastRead.current.tasks.find(item => item.taskId === task.taskId)
+        if (!sameTeamReview(task, current) || !sameTeamReview(task, latest)) {
+          setError('reviewChanged')
+          return
+        }
+        if (!window.confirm(teamMessage(locale, current.units, 'confirm') + '\n' + current.taskId)) return
       }
+      submitted = true
       const response = await fetch(base + '/tasks/' + task.taskId + '/cancel', {
         method: 'POST', headers: { 'X-Media-Scope': history.scope },
       }).catch(() => null)
@@ -321,7 +400,8 @@ export function MediaStudio({ config, kind, locale, analytics }: {
         }
       }
     } finally {
-      await refresh()
+      if (submitted) await refresh(undefined, { force: true })
+      else if (history.scope === activeScope.current) void refresh()
       canceling.current = false
       setBusy(false)
     }
@@ -360,7 +440,7 @@ export function MediaStudio({ config, kind, locale, analytics }: {
         value={ownerCode} disabled={busy} onChange={event => setOwnerCode(event.target.value)} />
       <button type="submit" className="primary" disabled={busy || !ownerCode.trim()}>{owner.signIn}</button>
     </form> : <p role="status">{words[load ?? 'loading']}
-      {load === 'runError' && <button type="button" className="text-button" onClick={() => void refresh()}>{words.retry}</button>}</p> : running ? <p role="status">{owner?.busy}</p> : <form onSubmit={generate}>
+      {load === 'runError' && <button type="button" className="text-button" onClick={() => void refresh(undefined, { force: true })}>{words.retry}</button>}</p> : running ? <p role="status">{owner?.busy}</p> : <form onSubmit={generate}>
       <label htmlFor="media-brief">{owner?.brief ?? words.brief}</label>
       <textarea id="media-brief" value={intro} required maxLength={500} rows={3} disabled={busy}
         onChange={event => setIntro(event.target.value)} />
@@ -385,7 +465,8 @@ export function MediaStudio({ config, kind, locale, analytics }: {
           <a className="inline-flex items-center rounded-[var(--radius-button)] border border-border px-4 py-2 text-xs font-medium text-foreground" href={`/pricing?lang=${encodeURIComponent(locale)}`}>{topUpLabels.pricing}</a>
         </div>
       </div>
-    ) : error ? <p className="error" role="alert">{error === 'ownerCode' ? owner?.wrongCode : error === 'ownerCodeUsed' ? owner?.usedCode :
+    ) : error ? <p className="error" role="alert">{error === 'reviewChanged' ? teamReviewWords[locale].changed :
+      error === 'ownerCode' ? owner?.wrongCode : error === 'ownerCodeUsed' ? owner?.usedCode :
       error === 'ownerPending' ? owner?.busy : error === 'unknown' ? owner?.unknown ?? words.unknown : owner?.error ?? words.runError}</p> : null}
     {usage && !owner && <p aria-live="polite">{words.reserved} {usage.reservedUnits} · {words.settled} {usage.settledUnits}
       {usage.availableUnits !== undefined && <> · {words.available} {usage.availableUnits}</>}</p>}

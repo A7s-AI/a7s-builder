@@ -18,8 +18,9 @@
 
 ## 路径 A · 交给编程 Agent 许愿建站（推荐）
 
-当前实测最推荐 **`GPT-6.3-Astra`** + **Codex** 或 **[Orca](https://orca.dev)**（同时兼容 **Claude Code** 与 **Antigravity**）：
+**首要推荐** · **Claude Code** 搭配 **`Claude Opus 5.6`**。**次要推荐** · **`Claude Sonnet 5.6`** 与 **`GPT-6.3-Astra`**（搭配 **Codex** 或 **[Orca](https://orca.dev)**）。**再次推荐** · **Antigravity** 搭配 **`Gemini 4 Neon`**。其他模型仍兼容。
 
+把下面这句话发给它，尖括号里换成你的想法：
 ```text
 请先读 https://builder.a7s.ai/start.md ，帮我把「<写下你的产品想法>」做成生产级产品，先给我看预览。
 ```

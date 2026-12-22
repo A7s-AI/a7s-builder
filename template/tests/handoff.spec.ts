@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import site from '../site.config.json' with { type: 'json' }
 import { test } from './fixtures'
+import { studioPath } from './studio-entry'
 
 const official = 'officialDemo' in site && site.officialDemo === true
 
@@ -31,14 +32,89 @@ async function deferClient(page: Page) {
   return { scripts, config, requested, hydrated }
 }
 
-test('negotiates each home document independently and honors explicit locale', async ({ request }) => {
+async function checkCustomHome(page: Page, origin: string) {
+  const file = 'src/routes/index.tsx'
+  // Owner services are unavailable in the isolated fixture. Judge the rendered
+  // document even when one of those requests fails, while still blocking cross-origin requests.
+  await page.route(url => url.origin !== origin, route => route.abort())
+  const response = await page.goto('/').catch(cause => {
+    const detail = cause instanceof Error ? cause.message : String(cause)
+    if (/ERR_TOO_MANY_REDIRECTS/i.test(detail)) {
+      throw new Error(`${file}: homepage redirect loop`, { cause })
+    }
+    throw new Error(`${file}: could not open the homepage`, { cause })
+  })
+  if (!response) throw new Error(`${file}: could not open the homepage`)
+
+  // Allow same-origin redirects (for example /landing, /studio, or a custom app route),
+  // while rejecting cross-origin jumps, redirect loops, or failing landing pages.
+  const seenUrls = new Set<string>()
+  let hops = 0
+  for (let req: ReturnType<typeof response.request> | null = response.request(); req; req = req.redirectedFrom()) {
+    const reqUrl = req.url()
+    if (new URL(reqUrl).origin !== origin) {
+      throw new Error(`${file}: homepage redirected outside this site (${reqUrl})`)
+    }
+    if (seenUrls.has(reqUrl) || ++hops > 10) {
+      throw new Error(`${file}: homepage redirect loop`)
+    }
+    seenUrls.add(reqUrl)
+  }
+  if (!response.ok()) throw new Error(`${file}: homepage returned HTTP ${response.status()}`)
+  const finalUrl = page.url()
+  if (finalUrl && new URL(finalUrl).origin !== origin) {
+    throw new Error(`${file}: homepage redirected outside this site (${finalUrl})`)
+  }
+
+  await expect.poll(async () => {
+    const currentUrl = page.url()
+    if (currentUrl && new URL(currentUrl).origin !== origin) {
+      throw new Error(`${file}: homepage redirected outside this site (${currentUrl})`)
+    }
+    const state = await page.evaluate(() => {
+      let content = false
+      for (const el of document.querySelectorAll('body, body *')) {
+        if (el.closest('[aria-label="Live theme preview dock"], .starter-commerce-nav, [data-sonner-toaster]')) continue
+        if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue
+        // External image CDNs are blocked in the isolated fixture, so a visible <img>
+        // with a non-empty src counts as content even if naturalWidth is 0.
+        if (el instanceof HTMLImageElement && Boolean(el.getAttribute('src')?.trim())) {
+          content = true
+          continue
+        }
+        const box = el.getBoundingClientRect()
+        if (!box.width || !box.height || box.bottom <= 0 || box.right <= 0 ||
+          box.left >= innerWidth || box.top >= innerHeight) continue
+        if (el.matches('strong') && el.textContent?.trim() === 'Something went wrong!' &&
+          el.nextElementSibling?.matches('button')) return 'error'
+        if (el.matches('a[href], button, input, select, textarea, video, canvas, svg, iframe, [aria-busy="true"], [role="progressbar"]')) {
+          content = true
+        }
+        const style = getComputedStyle(el)
+        if (style.backgroundImage && style.backgroundImage !== 'none') content = true
+        if (style.animationName && style.animationName !== 'none' && Number.parseFloat(style.animationDuration) > 0) {
+          content = true
+        }
+        if (Array.from(el.childNodes).some(node => node.nodeType === Node.TEXT_NODE && node.textContent?.trim())) {
+          content = true
+        }
+      }
+      return content ? 'visible' : 'empty'
+    })
+    if (state === 'error') throw new Error(`${file}: homepage rendered the default error boundary`)
+    return state
+  }, { message: `${file}: homepage has no visible content`, timeout: 15_000 }).toBe('visible')
+}
+
+test('negotiates each home document independently and honors explicit locale', async ({ request, page, baseURL }) => {
+  if (studioPath !== '/') await checkCustomHome(page, baseURL!)
   for (const [path, header, expected] of [
-    ['/', 'en;q=0.3, zh-CN;q=0.9', 'zh'],
-    ['/', 'fr;q=0, en-US', 'en'],
-    ['/?lang=ja', 'zh-CN', 'ja'],
-    ['/?lang=invalid', 'ko-KR', 'ko'],
+    ['', 'en;q=0.3, zh-CN;q=0.9', 'zh'],
+    ['', 'fr;q=0, en-US', 'en'],
+    ['?lang=ja', 'zh-CN', 'ja'],
+    ['?lang=invalid', 'ko-KR', 'ko'],
   ]) {
-    const response = await request.get(path, { headers: { 'Accept-Language': header } })
+    const response = await request.get(studioPath + path, { headers: { 'Accept-Language': header } })
     expect(response.ok()).toBe(true)
     expect(response.headers()['cache-control']).toContain('no-store')
     expect(response.headers().vary.toLowerCase()).toContain('accept-language')
@@ -66,7 +142,7 @@ test.describe('first input on a slow connection', () => {
       const input = '  设计一本旅行手账\n保留原文 🌙  '
       const session = await context.newCDPSession(page)
       try {
-        await page.goto('/', { waitUntil: 'commit' })
+        await page.goto(studioPath, { waitUntil: 'commit' })
         await requested.waiting
         await expect(field).toBeEditable()
         await expect(copy).toBeDisabled()

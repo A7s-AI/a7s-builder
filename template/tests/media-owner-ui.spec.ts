@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import { fixtureOrigin } from './fixture-ready'
+import { studioPath } from './studio-entry'
 import { languageNames, type Locale } from '../src/i18n'
 import { ownerCopy } from '../src/media/owner-copy'
 import site from '../site.config.json' with { type: 'json' }
@@ -62,7 +63,7 @@ test('the owner sees a private login and explicitly confirms spending before sub
     return route.continue()
   })
 
-  await page.goto(origin + '/?sample=1&lang=zh')
+  await page.goto(origin + studioPath + '?sample=1&lang=zh')
   const ownerEntry = page.getByRole('link', { name: '站主工作室' })
   await expect(ownerEntry).toBeVisible()
   await ownerEntry.click()

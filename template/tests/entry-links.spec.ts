@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { expect } from '@playwright/test'
 import site from '../site.config.json' with { type: 'json' }
 import { test } from './fixtures'
+import { studioPath } from './studio-entry'
 
 const official = 'officialDemo' in site && site.officialDemo === true
 const enabled = official && 'officialLaunchLink' in site && site.officialLaunchLink === true
@@ -10,7 +11,11 @@ const analytics = existsSync('src/features/installed/a7s.ts')
 test('only the official opt-in exposes the fixed independent demo and local growth sample', async ({ page }) => {
   await page.route('https://a7s.ai/js/a7s.js', route => route.fulfill({ contentType: 'application/javascript', body: '' }))
   await page.setViewportSize({ width: 390, height: 844 })
-  await Promise.all([page.waitForResponse('**/api/config'), page.goto('/?lang=zh')])
+  const [config, entry] = await Promise.all([
+    page.waitForResponse('**/api/config'), page.goto(studioPath + '?lang=zh'),
+  ])
+  expect(entry?.ok()).toBe(true)
+  expect(config.ok()).toBe(true)
   const launch = page.locator('a[href^="https://launch.a7s.ai"]')
   const growth = page.locator('.wish-links button')
   if (!enabled) {
@@ -41,7 +46,7 @@ test('only the official opt-in exposes the fixed independent demo and local grow
   await expect(page.locator('#identity')).not.toBeEmpty()
   expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe('/analytics-preview?lang=zh')
   await expect(page.locator('a[href^="/admin"]')).toHaveCount(0)
-  await page.goto('/?lang=en')
+  await page.goto(studioPath + '?lang=en')
   await expect(page.locator('.wish .primary')).toBeEnabled()
   await growth.click()
   await expect(page).toHaveURL(/\/analytics-preview\?lang=en$/)

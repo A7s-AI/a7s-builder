@@ -8,6 +8,7 @@ import {
   formatEpoch,
   formatMoney,
   hasAdminCapability,
+  formatAdminError,
   navigateInternalHref,
 } from '../../admin/ui/api'
 import { useAdminSession } from '../../admin/ui/context'
@@ -238,7 +239,7 @@ function AdminUserDetailPage() {
       toast.success(zh ? '用户账号状态已更新' : 'User status updated')
       await refreshAll()
     },
-    onError: err => toast.error(err.message),
+    onError: err => toast.error(formatAdminError(err)),
   })
 
   const pwMutation = useMutation({
@@ -251,7 +252,7 @@ function AdminUserDetailPage() {
       toast.success(zh ? '密码已重置，该用户全部登录会话已强制下线' : 'Password updated and all active sessions revoked')
       await refreshAll()
     },
-    onError: err => toast.error(err.message),
+    onError: err => toast.error(formatAdminError(err)),
   })
 
   const creditRequestIdRef = useRef<string | null>(null)
@@ -296,7 +297,7 @@ function AdminUserDetailPage() {
         await refreshAll()
       }
     },
-    onError: err => toast.error(err.message),
+    onError: err => toast.error(formatAdminError(err)),
   })
 
   const grantMutation = useMutation({
@@ -320,7 +321,7 @@ function AdminUserDetailPage() {
       setGrantReason('')
       await refreshAll()
     },
-    onError: err => toast.error(err.message),
+    onError: err => toast.error(formatAdminError(err)),
   })
 
   const assignRoleMutation = useMutation({
@@ -334,7 +335,7 @@ function AdminUserDetailPage() {
       setRoleToAssign('')
       await refreshAll()
     },
-    onError: err => toast.error(err.message),
+    onError: err => toast.error(formatAdminError(err)),
   })
 
   const revokeRoleMutation = useMutation({
@@ -346,7 +347,7 @@ function AdminUserDetailPage() {
       toast.success(zh ? '角色已撤销' : 'Role revoked')
       await refreshAll()
     },
-    onError: err => toast.error(err.message),
+    onError: err => toast.error(formatAdminError(err)),
   })
 
   const viewAsMutation = useMutation({
@@ -364,7 +365,7 @@ function AdminUserDetailPage() {
       queryClient.clear()
       window.location.assign(res.redirectTo || '/account')
     },
-    onError: err => toast.error(err.message),
+    onError: err => toast.error(formatAdminError(err)),
   })
 
   async function handleLoadMoreTimeline() {
@@ -391,7 +392,7 @@ function AdminUserDetailPage() {
         }
       })
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : (zh ? '加载更多时间线记录失败' : 'Failed to load more timeline items'))
+      toast.error(formatAdminError(error, zh ? '加载更多时间线记录失败' : 'Failed to load more timeline items'))
     } finally {
       setLoadingMore(false)
     }

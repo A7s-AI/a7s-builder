@@ -4,12 +4,14 @@ This guide is the authoritative, reverse-chronological upgrade ledger for projec
 
 ## Agent Upgrade Protocol (6 Mandatory Steps)
 
-1. **Read the project baseline**: Inspect `starter.json` (`version`, `name`, `source`), installed markers in `src/features/installed/`, and whether `src/commerce/entry.ts` exists. Ensure `git status` is clean before touching files.
-2. **Generate a non-destructive upgrade plan**: From an up-to-date `a7s-builder` checkout, target an isolated project copy.
+1. **Generate a read-only upgrade plan**. Run this command from the root of the new A7s Builder checkout. Replace `/path/to/project-copy` with the absolute path to an isolated copy of your project. Quote the path if it contains spaces.
    ```sh
    pnpm upgrade:starter --target /path/to/project-copy --plan
    ```
+2. **Read the project baseline**: Inspect `starter.json` (`version`, `name`, `source`), installed markers in `src/features/installed/`, and whether `src/commerce/entry.ts` exists. Ensure `git status` is clean before touching files.
    Inspect `autoUpgrade` (unmodified stock base files), `userOwned` (never overwritten), `needsAgentMerge` (customized shared base files), `conflicts`, and `upgradingEntries`.
+
+   After you add a page, `src/routeTree.gen.ts` may still appear in `needsAgentMerge`. Keep your source routes in `src/routes/` and merge any changes there. From the project copy’s root, run `pnpm run typecheck` to regenerate the tree. Do not merge the generated file by hand.
 3. **Apply version entries oldest-to-newest**: Follow every `## vX.Y.Z` entry below strictly greater than `starter.json.version` up to your target version. Before any Commerce migration, follow the [read-only check](#commerce-migration-preflight) below. Keep every listed **Files that move together** group synchronized in the same commit. Always copy binary assets such as `.woff2` font files and images byte-for-byte with `cp` or `copyFileSync` (plus their license directories such as `src/assets/fonts/LICENSES/`), never with text editing or text merge tools.
 4. **Never break D1 ledger invariants**: Never edit published historical Commerce migrations (`commerce/migrations/0001..0014`). Always upgrade Commerce runtime code and numbered migrations as a complete matched release set.
 5. **Run full verification gates**:
@@ -25,7 +27,7 @@ This guide is the authoritative, reverse-chronological upgrade ledger for projec
 
 **Recheck before migrating.** The old standalone script exited 0 without querying the database. Rerun with the checker from v1.5.0 or later before this migration. With no arguments it prints usage and exits nonzero. That only identifies the new interface.
 
-Use the plan from step 2 to stage `commerce/preflight.mjs`, its dependencies in `scripts/` and `media/`, the applicable migration directories and matching code. Preserve customizations and historical SQL. Leave the running service and version metadata unchanged. In the generated project copy’s root, run `pnpm install --frozen-lockfile`.
+Use the plan from step 1 to stage `commerce/preflight.mjs`, its dependencies in `scripts/` and `media/`, the applicable migration directories and matching code. Preserve customizations and historical SQL. Leave the running service and version metadata unchanged. In the generated project copy’s root, run `pnpm install --frozen-lockfile`.
 
 Choose **one** read-only check there. Set `ORIGIN` to the bound site origin. Both origin and mode must match `starter_environment` exactly. Replace the example `test` or `live` with the recorded mode regardless of location. For Commerce alone use the command as shown. If Media shares the database, append `--media` to either command. Exclude the separate Owner ledger.
 
@@ -91,7 +93,7 @@ node commerce/preflight.mjs --remote "$DB_ID" --profile "$PROFILE" --origin "$OR
 
 Choose the upgrade path from the actual migration history and compatibility of your running code. Check any custom writers separately.
 
-- **Commerce through `0012` on compatible v1.3.0 or later sites** — You can keep compatible business traffic online during a low-traffic window. Run only one migration at a time on the database. Record a recovery point, run the targeted preflight, apply pending files in order per installed module, recheck, then deploy. Requests can wait or fail. Monitor latency and reconcile failed or uncertain writes. D1 can report [`overloaded`](https://developers.cloudflare.com/d1/platform/limits/) if its queue fills.
+- **Commerce through `0012` on compatible v1.3.0 or later sites** — You can keep compatible business traffic online during a low-traffic window. Run only one migration command at a time on the database. Record a recovery point, run the targeted preflight, apply pending files in order per installed module, recheck, then deploy. Requests can wait or fail. Monitor latency and reconcile failed or uncertain writes. D1 can report [`overloaded`](https://developers.cloudflare.com/d1/platform/limits/) if its queue fills.
 - **Earlier histories** — Schedule a low-traffic window. Use the same safeguards and include the missing earlier migrations. At `0008`, apply `0009..0012` before `0013` and `0014`. After migrating a v1.1.4 site, email-link sign-in on the old service may briefly fail. Verify and switch promptly. If the old code cannot safely write to the changed schema, use [maintenance](#when-maintenance-is-necessary).
 
 **Record a recovery point first.** For an authorized remote D1, confirm the account, `DB_ID` and `PROFILE`. Check the storage version and save the returned bookmark privately with the database UUID, UTC time and deployed Worker version. The [Time Travel window](https://developers.cloudflare.com/d1/reference/time-travel/) is **7 days** on Workers Free and **30 days** on Workers Paid for `production` storage. This storage label is independent of Commerce `test` or `live`. A bookmark expires and provides no offline copy. Legacy `alpha` storage requires a verified [snapshot backup](https://developers.cloudflare.com/d1/reference/backups/) instead. Stop if recovery is unverified.
@@ -110,7 +112,7 @@ For a local database, pause local writers while taking a consistent file copy in
 
 Run the [read-only check](#commerce-migration-preflight) against that exact target. If shared Media is detected without `--media`, expect a nonzero exit. Review the corrected command and append `--media` to the selected example before continuing. For a wrong origin or mode, check the site and correct that argument only. If a table or trigger is missing, compare `sqlite_schema` and recorded migrations with the verified schema on a copy. Resolve partial migrations before proceeding. If a custom migration occupies a shipped number, stop and reconcile it separately without renumbering applied files or editing history.
 
-These commands apply SQL to **remote D1**. Confirm the profile and UUID again before authorizing changes. Apply only the histories with pending files, Commerce first and shared Media second. For a local database substitute the local ID and replace `--profile "$PROFILE"` with `--local` plus any required state override. Never point a migration command at the SQLite path.
+These commands apply SQL to **remote D1**. Confirm the profile and UUID again before authorizing changes. Run the corresponding command once for each history with pending files. It applies all pending files in order. Run only one migration command at a time. Finish Commerce before starting shared Media. For a local database substitute the local ID and replace `--profile "$PROFILE"` with `--local` plus any required state override. Never point a migration command at the SQLite path.
 
 ```sh
 pnpm exec cf d1 migrations apply "$DB_ID" --dir commerce/migrations --table d1_migrations --profile "$PROFILE"
@@ -244,10 +246,10 @@ Released 2026-12-22
   - `tests/media/`
   - `tests/resources.spec.ts`
 - **Manual handoff**:
-  - Prepare the matching scripts and SQL first. Follow the [migration and recovery steps](#migrate-and-verify-commerce) to record a recovery point, check the database, apply only pending files once per history and recheck before switching the service.
+  - Prepare the matching scripts and SQL first. Follow the [migration and recovery steps](#migrate-and-verify-commerce) to record a recovery point, check the database, run the migration command once per history with pending files and recheck before switching the service.
   - Follow the [Commerce migration preflight](#commerce-migration-preflight) for the local file or remote UUID and profile. Supply the expected origin and mode and add --media only for shared Media history.
-  - Merge local route edits manually and move product-specific UI into account-custom.tsx where possible.
-  - Run pnpm run typecheck and pnpm run lint, then check account navigation and owner billing.
+  - Preserve local edits in `src/routes/` and move product-specific UI into `account-custom.tsx` where possible.
+  - Run `pnpm run typecheck` to regenerate `src/routeTree.gen.ts`, even if the plan lists it in `needsAgentMerge` after you add a page. Run `pnpm run lint`, then check account navigation and owner billing.
   - Preserve local navigation and table customizations when merging.
   - Check browser history, sign-out in a second tab and the access denied page with local test accounts.
   - For Commerce, apply 0013 then 0014 in d1_migrations. Preserve previous SQL and verify balances for both personal and team accounts.

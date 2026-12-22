@@ -18,8 +18,9 @@ This guide covers prerequisites, wish-driven vs. manual CLI scaffolding, two-lay
 
 ## Path A · Wish-Driven with a Coding Agent (Recommended)
 
-Works best with **`GPT-6.3-Astra`** in **Codex** or **[Orca](https://orca.dev)** (also compatible with **Claude Code** and **Antigravity**):
+**Top Pick** — **Claude Code** with **`Claude Opus 5.6`**. **Strong Alternatives** — **`Claude Sonnet 5.6`** and **`GPT-6.3-Astra`** in **Codex** or **[Orca](https://orca.dev)**. **Also Recommended** — **Antigravity** with **`Gemini 4 Neon`**. Other models remain compatible.
 
+Send this to your agent, replacing the text in angle brackets with your idea:
 ```text
 Please read https://builder.a7s.ai/start.md first, then turn “<your product idea>” into a production-ready product. Show me a preview first.
 ```

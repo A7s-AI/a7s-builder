@@ -18,6 +18,9 @@ export default defineConfig(({ command }) => {
       __OFFICIAL_LAUNCH_LINK__: officialDemo && 'officialLaunchLink' in site && site.officialLaunchLink === true,
     },
     server: {
+      // Start appends type declarations that the standalone route generator
+      // omits. Keep watching route sources without reloading on that output.
+      watch: { ignored: ['**/src/routeTree.gen.ts'] },
       warmup: {
         clientFiles: ['./src/router.tsx', './src/routes/index.tsx'],
         ssrFiles: ['./src/router.tsx'],

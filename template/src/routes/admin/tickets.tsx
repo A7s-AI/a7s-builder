@@ -1,9 +1,18 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, onlineManager, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { ArrowUpRight, Mail, Send } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { adminFetch, formatEpoch, formatMoney, hasAdminCapability } from '../../admin/ui/api'
+import {
+  ADMIN_DISCARDED_REPLY_TOAST_PREFIX,
+  adminFetch,
+  adminPageGuard,
+  formatAdminError,
+  formatEpoch,
+  formatMoney,
+  getAdminSessionGeneration,
+  hasAdminCapability,
+} from '../../admin/ui/api'
 import { useAdminSession } from '../../admin/ui/context'
 import { useAdminLocale } from '../../admin/ui/i18n'
 import { DataTable, type DataTableColumn } from '../../components/patterns/DataTable'
@@ -123,9 +132,20 @@ function AdminTicketsPage() {
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState(urlSearch)
   const [status, setStatus] = useState('')
-  const [replyBody, setReplyBody] = useState('')
+  const [replyBody, setReplyBody] = useState(() => (selectedTicketId ? (adminPageGuard.ticketDrafts?.get(selectedTicketId) ?? '') : ''))
   const [nextStatus, setNextStatus] = useState<'open' | 'pending' | 'resolved' | 'closed'>('pending')
   const [sendEmail, setSendEmail] = useState(true)
+
+  function updateReplyBody(next: string) {
+    setReplyBody(next)
+    if (!selectedTicketId) return
+    if (next.length > 0) adminPageGuard.ticketDrafts?.set(selectedTicketId, next)
+    else adminPageGuard.ticketDrafts?.delete(selectedTicketId)
+  }
+
+  useEffect(() => {
+    setReplyBody(selectedTicketId ? (adminPageGuard.ticketDrafts?.get(selectedTicketId) ?? '') : '')
+  }, [selectedTicketId])
 
   function openTicket(ticketId: string) {
     void navigate({
@@ -136,7 +156,11 @@ function AdminTicketsPage() {
   }
 
   function closeTicket() {
-    setReplyBody('')
+    const queued = replyMutation.isPaused || verifyingReply
+    if (!queued) {
+      if (selectedTicketId) adminPageGuard.ticketDrafts?.delete(selectedTicketId)
+      setReplyBody('')
+    }
     void navigate({
       to: '/admin/tickets',
       search: prev => {
@@ -189,13 +213,23 @@ function AdminTicketsPage() {
     }
   }, [activeTicketId, activeTicketStatus])
 
+  const sending = useRef(false)
+  const [verifyingReply, setVerifyingReply] = useState(false)
   const replyMutation = useMutation({
-    mutationFn: () =>
-      adminFetch<{ emailNotified: boolean }>(`/api/admin/tickets/${encodeURIComponent(selectedTicketId!)}/reply`, {
+    mutationFn: async (reply: { ticketId: string; body: string; status: typeof nextStatus; sendEmail: boolean; verify?: () => Promise<boolean> }) => {
+      if (reply.verify) {
+        setVerifyingReply(true)
+        const allowed = await reply.verify()
+        setVerifyingReply(false)
+        if (!allowed) return null
+      }
+      return adminFetch<{ emailNotified: boolean }>(`/api/admin/tickets/${encodeURIComponent(reply.ticketId)}/reply`, {
         method: 'POST',
-        body: { body: replyBody.trim(), status: nextStatus, sendEmail },
-      }),
-    onSuccess: async res => {
+        body: { body: reply.body, status: reply.status, sendEmail: reply.sendEmail },
+      })
+    },
+    onSuccess: async (res, reply) => {
+      if (!res) return
       toast.success(
         res.emailNotified
           ? zh
@@ -205,15 +239,38 @@ function AdminTicketsPage() {
             ? '回复已保存至站内信收件箱'
             : 'Reply saved (in-app inbox)',
       )
-      setReplyBody('')
+      if (adminPageGuard.ticketDrafts?.get(reply.ticketId)?.trim() === reply.body) {
+        adminPageGuard.ticketDrafts.delete(reply.ticketId)
+      }
+      if (reply.ticketId === selectedTicketId) setReplyBody(current => current.trim() === reply.body ? '' : current)
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['admin-tickets'] }),
-        queryClient.invalidateQueries({ queryKey: ['admin-ticket-detail', selectedTicketId] }),
+        queryClient.invalidateQueries({ queryKey: ['admin-ticket-detail', reply.ticketId] }),
         refreshSession(),
       ])
     },
-    onError: err => toast.error(err.message),
+    onError: err => toast.error(formatAdminError(err)),
+    onSettled: () => { sending.current = false },
   })
+
+  function submitReply() {
+    const body = replyBody.trim()
+    if (!canReply || sending.current || !selectedTicketId || body.length < 2) return
+    let verify: (() => Promise<boolean>) | undefined
+    if (!onlineManager.isOnline()) {
+      verify = adminPageGuard.queueReply?.(queryClient, count => {
+        toast.error(count === 1 ? t('replyDiscarded') : t('repliesDiscarded').replace('{count}', String(count)), {
+          id: `${ADMIN_DISCARDED_REPLY_TOAST_PREFIX}${getAdminSessionGeneration()}`,
+        })
+      })
+      if (!verify) {
+        toast.error(t('sessionLoadFailed'))
+        return
+      }
+    }
+    sending.current = true
+    replyMutation.mutate({ ticketId: selectedTicketId, body, status: nextStatus, sendEmail, verify })
+  }
 
   const statusMutation = useMutation({
     mutationFn: (payload: { status: TicketSummary['status']; priority?: TicketSummary['priority'] }) =>
@@ -229,7 +286,7 @@ function AdminTicketsPage() {
         refreshSession(),
       ])
     },
-    onError: err => toast.error(err.message),
+    onError: err => toast.error(formatAdminError(err)),
   })
 
   const columns: readonly DataTableColumn<TicketSummary>[] = [
@@ -497,16 +554,19 @@ function AdminTicketsPage() {
             <div className="shrink-0 space-y-2.5 border-t border-border/80 bg-popover/95 pt-3">
               <Textarea
                 value={replyBody}
-                onChange={e => setReplyBody(e.target.value)}
+                onChange={e => updateReplyBody(e.target.value)}
                 onKeyDown={e => {
                   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && replyBody.trim().length >= 2 && !replyMutation.isPending) {
                     e.preventDefault()
-                    replyMutation.mutate()
+                    submitReply()
                   }
                 }}
                 rows={3}
                 placeholder={zh ? '输入回复内容…（⌘/Ctrl + Enter 快速发送）' : 'Write a helpful response… (⌘Enter to send)'}
               />
+              {(replyMutation.isPaused || verifyingReply) && replyMutation.variables?.ticketId === selectedTicketId && (
+                <p role="status" className="text-sm text-muted-foreground">{t('replyQueued')}</p>
+              )}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <NativeSelect
@@ -538,7 +598,7 @@ function AdminTicketsPage() {
                   size="sm"
                   className="gap-1.5 max-sm:min-h-11"
                   disabled={replyBody.trim().length < 2 || replyMutation.isPending}
-                  onClick={() => replyMutation.mutate()}
+                  onClick={submitReply}
                 >
                   <Send className="size-3.5" aria-hidden="true" />
                   {zh ? '发送回复' : 'Send Reply'}

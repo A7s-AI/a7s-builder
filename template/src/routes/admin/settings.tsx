@@ -29,7 +29,7 @@ import { useCallback, useEffect, useMemo, useState, type ComponentType } from 'r
 import { toast } from 'sonner'
 import { CUSTOM_KV_KEY_RE } from '../../admin/settings-registry'
 import type { SettingTestResult, SettingsSnapshot } from '../../admin/settings-test'
-import { adminFetch, hasAdminCapability } from '../../admin/ui/api'
+import { adminFetch, formatAdminError, hasAdminCapability } from '../../admin/ui/api'
 import { useAdminSession } from '../../admin/ui/context'
 import { useAdminLocale } from '../../admin/ui/i18n'
 import { DirtyRouteGuard } from '../../admin/ui/dirty-guard'
@@ -342,7 +342,7 @@ function AdminSettingsPage() {
         refreshSession(),
       ])
     },
-    onError: err => toast.error(err.message),
+    onError: err => toast.error(formatAdminError(err)),
   })
 
   const data = settingsQuery.data
@@ -536,7 +536,7 @@ function AdminSettingsPage() {
       )
       await queryClient.invalidateQueries({ queryKey: ['admin-settings'] })
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : (zh ? '主题保存失败，已恢复原主题' : 'Failed to save theme'))
+      toast.error(formatAdminError(error, zh ? '主题保存失败，已恢复原主题' : 'Failed to save theme'))
       throw error
     } finally {
       setThemeSaving(false)

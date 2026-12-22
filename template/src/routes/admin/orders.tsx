@@ -3,7 +3,7 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { AlertTriangle, RotateCcw } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { adminFetch, formatMoney, hasAdminCapability } from '../../admin/ui/api'
+import { adminFetch, formatAdminError, formatMoney, hasAdminCapability } from '../../admin/ui/api'
 import { useAdminSession } from '../../admin/ui/context'
 import { useAdminLocale } from '../../admin/ui/i18n'
 import { translateStatus } from '../../admin/ui/labels'
@@ -217,7 +217,7 @@ function AdminOrdersPage() {
         queryClient.invalidateQueries({ queryKey: ['admin-credit-ledger'] }),
       ])
     },
-    onError: err => toast.error(err.message),
+    onError: err => toast.error(formatAdminError(err)),
   })
 
   const kindLabel = (kind: string) => (kind === 'subscription' ? (zh ? '订阅' : 'Subscription') : kind === 'pack' ? (zh ? '积分包' : 'Credit Pack') : kind)

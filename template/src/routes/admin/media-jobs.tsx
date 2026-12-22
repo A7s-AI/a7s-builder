@@ -3,7 +3,7 @@ import { createFileRoute, useRouterState } from '@tanstack/react-router'
 import { RefreshCw, XCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { adminFetch, formatEpoch, hasAdminCapability } from '../../admin/ui/api'
+import { adminFetch, formatAdminError, formatEpoch, hasAdminCapability } from '../../admin/ui/api'
 import { useAdminSession } from '../../admin/ui/context'
 import { useAdminLocale } from '../../admin/ui/i18n'
 import { translateStatus } from '../../admin/ui/labels'
@@ -100,7 +100,7 @@ function AdminMediaJobsPage() {
         refreshSession(),
       ])
     },
-    onError: err => toast.error(err.message),
+    onError: err => toast.error(formatAdminError(err)),
   })
 
   async function triggerAction(job: MediaJobSummary, action: 'retry' | 'cancel') {

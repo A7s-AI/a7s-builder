@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test'
 import { test } from './fixtures'
+import { studioPath } from './studio-entry'
 import site from '../site.config.json' with { type: 'json' }
 import { existsSync } from 'node:fs'
 import type { MediaView } from '../src/media/contracts'
@@ -42,7 +43,7 @@ test('recovers a browser submission by key and keeps the demo separate', async (
     if (key) return key === task?.taskKey ? route.fulfill({ json: task }) : route.fulfill({ status: 404 })
     return route.fulfill({ json: { scope, tasks: task ? [task] : [] } })
   })
-  await page.goto('/')
+  await page.goto(studioPath)
   await expect(page.getByRole('heading', { name: 'Live generation' })).toBeVisible()
   await page.getByRole('textbox', { name: 'Product description' }).fill('A calendar for the tides')
   await page.getByRole('checkbox', { name: 'Add background music' }).check()
@@ -74,7 +75,7 @@ test('shows only the active account during live retries and separates localized 
     } })
     return route.fulfill({ json: { scope: state, tasks: [] } })
   })
-  await page.goto('/')
+  await page.goto(studioPath)
   await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible()
   state = 'personal'
   await page.getByRole('button', { name: 'Retry' }).click()
@@ -133,7 +134,7 @@ async function failedTask(page: import('@playwright/test').Page) {
 
 test('failed media shows a safe reason, keeps tab drafts and confirms one fresh retry', async ({ page }) => {
   const { inputs, tasks, switchScope } = await failedTask(page)
-  await page.goto('/')
+  await page.goto(studioPath)
   const brief = page.locator('#media-brief')
   const article = page.locator('.media-task').first()
   const intro = 'Private tides ' + '🌊'.repeat(60)
@@ -178,7 +179,7 @@ test('failed media shows a safe reason, keeps tab drafts and confirms one fresh 
 
 test('failed media distinguishes a hold, a release and a settled review in all locales', async ({ page }) => {
   const { tasks, switchScope } = await failedTask(page)
-  await page.goto('/')
+  await page.goto(studioPath)
   await page.locator('#media-brief').fill('Tidal calendar')
   await page.locator('.live-studio .primary').click()
   const card = page.locator('.media-task').first()
@@ -229,9 +230,9 @@ test('canceling a held review requires confirmation and updates both tabs immedi
     return route.fulfill({ json: { scope: 'scope-personal', tasks: [task] } })
   })
   const other = await context.newPage()
-  await other.goto('/?lang=en')
+  await other.goto(studioPath + '?lang=en')
   await expect(other.locator('.media-task')).toContainText('Credits on hold')
-  await page.goto('/?lang=zh')
+  await page.goto(studioPath + '?lang=zh')
   const card = page.locator('.media-task')
   await expect(card).toContainText('正在和生成服务核对结果，积分暂时冻结。不想等可以取消，积分会立即退回。', { timeout: 3500 })
   const button = card.getByRole('button', { name: '取消' })
@@ -254,7 +255,7 @@ test('canceling a held review requires confirmation and updates both tabs immedi
 test('workspace changes and logout clear drafts in an open studio and on the account page', async ({ page, context }) => {
   test.skip(!existsSync('src/routes/account.tsx'), 'Requires the account module')
   await failedTask(page)
-  await page.goto('/')
+  await page.goto(studioPath)
   const brief = page.locator('#media-brief')
   const saved = (tab: typeof page) => tab.evaluate(() => sessionStorage.getItem('starter.mediaDrafts'))
     .catch(error => {
@@ -311,12 +312,16 @@ test('workspace changes and logout clear drafts in an open studio and on the acc
 
 test('a team review identifies the task and confirms the return to the team without a prompt', async ({ page }) => {
   let canceled = false
+  let checks = 0
+  let posts = 0
+  let respond!: () => void
+  const delayed = new Promise<void>(resolve => { respond = resolve })
   const taskId = '18c31ac6-76cf-4142-a65d-dff5f74cf9c7'
   await page.route('**/api/config', route => route.fulfill({ json: {
     access: 'local', signedIn: true, protected: false, analytics: null,
     media: { requested: true, accountReady: true, external: false, services: { music: false }, units: { 'launch-assistant': 10 } },
   } }))
-  await page.route('**/api/media/**', route => {
+  await page.route('**/api/media/**', async route => {
     const request = route.request()
     if (request.url().endsWith('/usage')) return route.fulfill({ json: {
       reservedUnits: canceled ? 0 : 3, availableUnits: canceled ? 60 : 57, settledUnits: 0,
@@ -324,6 +329,7 @@ test('a team review identifies the task and confirms the return to the team with
     if (request.method() === 'POST') {
       expect(request.url()).toContain('/tasks/' + taskId + '/cancel')
       expect(request.headers()['x-media-scope']).toBe('team-owner-scope')
+      posts++
       canceled = true
     }
     const task: MediaView = { taskId, taskKey: 'private-team-task-key', mode: 'live', kind: 'image',
@@ -331,30 +337,207 @@ test('a team review identifies the task and confirms the return to the team with
       canCancel: !canceled, teamReview: !canceled, creditState: canceled ? 'released' : 'held' }
     if (request.url().endsWith('/tasks/' + taskId) || request.method() === 'POST') {
       expect(request.headers()['x-media-scope']).toBe('team-owner-scope')
+      if (request.method() === 'GET') {
+        checks++
+        if (checks === 1) await delayed
+        if (checks === 2) return route.abort()
+      }
       return route.fulfill({ json: task })
     }
     return route.fulfill({ json: { tasks: [task], scope: 'team-owner-scope' } })
   })
-  await page.goto('/?lang=zh')
+  await page.goto(studioPath + '?lang=zh')
   const card = page.locator('.media-task')
-  await expect(card).toContainText(taskId, { timeout: 4000 })
+  await expect(card).toContainText(taskId, { timeout: 8000 })
   await expect(card).toContainText('团队')
   await expect(card).not.toContainText('private-team-task-key')
   await expect(card.getByRole('button')).toHaveCount(1)
   await expect(card).toContainText('本项已冻结 3 积分', { timeout: 3000 })
   await expect(card.getByRole('button')).toHaveAccessibleName(/取消.*已冻结 3 积分/)
-  page.once('dialog', async dialog => {
-    expect(dialog.message()).toContain('本项已冻结 3 积分')
-    expect(dialog.message()).toContain(taskId)
-    expect(dialog.message()).toContain('退回团队')
-    expect(dialog.message()).toContain('生成服务')
-    await dialog.accept()
+  const button = card.getByRole('button')
+  const alert = page.locator('.live-studio').getByRole('alert')
+  const prompts: string[] = []
+  let accept = false
+  page.on('dialog', async dialog => {
+    prompts.push(dialog.message())
+    if (accept) await dialog.accept()
+    else await dialog.dismiss()
   })
-  await card.getByRole('button').click()
+  const started = Date.now()
+  await button.evaluate(element => { (element as HTMLButtonElement).click(); (element as HTMLButtonElement).click() })
+  await expect(button).toBeDisabled()
+  await expect(alert).toHaveText('请求未完成。', { timeout: 15_000 })
+  expect(Date.now() - started).toBeGreaterThanOrEqual(9900)
+  await expect(button).toBeEnabled()
+  expect(checks).toBe(1)
+  respond()
+  await button.click()
+  await expect.poll(() => checks).toBe(2)
+  await expect(button).toBeEnabled()
+  await expect(alert).toHaveText('请求未完成。')
+  expect(prompts).toEqual([])
+  expect(posts).toBe(0)
+  accept = true
+  await button.click()
   await expect(card).toContainText('积分已退回')
+  expect(prompts).toHaveLength(1)
+  expect(prompts[0]).toContain('本项已冻结 3 积分')
+  expect(prompts[0]).toContain(taskId)
+  expect(prompts[0]).toContain('退回团队')
+  expect(prompts[0]).toContain('生成服务')
+  expect(checks).toBe(3)
+  expect(posts).toBe(1)
   await expect(page.locator('.live-studio')).toContainText('已冻结 0')
   await expect(card.getByRole('button')).toHaveCount(0)
   await expect(card).not.toContainText('本项已冻结')
+})
+
+test('a failed poll before confirmation stops a team cancellation with request failure instead of review changed', async ({ page }) => {
+  const task: MediaView = { taskId: 'held-image', taskKey: 'private-image-key', mode: 'live', kind: 'image',
+    status: 'needs_review', completedSteps: 0, totalSteps: 1, units: 11, assets: [],
+    teamReview: true, canCancel: true, creditState: 'held' }
+  let posts = 0
+  let details = 0
+  let failPoll = false
+  let releaseDetail!: () => void
+  let releasePoll: (() => void) | undefined
+  await page.route('**/api/config', route => route.fulfill({ json: {
+    access: 'local', signedIn: true, protected: false, analytics: null,
+    media: { requested: true, accountReady: true, services: {}, units: { 'launch-assistant': 19 } },
+  } }))
+  await page.route('**/api/media/**', async route => {
+    const request = route.request()
+    if (request.method() === 'POST') { posts++; return route.fulfill({ status: 409 }) }
+    if (request.url().endsWith('/usage')) return route.fulfill({ json: { reservedUnits: 14, availableUnits: 46, settledUnits: 0 } })
+    if (request.url().endsWith('/tasks/' + task.taskId)) {
+      details++
+      if (details === 1) {
+        failPoll = true
+        await new Promise<void>(resolve => { releaseDetail = resolve })
+      }
+      return route.fulfill({ json: task })
+    }
+    if (failPoll) {
+      failPoll = false
+      await new Promise<void>(resolve => { releasePoll = resolve })
+      return route.fulfill({ status: 503 })
+    }
+    return route.fulfill({ json: { scope: 'team-owner-scope', tasks: [task] } })
+  })
+  await page.goto(studioPath + '?lang=zh')
+  const studio = page.locator('.live-studio')
+  const button = studio.locator('.media-task').getByRole('button')
+  const prompts: string[] = []
+  page.on('dialog', async dialog => { prompts.push(dialog.message()); await dialog.dismiss() })
+  await button.click()
+  await expect.poll(() => Boolean(releasePoll), { timeout: 8000 }).toBe(true)
+  releasePoll!()
+  await expect(studio).toContainText('请求未完成。', { timeout: 6000 })
+  releaseDetail()
+  await expect(button).toBeEnabled({ timeout: 8000 })
+  await expect(studio.getByRole('alert')).toHaveText('请求未完成。', { timeout: 6000 })
+  expect(prompts).toEqual([])
+  expect(posts).toBe(0)
+  await button.click()
+  await expect(button).toBeEnabled({ timeout: 6000 })
+  expect(details).toBe(2)
+  expect(prompts).toHaveLength(1)
+  expect(prompts[0]).toContain('本项已冻结 11 积分。确认取消')
+  expect(posts).toBe(0)
+})
+
+for (const profile of [
+  { name: '2s delay', delay: () => 2000 },
+  { name: '3s delay', delay: () => 3000 },
+  { name: 'random 1.5s-2.5s delay', delay: () => 1500 + Math.floor(Math.random() * 1000) },
+] as const) {
+  test(`slow network (${profile.name}) loads tasks without self-preemption and lets team owners cancel`, async ({ page }) => {
+    const task: MediaView = {
+      taskId: 'slow-team-task', taskKey: 'slow-private-key', mode: 'live', kind: 'image',
+      status: 'needs_review', completedSteps: 0, totalSteps: 1, units: 9, assets: [],
+      teamReview: true, canCancel: true, creditState: 'held',
+    }
+    let canceled = false
+    let cancelPosts = 0
+    await page.route('**/api/config', route => route.fulfill({ json: {
+      access: 'local', signedIn: true, protected: false, analytics: null,
+      media: { requested: true, accountReady: true, services: {}, units: { 'launch-assistant': 19 } },
+    } }))
+    await page.route('**/api/media/**', async route => {
+      const request = route.request()
+      const wait = profile.delay()
+      await new Promise(resolve => setTimeout(resolve, wait))
+      if (request.method() === 'POST' && request.url().endsWith('/cancel')) {
+        cancelPosts++
+        canceled = true
+        return route.fulfill({ json: { ok: true } })
+      }
+      if (request.url().endsWith('/usage')) {
+        return route.fulfill({ json: { reservedUnits: canceled ? 0 : 9, availableUnits: canceled ? 55 : 46, settledUnits: 0 } })
+      }
+      const view = canceled
+        ? { ...task, status: 'canceled' as const, canCancel: false, creditState: 'released' as const }
+        : task
+      if (request.url().endsWith('/tasks/' + task.taskId)) return route.fulfill({ json: view })
+      return route.fulfill({ json: { scope: 'team-owner-scope', tasks: [view] } })
+    })
+    await page.goto(studioPath + '?lang=zh')
+    const studio = page.locator('.live-studio')
+    const card = studio.locator('.media-task')
+    // Must load on the first refresh cycle despite taking >4s (/tasks + /usage).
+    await expect(card).toContainText('slow-team-task', { timeout: 15_000 })
+    const prompts: string[] = []
+    page.on('dialog', async dialog => { prompts.push(dialog.message()); await dialog.accept() })
+    await card.getByRole('button').click()
+    await expect(card).toContainText('积分已退回', { timeout: 18_000 })
+    expect(prompts).toHaveLength(1)
+    expect(prompts[0]).toContain('本项已冻结 9 积分')
+    expect(cancelPosts).toBe(1)
+  })
+}
+
+test('a hung history refresh times out after 20 seconds and recovers on the next poll', async ({ page }) => {
+  test.setTimeout(45_000)
+  const task: MediaView = {
+    taskId: 'recovered-after-timeout', taskKey: 'recovered-key', mode: 'live', kind: 'image',
+    status: 'succeeded', completedSteps: 1, totalSteps: 1, units: 5, assets: [],
+    canCancel: false, creditState: 'spent',
+  }
+  let listCalls = 0
+  let releaseFirst!: () => void
+  const hung = new Promise<void>(resolve => { releaseFirst = resolve })
+  const started = Date.now()
+  await page.route('**/api/config', route => route.fulfill({ json: {
+    access: 'local', signedIn: true, protected: false, analytics: null,
+    media: { requested: true, accountReady: true, services: {}, units: { 'launch-assistant': 19 } },
+  } }))
+  await page.route('**/api/media/**', async route => {
+    const request = route.request()
+    if (request.url().endsWith('/usage')) return route.fulfill({ json: { reservedUnits: 0, availableUnits: 40, settledUnits: 5 } })
+    listCalls++
+    if (Date.now() - started < 18_000) {
+      await hung
+      return route.abort()
+    }
+    return route.fulfill({ json: { scope: 'user-scope', tasks: [task] } })
+  })
+  try {
+    await page.goto(studioPath + '?lang=zh')
+    const studio = page.locator('.live-studio')
+    await expect.poll(() => listCalls, { timeout: 6000 }).toBeGreaterThanOrEqual(1)
+    await page.waitForTimeout(300)
+    const initialCalls = listCalls
+    // Verify no overlapping refresh starts across the 4s poll tick while the first is still in flight.
+    await page.waitForTimeout(6000)
+    expect(listCalls).toBe(initialCalls)
+    await expect(studio.locator('.media-task')).toHaveCount(0)
+    // After 20s the hung refresh aborts and the next poll loads the list cleanly.
+    await expect(studio.locator('.media-task')).toHaveCount(1, { timeout: 22_000 })
+    expect(Date.now() - started).toBeGreaterThanOrEqual(19_500)
+    expect(listCalls).toBeGreaterThan(initialCalls)
+  } finally {
+    releaseFirst()
+  }
 })
 
 test('team confirmations use only the selected hold and never a stale or invalid amount', async ({ page }) => {
@@ -386,7 +569,7 @@ test('team confirmations use only the selected hold and never a stale or invalid
     }
     return route.fulfill({ json: { tasks: [...tasks, ...invalid], scope: 'team-owner-scope' } })
   })
-  await page.goto('/?lang=en')
+  await page.goto(studioPath + '?lang=en')
   const cards = page.locator('.media-task')
   await expect(cards).toHaveCount(tasks.length + invalid.length)
   const questions: string[] = []
@@ -403,6 +586,9 @@ test('team confirmations use only the selected hold and never a stale or invalid
       const opened = page.waitForEvent('dialog')
       await button.click()
       const prompt = (await opened).message()
+      const spacing = locale === 'zh' || locale === 'ja' ? /^[^。]+。\S/ : /^[^.]+\. \S/
+      expect(await card.locator('.media-reason').innerText()).toMatch(spacing)
+      expect(prompt).toMatch(spacing)
       expect(prompt).toContain(task.taskId)
       expect(prompt.match(/\d+/g)).toEqual([String(task.units)])
       expect((await card.innerText()).match(/\d+/g)).toEqual([String(task.units)])
@@ -417,6 +603,7 @@ test('team confirmations use only the selected hold and never a stale or invalid
   }
   stale = true
   await cards.first().getByRole('button').click()
+  await expect(page.locator('.live-studio').getByRole('alert')).toHaveText('任务信息已更新，请核对后再试。')
   await expect(cards.first().getByRole('button')).toHaveCount(0)
   await expect(cards.first()).not.toContainText('退回团队')
   expect(questions).toHaveLength(16)

@@ -1,13 +1,26 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { matchPermission } from '../control-plane/ceiling'
-import { readHydratedAdminLocale } from './boot-locale'
+import { getRequestAbortedMessage, readHydratedAdminLocale } from './boot-locale'
 
 export const ADMIN_SESSION_LOST_EVENT = 'a7s:admin-session-lost'
 export const ADMIN_RECHECK_EVENT = 'a7s:admin-recheck'
+export const ADMIN_STALE_WRITE_TOAST_PREFIX = 'a7s-stale-admin-writes-'
+export const ADMIN_DISCARDED_REPLY_TOAST_PREFIX = 'a7s-discarded-queued-replies-'
+
+export function isPreservedAdminSessionToastId(id: string | number | undefined): boolean {
+  if (id === undefined) return false
+  const text = String(id)
+  return text.startsWith(ADMIN_STALE_WRITE_TOAST_PREFIX) || text.startsWith(ADMIN_DISCARDED_REPLY_TOAST_PREFIX)
+}
 
 // The route loader and its lazy component share this client module. Only the
 // mounted layout supplies a check, never the session or its credentials.
-export const adminPageGuard: { check?: (pathname: string) => Promise<void> | undefined } = {}
+export const adminPageGuard: {
+  check?: (pathname: string) => Promise<void> | undefined
+  pending?: Promise<boolean>
+  queueReply?: (client: QueryClient, discarded: (count: number) => void) => (() => Promise<boolean>) | undefined
+  ticketDrafts?: Map<string, string>
+} = {}
 
 /**
  * Cancels in-flight slow requests first, then removes cached private entries so
@@ -109,12 +122,68 @@ export class AdminApiError extends Error {
 }
 
 let cachedConfirmToken: string | null = null
-let requests: AbortController | undefined
+let readRequests: AbortController | undefined
+let sessionGeneration = 0
+const inFlightWritesByGen = new Map<number, number>()
 
+const RAW_ABORT_MESSAGE_RE = /\bsignal is aborted\b|\buser aborted\b|\bfetch is aborted\b|\brequest aborted\b|\bthe operation was aborted\b/i
+
+export function getAdminSessionGeneration(): number {
+  return sessionGeneration
+}
+
+export function getInFlightAdminWriteCount(generation = sessionGeneration): number {
+  return inFlightWritesByGen.get(generation) ?? 0
+}
+
+/**
+ * Advances the admin identity/environment generation when signing out, switching
+ * accounts, losing admin access, or switching environments. Returns the number
+ * of in-flight write mutations belonging to the superseded generation so the UI
+ * can show a single neutral notice without leaking any business data.
+ *
+ * Temporary same-account session check failures (e.g. HTTP 500 on navigation)
+ * must NOT call this function so same-account writes still report normally.
+ */
+export function advanceAdminSessionGeneration(): number {
+  const pending = inFlightWritesByGen.get(sessionGeneration) ?? 0
+  sessionGeneration += 1
+  discardAdminRequests()
+  return pending
+}
+
+export function isAbortError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false
+  const name = 'name' in error ? (error as { name?: unknown }).name : undefined
+  if (name === 'AbortError') return true
+  if (error instanceof AdminApiError) return false
+  const message = 'message' in error ? (error as { message?: unknown }).message : undefined
+  return typeof message === 'string' && RAW_ABORT_MESSAGE_RE.test(message)
+}
+
+/**
+ * Formats an error for admin user display, ensuring raw browser English
+ * AbortError / "signal is aborted without reason" text is never exposed.
+ */
+export function formatAdminError(error: unknown, fallback?: string): string {
+  if (isAbortError(error)) return getRequestAbortedMessage()
+  if (error instanceof Error && error.message.trim()) return error.message
+  if (typeof error === 'string' && error.trim()) {
+    return RAW_ABORT_MESSAGE_RE.test(error) ? getRequestAbortedMessage() : error
+  }
+  return fallback ?? getRequestAbortedMessage()
+}
+
+/**
+ * Cancels only in-flight GET read requests. Already-dispatched write mutations
+ * (POST/PUT/PATCH/DELETE) must never be aborted when a session check fails so
+ * the operator receives the true server outcome instead of a false AbortError.
+ */
 export function discardAdminRequests() {
+  adminPageGuard.pending = undefined
   cachedConfirmToken = null
-  requests?.abort()
-  requests = undefined
+  readRequests?.abort()
+  readRequests = undefined
 }
 
 export function setAdminConfirmToken(token: string | null): void {
@@ -124,6 +193,10 @@ export function setAdminConfirmToken(token: string | null): void {
 export function hasAdminCapability(session: AdminSessionData | undefined, capability: string): boolean {
   if (!session) return false
   return matchPermission(capability, new Set(session.principal.capabilities))
+}
+
+function neverSettle<T>(): Promise<T> {
+  return new Promise<T>(() => {})
 }
 
 export async function adminFetch<T>(
@@ -137,6 +210,7 @@ export async function adminFetch<T>(
   } = {},
 ): Promise<T> {
   const method = options.method ?? 'GET'
+  const isRead = method === 'GET'
   const url = new URL(path, typeof window !== 'undefined' ? window.location.origin : 'https://localhost')
   if (options.query) {
     for (const [k, v] of Object.entries(options.query)) {
@@ -152,29 +226,67 @@ export async function adminFetch<T>(
     headers['Content-Type'] = 'application/json'
   }
   const token = options.confirmToken ?? cachedConfirmToken
-  if (method !== 'GET' && token) {
+  if (!isRead && token) {
     headers['X-Owner-Confirm-Token'] = token
   }
 
-  requests ??= new AbortController()
-  const signal = options.signal ?? requests.signal
-  const response = await fetch(url.pathname + url.search, {
-    method,
-    signal,
-    credentials: 'same-origin',
-    headers,
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-  })
+  const isSessionEndpoint = url.pathname === '/api/admin/session'
+  const isWrite = !isRead && !isSessionEndpoint
+  const requestGen = sessionGeneration
+  let writeTracked = false
+  if (isWrite) {
+    inFlightWritesByGen.set(requestGen, (inFlightWritesByGen.get(requestGen) ?? 0) + 1)
+    writeTracked = true
+  }
+  const releaseWrite = () => {
+    if (!writeTracked) return
+    writeTracked = false
+    const remaining = (inFlightWritesByGen.get(requestGen) ?? 1) - 1
+    if (remaining > 0) inFlightWritesByGen.set(requestGen, remaining)
+    else inFlightWritesByGen.delete(requestGen)
+  }
+  const isStaleWrite = () => isWrite && requestGen !== sessionGeneration
+
+  let signal = options.signal
+  if (!signal && isRead) {
+    readRequests ??= new AbortController()
+    signal = readRequests.signal
+  }
+  const access = isRead && !isSessionEndpoint ? adminPageGuard.pending : undefined
+
+  let response: Response
+  try {
+    response = await fetch(url.pathname + url.search, {
+      method,
+      ...(signal ? { signal } : {}),
+      credentials: 'same-origin',
+      headers,
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    })
+  } catch (error) {
+    releaseWrite()
+    if (isStaleWrite()) return neverSettle<T>()
+    if (!isSessionEndpoint && (signal?.aborted || isAbortError(error))) {
+      throw new DOMException(getRequestAbortedMessage(), 'AbortError')
+    }
+    throw error
+  }
 
   // A definitive session denial should not wait for a slow response body.
-  if (url.pathname === '/api/admin/session' && (response.status === 401 || response.status === 403)) {
+  if (isSessionEndpoint && (response.status === 401 || response.status === 403)) {
     throw new AdminApiError(response.status, `http_${response.status}`)
   }
   const data = (await response.json().catch(() => ({}))) as Record<string, unknown>
-  signal.throwIfAborted()
+  releaseWrite()
+  if (isStaleWrite()) return neverSettle<T>()
+
+  if (signal?.aborted) {
+    if (isSessionEndpoint) signal.throwIfAborted()
+    throw new DOMException(getRequestAbortedMessage(), 'AbortError')
+  }
   if (!response.ok) {
-    // The session request reports its own failure directly to the layout.
-    if (url.pathname !== '/api/admin/session' && typeof window !== 'undefined') {
+    // Only dispatch global session events when the response belongs to the active generation.
+    if (!isSessionEndpoint && requestGen === sessionGeneration && typeof window !== 'undefined') {
       // Legacy analytics also reports "denied" for a missing read capability.
       const denied = response.status === 403 && data.status === 'denied' && url.pathname !== '/api/admin/analytics'
       if (response.status === 401 || denied) {
@@ -198,6 +310,15 @@ export async function adminFetch<T>(
       response.headers.get('Retry-After'),
     )
   }
+  // Read in parallel, but never publish a new response into the previous
+  // principal's cache before the navigation check agrees with its scope.
+  if (access) {
+    const verified = await access
+    if (signal?.aborted || !verified) {
+      throw new DOMException(getRequestAbortedMessage(), 'AbortError')
+    }
+  }
+  if (isStaleWrite()) return neverSettle<T>()
   return data as T
 }
 

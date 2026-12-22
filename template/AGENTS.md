@@ -1,6 +1,6 @@
 # AGENTS.md — Engineering Rules for This A7s Builder Project
 
-This project was generated with **A7s Builder v1.5.0** (MIT, by A7s.ai, `https://github.com/A7s-AI/a7s-builder`). Follow these rules whenever you extend, test, or deploy it with **Codex**, **Orca**, **Claude Code**, **Antigravity**, or any other coding agent.
+This project was generated with **A7s Builder v1.5.1** (MIT, by A7s.ai, `https://github.com/A7s-AI/a7s-builder`). Follow these rules whenever you extend, test, or deploy it with **Codex**, **Orca**, **Claude Code**, **Antigravity**, or any other coding agent.
 
 ## 1. Non-Negotiable Ground Rules
 

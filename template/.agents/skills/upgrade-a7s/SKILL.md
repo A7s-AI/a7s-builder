@@ -7,7 +7,15 @@ description: Plan and apply upstream A7s Builder template upgrades cleanly using
 
 Use this skill when bringing an existing generated project up to a newer release of **A7s Builder** while protecting user customizations and D1 financial ledger invariants.
 
-## 1. Inspect Current Baseline
+## 1. Generate the Upgrade Plan
+
+Run this command from the root of the new A7s Builder checkout. Replace `/path/to/project-copy` with the absolute path to an isolated copy of your project. Quote the path if it contains spaces.
+
+```sh
+pnpm upgrade:starter --target /path/to/project-copy --plan
+```
+
+## 2. Inspect the Baseline and Plan
 
 1. Read `starter.json` in this project to record:
    - `version` (current template baseline, e.g., `1.1.3`)
@@ -16,20 +24,14 @@ Use this skill when bringing an existing generated project up to a newer release
 2. Check installed modules under `src/features/installed/` and whether `src/commerce/entry.ts` exists.
 3. Ensure `git status` is clean before modifying files so every upgrade step is cleanly diffable and reversible.
 
-## 2. Generate the Upgrade Plan
-
-From the new `a7s-builder` checkout, point the non-destructive planner at an isolated copy of the generated project.
-
-```sh
-pnpm upgrade:starter --target /path/to/project-copy --plan
-```
-
 Review the emitted file categories and metadata carefully:
 - **`autoUpgrade`**: Unmodified stock base files and pure new files safe to write without touching user customizations.
 - **`newFiles`** and **`migrationsToApply`** list file additions. The database can still have pending SQL already on disk. For example, a Commerce database through `0008` needs `0009..0014` in `d1_migrations`. Never edit the numbered Commerce files `0001..0014`. For Media, plan `0002_job_indexes.sql` after `0001_media_jobs.sql` using `starter_media_migrations`.
 - **Binary assets (`.woff2` fonts, images)**: apply by direct byte-for-byte shell copy (`cp`) or Node `copyFileSync` from the upstream checkout (and copy their license files); never use text editors or text merge on binary files. List `src/assets/fonts/` and its styles together so font URLs never outrun binaries.
 - **`userOwned`**: Project-owned files (`src/routes/index.tsx`, `site.config.json`, bespoke styles/routes) that must never be overwritten.
 - **`needsAgentMerge`**: Shared base files you previously customized that differ from the new template — merge these deliberately rather than overwriting.
+
+After you add a page, `src/routeTree.gen.ts` may still appear in `needsAgentMerge`. Keep your source routes in `src/routes/` and merge any changes there. From the project copy’s root, run `pnpm run typecheck` to regenerate the tree. Do not merge the generated file by hand.
 
 For Commerce projects, upgrade `src/commerce/account-custom.types.ts` together with the account layout, overview, profile, security and billing routes. Copy the default `src/commerce/account-custom.tsx` only when the plan lists it in `newFiles`. Preserve an existing file byte for byte. Merge any local route edits manually and check that the exported `accountCustomization` still matches `AccountCustomization`. Skip these files in projects without Commerce.
 
@@ -104,7 +106,7 @@ node commerce/preflight.mjs --remote "$DB_ID" --profile "$PROFILE" --origin "$OR
 - Require exit 0 and a report for the intended database, origin and mode. Check applied and pending files against `d1_migrations` and, with Media, `starter_media_migrations`. A passing check can still have pending SQL.
 - Stop on silence, failure or a mismatch. Check the path or UUID, profile and read permissions. Never initialize a missing target. Investigate schema or history gaps on a copy and reconcile conflicting migration numbers, duplicate owners or overlapping charges manually. Rerun after correction.
 - If shared Media is detected without `--media`, expect a nonzero exit. Review the suggested command and rerun with `--media`. For a missing table or trigger, compare `sqlite_schema` with the recorded history on a copy. Resolve conflicting migration numbers without changing published SQL or recorded history.
-- For compatible sites on v1.3.0 or later with Commerce through `0012`, consider a low-traffic online upgrade. Record a recovery point, check the target, apply only pending SQL in order per installed module, recheck and then deploy. Run one migration at a time. Requests can wait or fail, including D1 `overloaded` errors when its queue fills. For earlier histories use a low-traffic window and switch promptly after verification. On v1.1.4, email-link sign-in on the old service may briefly fail after migration.
+- For compatible sites on v1.3.0 or later with Commerce through `0012`, consider a low-traffic online upgrade. Record a recovery point and check the target. Run the migration command once per history with pending files. Each command applies all pending files in order. Run only one migration command at a time per database. Recheck before deploying. Requests can wait or fail, including D1 `overloaded` errors when its queue fills. For earlier histories use a low-traffic window and switch promptly after verification. On v1.1.4, email-link sign-in on the old service may briefly fail after migration.
 - After a forced interruption, wait about 10 seconds before checking. A migration may still commit. The exit code, one old read or elapsed time cannot authorize a retry. Confirm the original operation ended and no other migration is running. Reconcile the ledger and repeatedly compare migration histories with `sqlite_schema` until they are stable and consistent. If anything changes or remains uncertain, wait and investigate. Only after ruling out partial changes and passing preflight again, resume verified pending files with approval. Never paste SQL to replay it. Recheck for zero pending files and verify balances and file access before switching service and version metadata.
 
 ## 3. Apply `UPGRADING.md` Entries in Version Order

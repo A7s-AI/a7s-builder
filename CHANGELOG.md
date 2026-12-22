@@ -4,6 +4,26 @@ All notable user-visible changes to **A7s Builder** are documented in this file.
 
 Format: [Semantic Versioning](https://semver.org/) · Release notes are generated from `.changesets/` cards via `pnpm release:prepare`.
 
+## v1.5.1
+
+Released 2026-12-22 · [Compare with v1.5.0](https://github.com/A7s-AI/a7s-builder/compare/v1.5.0...v1.5.1)
+
+### Bug Fixes
+
+- Upgrading from v1.5.0 to v1.5.1 requires no database steps. If you’re upgrading from an earlier version, follow the [v1.5.0 upgrade steps](https://github.com/A7s-AI/a7s-builder/blob/v1.5.0/UPGRADING.md#v150) to run the applicable preflight checks, apply pending migrations for your installed modules and verify the results before switching to v1.5.1.
+- Admin pages on small screens now leave room for the retry notice above titles and buttons.
+- Admin pages now hide cached content and show a retry button if a navigation check fails. In-flight admin writes continue to completion without exposing raw abort errors, while signing out or switching accounts/environments suppresses stale write outcomes and shows a single neutral notice without leaking prior account data.
+- The admin console now shows when a ticket reply is queued offline and keeps the environment label visible during mobile retries.
+- Queued ticket replies now wait through temporary connection errors and report how many replies were left unsent after an account change. While offline with a queued reply, switching pages is blocked with a localized notice so pending replies are not lost before reconnection.
+- Admin pages can reuse recently verified rows while checking access in the background. Navigation still waits for verification after 55 seconds, during a session failure, or when the account changes.
+- Generated projects can run the full test suite after you replace the sample homepage.
+- Team owners now see when task details change and can retry if the check before cancellation takes longer than ten seconds. Slow task list refreshes no longer cancel themselves every four seconds, timing out after twenty seconds instead, while failed refreshes still stop pending team cancellations with a request failure notice.
+
+### Documentation
+
+- The setup guides explain how to send your idea to a coding agent and where to build your own interface while keeping Studio available.
+- The upgrade guide now shows how to plan on a project copy, run migrations by history and regenerate the route tree after adding pages.
+
 ## v1.5.0
 
 Released 2026-12-22 · [Compare with v1.4.3](https://github.com/A7s-AI/a7s-builder/compare/v1.4.3...v1.5.0)
@@ -12,9 +32,10 @@ Released 2026-12-22 · [Compare with v1.4.3](https://github.com/A7s-AI/a7s-build
 
 **Existing sites with Commerce, credit packs or Media need a one-time database migration for the modules they use.** Prepare the v1.5.0 scripts, dependencies and SQL before switching the running service.
 
-1. Record and verify a recovery point for each database. **The previous standalone command did not query the database.** Even if it reported success, rerun the [v1.5.0 Commerce preflight](https://github.com/A7s-AI/a7s-builder/blob/v1.5.0/UPGRADING.md#commerce-migration-preflight) against the intended database, origin and mode before migrating. Add `--media` only when Media shares the Commerce database.
-2. Follow the [migration and verification steps](https://github.com/A7s-AI/a7s-builder/blob/v1.5.0/UPGRADING.md#migrate-and-verify-commerce). Apply only pending files, one at a time in recorded order. For Commerce, apply `0013` then `0014` in `d1_migrations` after `0012`. For Media, apply `0002` after `0001` in `starter_media_migrations` on the database that holds the jobs. On a shared database, finish Commerce first. Keep the Owner history separate.
-3. Recheck each applicable history for zero pending files. Verify personal and team balances and file access before switching the service and updating version metadata.
+1. From the root of the new A7s Builder checkout, run `pnpm upgrade:starter --target /path/to/project-copy --plan`. Replace `/path/to/project-copy` with the absolute path to an isolated copy of your project. Review the plan before staging the matching scripts and SQL.
+2. Record and verify a recovery point for each database. **The previous standalone command did not query the database.** Even if it reported success, rerun the [v1.5.0 Commerce preflight](https://github.com/A7s-AI/a7s-builder/blob/v1.5.0/UPGRADING.md#commerce-migration-preflight) against the intended database, origin and mode before migrating. Add `--media` only when Media shares the Commerce database.
+3. Follow the [migration and verification steps](https://github.com/A7s-AI/a7s-builder/blob/v1.5.0/UPGRADING.md#migrate-and-verify-commerce). Run the migration command once per history with pending files. Each command applies all pending files in order. Run only one migration command at a time. For Commerce, apply `0013` then `0014` in `d1_migrations` after `0012`. For Media, apply `0002` after `0001` in `starter_media_migrations` on the database that holds the jobs. On a shared database, finish Commerce first. Keep the Owner history separate.
+4. Recheck each applicable history for zero pending files. Verify personal and team balances and file access before switching the service and updating version metadata.
 
 Compatible sites on v1.3.0 or later with the standard schema through Commerce `0012` and shared Media `0001` where installed can consider keeping traffic online during a quiet period if history and data checks pass. Requests may wait or fail. Check custom writers separately.
 
@@ -59,7 +80,7 @@ Schedule older sites for a low-traffic window and apply missing earlier migratio
 - Upgrade plans now flag nondefault Commerce account customizations for manual review and explain how to add a missing export without replacing existing code.
 - Email sign-in now reports delivery failures and shows how long to wait before requesting another link.
 - Email sign-in shows waits longer than 90 seconds in rounded-up minutes.
-- Upgrade plans now leave recognized generated route trees in place and still flag customized files for manual review.
+- Upgrade plans now leave recognized generated route trees in place. After you add a page, `src/routeTree.gen.ts` may still appear in `needsAgentMerge`. Keep your source routes in `src/routes/` and merge any changes there. From the project copy’s root, run `pnpm run typecheck` to regenerate the tree. Do not merge the generated file by hand.
 
 ### Documentation
 

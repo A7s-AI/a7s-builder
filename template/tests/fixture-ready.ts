@@ -1,4 +1,4 @@
-import { chromium, type Response } from '@playwright/test'
+import { request } from '@playwright/test'
 
 export function fixtureOrigin() {
   const port = Number(process.env.STUDIO_FIXTURE_PORT)
@@ -13,38 +13,26 @@ export default async function waitForFixture() {
   const code = process.env.STUDIO_TEST_CODE
   if (!code) throw new Error('The Starter E2E access code was not initialized.')
 
-  const browser = await chromium.launch({
-    channel: process.env.STUDIO_TEST_CHROME === 'true' ? 'chrome' : undefined,
-  })
+  // Use a fresh cookie jar on the advertised loopback server. Never follow a
+  // redirect with the fixture code or wait for a site-owned page to fetch config.
+  const client = await request.newContext({ baseURL: origin, maxRedirects: 0, timeout: 90_000 })
+  async function checkConfig(signedIn: boolean) {
+    const response = await client.get('/api/config')
+    if (!response.ok()) throw new Error(`Fixture config returned HTTP ${response.status()}.`)
+    const config = await response.json()
+    if (config.mode !== 'demo' || config.access !== 'code' || config.protected !== true ||
+      config.signedIn !== signedIn || config.canAdmin || config.media?.requested) {
+      throw new Error(signedIn ? 'Fixture login did not establish a signed demo session.'
+        : 'Fixture did not start in signed-out protected demo mode.')
+    }
+  }
   try {
-    const page = await browser.newPage({ serviceWorkers: 'block' })
-    await page.route('**/*', route => {
-      return new URL(route.request().url()).origin === origin ? route.continue() : route.abort()
-    })
-    // Start watching hydration before navigation so an early config response
-    // is captured, but do not spend the hydration wait on compiling the page.
-    const configUrl = origin + '/api/config'
-    let hydrated: Response | undefined
-    page.on('response', response => {
-      if (response.url() === configUrl) hydrated = response
-    })
-    const home = await page.goto(origin, { waitUntil: 'domcontentloaded', timeout: 90_000 })
-    if (!home?.ok()) throw new Error(`Fixture home returned HTTP ${home?.status()}.`)
-    const initialConfig = hydrated ?? await page.waitForResponse(configUrl, { timeout: 90_000 })
-    if (!initialConfig.ok()) throw new Error(`Fixture config returned HTTP ${initialConfig.status()}.`)
-    const config = await initialConfig.json()
-    if (config.mode !== 'demo' || config.access !== 'code' || config.signedIn !== false || config.protected !== true) {
-      throw new Error('Fixture did not start in signed-out protected demo mode.')
-    }
-
-    const login = await page.request.post(origin + '/api/session', { data: { code } })
+    await checkConfig(false)
+    const login = await client.post('/api/session', { headers: { Origin: origin }, data: { code } })
     if (!login.ok()) throw new Error(`Fixture login returned HTTP ${login.status()}.`)
-    const authenticatedConfig = await page.request.get(origin + '/api/config')
-    if (!authenticatedConfig.ok() || (await authenticatedConfig.json()).signedIn !== true) {
-      throw new Error('Fixture login did not establish a signed demo session.')
-    }
+    await checkConfig(true)
     console.log(`Starter E2E ready on ${origin}`)
   } finally {
-    await browser.close()
+    await client.dispose()
   }
 }

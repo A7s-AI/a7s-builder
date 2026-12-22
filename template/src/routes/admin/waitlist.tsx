@@ -3,7 +3,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { Download, Eye, EyeOff } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { adminFetch, formatEpoch, hasAdminCapability } from '../../admin/ui/api'
+import { adminFetch, formatAdminError, formatEpoch, hasAdminCapability } from '../../admin/ui/api'
 import { useAdminSession } from '../../admin/ui/context'
 import { useAdminLocale } from '../../admin/ui/i18n'
 import { CopyButton } from '../../components/patterns/CopyButton'
@@ -115,7 +115,7 @@ function AdminWaitlistPage() {
       }
     },
     onError: error => {
-      toast.error(error instanceof Error ? error.message : zh ? '导出失败' : 'Export failed')
+      toast.error(formatAdminError(error, zh ? '导出失败' : 'Export failed'))
     },
   })
 

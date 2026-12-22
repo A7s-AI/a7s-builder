@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { ArrowUpCircle, CheckCircle2, RefreshCw, ShieldCheck, Sparkles, Terminal, WifiOff } from 'lucide-react'
 import { toast } from 'sonner'
-import { adminFetch } from '../../admin/ui/api'
+import { adminFetch, formatAdminError } from '../../admin/ui/api'
 import { useAdminLocale } from '../../admin/ui/i18n'
 import type { UpdatesCheckResult } from '../../admin/updates'
 import { CopyButton } from '../../components/patterns/CopyButton'
@@ -36,7 +36,7 @@ function AdminUpdatesPage() {
           : zh ? '上游版本源暂时不可达' : 'Upstream release feed unreachable',
       )
     },
-    onError: err => toast.error(err.message),
+    onError: err => toast.error(formatAdminError(err)),
   })
 
   const data = updatesQuery.data

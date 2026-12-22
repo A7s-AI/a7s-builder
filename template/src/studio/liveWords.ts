@@ -143,50 +143,58 @@ export const reviewWords = {
 export const teamReviewWords = {
   en: {
     task: 'Team task',
+    changed: 'The task details have changed. Review them before trying again.',
     amount: units => `This task has ${units} ${units === 1 ? 'credit' : 'credits'} on hold.`,
     held: 'The result is unconfirmed. As team owner, you can cancel to return the held credits to the team.',
     confirm: 'Cancel this task and return the credits to the team? The provider may still finish processing it.',
   },
   zh: {
     task: '团队任务编号',
+    changed: '任务信息已更新，请核对后再试。',
     amount: units => `本项已冻结 ${units} 积分。`,
     held: '生成结果尚未确认。你是团队所有者，可以取消这项任务，将冻结的积分退回团队。',
     confirm: '确认取消这项任务并把冻结的积分退回团队？生成服务仍可能继续处理。',
   },
   ja: {
     task: 'チームのタスク',
+    changed: 'タスク情報が更新されました。内容を確認してからもう一度お試しください。',
     amount: units => `このタスクで ${units} クレジットを保留中です。`,
     held: '結果は未確認です。チームオーナーはタスクをキャンセルして、保留中のクレジットをチームに戻せます。',
     confirm: 'タスクをキャンセルしてチームにクレジットを戻しますか？生成サービスでの処理は続く場合があります。',
   },
   ko: {
     task: '팀 작업',
+    changed: '작업 정보가 변경되었습니다. 내용을 확인한 후 다시 시도하세요.',
     amount: units => `이 작업에 ${units}크레딧이 보류되어 있습니다.`,
     held: '결과가 아직 확인되지 않았습니다. 팀 소유자는 작업을 취소하고 보류된 크레딧을 팀에 돌려줄 수 있습니다.',
     confirm: '작업을 취소하고 크레딧을 팀에 반환할까요? 생성 서비스는 처리를 계속할 수 있습니다.',
   },
   de: {
     task: 'Teamaufgabe',
+    changed: 'Die Aufgabendetails haben sich geändert. Prüfe sie, bevor du es erneut versuchst.',
     amount: units => `Für diese Aufgabe ${units === 1 ? 'ist 1 Credit' : `sind ${units} Credits`} reserviert.`,
     held: 'Das Ergebnis steht noch aus. Als Teaminhaber kannst du die Aufgabe abbrechen und die reservierten Credits ans Team zurückgeben.',
     confirm: 'Aufgabe abbrechen und Credits ans Team zurückgeben? Der Anbieter kann die Bearbeitung fortsetzen.',
   },
   fr: {
     task: 'Tâche de l’équipe',
+    changed: 'Les informations de la tâche ont changé. Vérifiez-les avant de réessayer.',
     amount: units => `${units} ${units === 1 ? 'crédit est réservé' : 'crédits sont réservés'} pour cette tâche.`,
     held: 'Le résultat reste à confirmer. En tant que propriétaire de l’équipe, vous pouvez annuler la tâche pour lui restituer les crédits réservés.',
     confirm: 'Annuler cette tâche et restituer les crédits à l’équipe ? Le prestataire peut poursuivre le traitement.',
   },
   es: {
     task: 'Tarea del equipo',
+    changed: 'Los datos de la tarea han cambiado. Revísalos antes de volver a intentarlo.',
     amount: units => `Esta tarea tiene ${units} ${units === 1 ? 'crédito retenido' : 'créditos retenidos'}.`,
     held: 'El resultado aún no está confirmado. Como propietario del equipo puedes cancelar la tarea y devolver los créditos retenidos al equipo.',
     confirm: '¿Cancelar esta tarea y devolver los créditos al equipo? El proveedor podría seguir procesándola.',
   },
   pt: {
     task: 'Tarefa da equipa',
+    changed: 'Os dados da tarefa foram atualizados. Confere-os antes de tentares novamente.',
     amount: units => `Esta tarefa tem ${units} ${units === 1 ? 'crédito reservado' : 'créditos reservados'}.`,
     held: 'O resultado ainda não foi confirmado. Como proprietário da equipa, podes cancelar a tarefa para devolver os créditos reservados à equipa.',
     confirm: 'Cancelar a tarefa e devolver os créditos à equipa? O fornecedor pode continuar o processamento.',
   },
-} satisfies Record<Locale, { task: string; amount: (units: number) => string; held: string; confirm: string }>
+} satisfies Record<Locale, { task: string; changed: string; amount: (units: number) => string; held: string; confirm: string }>

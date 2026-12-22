@@ -3,7 +3,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { FolderTree, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { adminFetch, hasAdminCapability } from '../../admin/ui/api'
+import { adminFetch, formatAdminError, hasAdminCapability } from '../../admin/ui/api'
 import { useAdminSession } from '../../admin/ui/context'
 import { useAdminLocale } from '../../admin/ui/i18n'
 import { useConfirm } from '../../components/patterns/ConfirmDialog'
@@ -83,7 +83,7 @@ function AdminCategoriesPage() {
       setDescription('')
       await queryClient.invalidateQueries({ queryKey: ['admin-blog-categories'] })
     },
-    onError: err => toast.error(err.message),
+    onError: err => toast.error(formatAdminError(err)),
   })
 
   const deleteMutation = useMutation({
@@ -93,7 +93,7 @@ function AdminCategoriesPage() {
       toast.success(zh ? '分类已删除，关联文章已保留' : 'Category deleted')
       await queryClient.invalidateQueries({ queryKey: ['admin-blog-categories'] })
     },
-    onError: err => toast.error(err.message),
+    onError: err => toast.error(formatAdminError(err)),
   })
 
   async function handleDelete(cat: CategoryItem) {

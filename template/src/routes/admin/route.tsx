@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query'
-import { createFileRoute, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
+import { onlineManager, QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query'
+import { createFileRoute, Outlet, useBlocker, useNavigate, useRouterState } from '@tanstack/react-router'
 import {
   Activity,
   ArrowUpCircle,
@@ -29,23 +29,35 @@ import {
   Ticket,
   Users,
 } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ComponentType } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import { createPortal } from 'react-dom'
+import { toast } from 'sonner'
 import {
   ADMIN_RECHECK_EVENT,
   ADMIN_SESSION_LOST_EVENT,
+  ADMIN_STALE_WRITE_TOAST_PREFIX,
   AdminApiError,
   adminFetch,
   adminPageGuard,
+  advanceAdminSessionGeneration,
+  clearPrivateAdminQueries,
   discardAdminRequests,
   fetchAdminSession,
+  getAdminSessionGeneration,
   hasAdminCapability,
+  isPreservedAdminSessionToastId,
   navigateInternalHref,
   setAdminConfirmToken,
   type AdminSessionData,
 } from '../../admin/ui/api'
 import { AdminSessionContext } from '../../admin/ui/context'
-import { AdminLocaleProvider, useAdminLocale, type AdminMessageKey } from '../../admin/ui/i18n'
+import {
+  AdminLocaleProvider,
+  getOfflineReplyNavBlockedMessage,
+  getStaleWriteDiscardedMessage,
+  useAdminLocale,
+  type AdminMessageKey,
+} from '../../admin/ui/i18n'
 import { translateRoleCode } from '../../admin/ui/labels'
 import { CommandMenu, type CommandItem } from '../../components/patterns/CommandMenu'
 import { avatarInitials, avatarToneClass } from '../../lib/avatar'
@@ -236,13 +248,30 @@ function canOpen(session: AdminSessionData | undefined, page: StaticNavDef) {
 
 const sessionCheckInterval = 55_000
 
+function sessionScope(revision: number, session?: AdminSessionData) {
+  const principal = session?.principal
+  return JSON.stringify([
+    revision, session?.environment, principal?.actorId, principal?.userId, principal?.kind,
+    principal?.isEnvOwner, principal?.roles, principal?.capabilities, session?.operations,
+    session?.canPersist, session?.agentControlPlaneEnabled, session?.humanControlPlaneEnabled,
+  ])
+}
+
+// The mutation owns the message. The layout only tracks permission to resume it.
+interface ReplyCheck {
+  readonly discarded: (count: number) => void
+  resume?: (allowed: boolean) => void
+}
+
 class SessionUnavailable extends Error {
+  readonly offline = !onlineManager.isOnline()
   readonly delay: number
   readonly retryAt: number
 
   constructor(previous: unknown, cause: unknown) {
     super('Admin session unavailable')
-    this.delay = previous instanceof SessionUnavailable ? Math.min(30_000, previous.delay * 2) : 1000
+    this.delay = previous instanceof SessionUnavailable && !(previous.offline && !this.offline)
+      ? Math.min(30_000, previous.delay * 2) : 1000
     const hint = cause instanceof AdminApiError ? cause.retryAfter?.trim() : undefined
     const now = Date.now()
     const wait = hint && /^\d+$/.test(hint) ? Number(hint) * 1000 : Date.parse(hint ?? '') - now
@@ -278,12 +307,13 @@ function AdminLayoutWrapper() {
     gcTime: 0,
   }, sessions)
 
-  // Share in-flight checks and respect the same deadline for focus, visibility
+  // Share checks between focus and visibility events. Keep one deadline for both
   // and navigation. Account changes discard this query and its deadline.
-  const recheck = useCallback(() => sessions.refetchQueries({
+  const checkSession = useCallback((replace: boolean, reconnect = false) => sessions.refetchQueries({
     type: 'active',
-    predicate: ({ state }) => !(state.error instanceof SessionUnavailable && state.error.retryAt > Date.now()),
-  }, { cancelRefetch: false }), [sessions])
+    predicate: ({ state }) => reconnect || !(state.error instanceof SessionUnavailable && state.error.retryAt > Date.now()),
+  }, { cancelRefetch: replace }), [sessions])
+  const recheck = useCallback(() => checkSession(false), [checkSession])
 
   const { error, data } = sessionQuery
   useEffect(() => {
@@ -294,17 +324,27 @@ function AdminLayoutWrapper() {
     return () => window.clearTimeout(timer)
   }, [data, error, recheck, revision, sessions, suspended])
 
-  useLayoutEffect(() => {
-    adminPageGuard.check = next => {
-      if (next !== pathname) return recheck()
+  const siteDefaultLocaleRef = useRef<string | null | undefined>(undefined)
+  siteDefaultLocaleRef.current = sessionQuery.data?.site?.defaultLocale
+
+  const isolatePreviousSessionWrites = useCallback((fallbackLocale?: string | null) => {
+    const abandoned = advanceAdminSessionGeneration()
+    for (const active of toast.getToasts()) {
+      if ('dismiss' in active && active.dismiss) continue
+      if (isPreservedAdminSessionToastId(active.id)) continue
+      toast.dismiss(active.id)
     }
-    return () => { adminPageGuard.check = undefined }
-  }, [pathname, recheck])
+    if (abandoned > 0) {
+      toast.warning(getStaleWriteDiscardedMessage(abandoned, fallbackLocale ?? siteDefaultLocaleRef.current), {
+        id: `${ADMIN_STALE_WRITE_TOAST_PREFIX}${getAdminSessionGeneration()}`,
+      })
+    }
+  }, [])
 
   useLayoutEffect(() => {
     const changed = 'starter:account-changed'
     const invalidate = () => {
-      discardAdminRequests()
+      isolatePreviousSessionWrites()
       sessions.clear()
       setRevision(value => value + 1)
     }
@@ -345,50 +385,167 @@ function AdminLayoutWrapper() {
       window.removeEventListener('pageshow', resume)
       sessions.clear()
     }
-  }, [sessions, recheck])
+  }, [isolatePreviousSessionWrites, sessions, recheck])
 
   // A temporary failure may keep an already open page, never authorize a new one.
   const [verifiedPage, setVerifiedPage] = useState<string>()
-  useLayoutEffect(() => {
-    if (sessionQuery.isSuccess && data) setVerifiedPage(pathname)
-    else if (!data || verifiedPage !== pathname) setVerifiedPage(undefined)
-  }, [data, pathname, sessionQuery.isSuccess, verifiedPage])
-
   const session = sessionQuery.data ?? undefined
-  const principal = session?.principal
-  const scope = JSON.stringify([
-    revision, session?.environment, principal?.actorId, principal?.userId, principal?.kind,
-    principal?.isEnvOwner, principal?.roles, principal?.capabilities, session?.operations,
-    session?.canPersist, session?.agentControlPlaneEnabled, session?.humanControlPlaneEnabled,
-  ])
+  const scope = sessionScope(revision, session)
 
   // Own the private client above the keyed subtree. Replacing the scope also
   // discards portals and local inputs, while badge and token updates keep them.
   const parent = useQueryClient()
+  const hadSession = Boolean(session)
   const workspace = useMemo(() => ({
-    scope, client: new QueryClient({ defaultOptions: parent.getDefaultOptions() }),
-  }), [parent, scope])
+    scope,
+    hadSession,
+    generation: getAdminSessionGeneration(),
+    client: new QueryClient({ defaultOptions: parent.getDefaultOptions() }),
+    replies: new Set<ReplyCheck>(),
+    ticketDrafts: new Map<string, string>(),
+    reconnecting: false,
+  }), [hadSession, parent, scope])
+  const queuedReplyCountRef = useRef(0)
+  const [hasQueuedReplies, setHasQueuedReplies] = useState(false)
+  const syncQueuedReplies = useCallback((count: number) => {
+    queuedReplyCountRef.current = count
+    setHasQueuedReplies(count > 0)
+  }, [])
+
+  // Block in-app route transitions only while queued replies exist so normal navigation
+  // stays identical to v1.5.0 when the queue is empty, and lazy chunks cannot fail offline.
+  useBlocker({
+    disabled: !hasQueuedReplies,
+    shouldBlockFn: ({ current, next }) => {
+      if (queuedReplyCountRef.current <= 0 || onlineManager.isOnline()) return false
+      if (current.pathname === next.pathname) return false
+      toast.warning(getOfflineReplyNavBlockedMessage(session?.site?.defaultLocale), {
+        id: 'a7s-offline-reply-nav-blocked',
+      })
+      return true
+    },
+    withResolver: false,
+    enableBeforeUnload: () => queuedReplyCountRef.current > 0,
+  })
+
+  const { isSuccess, isFetching, dataUpdatedAt } = sessionQuery
+  const blocked = sessionQuery.isError && (!data || verifiedPage !== pathname)
+  useLayoutEffect(() => {
+    // During a refetch the previous value is still a success. Check the
+    // live query too, since the route can commit before its observer updates.
+    const state = sessions.getQueryState(['admin-session', revision])
+    if (isSuccess && !isFetching && data && state?.status === 'success' &&
+      state.fetchStatus === 'idle' && state.data === data && state.dataUpdatedAt === dataUpdatedAt) {
+      adminPageGuard.pending = undefined
+      setVerifiedPage(pathname)
+      // A temporary failure leaves the mutation waiting for the ordinary
+      // session retry. Only this exact workspace can release it.
+      if (onlineManager.isOnline()) {
+        workspace.reconnecting = false
+        for (const reply of workspace.replies) {
+          if (!reply.resume) continue
+          workspace.replies.delete(reply)
+          syncQueuedReplies(workspace.replies.size)
+          reply.resume(true)
+        }
+      }
+    } else if (!data || verifiedPage !== pathname) {
+      setVerifiedPage(undefined)
+    }
+  }, [data, dataUpdatedAt, isFetching, isSuccess, pathname, revision, sessions, syncQueuedReplies, verifiedPage, workspace])
+
+  useLayoutEffect(() => {
+    const current = () => sessions.getQueryState<AdminSessionData | null>(['admin-session', revision])
+    const matches = () => {
+      const state = current()
+      return state?.status === 'success' && !!state.data && sessionScope(revision, state.data) === scope
+    }
+    adminPageGuard.check = next => {
+      if (next === pathname) return
+      // Only a successful response advances dataUpdatedAt. A retry, an
+      // unresolved check or a clock reversal keeps the blocking guard.
+      const state = current()
+      const age = Date.now() - (state?.dataUpdatedAt ?? 0)
+      const recent = !suspended && matches() && state?.fetchStatus === 'idle' &&
+        age >= 0 && age < sessionCheckInterval
+      // A new navigation must not inherit a response started on an older page.
+      const check = checkSession(true)
+      // Keep retries behind the same barrier until a successful verification,
+      // even if the navigation request has already failed.
+      adminPageGuard.pending = check.then(matches)
+      if (!recent) return check
+    }
+    // A paused mutation starts here only when the network comes back.
+    // Replace any pre-disconnect request, even during a long retry delay.
+    // The browser event and the paused mutation can resume in either order.
+    const disconnect = () => { workspace.reconnecting = false }
+    const reconnect = () => {
+      if (workspace.reconnecting || !Array.from(workspace.replies).some(reply => reply.resume)) return
+      workspace.reconnecting = true
+      void checkSession(true, true)
+    }
+    window.addEventListener('offline', disconnect)
+    window.addEventListener('online', reconnect)
+    adminPageGuard.ticketDrafts = workspace.ticketDrafts
+    adminPageGuard.queueReply = (client, discarded) => {
+      if (client !== workspace.client || suspended || !current()?.data) return
+      const reply: ReplyCheck = { discarded }
+      workspace.replies.add(reply)
+      syncQueuedReplies(workspace.replies.size)
+      return () => new Promise<boolean>(resolve => {
+        if (!workspace.replies.has(reply) || !current()?.data) return resolve(false)
+        reply.resume = resolve
+        reconnect()
+      })
+    }
+    return () => {
+      window.removeEventListener('offline', disconnect)
+      window.removeEventListener('online', reconnect)
+      adminPageGuard.check = undefined
+      adminPageGuard.queueReply = undefined
+      if (adminPageGuard.ticketDrafts === workspace.ticketDrafts) adminPageGuard.ticketDrafts = undefined
+    }
+  }, [checkSession, pathname, revision, scope, sessions, suspended, syncQueuedReplies, workspace])
+
   useLayoutEffect(() => () => {
-    discardAdminRequests()
+    if (workspace.hadSession && workspace.generation === getAdminSessionGeneration()) {
+      isolatePreviousSessionWrites()
+    } else {
+      discardAdminRequests()
+    }
+    workspace.ticketDrafts.clear()
+    if (workspace.replies.size) {
+      const [first] = workspace.replies
+      first.discarded(workspace.replies.size)
+      for (const reply of workspace.replies) reply.resume?.(false)
+      workspace.replies.clear()
+    }
+    syncQueuedReplies(0)
     workspace.client.clear()
-  }, [workspace])
-  const token = session?.confirmToken ?? null
+  }, [isolatePreviousSessionWrites, syncQueuedReplies, workspace])
+  useLayoutEffect(() => {
+    if (!blocked) return
+    discardAdminRequests()
+    adminPageGuard.pending = Promise.resolve(false)
+    void clearPrivateAdminQueries(workspace.client)
+  }, [blocked, workspace])
+  const token = blocked ? null : session?.confirmToken ?? null
   useLayoutEffect(() => { setAdminConfirmToken(token) })
   if (suspended) return null
   return (
     <QueryClientProvider key={workspace.scope} client={workspace.client}>
       <AdminLocaleProvider defaultLocale={session?.site?.defaultLocale}>
-        <AdminLayoutInner sessionQuery={sessionQuery} samePage={verifiedPage === pathname} recheck={recheck} />
+        <AdminLayoutInner key={blocked ? 'blocked' : 'active'} sessionQuery={sessionQuery} blocked={blocked} recheck={recheck} />
       </AdminLocaleProvider>
     </QueryClientProvider>
   )
 }
 
 function AdminLayoutInner({
-  sessionQuery, samePage, recheck,
+  sessionQuery, blocked, recheck,
 }: {
   sessionQuery: ReturnType<typeof useQuery<AdminSessionData | null>>
-  samePage: boolean
+  blocked: boolean
   recheck: () => Promise<void>
 }) {
   const navigate = useNavigate()
@@ -565,7 +722,7 @@ function AdminLayoutInner({
     )
   }
 
-  if (sessionQuery.isError && (!session || !samePage)) {
+  if (blocked) {
     return (
       <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
         <h1 role="alert" className="text-xl font-semibold text-foreground">{t('sessionLoadFailed')}</h1>
@@ -618,6 +775,7 @@ function AdminLayoutInner({
       }}
     >
       <AppShell
+        contentClassName={sessionQuery.isError ? 'max-sm:pt-16' : undefined}
         defaultCollapsed={session.site?.sidebarDefault === 'collapsed'}
         brand={
           <button
@@ -758,7 +916,7 @@ function AdminLayoutInner({
       />
       {sessionQuery.isError && createPortal(
         <div role="status" aria-live="polite" aria-atomic="true"
-          className="pointer-events-none fixed inset-x-0 top-2 z-[70] mx-auto w-fit max-w-[calc(100vw-2rem)] rounded-[var(--radius-card)] bg-popover px-4 py-2 text-sm font-medium text-popover-foreground shadow-lg ring-1 ring-border">
+          className="pointer-events-none fixed inset-x-0 top-[calc(var(--top-banner-h,0px)+4rem)] z-[70] sm:top-2 mx-auto max-sm:mr-4 w-fit max-w-[calc(100vw-2rem)] rounded-[var(--radius-card)] bg-popover px-4 py-2 text-sm font-medium text-popover-foreground shadow-lg ring-1 ring-border">
           {t('sessionRetrying')}
         </div>,
         document.body,

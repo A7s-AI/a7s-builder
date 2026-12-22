@@ -138,7 +138,7 @@ node commerce/preflight.mjs --local "$SQLITE_FILE" --origin "$ORIGIN" --mode tes
 
 **Remote** — Set `DB_ID` to the exact D1 UUID and `PROFILE` to the authorized Cloudflare profile.
 
-Use the [migration and recovery procedure](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#migrate-and-verify-commerce). For compatible sites on v1.3.0 or later with Commerce through `0012`, consider a low-traffic online upgrade. Record a recovery point, check the target, apply only pending SQL in order per installed module, recheck and then deploy. Run one migration at a time. Requests can wait or fail, including D1 `overloaded` errors when its queue fills. For earlier histories use a low-traffic window and switch promptly after verification. On v1.1.4, email-link sign-in on the old service may briefly fail after migration.
+Use the [migration and recovery procedure](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#migrate-and-verify-commerce). For compatible sites on v1.3.0 or later with Commerce through `0012`, consider a low-traffic online upgrade. Record a recovery point and check the target. Run the migration command once per history with pending files. Each command applies all pending files in order. Run only one migration command at a time per database. Recheck before deploying. Requests can wait or fail, including D1 `overloaded` errors when its queue fills. For earlier histories use a low-traffic window and switch promptly after verification. On v1.1.4, email-link sign-in on the old service may briefly fail after migration.
 
 ```sh
 node commerce/preflight.mjs --remote "$DB_ID" --profile "$PROFILE" --origin "$ORIGIN" --mode live

@@ -152,12 +152,25 @@ test('Commerce guides include recovery checks and link to the migration procedur
   assert.doesNotMatch(guide, /cf d1 export|--bypass-deployment-checks/)
 })
 
+test('upgrade guides start with a copy plan and explain generated route trees', async () => {
+  for (const file of ['UPGRADING.md', 'template/.agents/skills/upgrade-a7s/SKILL.md']) {
+    const guide = await readFile(join(root, file), 'utf8')
+    const firstStep = guide.split(/^(?:## )?[12]\. /m)[1]
+    assert.ok(firstStep?.includes('pnpm upgrade:starter --target /path/to/project-copy --plan'), file)
+    const route = guide.split('\n\n').find(block => block.includes('src/routeTree.gen.ts'))
+    assert.ok(route?.includes('needsAgentMerge') && route.includes('pnpm run typecheck') && route.includes('src/routes/'), file)
+  }
+})
+
 test('the 1.5.0 plan, handoff and release notes retain the migration and recheck instructions', async () => {
   const guide = await readFile(join(root, 'UPGRADING.md'), 'utf8')
   const prepared = guide.includes('\n## v1.5.0\n')
   const preview = prepared ? null : await prepareRelease({ repoRoot: root, dryRun: true })
   const upgraded = preview ? prependReleaseToUpgrading(guide, preview.upgradingSection, preview.nextVersion) : guide
   const notes = extractReleaseNotes(preview?.section ?? await readFile(join(root, 'CHANGELOG.md'), 'utf8'), 'v1.5.0')
+  assert.ok(notes.split('\n').find(line => line.startsWith('1. '))?.includes('pnpm upgrade:starter --target /path/to/project-copy --plan'))
+  assert.ok(notes.includes('once per history') && notes.includes('one migration command at a time'))
+  assert.doesNotMatch(notes, /pending files, one at a time/i)
   assert.ok(notes.includes('UPGRADING.md#migrate-and-verify-commerce'))
   assert.ok(notes.includes('UPGRADING.md#commerce-migration-preflight'))
   assert.match(notes, /standalone command did not (?:check|query) the database/i)

@@ -138,7 +138,7 @@ node commerce/preflight.mjs --local "$SQLITE_FILE" --origin "$ORIGIN" --mode tes
 
 **远端** `DB_ID` 填目标 D1 的 UUID，`PROFILE` 填有权限的 Cloudflare 配置名。
 
-按[迁移和恢复步骤](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#migrate-and-verify-commerce)操作。兼容的 v1.3.0 及以后站点，若 Commerce 实际已到 `0012`，可考虑在低峰在线升级。记录恢复点，预检，按已安装模块顺序执行待迁移项，复查通过再部署。同一库一次只运行一个迁移任务。业务请求可能等待或失败，D1 队列满时可能返回 `overloaded`。进度早于 `0012` 的站点选低峰操作，复查后尽快切换。v1.1.4 旧服务在迁移后用邮件链接登录可能短暂失败。
+按[迁移和恢复步骤](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#migrate-and-verify-commerce)操作。兼容的 v1.3.0 及以后站点，若 Commerce 实际已到 `0012`，可考虑在低峰在线升级。记录恢复点并预检。逐一检查各模块的迁移历史。若有待迁移文件，为该历史运行一次对应的命令即可。命令会按顺序执行所有待迁移文件。同一数据库一次只运行一个迁移命令。复查通过后再部署。业务请求可能等待或失败，D1 队列满时可能返回 `overloaded`。进度早于 `0012` 的站点选低峰操作，复查后尽快切换。v1.1.4 旧服务在迁移后用邮件链接登录可能短暂失败。
 
 ```sh
 node commerce/preflight.mjs --remote "$DB_ID" --profile "$PROFILE" --origin "$ORIGIN" --mode live

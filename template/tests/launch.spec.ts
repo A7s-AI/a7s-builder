@@ -7,11 +7,12 @@ import { DEFAULT_PUBLIC_SITE_CONFIG } from '../src/kernel/public-config'
 import { translations } from '../src/i18n'
 import { words } from '../src/studio/words'
 import { test } from './fixtures'
+import { studioPath } from './studio-entry'
 import site from '../site.config.json' with { type: 'json' }
 import starter from '../starter.json' with { type: 'json' }
 
 const official = 'officialDemo' in site && site.officialDemo === true
-const home = official ? '/#studio' : '/'
+const home = official ? studioPath + '#studio' : studioPath
 
 const code = process.env.STUDIO_TEST_CODE!
 const versionToken = process.env.STUDIO_TEST_VERSION_TOKEN!
@@ -425,7 +426,7 @@ test.describe('full launch preset', () => {
     await page.getByRole('button', { name: chinese.copyGuide }).click()
     await expect(page.getByText(chinese.copied)).toBeVisible()
     expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('POST /api/generate')
-    expect(new URL(page.url()).pathname).toBe('/')
+    expect(new URL(page.url()).pathname).toBe(studioPath)
     const [response] = await Promise.all([
       page.waitForResponse(request => new URL(request.url()).pathname === '/agent.md'),
       page.getByRole('link', { name: /agent\.md/ }).click(),

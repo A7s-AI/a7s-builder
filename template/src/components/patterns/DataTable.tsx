@@ -1,6 +1,6 @@
 import { AlertTriangle, ChevronLeft, ChevronRight, Loader2, Lock, RefreshCw, Search } from 'lucide-react'
 import { useContext, useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
-import { AdminApiError } from '../../admin/ui/api'
+import { AdminApiError, formatAdminError } from '../../admin/ui/api'
 import { AdminSessionContext } from '../../admin/ui/context'
 import { cn } from '../../lib/cn'
 import { Button } from '../ui/button'
@@ -248,7 +248,7 @@ export function DataTable<T>({
                     <EmptyState
                       icon={AlertTriangle}
                       title={locale === 'zh' ? '数据加载失败' : 'Failed to load data'}
-                      description={error.message || (locale === 'zh' ? '请检查网络连接后重试。' : 'Check your connection and try again.')}
+                      description={formatAdminError(error, locale === 'zh' ? '请检查网络连接后重试。' : 'Check your connection and try again.')}
                       action={
                         onRetry ? (
                           <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={onRetry}>

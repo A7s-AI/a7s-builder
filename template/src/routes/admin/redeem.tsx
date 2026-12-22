@@ -3,7 +3,7 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Check, Copy, Download, Plus, RotateCcw, Ban, CheckCircle2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { adminFetch, formatEpoch, hasAdminCapability } from '../../admin/ui/api'
+import { adminFetch, formatAdminError, formatEpoch, hasAdminCapability } from '../../admin/ui/api'
 import { useAdminSession } from '../../admin/ui/context'
 import { useAdminLocale } from '../../admin/ui/i18n'
 import { translateStatus } from '../../admin/ui/labels'
@@ -254,7 +254,7 @@ function AdminRedeemPage() {
       void qc.invalidateQueries({ queryKey: ['admin-redeem-codes'] })
     },
     onError: error => {
-      toast.error(error instanceof Error ? error.message : zh ? '生成批次失败' : 'Failed to create batch')
+      toast.error(formatAdminError(error, zh ? '生成批次失败' : 'Failed to create batch'))
     },
   })
 
@@ -269,7 +269,7 @@ function AdminRedeemPage() {
       void qc.invalidateQueries({ queryKey: ['admin-redeem-codes'] })
       void qc.invalidateQueries({ queryKey: ['admin-redeem-batches'] })
     },
-    onError: error => toast.error(error instanceof Error ? error.message : 'Update failed'),
+    onError: error => toast.error(formatAdminError(error, 'Update failed')),
   })
 
   const revokeRecordMut = useMutation({
@@ -288,7 +288,7 @@ function AdminRedeemPage() {
       void qc.invalidateQueries({ queryKey: ['admin-redeem-codes'] })
       void qc.invalidateQueries({ queryKey: ['admin-redeem-batches'] })
     },
-    onError: error => toast.error(error instanceof Error ? error.message : 'Revoke failed'),
+    onError: error => toast.error(formatAdminError(error, 'Revoke failed')),
   })
 
   async function handleExportCsv(batchNo?: string, statusOverride?: string) {
@@ -312,7 +312,7 @@ function AdminRedeemPage() {
       URL.revokeObjectURL(url)
       toast.success(zh ? `已导出 ${data.count} 条兑换码 CSV` : `Exported ${data.count} codes to CSV`)
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Export failed')
+      toast.error(formatAdminError(error, 'Export failed'))
     }
   }
 

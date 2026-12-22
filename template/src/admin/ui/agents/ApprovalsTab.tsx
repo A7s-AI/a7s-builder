@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { adminFetch, formatEpoch, hasAdminCapability } from '../api'
+import { adminFetch, formatAdminError, formatEpoch, hasAdminCapability } from '../api'
 import { useAdminSession } from '../context'
 import { useAdminLocale } from '../i18n'
 import { translateStatus } from '../labels'
@@ -132,7 +132,7 @@ export function ApprovalsTab() {
         refreshSession(),
       ])
     },
-    onError: err => toast.error(err.message),
+    onError: err => toast.error(formatAdminError(err)),
   })
 
   if (!canDecide) {

@@ -1,10 +1,57 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, expect, test as base, type BrowserContext, type Page } from '@playwright/test'
 import { fixtureOrigin } from './fixture-ready'
+
+/**
+ * Parses Chromium's two-line DevToolsActivePort file only once both lines are
+ * fully written and yield a valid loopback WebSocket URL.
+ */
+export function parseDevToolsEndpoint(raw: string): string | null {
+  const lines = raw
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(Boolean)
+  if (lines.length < 2) return null
+  const [portText, wsPath] = lines
+  if (!/^\d+$/.test(portText)) return null
+  const port = Number(portText)
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return null
+  if (!wsPath.startsWith('/') || wsPath.length < 2) return null
+  try {
+    const endpoint = new URL(`ws://127.0.0.1:${port}${wsPath}`)
+    return endpoint.href
+  } catch {
+    return null
+  }
+}
+
+export function readDevToolsEndpoint(portFile: string): string | null {
+  try {
+    return parseDevToolsEndpoint(readFileSync(portFile, 'utf8'))
+  } catch {
+    return null
+  }
+}
+
+export async function waitForDevToolsEndpoint(
+  portFile: string,
+  timeoutMs = 15_000,
+  intervalMs = 25,
+): Promise<string> {
+  const deadline = Date.now() + timeoutMs
+  for (;;) {
+    const endpoint = readDevToolsEndpoint(portFile)
+    if (endpoint) return endpoint
+    if (Date.now() >= deadline) {
+      throw new Error(`Timed out waiting for complete DevToolsActivePort file at ${portFile}`)
+    }
+    await new Promise(resolve => setTimeout(resolve, intervalMs))
+  }
+}
 
 async function isolated(context: BrowserContext, origin: string | undefined, run: () => Promise<void>) {
   const blocked: string[] = []
@@ -39,9 +86,8 @@ export async function withRealTabs(origin: string, use: (page: Page, other: Page
   }
   process.once('exit', stop)
   try {
-    await expect.poll(() => existsSync(portFile), { timeout: 15_000 }).toBe(true)
-    const [port, path] = readFileSync(portFile, 'utf8').trim().split(/\r?\n/)
-    const browser = await chromium.connectOverCDP('ws://127.0.0.1:' + port + path, { noDefaults: true })
+    const endpoint = await waitForDevToolsEndpoint(portFile, 15_000)
+    const browser = await chromium.connectOverCDP(endpoint, { noDefaults: true })
     try {
       const [context] = browser.contexts()
       const page = context.pages()[0] ?? await context.newPage()

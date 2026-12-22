@@ -4,7 +4,7 @@ import { Pencil, Plus, Power, Save, Shield, ShieldAlert } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { matchPermission, SENSITIVE_PERMISSIONS } from '../../admin/control-plane/ceiling'
-import { adminFetch, hasAdminCapability } from '../../admin/ui/api'
+import { adminFetch, formatAdminError, hasAdminCapability } from '../../admin/ui/api'
 import { useAdminSession } from '../../admin/ui/context'
 import { DirtyRouteGuard } from '../../admin/ui/dirty-guard'
 import { useAdminLocale } from '../../admin/ui/i18n'
@@ -150,7 +150,7 @@ function AdminRolesPage() {
       setNewDesc('')
       await queryClient.invalidateQueries({ queryKey: ['admin-rbac-roles'] })
     },
-    onError: err => toast.error(err.message),
+    onError: err => toast.error(formatAdminError(err)),
   })
 
   const updateRoleMutation = useMutation({
@@ -168,7 +168,7 @@ function AdminRolesPage() {
       setEditOpen(false)
       await queryClient.invalidateQueries({ queryKey: ['admin-rbac-roles'] })
     },
-    onError: err => toast.error(err.message),
+    onError: err => toast.error(formatAdminError(err)),
   })
 
   const savePermsMutation = useMutation({
@@ -182,7 +182,7 @@ function AdminRolesPage() {
       setDraftPerms(null)
       await queryClient.invalidateQueries({ queryKey: ['admin-rbac-roles'] })
     },
-    onError: err => toast.error(err.message),
+    onError: err => toast.error(formatAdminError(err)),
   })
 
   const deactivateMutation = useMutation({
@@ -193,7 +193,7 @@ function AdminRolesPage() {
       setDraftPerms(null)
       await queryClient.invalidateQueries({ queryKey: ['admin-rbac-roles'] })
     },
-    onError: err => toast.error(err.message),
+    onError: err => toast.error(formatAdminError(err)),
   })
 
   function togglePerm(code: string) {

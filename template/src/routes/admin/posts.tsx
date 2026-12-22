@@ -3,7 +3,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { Copy, Edit3, Eye, ExternalLink, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { adminFetch, formatEpoch, hasAdminCapability } from '../../admin/ui/api'
+import { adminFetch, formatAdminError, formatEpoch, hasAdminCapability } from '../../admin/ui/api'
 import { useAdminSession } from '../../admin/ui/context'
 import { useAdminLocale } from '../../admin/ui/i18n'
 import { useConfirm } from '../../components/patterns/ConfirmDialog'
@@ -281,7 +281,7 @@ function AdminPostsPage() {
       setCloningFromStatic(false)
       await queryClient.invalidateQueries({ queryKey: ['admin-blog-posts'] })
     },
-    onError: err => toast.error(err.message),
+    onError: err => toast.error(formatAdminError(err)),
   })
 
   const deleteMutation = useMutation({
@@ -291,7 +291,7 @@ function AdminPostsPage() {
       toast.success(zh ? '文章已删除' : 'Post deleted')
       await queryClient.invalidateQueries({ queryKey: ['admin-blog-posts'] })
     },
-    onError: err => toast.error(err.message),
+    onError: err => toast.error(formatAdminError(err)),
   })
 
   async function openEdit(post: PostListItem) {
@@ -321,7 +321,7 @@ function AdminPostsPage() {
       })
       setEditorOpen(true)
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : (zh ? '加载文章详情失败' : 'Failed to load post'))
+      toast.error(formatAdminError(error, zh ? '加载文章详情失败' : 'Failed to load post'))
     }
   }
 

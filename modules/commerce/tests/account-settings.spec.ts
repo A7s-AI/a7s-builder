@@ -181,6 +181,11 @@ test('team invite, cross-tab workspace sync, leave, and cross-tab logout isolate
 test('legacy hash redirects, returnTo destinations, and invalid links are recoverable', async ({ page, baseURL }) => {
   test.setTimeout(90_000)
   const f = await connect(page, baseURL!)
+  // Isolate returnTo='/' verification from custom homepages that load external assets or redirect.
+  await page.route(url => url.origin === baseURL && url.pathname === '/', route => route.fulfill({
+    contentType: 'text/html',
+    body: '<!doctype html><main>Home</main>',
+  }))
   await page.goto('/sign-in?lang=en&returnTo=' + encodeURIComponent('/'))
   await signIn(page, f)
   await expect(page).toHaveURL(baseURL + '/?lang=en')
@@ -253,6 +258,10 @@ test('account sign-in handles missing mail and missing database setup honestly',
   f.env.COMMERCE_DB = db
 
   f.env.COMMERCE_EMAIL = undefined
+  await page.route(url => url.origin === baseURL && url.pathname === '/', route => route.fulfill({
+    contentType: 'text/html',
+    body: '<!doctype html><main>Home</main>',
+  }))
   await page.goto('/sign-in?lang=zh')
   await expect(page.locator('input[type=email]')).toHaveCount(0)
   expect(f.passwordless.length).toBe(0)

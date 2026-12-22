@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures'
+import { studioPath } from './studio-entry'
 import { labels, languages } from '../src/admin/copy'
 import { panel } from '../src/admin/route'
 import { readReport } from '../src/admin/report'
@@ -177,11 +178,25 @@ test('owner shell handles real adapter results with local responses', async ({ p
   }
 })
 
-test('opens the sample from the studio and returns in the selected language without owner access', async ({ page }, info) => {
+test('opens the sample from the studio and returns in the selected language without owner access', async ({ page, baseURL }, info) => {
   test.skip(!existsSync('src/features/installed/launch-assistant.ts'), 'Requires the studio module')
   await page.route('https://a7s.ai/js/a7s.js', route => route.fulfill({ contentType: 'application/javascript', body: '' }))
+  if (studioPath !== '/') {
+    // Isolate the return link assertion from custom homepages that load external assets or redirect.
+    await page.route(url => url.origin === baseURL && url.pathname === '/', route => route.fulfill({
+      contentType: 'text/html',
+      body: '<!doctype html><main>Home</main>',
+    }))
+  }
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/?lang=zh#studio')
+  async function returnToStudio(lang: string) {
+    const suffix = '?lang=' + lang + '#studio'
+    await page.locator('nav a[href="/' + suffix + '"]').click()
+    await expect(page).toHaveURL('/' + suffix)
+    // The preview links back to the site root, which may no longer host Studio.
+    if (studioPath !== '/') await page.goto(studioPath + suffix)
+  }
+  await page.goto(studioPath + '?lang=zh#studio')
   await expect(page.locator('a[href^="/admin"], a[href^="/analytics-preview"]')).toHaveCount(0)
   await page.locator('#access-code').fill(code)
   await page.locator('#access-code').press('Enter')
@@ -196,7 +211,7 @@ test('opens the sample from the studio and returns in the selected language with
   await page.locator('#locale').selectOption('ja')
   await expect(page.locator('h1')).toHaveText(labels('ja').title)
   await page.locator('header [data-do=menu]').click()
-  await page.locator('nav a[href="/?lang=ja#studio"]').click()
+  await returnToStudio('ja')
   await expect(page.locator('html')).toHaveAttribute('lang', 'ja')
   await expect(page.locator('#brief')).toBeVisible()
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -206,7 +221,7 @@ test('opens the sample from the studio and returns in the selected language with
   await page.locator('#locale').selectOption('en')
   await expect(page.locator('h1')).toHaveText(labels('en').title)
   await page.screenshot({ path: info.outputPath('growth-en-1440.png') })
-  await page.locator('nav a[href="/?lang=en#studio"]').click()
+  await returnToStudio('en')
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   await expect(page.locator('#brief')).toBeVisible()
   expect((await page.request.get('/admin')).status()).toBe(403)

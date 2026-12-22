@@ -15,7 +15,7 @@ import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { matchPermission } from '../../control-plane/ceiling'
 import type { AdminAgentPolicy } from '../../control-plane/contracts'
-import { adminFetch, formatEpoch, hasAdminCapability } from '../api'
+import { adminFetch, formatAdminError, formatEpoch, hasAdminCapability } from '../api'
 import { useAdminSession } from '../context'
 import { useAdminLocale } from '../i18n'
 import { permResourceLabel } from '../perm-zh'
@@ -167,7 +167,7 @@ export function AgentsTab() {
       setFormState(null)
       await queryClient.invalidateQueries({ queryKey: ['owner-admin-agents'] })
     },
-    onError: err => toast.error(err.message),
+    onError: err => toast.error(formatAdminError(err)),
   })
 
   const issueKeyMutation = useMutation({
@@ -191,7 +191,7 @@ export function AgentsTab() {
         queryClient.invalidateQueries({ queryKey: ['owner-admin-agent-keys', vars.agentId] }),
       ])
     },
-    onError: err => toast.error(err.message),
+    onError: err => toast.error(formatAdminError(err)),
   })
 
   const revokeKeyMutation = useMutation({
@@ -210,7 +210,7 @@ export function AgentsTab() {
         queryClient.invalidateQueries({ queryKey: ['owner-admin-agent-keys', vars.agentId] }),
       ])
     },
-    onError: err => toast.error(err.message),
+    onError: err => toast.error(formatAdminError(err)),
   })
 
   const toggleAgentMutation = useMutation({
@@ -232,7 +232,7 @@ export function AgentsTab() {
         refreshSession(),
       ])
     },
-    onError: err => toast.error(err.message),
+    onError: err => toast.error(formatAdminError(err)),
   })
 
   function openForm(next: AgentFormState) {

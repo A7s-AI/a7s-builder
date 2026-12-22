@@ -131,7 +131,7 @@ node commerce/preflight.mjs --local "$SQLITE_FILE" --origin "$ORIGIN" --mode tes
 
 **リモート** `DB_ID` に対象の D1 UUID、`PROFILE` に権限のある Cloudflare プロファイルを指定します。
 
-[移行と復旧の手順](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#migrate-and-verify-commerce)に従います。v1.3.0 以降で Commerce が `0012` まで適用済みの互換サイトは、閑散時のオンライン更新を検討できます。復元ポイントを記録し、事前確認、導入済みモジュールごとの未適用分の順次適用、再確認、デプロイの順に進めます。同じ DB で複数の移行を同時に実行しないでください。リクエストが待機または失敗し、D1 の待ち行列が満杯になると `overloaded` が返ることがあります。履歴が古い場合は閑散時に作業し、検証後すぐに切り替えます。v1.1.4 の旧サービスでは移行後にメールリンクでのログインが一時的に失敗することがあります。
+[移行と復旧の手順](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#migrate-and-verify-commerce)に従います。v1.3.0 以降で Commerce が `0012` まで適用済みの互換サイトは、閑散時のオンライン更新を検討できます。復元ポイントを記録し、事前確認を行います。未適用のファイルがある移行履歴ごとに、対応するコマンドを 1 回実行します。コマンドは未適用のファイルをすべて順番に適用します。同じ DB で複数の移行コマンドを同時に実行しないでください。再確認してからデプロイします。リクエストが待機または失敗し、D1 の待ち行列が満杯になると `overloaded` が返ることがあります。履歴が古い場合は閑散時に作業し、検証後すぐに切り替えます。v1.1.4 の旧サービスでは移行後にメールリンクでのログインが一時的に失敗することがあります。
 
 ```sh
 node commerce/preflight.mjs --remote "$DB_ID" --profile "$PROFILE" --origin "$ORIGIN" --mode live

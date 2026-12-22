@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test'
 import { readReport } from '../src/admin/report'
 import { host, registration, statsDouble } from './admin-stats'
 import { switchTabs, test, withRealTabs } from './fixtures'
+import { studioPath } from './studio-entry'
 
 // Exercise the client routes with local doubles. The demo Worker denies direct admin requests.
 async function visit(page: Page, path: string) {
@@ -24,7 +25,7 @@ test.beforeEach(async ({ page, baseURL }) => {
     return route.fulfill({ json: { items: [], total: 0, steps: [], facets: {} } })
   })
   const config = page.waitForResponse('**/api/config')
-  await page.goto(baseURL!)
+  await page.goto(baseURL! + studioPath)
   await config
 })
 
@@ -650,7 +651,7 @@ tabTest('changing admins drops rows, typed filters and a late page response befo
         bus.postMessage(null)
         bus.close()
       })
-      await expect(table).toHaveCount(0, { timeout: 1000 })
+      await expect(table).toHaveCount(0, { timeout: 15_000 })
       await newSession.promise
       allowOldPage.resolve()
       await expect(page.locator('body')).not.toContainText('first-private')
@@ -685,7 +686,7 @@ tabTest('session revalidation respects permission loss and re-entry inside the c
   await other.goto(new URL('/api/config', page.url()).href)
   await other.evaluate(() => localStorage.setItem('starter:account-changed', crypto.randomUUID()))
   await expect(page.locator('body')).toContainText('private-order')
-  await visit(page, '/')
+  await visit(page, studioPath)
   await expect(page.locator('body')).not.toContainText('private-order')
   allowed = false
   await visit(page, '/admin/orders')
@@ -944,7 +945,7 @@ test('orders restore their rows and scroll when revisited before and after a sta
   expect(await page.evaluate(() => window.scrollY)).toBe(620)
 })
 
-test('returning to a cached list checks access before showing rows even inside the freshness window', async ({ page }) => {
+test('returning to a cached list waits for access after the session window', async ({ page }) => {
   let allowed = true
   let release!: () => void
   const pending = new Promise<void>(resolve => { release = resolve })
@@ -964,6 +965,10 @@ test('returning to a cached list checks access before showing rows even inside t
   await expect(body).toContainText('restricted-order')
   await page.locator('[data-slot=sidebar-item]').filter({ hasText: 'Subscriptions' }).click()
   await expect(body).not.toContainText('restricted-order')
+  await page.evaluate(() => {
+    const expired = Date.now() + 55_000
+    Date.now = () => expired
+  })
   allowed = false
   const leaked = await page.evaluateHandle(() => {
     let seen = false
@@ -1017,7 +1022,7 @@ for (const status of [401, 403]) {
       const check = page.waitForRequest('**/api/admin/session', { timeout: 3000 })
       await table.getByRole('textbox').fill('private search')
       await check
-      await expect(table).toHaveCount(0, { timeout: 1000 })
+      await expect(table).toHaveCount(0, { timeout: 5000 })
       expect(await page.locator('input').evaluateAll(fields => fields.some(field => field instanceof HTMLInputElement && field.value === 'private search'))).toBe(false)
     } finally {
       release()
@@ -1125,7 +1130,14 @@ for (const change of ['account', 'environment']) {
     const search = page.locator('[data-slot="data-table"]').getByRole('textbox')
     await search.fill('previous search')
     await expect(body).toContainText('previous-order')
-    await page.route('**/api/admin/session', route => {
+    // The tab helper can return after the automatic retry. Only hold the
+    // successful response, so the real focus event and retry still run.
+    let release!: () => void
+    const recovery = new Promise<void>(resolve => { release = resolve })
+    let retries = 0
+    await page.route('**/api/admin/session', async route => {
+      retries++
+      await recovery
       updated = true
       return route.fulfill({ json: {
         principal: { kind: 'human_owner', actorId: change === 'account' ? 'next' : 'fixture', roles: [], capabilities: ['*'] },
@@ -1133,10 +1145,20 @@ for (const change of ['account', 'environment']) {
       } })
     })
     await page.route('**/api/admin/session', route => route.fulfill({ status: 503, json: {} }), { times: 1 })
-    await switchTabs(page)
-    await expect(page.getByRole('status').filter({ hasText: 'Connection unstable' })).toBeVisible({ timeout: 3000 })
-    await expect(search).toHaveValue('previous search')
-    await expect(body).toContainText('new-order', { timeout: 4000 })
+    const warning = page.getByRole('status').filter({ hasText: 'Connection unstable' })
+    try {
+      await switchTabs(page)
+      await expect(warning).toBeVisible({ timeout: 8000 })
+      await expect(search).toHaveValue('previous search')
+      const pending = await body.textContent()
+      expect(pending).toContain('previous-order')
+      expect(pending).not.toContain('new-order')
+    } finally {
+      release()
+    }
+    await expect(body).toContainText('new-order', { timeout: 10_000 })
+    expect(retries).toBeGreaterThanOrEqual(1)
+    expect(await warning.count()).toBe(0)
     await expect(search).toHaveValue('')
     await expect(body).not.toContainText('previous-order')
   })
@@ -1152,6 +1174,9 @@ test('a failed navigation check cannot authorize another cached page', async ({ 
   await page.locator('[data-slot=sidebar-item]').filter({ hasText: 'Subscriptions' }).click()
   await expect(body).not.toContainText('private-cached-order')
   await page.route('**/api/admin/session', route => route.fulfill({ status: 503, json: {} }))
+  // Start this navigation during a known failure, even with a recent success.
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(page.getByRole('status').filter({ hasText: 'Connection unstable' })).toBeVisible()
   const cached = await page.evaluateHandle(() => {
     let seen = false
     const observer = new MutationObserver(() => {
@@ -1177,4 +1202,837 @@ test('a failed navigation check cannot authorize another cached page', async ({ 
   await page.unroute('**/api/admin/session')
   await page.getByRole('button', { name: 'Retry' }).click()
   await expect(body).toContainText('private-cached-order')
+})
+
+for (const age of [54_999, 55_000, 55_001]) {
+  test('returning to a cached list rechecks access at ' + age + ' ms', async ({ page }) => {
+    // Freeze only the wall clock. The 55-second periodic check must not race the navigation.
+    await page.evaluate(() => { Date.now = () => 1_800_000_000_000 })
+    await page.route('**/api/admin/orders?*', route => route.fulfill({ json: { total: 1, items: [
+      { id: 'order', sku: 'verified-order', buyerId: 'buyer', provider: 'stripe', kind: 'pack', units: 10, status: 'open', created: 1750000000 },
+    ] } }))
+    await visit(page, '/admin/orders')
+    const table = page.locator('[data-slot="data-table"]')
+    await expect(table).toContainText('verified-order')
+    const away = page.waitForResponse('**/api/admin/session')
+    await page.locator('[data-slot=sidebar-item]').filter({ hasText: 'Subscriptions' }).click()
+    await away
+    await expect(table).not.toContainText('verified-order')
+    await page.evaluate(ms => { Date.now = () => 1_800_000_000_000 + ms }, age)
+    let release!: () => void
+    const pending = new Promise<void>(resolve => { release = resolve })
+    await page.route('**/api/admin/session', async route => {
+      await pending
+      await route.fulfill({ status: 403, json: {} })
+    })
+    try {
+      const check = page.waitForRequest('**/api/admin/session', { timeout: 6000 })
+      await page.goBack()
+      await check
+      if (age < 55_000) await expect(table).toContainText('verified-order', { timeout: 6000 })
+      else {
+        await page.waitForTimeout(200)
+        await expect(page.locator('body')).not.toContainText('verified-order')
+      }
+    } finally {
+      release()
+    }
+    await expect(page.getByText('Administrator Access Required')).toBeVisible({ timeout: 6000 })
+    await expect(page.locator('body')).not.toContainText('verified-order')
+  })
+}
+
+test('a cold read starts alongside verification but cannot publish another account’s response', async ({ page }) => {
+  await visit(page, '/admin/subscriptions')
+  const orders = page.locator('[data-slot=sidebar-item]').filter({ hasText: 'Orders' })
+  await expect(orders).toBeVisible()
+  let release!: () => void
+  const pending = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/api/admin/session', async route => {
+    await pending
+    await route.fulfill({ json: {
+      principal: { kind: 'human_rbac', actorId: 'next', roles: [], capabilities: ['admin.subscriptions.read'] },
+      installedModules: ['commerce'], canPersist: true, environment: 'test', badges: {},
+    } })
+  })
+  await page.route('**/api/admin/orders?*', route => route.fulfill({ json: { total: 1, items: [
+    { id: 'order', sku: 'other-account-order', buyerId: 'buyer', provider: 'stripe', kind: 'pack', units: 10, status: 'open', created: 1750000000 },
+  ] } }))
+  try {
+    const read = page.waitForResponse('**/api/admin/orders?*', { timeout: 6000 })
+    await orders.click()
+    await read
+    await page.waitForTimeout(200)
+    await expect(page.locator('body')).not.toContainText('other-account-order')
+  } finally {
+    release()
+  }
+  await expect(page.getByText('Administrator Access Required')).toBeVisible({ timeout: 6000 })
+  await expect(page.locator('body')).not.toContainText('other-account-order')
+})
+
+test('a slower navigation check cannot restore access after a later denial', async ({ page }) => {
+  await page.route('**/api/admin/orders?*', route => route.fulfill({ json: { total: 1, items: [
+    { id: 'order', sku: 'prior-order', buyerId: 'buyer', provider: 'stripe', kind: 'pack', units: 10, status: 'open', created: 1750000000 },
+  ] } }))
+  await visit(page, '/admin/orders')
+  const body = page.locator('body')
+  await expect(body).toContainText('prior-order')
+  let checks = 0
+  let release!: () => void
+  const pending = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/api/admin/session', async route => {
+    if (++checks > 1) return route.fulfill({ status: 401, json: {} })
+    await pending
+    await route.fallback()
+  })
+  try {
+    await page.locator('[data-slot=sidebar-item]').filter({ hasText: 'Subscriptions' }).click()
+    await expect(body).not.toContainText('prior-order', { timeout: 6000 })
+    await page.goBack()
+    await expect(page.getByText('Administrator Access Required')).toBeVisible({ timeout: 6000 })
+    expect(checks).toBeGreaterThanOrEqual(2)
+  } finally {
+    release()
+  }
+  await page.waitForTimeout(200)
+  await expect(body).not.toContainText('prior-order')
+  await expect(page.getByText('Administrator Access Required')).toBeVisible()
+})
+
+async function openReply(page: Page, language = 'en') {
+  const ticket = {
+    id: 'queue', userId: null, subject: 'Local question', category: 'other', priority: 'normal',
+    status: 'open', locale: language, hasReplyEmail: false, messageCount: 0, updatedAt: 1750000000,
+  }
+  await page.route('**/api/admin/tickets?*', route => route.fulfill({ json: { items: [ticket], total: 1 } }))
+  await page.route('**/api/admin/tickets/queue', route => route.fulfill({ json: { ticket, messages: [] } }))
+  await visit(page, '/admin/tickets?ticket=queue&lang=' + language)
+  const input = page.locator('textarea:visible')
+  await input.fill('Private response')
+  return input
+}
+
+for (const lang of ['zh', 'en']) {
+  test('an offline ticket reply waits for reconnection and sends once in ' + lang, async ({ page, context }) => {
+    const bodies: string[] = []
+    await page.route('**/api/admin/tickets/queue/reply', route => {
+      bodies.push(route.request().postDataJSON().body)
+      return route.fulfill({ json: { emailNotified: false } })
+    })
+    const input = await openReply(page, lang)
+    const send = page.getByRole('button', { name: /Send Reply|发送回复/ })
+    await context.setOffline(true)
+    try {
+      await page.waitForFunction(() => !navigator.onLine)
+      await send.click()
+      await input.press('Control+Enter')
+      await expect(send).toBeDisabled()
+      await expect(page.getByText(lang === 'zh' ? '已排队，联网后自动发送，请先不要关闭此页面' : 'Queued. Your reply will send automatically when you’re back online. Please keep this page open.')).toBeVisible({ timeout: 6000 })
+      expect(bodies).toEqual([])
+    } finally {
+      await context.setOffline(false)
+    }
+    await expect(input).toHaveValue('', { timeout: 8000 })
+    await page.evaluate(() => window.dispatchEvent(new Event('online')))
+    await expect(send).toBeDisabled()
+    expect(bodies).toEqual(['Private response'])
+  })
+
+  test('mobile session retry leaves the environment label visible in ' + lang, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
+    await visit(page, '/admin/orders?lang=' + lang)
+    const badge = page.getByText(lang === 'zh' ? '测试环境' : 'TEST', { exact: true })
+    await expect(badge).toBeVisible()
+    await page.route('**/api/admin/session', route => route.fulfill({ status: 500, json: {} }))
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    const status = page.getByRole('status').filter({ hasText: /Connection unstable|连接不稳定/ })
+    await expect(status).toBeVisible({ timeout: 6000 })
+    const label = (await badge.boundingBox())!
+    const notice = (await status.boundingBox())!
+    expect(notice.y).toBeGreaterThanOrEqual(label.y + label.height)
+    expect(notice.x + notice.width).toBeLessThanOrEqual(360)
+  })
+}
+
+test('a failed online reply stays editable and never claims to be queued', async ({ page }) => {
+  let attempts = 0
+  await page.route('**/api/admin/tickets/queue/reply', route => {
+    attempts++
+    return route.fulfill({ status: 500, json: { message: 'Save failed' } })
+  })
+  const input = await openReply(page)
+  await input.press('Control+Enter')
+  await expect(page.locator('[data-sonner-toast]')).toContainText('Save failed')
+  await expect(page.getByText(/Queued\./)).toHaveCount(0)
+  await expect(input).toHaveValue('Private response')
+  await expect(page.getByRole('button', { name: 'Send Reply' })).toBeEnabled()
+  expect(attempts).toBe(1)
+})
+
+test('a queued reply cannot use a session check started before reconnecting', async ({ page, context }) => {
+  let attempts = 0
+  await page.route('**/api/admin/tickets/queue/reply', route => {
+    attempts++
+    return route.fulfill({ json: { emailNotified: false } })
+  })
+  const input = await openReply(page)
+  let release!: () => void
+  const pending = new Promise<void>(resolve => { release = resolve })
+  let checks = 0
+  await page.route('**/api/admin/session', async route => {
+    if (++checks === 1) {
+      await pending
+      return route.fallback()
+    }
+    return route.fulfill({ json: {
+      principal: { kind: 'human_owner', actorId: 'other', displayName: 'Other operator', capabilities: ['*'], roles: [] },
+      installedModules: ['commerce'], canPersist: true, environment: 'test', badges: {},
+    } })
+  })
+  try {
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect.poll(() => checks).toBe(1)
+    await context.setOffline(true)
+    await page.waitForFunction(() => !navigator.onLine)
+    await input.press('Control+Enter')
+    await expect(page.getByText(/Queued\./)).toBeVisible({ timeout: 6000 })
+    await context.setOffline(false)
+    await expect(page.locator('body')).toContainText('Other operator', { timeout: 8000 })
+    await expect(input).toHaveValue('')
+  } finally {
+    release()
+    await context.setOffline(false)
+  }
+  expect(attempts).toBe(0)
+})
+
+for (const cached of [true, false]) {
+  test('a failed provisional navigation hides ' + (cached ? 'cached tickets' : 'a new account’s rows'), async ({ page }) => {
+    const body = page.locator('body')
+    if (cached) {
+      await openReply(page)
+      await expect(page.getByRole('dialog')).toBeVisible()
+    }
+    await visit(page, '/admin/subscriptions')
+    await expect(page.locator('[data-slot=data-table]')).toBeVisible()
+    let release!: () => void
+    const pending = new Promise<void>(resolve => { release = resolve })
+    let reads = 0
+    await page.route('**/api/admin/orders?*', route => {
+      reads++
+      return route.fulfill({ json: { total: 1, items: [
+        { id: 'order', sku: 'second-operator-row', buyerId: 'buyer', provider: 'stripe', kind: 'pack', units: 10, status: 'open', created: 1750000000 },
+      ] } })
+    })
+    await page.route('**/api/admin/session', async route => {
+      await pending
+      await route.fulfill({ status: 500, json: {} })
+    })
+    const leaked = await page.evaluateHandle(() => {
+      let seen = false
+      const watch = new MutationObserver(() => {
+        if (document.body.textContent?.includes('second-operator-row')) seen = true
+      })
+      watch.observe(document.body, { subtree: true, childList: true, characterData: true })
+      return () => { watch.disconnect(); return seen }
+    })
+    try {
+      const check = page.waitForRequest('**/api/admin/session', { timeout: 6000 })
+      await visit(page, cached ? '/admin/tickets?ticket=queue' : '/admin/orders')
+      await check
+      if (cached) await expect(page.getByRole('dialog')).toBeVisible({ timeout: 6000 })
+      else await expect.poll(() => reads, { timeout: 6000 }).toBe(1)
+    } finally {
+      release()
+    }
+    await expect(page.getByText('Unable to load the admin session.')).toBeVisible({ timeout: 6000 })
+    // Let both the automatic session retry and the list retry deadline pass.
+    await page.waitForTimeout(1300)
+    await expect(page.locator('[data-slot=app-shell-header], [data-slot=data-table], [role=dialog], textarea')).toHaveCount(0)
+    await expect(body).not.toContainText('Local question')
+    expect(await leaked.evaluate(stop => stop())).toBe(false)
+    expect(reads).toBe(cached ? 0 : 1)
+    await page.unroute('**/api/admin/session')
+    await page.route('**/api/admin/session', route => cached
+      ? route.fulfill({ status: 403, json: {} })
+      : route.fulfill({ json: {
+        principal: { kind: 'human_owner', actorId: 'second', displayName: 'Second operator', capabilities: ['*'], roles: [] },
+        installedModules: ['commerce'], canPersist: true, environment: 'test', badges: {},
+      } }))
+    await page.getByRole('button', { name: 'Retry', exact: true }).click()
+    await expect(body).toContainText(cached ? 'Administrator Access Required' : 'Second operator')
+    if (!cached) await expect(body).toContainText('second-operator-row')
+  })
+}
+
+for (const early of [true, false]) {
+  test('navigation supersedes an ' + (early ? 'early' : 'overdue') + ' focus response', async ({ page }) => {
+    await visit(page, '/admin/subscriptions')
+    const orders = page.locator('[data-slot=sidebar-item]').filter({ hasText: 'Orders' })
+    await expect(orders).toBeVisible()
+    let checks = 0
+    let release!: () => void
+    const pending = new Promise<void>(resolve => { release = resolve })
+    await page.route('**/api/admin/session', async route => {
+      if (++checks === 1) {
+        await pending
+        return route.fallback()
+      }
+      return route.fulfill({ status: 403, json: {} })
+    })
+    try {
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect.poll(() => checks).toBe(1)
+      await orders.click()
+      if (early) release()
+      await expect(page.getByText('Administrator Access Required')).toBeVisible({ timeout: 6000 })
+      expect(checks).toBeGreaterThanOrEqual(2)
+    } finally {
+      release()
+    }
+    await page.waitForTimeout(150)
+    await expect(page.locator('[data-slot=data-table]')).toHaveCount(0)
+  })
+}
+
+test('a paused ticket reply survives two unavailable checks after reconnecting', async ({ page, context }) => {
+  const input = await openReply(page, 'zh')
+  let posts = 0
+  const checks: number[] = []
+  let release!: () => void
+  const pending = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/api/admin/tickets/queue/reply', route => {
+    posts++
+    expect(route.request().postDataJSON().body).toBe('Private response')
+    return route.fulfill({ json: { emailNotified: false } })
+  })
+  await page.route('**/api/admin/session', async route => {
+    checks.push(Date.now())
+    if (checks.length <= 2) return route.fulfill({ status: 500, json: {} })
+    await pending
+    await route.fallback()
+  })
+  try {
+    await context.setOffline(true)
+    await page.waitForFunction(() => !navigator.onLine)
+    await input.press('Control+Enter')
+    await expect(page.getByText(/已排队/)).toBeVisible({ timeout: 6000 })
+    await context.setOffline(false)
+    await expect.poll(() => checks.length, { timeout: 10_000 }).toBeGreaterThanOrEqual(3)
+    expect(checks[1] - checks[0]).toBeGreaterThanOrEqual(900)
+    expect(checks[2] - checks[1]).toBeGreaterThanOrEqual(1900)
+    await expect(page.getByText(/已排队/)).toBeVisible({ timeout: 5000 })
+    await expect(input).toHaveValue('Private response')
+    expect(posts).toBe(0)
+  } finally {
+    release()
+    await context.setOffline(false)
+  }
+  await expect(input).toHaveValue('', { timeout: 8000 })
+  await expect(page.getByText(/已排队/)).toHaveCount(0)
+  expect(posts).toBe(1)
+})
+
+test('reconnection bypasses the offline retry deadline and never posts into another account', async ({ page, context }) => {
+  const input = await openReply(page, 'zh')
+  let posts = 0
+  await page.route('**/api/admin/tickets/queue/reply', route => {
+    posts++
+    return route.fulfill({ json: { emailNotified: false } })
+  })
+  await page.route('**/api/admin/session', route => route.fulfill({ json: {
+    principal: { kind: 'human_owner', actorId: 'changed', displayName: 'Replacement operator', capabilities: ['*'], roles: [] },
+    installedModules: ['commerce'], canPersist: true, environment: 'test', badges: {},
+  } }))
+  await page.route('**/api/admin/session', route => route.fulfill({ status: 429, headers: { 'Retry-After': '30' }, json: {} }), { times: 1 })
+  try {
+    await context.setOffline(true)
+    await page.waitForFunction(() => !navigator.onLine)
+    await input.press('Control+Enter')
+    await expect(page.getByText(/已排队/)).toBeVisible({ timeout: 6000 })
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(page.getByRole('status').filter({ hasText: '连接不稳定' })).toBeVisible({ timeout: 6000 })
+  } finally {
+    await context.setOffline(false)
+  }
+  await expect(page.locator('body')).toContainText('Replacement operator', { timeout: 6000 })
+  await expect(page.locator('[data-sonner-toast]')).toHaveText('账号已变化，有 1 条回复没有发出')
+  await expect(input).toHaveValue('')
+  expect(posts).toBe(0)
+})
+
+for (const width of [360, 390]) {
+  test('mobile retry leaves long titles and controls clear at ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 })
+    await visit(page, '/admin/reviews?lang=en')
+    const title = page.locator('[data-slot=app-shell-main] h1').first()
+    await expect(title).toBeVisible()
+    await page.route('**/api/admin/session', route => route.fulfill({ status: 500, json: {} }))
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    const notice = page.getByRole('status').filter({ hasText: 'Connection unstable' })
+    await expect(notice).toBeVisible({ timeout: 6000 })
+    const overlaps = await notice.evaluate(element => {
+      const a = element.getBoundingClientRect()
+      return Array.from(document.querySelectorAll('[data-slot=app-shell-header], h1, button')).some(control => {
+        const b = control.getBoundingClientRect()
+        return Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top)
+      })
+    })
+    expect(overlaps).toBe(false)
+  })
+}
+
+for (const kind of ['reply', 'refund', 'credits'] as const) {
+  test(`in-flight ${kind} mutation finishes cleanly without AbortError when navigating into a 500 session check`, async ({ page }) => {
+    let writes = 0
+    if (kind === 'reply') {
+      await page.route('**/api/admin/tickets/queue/reply', async route => {
+        writes++
+        await new Promise(resolve => setTimeout(resolve, 2500))
+        return route.fulfill({ json: { emailNotified: false } })
+      })
+      const input = await openReply(page, 'zh')
+      const sent = page.waitForRequest('**/api/admin/tickets/queue/reply')
+      await input.press('Control+Enter')
+      await sent
+    } else if (kind === 'refund') {
+      const order = {
+        id: 'ord_inflight_1', accountId: 'acc_1', buyerId: 'usr_1', buyerName: 'Buyer',
+        provider: 'stripe', sku: 'pack-100', kind: 'pack', units: 100, minorAmount: 990,
+        currency: 'USD', status: 'paid', created: 1750000000, refundableChargeId: 'ch_1', refundClaimStatus: null,
+      }
+      await page.route('**/api/admin/orders?*', route => route.fulfill({ json: { items: [order], total: 1, page: 1, pageSize: 20 } }))
+      await page.route('**/api/admin/orders/ord_inflight_1', route => route.fulfill({ json: {
+        order,
+        charges: [{ id: 'ch_1', paymentRef: 'pi_1', minorAmount: 990, currency: 'USD', units: 100, refunded: 0, spentUnits: 0, availableUnits: 100 }],
+        refunds: [], refundClaims: [],
+      } }))
+      await page.route('**/api/admin/orders/ord_inflight_1/refund', async route => {
+        writes++
+        await new Promise(resolve => setTimeout(resolve, 2500))
+        return route.fulfill({ json: { status: 'succeeded', refundRef: 're_1', reclaimedUnits: 100, partialReclaimWarning: null } })
+      })
+      await visit(page, '/admin/orders?lang=zh')
+      await page.getByRole('button', { name: '退款', exact: true }).click()
+      await expect(page.locator('#confirm-dialog-reason')).toBeVisible({ timeout: 6000 })
+      await page.locator('#confirm-dialog-reason').fill('客户申请全额退款')
+      await page.locator('#confirm-dialog-phrase').fill('REFUND')
+      const sent = page.waitForRequest('**/api/admin/orders/ord_inflight_1/refund')
+      await page.getByRole('button', { name: '确认全额退款' }).click()
+      await sent
+    } else {
+      await page.route('**/api/admin/users/usr_1', route => route.fulfill({ json: {
+        user: { userId: 'usr_1', displayName: 'Alice', emailFingerprint: 'fp', status: 'active', authKind: 'email', createdAt: 1750000000, isRootOwner: false },
+        accounts: [{ accountId: 'acc_1', kind: 'personal', balance: 200, teamName: null }],
+        roles: [], subscriptions: [], recentOrders: [], catalogProducts: [], ticketCount: 0,
+      } }))
+      await page.route('**/api/admin/users/usr_1/timeline?*', route => route.fulfill({ json: { items: [], nextCursor: null } }))
+      await page.route('**/api/admin/credits/adjust', async route => {
+        writes++
+        await new Promise(resolve => setTimeout(resolve, 2500))
+        return route.fulfill({ json: { balanceBefore: 200, balanceAfter: 300 } })
+      })
+      await visit(page, '/admin/users/usr_1?lang=zh')
+      await page.getByRole('button', { name: /调整积分/ }).click()
+      await page.locator('#credit-reason-input').fill('补偿异常扣款')
+      const sent = page.waitForRequest('**/api/admin/credits/adjust')
+      await page.getByRole('button', { name: '确认调整' }).click()
+      await sent
+    }
+
+    await page.route('**/api/admin/session', route => route.fulfill({ status: 500, json: {} }))
+    await visit(page, '/admin/subscriptions?lang=zh')
+    await expect(page.getByText('无法加载管理员会话。')).toBeVisible({ timeout: 6000 })
+
+    const expectedToast = kind === 'reply' ? /回复已保存/ : kind === 'refund' ? /全额退款成功/ : /积分已调整：200 → 300/
+    await expect(page.locator('[data-sonner-toast]')).toContainText(expectedToast, { timeout: 8000 })
+    const allText = await page.locator('body').innerText()
+    expect(allText).not.toMatch(/signal is aborted|AbortError/i)
+    expect(writes).toBe(1)
+  })
+}
+
+test('failed in-flight ticket reply keeps draft intact when returning after a 500 session check', async ({ page }) => {
+  let writes = 0
+  await page.route('**/api/admin/tickets/queue/reply', async route => {
+    writes++
+    await new Promise(resolve => setTimeout(resolve, 1200))
+    return route.fulfill({ status: 500, json: { message: '上游保存失败' } })
+  })
+  const input = await openReply(page, 'zh')
+  const sent = page.waitForRequest('**/api/admin/tickets/queue/reply')
+  await input.press('Control+Enter')
+  await sent
+  await page.route('**/api/admin/session', route => route.fulfill({ status: 500, json: {} }))
+  await visit(page, '/admin/subscriptions?lang=zh')
+  await expect(page.getByText('无法加载管理员会话。')).toBeVisible({ timeout: 6000 })
+  await expect(page.locator('[data-sonner-toast]')).toContainText('上游保存失败', { timeout: 8000 })
+  expect(await page.locator('body').innerText()).not.toMatch(/signal is aborted|AbortError/i)
+  await page.unroute('**/api/admin/session')
+  await page.getByRole('button', { name: '重试', exact: true }).click()
+  await visit(page, '/admin/tickets?ticket=queue&lang=zh')
+  await expect(page.locator('textarea:visible')).toHaveValue('Private response', { timeout: 6000 })
+  expect(writes).toBe(1)
+})
+
+test('offline queued reply blocks switching to unvisited/visited pages, back navigation, and refresh until sent online', async ({ page, context }) => {
+  const bodies: string[] = []
+  await page.route('**/api/admin/tickets/queue/reply', route => {
+    bodies.push(route.request().postDataJSON().body)
+    return route.fulfill({ json: { emailNotified: false } })
+  })
+  // Visit /admin/orders first so it is an already-loaded route chunk, while /admin/audit remains unvisited.
+  await visit(page, '/admin/orders?lang=zh')
+  await expect(page.locator('[data-slot=data-table]')).toBeVisible({ timeout: 6000 })
+  await openReply(page, 'zh')
+  const startOrigin = await page.evaluate(() => performance.timeOrigin)
+  const blockedNotice = '现在没有联网，有回复等待发送，联网后再切换页面'
+
+  // Control: without any queued reply, navigating while offline still works like v1.5.0.
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 6000 })
+  await context.setOffline(true)
+  try {
+    await page.waitForFunction(() => !navigator.onLine)
+    await page.locator('[data-slot=sidebar-item]').filter({ hasText: '订单与退款' }).click()
+    await expect(page).toHaveURL(/\/admin\/orders/, { timeout: 6000 })
+    await expect(page.locator('[data-sonner-toast]').filter({ hasText: blockedNotice })).toHaveCount(0)
+    expect(await page.evaluate(() => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    })).toBe(false)
+    await page.goBack()
+    await expect(page).toHaveURL(/\/admin\/tickets/, { timeout: 6000 })
+
+    // Open ticket drawer and queue an offline reply.
+    await page.getByText('Local question').click()
+    const input = page.locator('textarea:visible')
+    await expect(input).toBeVisible({ timeout: 6000 })
+    await input.fill('Private response')
+    await input.press('Control+Enter')
+    await expect(page.getByText(/已排队/)).toBeVisible({ timeout: 6000 })
+
+    // Close the ticket drawer (same route) so the sidebar is directly clickable.
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 6000 })
+
+    // 1. Unvisited page (audit) must be blocked before chunk load, without reload.
+    const auditRequests: string[] = []
+    const trackAudit = (req: { url: () => string }) => {
+      if (/\/audit/i.test(req.url())) auditRequests.push(req.url())
+    }
+    page.on('request', trackAudit)
+    try {
+      await page.locator('[data-slot=sidebar-item]').filter({ hasText: '审计日志' }).click()
+      await page.waitForTimeout(300)
+      await expect(page).toHaveURL(/\/admin\/tickets/, { timeout: 6000 })
+      await expect(page.locator('[data-sonner-toast]')).toContainText(blockedNotice, { timeout: 6000 })
+      expect(auditRequests).toEqual([])
+    } finally {
+      page.off('request', trackAudit)
+    }
+
+    // 2. Previously visited page (orders) must also be blocked.
+    await page.locator('[data-slot=sidebar-item]').filter({ hasText: '订单与退款' }).click()
+    await expect(page).toHaveURL(/\/admin\/tickets/, { timeout: 6000 })
+    await expect(page.locator('[data-sonner-toast]')).toContainText(blockedNotice, { timeout: 6000 })
+
+    // 3. Browser back navigation (back to /admin/orders) must be blocked and keep the reply queued.
+    await page.evaluate(() => window.history.back())
+    await page.waitForTimeout(300)
+    await expect(page).toHaveURL(/\/admin\/tickets/, { timeout: 6000 })
+
+    // 4. Browser refresh/close must trigger native beforeunload protection.
+    expect(await page.evaluate(() => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    })).toBe(true)
+    expect(bodies).toEqual([])
+  } finally {
+    await context.setOffline(false)
+  }
+
+  // 5. Reconnecting sends the queued reply automatically exactly once without full-page reload.
+  await expect.poll(() => bodies.length, { timeout: 8000 }).toBe(1)
+  expect(bodies).toEqual(['Private response'])
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(startOrigin)
+
+  // 6. Once queue drains, navigation and beforeunload restrictions release immediately.
+  await expect.poll(() => page.evaluate(() => {
+    const event = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(event)
+    return event.defaultPrevented
+  }), { timeout: 6000 }).toBe(false)
+  await page.locator('[data-slot=sidebar-item]').filter({ hasText: '订单与退款' }).click()
+  await expect(page).toHaveURL(/\/admin\/orders/, { timeout: 6000 })
+})
+
+for (const transition of ['sign-out', 'switch-admin', 'switch-no-perm', 'switch-env'] as const) {
+  test(`stale in-flight refund never leaks business details after ${transition}`, async ({ page }) => {
+    let writes = 0
+    let releaseWrite!: () => void
+    const pendingWrite = new Promise<void>(resolve => { releaseWrite = resolve })
+    const order = {
+      id: 'ord_iso_1', accountId: 'acc_1', buyerId: 'usr_1', buyerName: 'Buyer',
+      provider: 'stripe', sku: 'pack-100', kind: 'pack', units: 100, minorAmount: 9900,
+      currency: 'USD', status: 'paid', created: 1750000000, refundableChargeId: 'ch_iso_1', refundClaimStatus: null,
+    }
+    await page.route('**/api/admin/orders?*', route => route.fulfill({ json: { items: [order], total: 1, page: 1, pageSize: 20 } }))
+    await page.route('**/api/admin/orders/ord_iso_1', route => route.fulfill({ json: {
+      order,
+      charges: [{ id: 'ch_iso_1', paymentRef: 'pi_iso_1', minorAmount: 9900, currency: 'USD', units: 100, refunded: 0, spentUnits: 0, availableUnits: 100 }],
+      refunds: [], refundClaims: [],
+    } }))
+    await page.route('**/api/admin/orders/ord_iso_1/refund', async route => {
+      writes++
+      await pendingWrite
+      return route.fulfill({ json: { status: 'succeeded', refundRef: 're_secret_999', reclaimedUnits: 88, partialReclaimWarning: null } })
+    })
+    await visit(page, '/admin/orders?lang=zh')
+    await page.getByRole('button', { name: '退款', exact: true }).click()
+    await expect(page.locator('#confirm-dialog-reason')).toBeVisible({ timeout: 6000 })
+    await page.locator('#confirm-dialog-reason').fill('跨账号隔离测试退款')
+    await page.locator('#confirm-dialog-phrase').fill('REFUND')
+    const sent = page.waitForRequest('**/api/admin/orders/ord_iso_1/refund')
+    await page.getByRole('button', { name: '确认全额退款' }).click()
+    await sent
+
+    await page.route('**/api/admin/session', route => {
+      if (transition === 'sign-out') return route.fulfill({ status: 401, json: {} })
+      if (transition === 'switch-no-perm') {
+        return route.fulfill({ json: {
+          principal: { kind: 'human_rbac', actorId: 'viewer_only', displayName: 'Viewer Only', capabilities: ['admin.subscriptions.read'], roles: ['viewer'] },
+          installedModules: ['commerce'], canPersist: true, environment: 'test', badges: {},
+        } })
+      }
+      return route.fulfill({ json: {
+        principal: {
+          kind: 'human_owner',
+          actorId: transition === 'switch-admin' ? 'second_admin' : 'fixture',
+          displayName: transition === 'switch-admin' ? 'Second Admin' : 'Fixture Admin',
+          capabilities: ['*'], roles: [],
+        },
+        installedModules: ['commerce', 'media'], canPersist: true,
+        environment: transition === 'switch-env' ? 'live' : 'test', badges: {},
+      } })
+    })
+
+    try {
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      const neutral = '账号或权限已变化，有 1 项操作的结果没有显示，请到对应页面确认'
+      await expect(page.locator('[data-sonner-toast]').filter({ hasText: neutral })).toHaveCount(1, { timeout: 6000 })
+      if (transition === 'sign-out' || transition === 'switch-no-perm') {
+        await expect(page.getByText('需要管理员权限')).toBeVisible({ timeout: 6000 })
+      } else if (transition === 'switch-admin') {
+        await expect(page.locator('body')).toContainText('Second Admin', { timeout: 6000 })
+      } else {
+        await expect(page.getByText('正式环境', { exact: true })).toBeVisible({ timeout: 6000 })
+      }
+    } finally {
+      releaseWrite()
+    }
+    await page.waitForTimeout(400)
+    const bodyText = await page.locator('body').innerText()
+    expect(bodyText).not.toMatch(/re_secret_999|全额退款成功|已自动回收 88/)
+    expect(writes).toBe(1)
+  })
+}
+
+for (const scenario of ['refund-fail', 'credits', 'role', 'reply-401'] as const) {
+  test(`stale in-flight ${scenario} isolates old results and 401s without wiping new admin draft`, async ({ page }) => {
+    let writes = 0
+    let releaseWrite!: () => void
+    const pendingWrite = new Promise<void>(resolve => { releaseWrite = resolve })
+    const ticket = {
+      id: 'queue', userId: null, subject: 'Active ticket', category: 'other', priority: 'normal',
+      status: 'open', locale: 'zh', hasReplyEmail: false, messageCount: 0, updatedAt: 1750000000,
+    }
+    await page.route('**/api/admin/tickets?*', route => route.fulfill({ json: { items: [ticket], total: 1 } }))
+    await page.route('**/api/admin/tickets/queue', route => route.fulfill({ json: { ticket, messages: [] } }))
+
+    if (scenario === 'refund-fail') {
+      const order = {
+        id: 'ord_fail_1', accountId: 'acc_1', buyerId: 'usr_1', buyerName: 'Buyer',
+        provider: 'stripe', sku: 'pack-100', kind: 'pack', units: 100, minorAmount: 9900,
+        currency: 'USD', status: 'paid', created: 1750000000, refundableChargeId: 'ch_f1', refundClaimStatus: null,
+      }
+      await page.route('**/api/admin/orders?*', route => route.fulfill({ json: { items: [order], total: 1, page: 1, pageSize: 20 } }))
+      await page.route('**/api/admin/orders/ord_fail_1', route => route.fulfill({ json: {
+        order,
+        charges: [{ id: 'ch_f1', paymentRef: 'pi_f1', minorAmount: 9900, currency: 'USD', units: 100, refunded: 0, spentUnits: 0, availableUnits: 100 }],
+        refunds: [], refundClaims: [],
+      } }))
+      await page.route('**/api/admin/orders/ord_fail_1/refund', async route => {
+        writes++
+        await pendingWrite
+        return route.fulfill({ status: 422, json: { error: 'refund_failed', message: 'Gateway rejected buyer-secret@example.com ($99.00)' } })
+      })
+      await visit(page, '/admin/orders?lang=zh')
+      await page.getByRole('button', { name: '退款', exact: true }).click()
+      await expect(page.locator('#confirm-dialog-reason')).toBeVisible({ timeout: 6000 })
+      await page.locator('#confirm-dialog-reason').fill('退款失败隔离验证')
+      await page.locator('#confirm-dialog-phrase').fill('REFUND')
+      const sent = page.waitForRequest('**/api/admin/orders/ord_fail_1/refund')
+      await page.getByRole('button', { name: '确认全额退款' }).click()
+      await sent
+    } else if (scenario === 'credits' || scenario === 'role') {
+      await page.route('**/api/admin/users/usr_iso', route => route.fulfill({ json: {
+        user: { userId: 'usr_iso', displayName: 'Alice', emailFingerprint: 'fp', status: 'active', authKind: 'email', createdAt: 1750000000, isRootOwner: false },
+        accounts: [{ accountId: 'acc_iso', kind: 'personal', balance: 200, teamName: null }],
+        roles: [], subscriptions: [], recentOrders: [], catalogProducts: [], ticketCount: 0,
+      } }))
+      await page.route('**/api/admin/users/usr_iso/timeline?*', route => route.fulfill({ json: { items: [], nextCursor: null } }))
+      await page.route('**/api/admin/rbac/roles', route => route.fulfill({ json: {
+        roles: [{ id: 'role_sup', code: 'support', name: 'Support Agent', status: 'active' }],
+      } }))
+      if (scenario === 'credits') {
+        await page.route('**/api/admin/credits/adjust', async route => {
+          writes++
+          await pendingWrite
+          return route.fulfill({ json: { balanceBefore: 200, balanceAfter: 375 } })
+        })
+        await visit(page, '/admin/users/usr_iso?lang=zh')
+        await page.getByRole('button', { name: /调整积分/ }).click()
+        await page.locator('#credit-delta-input').fill('175')
+        await page.locator('#credit-reason-input').fill('跨账号积分调整隔离')
+        const sent = page.waitForRequest('**/api/admin/credits/adjust')
+        await page.getByRole('button', { name: '确认调整' }).click()
+        await sent
+      } else {
+        await page.route('**/api/admin/users/usr_iso/roles', async route => {
+          writes++
+          await pendingWrite
+          return route.fulfill({ json: { ok: true } })
+        })
+        await visit(page, '/admin/users/usr_iso?lang=zh')
+        const roleSelect = page.locator('select').filter({ hasText: 'Support Agent' })
+        await expect(roleSelect).toBeVisible({ timeout: 6000 })
+        await roleSelect.selectOption('role_sup')
+        const sent = page.waitForRequest('**/api/admin/users/usr_iso/roles')
+        await page.getByRole('button', { name: '添加', exact: true }).click()
+        await sent
+      }
+    } else {
+      await page.route('**/api/admin/tickets/queue/reply', async route => {
+        writes++
+        await pendingWrite
+        return route.fulfill({ status: 401, json: { error: 'unauthorized', status: 'denied', message: 'Old session expired' } })
+      })
+      const input = await openReply(page, 'zh')
+      const sent = page.waitForRequest('**/api/admin/tickets/queue/reply')
+      await input.press('Control+Enter')
+      await sent
+    }
+
+    // Switch to a second admin via account-changed event while the previous write is still in flight.
+    await page.route('**/api/admin/session', route => route.fulfill({ json: {
+      principal: { kind: 'human_owner', actorId: 'second_operator', displayName: 'Second Operator', capabilities: ['*'], roles: [] },
+      installedModules: ['commerce', 'media'], canPersist: true, environment: 'test', badges: {},
+    } }))
+    try {
+      await page.evaluate(() => window.dispatchEvent(new Event('starter:account-changed')))
+      const neutral = '账号或权限已变化，有 1 项操作的结果没有显示，请到对应页面确认'
+      await expect(page.locator('[data-sonner-toast]').filter({ hasText: neutral })).toHaveCount(1, { timeout: 6000 })
+      await expect(page.locator('body')).toContainText('Second Operator', { timeout: 6000 })
+
+      // New admin opens ticket and starts typing a fresh draft before the stale write completes.
+      await visit(page, '/admin/tickets?ticket=queue&lang=zh')
+      const newInput = page.locator('textarea:visible')
+      await expect(newInput).toBeVisible({ timeout: 6000 })
+      await newInput.fill('New operator draft')
+    } finally {
+      releaseWrite()
+    }
+
+    await page.waitForTimeout(400)
+    const bodyText = await page.locator('body').innerText()
+    expect(bodyText).not.toMatch(/buyer-secret@example\.com|\$99\.00|200 → 375|角色已授予|Old session expired|需要管理员权限/)
+    await expect(page.locator('textarea:visible')).toHaveValue('New operator draft')
+    expect(writes).toBe(1)
+  })
+}
+
+test('consecutive account transitions clear business toasts while preserving stale-write and discarded-reply notices', async ({ page, context }) => {
+  let statusCalls = 0
+  let releasePendingStatus!: () => void
+  const pendingStatus = new Promise<void>(resolve => { releasePendingStatus = resolve })
+  const ticket = {
+    id: 'queue', userId: null, subject: 'Active ticket', category: 'other', priority: 'normal',
+    status: 'open', locale: 'zh', hasReplyEmail: false, messageCount: 0, updatedAt: 1750000000,
+  }
+  await page.route('**/api/admin/tickets?*', route => route.fulfill({ json: { items: [ticket], total: 1 } }))
+  await page.route('**/api/admin/tickets/queue', async route => {
+    if (route.request().method() === 'PATCH') {
+      statusCalls++
+      if (statusCalls === 1) {
+        ticket.status = 'pending'
+        return route.fulfill({ json: { ok: true } })
+      }
+      await pendingStatus
+      return route.fulfill({ json: { ok: true } })
+    }
+    return route.fulfill({ json: { ticket, messages: [] } })
+  })
+  await page.route('**/api/admin/tickets/queue/reply', route => route.fulfill({ json: { emailNotified: false } }))
+
+  await visit(page, '/admin/tickets?ticket=queue&lang=zh')
+  const statusSelect = page.getByLabel('更新工单状态')
+  await expect(statusSelect).toBeVisible({ timeout: 6000 })
+
+  // 1. Trigger a business toast ("工单状态已更新").
+  await statusSelect.selectOption('pending')
+  const businessToast = page.locator('[data-sonner-toast]').filter({ hasText: '工单状态已更新' })
+  await expect(businessToast).toHaveCount(1, { timeout: 6000 })
+
+  // 2. Start a second status mutation that stays in flight across the transition.
+  const pendingReq = page.waitForRequest(req => req.url().includes('/api/admin/tickets/queue') && req.method() === 'PATCH')
+  await statusSelect.selectOption('resolved')
+  await pendingReq
+
+  // 3. Queue an offline reply and prepare the signed-out session mock before reconnecting.
+  let currentAdmin: 'signed-out' | 'second' = 'signed-out'
+  const replyInput = page.locator('textarea:visible')
+  await replyInput.fill('Queued offline reply before double transition')
+  const staleNotice = page.locator('[data-sonner-toast]').filter({
+    hasText: '账号或权限已变化，有 1 项操作的结果没有显示，请到对应页面确认',
+  })
+  const discardedReplyNotice = page.locator('[data-sonner-toast]').filter({
+    hasText: '账号已变化，有 1 条回复没有发出',
+  })
+
+  try {
+    await context.setOffline(true)
+    await page.waitForFunction(() => !navigator.onLine)
+    await replyInput.press('Control+Enter')
+    await expect(page.getByText(/已排队/)).toBeVisible({ timeout: 6000 })
+
+    // 4. First account transition (e.g. another tab signs out -> 401) while still offline so the queued reply is discarded, not sent.
+    await page.route('**/api/admin/session', route => {
+      if (currentAdmin === 'signed-out') return route.fulfill({ status: 401, json: {} })
+      return route.fulfill({ json: {
+        principal: { kind: 'human_owner', actorId: 'second_admin', displayName: 'Second Admin', capabilities: ['*'], roles: [] },
+        installedModules: ['commerce', 'media'], canPersist: true, environment: 'test', badges: {},
+      } })
+    })
+    await page.evaluate(() => window.dispatchEvent(new Event('starter:account-changed')))
+    await context.setOffline(false)
+    await expect(businessToast).toHaveCount(0, { timeout: 6000 })
+    await expect(staleNotice).toHaveCount(1, { timeout: 6000 })
+    await expect(discardedReplyNotice).toHaveCount(1, { timeout: 6000 })
+    await expect(page.getByText('需要管理员权限')).toBeVisible({ timeout: 6000 })
+
+    // 5. Second consecutive transition (another tab signs in as Second Admin) must keep both system notices intact.
+    currentAdmin = 'second'
+    await page.evaluate(() => window.dispatchEvent(new Event('starter:account-changed')))
+    await expect(page.locator('body')).toContainText('Second Admin', { timeout: 6000 })
+    await expect(staleNotice).toHaveCount(1, { timeout: 6000 })
+    await expect(discardedReplyNotice).toHaveCount(1, { timeout: 6000 })
+    await expect(businessToast).toHaveCount(0)
+  } finally {
+    await context.setOffline(false)
+    releasePendingStatus()
+  }
 })

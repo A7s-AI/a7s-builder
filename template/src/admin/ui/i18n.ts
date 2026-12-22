@@ -17,6 +17,15 @@ import {
   readCookieValue,
   readHydratedAdminLocale,
 } from './boot-locale'
+export {
+  ADMIN_REQUEST_ABORTED_MESSAGES,
+  OFFLINE_REPLY_NAV_BLOCKED_MESSAGES,
+  STALE_WRITE_DISCARDED_MESSAGES,
+  getOfflineReplyNavBlockedMessage,
+  getRequestAbortedMessage,
+  getStaleWriteDiscardedMessage,
+  resolveAdminNoticeLocale,
+} from './boot-locale'
 
 export type AdminLocale = 'en' | 'zh'
 
@@ -42,6 +51,12 @@ const MESSAGES = {
     switchLang: 'Switch language',
     readOnlyEnv: 'Read-Only Env',
     sessionRetrying: 'Connection unstable, retrying',
+    replyQueued: 'Queued. Your reply will send automatically when you’re back online. Please keep this page open.',
+    replyDiscarded: 'Account changed. 1 reply was not sent.',
+    repliesDiscarded: 'Account changed. {count} replies were not sent.',
+    offlineReplyNavBlocked: 'You’re offline and have a queued reply waiting to send. Reconnect before switching pages.',
+    staleWriteDiscarded: 'Account or permissions changed. The result of {count} action(s) was not shown. Please check the corresponding page to confirm.',
+    requestAborted: 'The request was canceled. Please try again.',
     sessionLoadFailed: 'Unable to load the admin session.',
     accessRequired: 'Administrator Access Required',
     accessRequiredDesc: 'Sign in with your site owner account or a verified RBAC administrator session to access this workspace.',
@@ -177,6 +192,12 @@ const MESSAGES = {
     switchLang: '切换语言',
     readOnlyEnv: '只读环境',
     sessionRetrying: '连接不稳定，正在重试',
+    replyQueued: '已排队，联网后自动发送，请先不要关闭此页面',
+    replyDiscarded: '账号已变化，有 1 条回复没有发出',
+    repliesDiscarded: '账号已变化，有 {count} 条回复没有发出',
+    offlineReplyNavBlocked: '现在没有联网，有回复等待发送，联网后再切换页面',
+    staleWriteDiscarded: '账号或权限已变化，有 {count} 项操作的结果没有显示，请到对应页面确认',
+    requestAborted: '请求已取消，请重试。',
     sessionLoadFailed: '无法加载管理员会话。',
     accessRequired: '需要管理员权限',
     accessRequiredDesc: '请使用站主账号或已验证的 RBAC 管理员会话登录以进入管理工作台。',

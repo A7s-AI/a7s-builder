@@ -131,7 +131,7 @@ node commerce/preflight.mjs --local "$SQLITE_FILE" --origin "$ORIGIN" --mode tes
 
 **원격** `DB_ID`에 대상 D1 UUID를, `PROFILE`에 권한이 있는 Cloudflare 프로필을 지정하세요.
 
-[마이그레이션 및 복구 절차](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#migrate-and-verify-commerce)를 따르세요. v1.3.0 이상이고 Commerce가 `0012`까지 적용된 호환 사이트는 한산한 시간대에 온라인 업그레이드를 고려할 수 있습니다. 복구 지점을 기록하고 검사한 뒤 설치된 모듈별로 대기 항목만 순서대로 적용하고 재검사 후 배포하세요. 같은 DB에서 여러 마이그레이션을 동시에 실행하지 마세요. 요청이 지연되거나 실패할 수 있으며 대기열이 가득 차면 D1이 `overloaded`를 반환할 수 있습니다. 이력이 더 오래된 경우 한산할 때 작업하고 검증 후 바로 전환하세요. v1.1.4에서는 마이그레이션 후 기존 서비스의 이메일 링크 로그인이 잠시 실패할 수 있습니다.
+[마이그레이션 및 복구 절차](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#migrate-and-verify-commerce)를 따르세요. v1.3.0 이상이고 Commerce가 `0012`까지 적용된 호환 사이트는 한산한 시간대에 온라인 업그레이드를 고려할 수 있습니다. 복구 지점을 기록하고 사전 검사를 하세요. 미적용 파일이 있는 마이그레이션 이력마다 해당 명령을 한 번 실행하세요. 명령은 미적용 파일을 모두 순서대로 적용합니다. 같은 DB에서 여러 마이그레이션 명령을 동시에 실행하지 마세요. 다시 검사한 뒤 배포하세요. 요청이 지연되거나 실패할 수 있으며 대기열이 가득 차면 D1이 `overloaded`를 반환할 수 있습니다. 이력이 더 오래된 경우 한산할 때 작업하고 검증 후 바로 전환하세요. v1.1.4에서는 마이그레이션 후 기존 서비스의 이메일 링크 로그인이 잠시 실패할 수 있습니다.
 
 ```sh
 node commerce/preflight.mjs --remote "$DB_ID" --profile "$PROFILE" --origin "$ORIGIN" --mode live
