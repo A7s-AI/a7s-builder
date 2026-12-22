@@ -55,6 +55,12 @@ flowchart LR
 
 ![セッション期限・Google 連携・削除ガードを表示する A7s Builder セキュリティ画面](/docs/assets/docs/auth-account/account-security-en.webp)
 
+### アカウントセンターのカスタマイズ
+
+Commerce を導入したら、`src/commerce/account-custom.tsx` の `accountCustomization` を編集して、ナビゲーションや操作ボタン、カードを追加できます。アップグレード計画では、このファイルがない場合のみ追加し、既存の変更を保持します。`src/commerce/account-custom.types.ts` とアカウントのルートは一緒に更新してください。
+
+`/account/billing?sku=pro` のような信頼できるサイト内パスを使います。サイドバーではクエリと現在の言語が保持されます。独自のブランドリンクと戻るリンクには `lang` を明示してください。小さな画面では戻るリンクは非表示です。React Hooks はコールバックが返すコンポーネント内で呼び出します。`billingNotice` が表示されるのはワークスペースの所有者だけです。商品の絞り込みで権限は変わりません。
+
 ## メール正規化とメール確認後の初回特典
 
 `src/commerce/email-normalize.ts` は既存の `starter_users.login_hash` を変更せず、正規化 HMAC 指紋を計算します。

@@ -55,6 +55,12 @@ flowchart LR
 
 ![A7s Builder 账户安全页，展示会话过期时间、Google 绑定与删号拦截提示](/docs/assets/docs/auth-account/account-security-en.webp)
 
+### 自定义账户中心
+
+安装 Commerce 后，在 `src/commerce/account-custom.tsx` 中编辑 `accountCustomization`，即可添加导航、操作按钮或卡片。升级计划仅在文件缺失时补齐，已有定制会保留。请一起更新 `src/commerce/account-custom.types.ts` 和账户路由。
+
+请使用 `/account/billing?sku=pro` 这样的可信站内路径。侧栏导航保留查询参数和当前语言。自定义品牌链接和返回链接时，请自行带上 `lang`。小屏幕会隐藏返回链接。如需使用 React Hooks，请在回调返回的组件内调用。只有工作空间所有者能看到 `billingNotice`，筛选商品不会改变权限。
+
 ## 邮箱规范化与验邮后单次体验积分
 
 `src/commerce/email-normalize.ts` 仅用于计算规范化 HMAC 指纹，绝不改写老用户的 `starter_users.login_hash`：

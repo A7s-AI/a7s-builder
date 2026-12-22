@@ -55,6 +55,12 @@ Legacy hash links (`/account#login=...`, `#reset=...`, `#verify-email=...`, `#in
 
 ![A7s Builder account security page with session expiry, Google linking, and deletion guard](/docs/assets/docs/auth-account/account-security-en.webp)
 
+### Customize the account center
+
+With Commerce installed, edit `accountCustomization` in `src/commerce/account-custom.tsx` to add navigation, actions or cards. The upgrade plan adds this file only if missing and preserves your edits. Update `src/commerce/account-custom.types.ts` and the account routes together.
+
+Use trusted site paths such as `/account/billing?sku=pro`. Sidebar items keep the query and the current language. Include `lang` in custom brand and back links yourself. The back link is hidden on small screens. Call React Hooks inside a component returned by a callback. Only workspace owners see `billingNotice`. Filtering offers does not change permissions.
+
 ## Email Normalization & Verified Signup Bonus
 
 `src/commerce/email-normalize.ts` computes a canonical HMAC fingerprint without mutating existing `starter_users.login_hash` values:

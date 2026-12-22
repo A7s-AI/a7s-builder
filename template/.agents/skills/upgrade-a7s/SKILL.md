@@ -31,6 +31,8 @@ Review the emitted file categories and metadata carefully:
 - **`userOwned`**: Project-owned files (`src/routes/index.tsx`, `site.config.json`, bespoke styles/routes) that must never be overwritten.
 - **`needsAgentMerge`**: Shared base files you previously customized that differ from the new template — merge these deliberately rather than overwriting.
 
+For Commerce projects, upgrade `src/commerce/account-custom.types.ts` together with the account layout, overview, profile, security and billing routes. Copy the default `src/commerce/account-custom.tsx` only when the plan lists it in `newFiles`. Preserve an existing file byte for byte. Merge any local route edits manually and check that the exported `accountCustomization` still matches `AccountCustomization`. Skip these files in projects without Commerce.
+
 Also verify `conflicts` is empty.
 Apply `starterMetaPatch` (`starter.json` and `src/starter-meta.ts` target `version`) only after all file copies, merges, and migrations complete. Pass optional `--to <version>` to plan against a specific target version. If Commerce is installed, never mix older Commerce runtime code with newer numbered migrations (`commerce/migrations/0001..0012`); upgrade the full matched Commerce release set together.
 

@@ -55,6 +55,12 @@ Los enlaces antiguos (`/account#login=...`, `#reset=...`, `#verify-email=...`, `
 
 ![Página de seguridad de A7s Builder con sesiones, Google y protección de borrado](/docs/assets/docs/auth-account/account-security-en.webp)
 
+### Personalizar el centro de cuenta
+
+Con Commerce instalado, edita `accountCustomization` en `src/commerce/account-custom.tsx` para añadir enlaces, acciones o tarjetas. El plan de actualización añade este archivo solo si falta y conserva tus cambios. Actualiza `src/commerce/account-custom.types.ts` junto con las rutas de la cuenta.
+
+Usa rutas internas de confianza como `/account/billing?sku=pro`. La barra lateral conserva los parámetros de consulta y el idioma actual. Añade `lang` a los enlaces personalizados del logotipo y de regreso. El enlace de regreso se oculta en pantallas pequeñas. Llama a los Hooks de React dentro de un componente que devuelva la función de devolución de llamada. Solo el propietario del espacio ve `billingNotice`. Filtrar ofertas no cambia los permisos.
+
 ## Normalización y bono único tras verificar correo
 
 `src/commerce/email-normalize.ts` calcula una huella HMAC canónica sin alterar `starter_users.login_hash`:

@@ -458,6 +458,13 @@ test('P1-6: upgrade:starter --plan reports zero false-positive autoUpgrade or ne
     assert.deepEqual(plan.autoUpgrade, [], `${label} unexpected autoUpgrade`)
     assert.deepEqual(plan.needsAgentMerge, [], `${label} unexpected needsAgentMerge`)
     assert.deepEqual(plan.conflicts, [], `${label} unexpected conflicts`)
+    if (label === 'base' || label === 'marketing') {
+      for (const file of ['src/commerce/account-custom.tsx', 'src/commerce/account-custom.types.ts']) {
+        await assert.rejects(lstat(join(dir, file)), { code: 'ENOENT' })
+        assert.ok(!plan.newFiles.includes(file), `${label} must not install ${file}`)
+        assert.ok(!plan.userOwned.includes(file), `${label} must not claim ${file}`)
+      }
+    }
   }
 })
 
@@ -484,4 +491,5 @@ test('upgrade:starter preserves customized src/commerce/account-custom.tsx and c
   assert.ok(missingPlan.autoUpgrade.includes('src/commerce/account-custom.tsx'))
   assert.ok(missingPlan.newFiles.includes('src/commerce/account-custom.tsx'))
   assert.ok(!missingPlan.userOwned.includes('src/commerce/account-custom.tsx'))
+  assert.deepEqual(missingPlan.conflicts, [])
 })

@@ -55,6 +55,12 @@ Les anciens liens à ancre (`/account#login=...`, `#reset=...`, `#verify-email=.
 
 ![Page de sécurité A7s Builder affichant les sessions, Google et la protection de suppression](/docs/assets/docs/auth-account/account-security-en.webp)
 
+### Personnaliser l’espace compte
+
+Avec Commerce, modifiez `accountCustomization` dans `src/commerce/account-custom.tsx` pour ajouter des liens, des actions ou des cartes. Le plan de mise à niveau ajoute ce fichier uniquement s’il manque et conserve vos modifications. Mettez à jour `src/commerce/account-custom.types.ts` et les routes du compte ensemble.
+
+Utilisez des chemins internes fiables comme `/account/billing?sku=pro`. La barre latérale conserve les paramètres de requête et la langue active. Ajoutez vous-même `lang` aux liens personnalisés du logo et de retour. Le lien de retour est masqué sur les petits écrans. Appelez les Hooks React dans un composant renvoyé par la fonction de rappel. Seul le propriétaire de l’espace voit `billingNotice`. Filtrer les offres ne modifie pas les autorisations.
+
 ## Normalisation e-mail et bonus unique après vérification
 
 `src/commerce/email-normalize.ts` calcule une empreinte HMAC canonique sans modifier `starter_users.login_hash` :

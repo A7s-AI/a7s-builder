@@ -55,6 +55,12 @@ Links legados (`/account#login=...`, `#reset=...`, `#verify-email=...`, `#invite
 
 ![Página de segurança do A7s Builder com sessões, Google e proteção de exclusão](/docs/assets/docs/auth-account/account-security-en.webp)
 
+### Personalizar a central da conta
+
+Com o Commerce instalado, edite `accountCustomization` em `src/commerce/account-custom.tsx` para adicionar links, ações ou cartões. O plano de atualização adiciona esse arquivo apenas se ele estiver ausente e preserva suas alterações. Atualize `src/commerce/account-custom.types.ts` junto com as rotas da conta.
+
+Use caminhos internos confiáveis como `/account/billing?sku=pro`. A barra lateral preserva os parâmetros de consulta e o idioma atual. Inclua `lang` nos links personalizados da marca e de retorno. O link de retorno fica oculto em telas pequenas. Chame os Hooks do React em um componente retornado pelo callback. Apenas o proprietário do espaço vê `billingNotice`. Filtrar ofertas não altera as permissões.
+
 ## Normalização e bônus único após verificação
 
 `src/commerce/email-normalize.ts` gera uma impressão digital HMAC canônica sem alterar `starter_users.login_hash`:

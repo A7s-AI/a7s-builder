@@ -55,6 +55,12 @@ flowchart LR
 
 ![세션 만료, Google 연동, 삭제 가드가 표시되는 A7s Builder 보안 화면](/docs/assets/docs/auth-account/account-security-en.webp)
 
+### 계정 센터 맞춤 설정
+
+Commerce를 설치한 후 `src/commerce/account-custom.tsx`의 `accountCustomization`을 편집해 탐색 메뉴, 작업 버튼이나 카드를 추가하세요. 업그레이드 계획은 이 파일이 없을 때만 추가하고 기존 수정 사항을 유지합니다. `src/commerce/account-custom.types.ts`와 계정 라우트를 함께 업데이트하세요.
+
+`/account/billing?sku=pro`처럼 신뢰할 수 있는 사이트 내부 경로를 사용하세요. 사이드바는 쿼리 매개변수와 현재 언어를 유지합니다. 맞춤 브랜드 링크와 돌아가기 링크에는 `lang`을 직접 추가하세요. 작은 화면에서는 돌아가기 링크가 숨겨집니다. React Hooks는 콜백이 반환하는 컴포넌트 안에서 호출하세요. `billingNotice`는 워크스페이스 소유자에게만 표시됩니다. 상품 필터는 권한에 영향을 주지 않습니다.
+
 ## 이메일 정규화 및 이메일 인증 후 1회 보너스
 
 `src/commerce/email-normalize.ts`는 기존 `starter_users.login_hash`를 건드리지 않고 정규화 HMAC 지문을 계산합니다.

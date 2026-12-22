@@ -9,11 +9,12 @@ Use this skill whenever adding a new user-facing feature or backend capability t
 
 ## 1. Choose the Right Extension Point First
 
-Before editing core files, plug into the four built-in SOLID extension points:
+Before editing core files, choose a built-in extension point:
 1. **Modular Plugin Registration (`src/kernel/contracts.ts`, `src/kernel/module-server-loader.ts`, `src/kernel/client-module-registry.ts`)**: Split client UI metadata from server-only handlers: put UI navigation/root slots/user sections in `src/modules/<feature>/manifest.client.ts` (exporting `ClientModuleManifest`, client-safe imports only), and put server-only `fetch`/`queue`/`scheduled` middleware handlers, `admin.operations`, and `authHooks` in `src/modules/<feature>/module.ts` (never imported by client components). Both are auto-discovered without patching `src/server.ts` or `src/routes/__root.tsx`.
 2. **AI Providers (`src/media/ai/registry.ts`)**: Register custom text/image/video/TTS adapters via `ProviderRegistry` without touching task orchestration.
 3. **Payment Gateways & Lifecycle Hooks (`src/commerce/providers/`, `src/commerce/billing/hooks.ts`)**: Extend payment gateways via `registerPaymentProvider()` / `registerProviderPolicy()` and subscribe to payment/auth lifecycle hooks (`registerPaymentLifecycleHooks()`, `registerAuthLifecycleHooks()`) without altering the ledger state machine.
 4. **Transactional Mail (`src/commerce/mail/`)**: Swap or extend email transport via the `MailProvider` interface.
+5. **Account center (Commerce only)**: Edit `accountCustomization` in the project-owned `src/commerce/account-custom.tsx` for navigation, cards and billing presentation. Follow `AccountCustomization` in `src/commerce/account-custom.types.ts`. Keep callbacks pure and call React Hooks inside components returned by the callbacks. Use trusted site paths and include the current language in brand and back links. Keep authorization on the server.
 
 ## 2. Database & Migration Discipline
 

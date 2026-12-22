@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { navigateInternalHref } from '../admin/ui/api'
 import {
   AccountWorkspaceContext,
   clearCheckoutSnapshots,
@@ -797,8 +798,8 @@ function AccountLayout() {
   const resolvedNavGroups: AppShellNavGroup[] =
     extraNavItems.length > 0 || extraNavGroups.length > 0
       ? [
-          ...navGroups.map((group, idx) =>
-            idx === 0 && extraNavItems.length > 0 ? { ...group, items: [...group.items, ...extraNavItems] } : group,
+          ...navGroups.map(group =>
+            group.id === 'general' && extraNavItems.length > 0 ? { ...group, items: [...group.items, ...extraNavItems] } : group,
           ),
           ...extraNavGroups,
         ]
@@ -817,7 +818,14 @@ function AccountLayout() {
         activePath={pathname}
         groups={resolvedNavGroups}
         mobileTitle={ui.mobileNavTitle}
-        onNavigate={href => void navigate({ to: href as never, search: { lang: language } as never })}
+        onNavigate={href => {
+          if (/[\x00-\x1f\x7f]/.test(href) || /%2f|%5c/i.test(href.split(/[?#]/, 1)[0] ?? '')) return
+          navigateInternalHref(({ to, search }) => {
+            // URL normalization can turn a path such as /a/..//host into //host.
+            if (to.startsWith('//')) return
+            return navigate({ to, search: (): Record<string, string> => ({ ...search?.(), lang: language }) })
+          }, href)
+        }}
         brand={
           <a href={brandHref} className="flex min-w-0 items-center gap-2.5">
             {!officialDemo && site.brandLogoUrl ? (

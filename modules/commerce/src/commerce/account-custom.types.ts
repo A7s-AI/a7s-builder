@@ -3,21 +3,28 @@ import type { AppShellNavGroup, AppShellNavItem } from '../components/shell/AppS
 import type { AccountContextValue, AccountLanguage, AccountProduct } from './account-context.tsx'
 
 export interface AccountBackLink {
-  /** Target path or URL (for example `/` or `/workspace`). */
+  /** Use a trusted site path such as `/workspace?lang=${ctx.language}`. */
   readonly href: string
   /** Visible button label shown in the account console topbar. */
   readonly label: string
 }
 
 /**
- * Extension hooks for customizing `/account` and its nested routes without modifying
+ * Callbacks for customizing `/account` and its nested routes without modifying
  * generated route files (`src/routes/account*.tsx`). Edit `src/commerce/account-custom.tsx`
  * (preserved by `upgrade:starter`) to supply product-specific behavior.
+ *
+ * These callbacks can run conditionally during render. Keep them pure. If you need
+ * React Hooks, return a component such as `<MyCard />` and call Hooks inside it.
+ * Use trusted site paths starting with a single slash. Sidebar items keep query
+ * parameters and use the current account language. For the brand and back links,
+ * include `?lang=...` yourself to keep the language across a full page load.
  */
 export interface AccountCustomization {
   /**
    * Customize or hide the topbar return link (defaults to `/studio?lang=<lang>`).
    * Return `null` to omit the link, or `undefined` to keep the default.
+   * The link is hidden on small screens below the `sm` breakpoint.
    */
   readonly backLink?: (ctx: AccountContextValue) => AccountBackLink | null | undefined
   /**
@@ -29,7 +36,7 @@ export interface AccountCustomization {
    */
   readonly topbarActions?: (ctx: AccountContextValue) => ReactNode
   /**
-   * Append extra items to the primary sidebar navigation group.
+   * Append items to the sidebar group with id `general`.
    */
   readonly extraNavItems?: (ctx: AccountContextValue) => readonly AppShellNavItem[]
   /**
@@ -49,11 +56,12 @@ export interface AccountCustomization {
    */
   readonly securitySections?: (ctx: AccountContextValue) => ReactNode
   /**
-   * Render an informational notice card on `/account/billing`.
+   * Render an informational notice on `/account/billing` for workspace owners only.
    */
   readonly billingNotice?: (ctx: AccountContextValue) => ReactNode
   /**
-   * Filter or reorder catalog offers shown on `/account/billing`.
+   * Filter or reorder offers for the owner-only billing view. This callback also
+   * runs for non-owners. It only affects presentation and SKU matching, never authorization.
    */
   readonly filterProducts?: (
     products: readonly AccountProduct[],

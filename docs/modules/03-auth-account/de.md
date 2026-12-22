@@ -55,6 +55,12 @@ Alte Hash-Links (`/account#login=...`, `#reset=...`, `#verify-email=...`, `#invi
 
 ![A7s Builder Sicherheitsseite mit Sitzungsablauf, Google-Verknüpfung und Löschschutz](/docs/assets/docs/auth-account/account-security-en.webp)
 
+### Kontocenter anpassen
+
+Mit Commerce kannst du in `src/commerce/account-custom.tsx` über `accountCustomization` Links, Aktionen oder Karten hinzufügen. Der Upgradeplan ergänzt die Datei nur, wenn sie fehlt, und behält deine Änderungen bei. Aktualisiere `src/commerce/account-custom.types.ts` zusammen mit den Kontorouten.
+
+Verwende vertrauenswürdige interne Pfade wie `/account/billing?sku=pro`. Die Seitenleiste behält Abfrageparameter und Sprache bei. Ergänze `lang` bei eigenen Logo- und Zurück-Links selbst. Auf kleinen Bildschirmen ist der Zurück-Link ausgeblendet. Rufe React Hooks in einer vom Callback zurückgegebenen Komponente auf. Nur Inhaber des Arbeitsbereichs sehen `billingNotice`. Angebotsfilter ändern keine Berechtigungen.
+
 ## E-Mail-Normalisierung & verifizierter Anmeldebonus
 
 `src/commerce/email-normalize.ts` bildet einen kanonischen HMAC-Fingerabdruck, ohne bestehende `starter_users.login_hash`-Werte zu verändern:
