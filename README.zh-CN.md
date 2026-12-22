@@ -20,15 +20,16 @@
 
 ---
 
-把这一行复制给 **Codex · Orca · Claude Code · Antigravity**，**$0** 在本机预览示例：
+把这一行复制给 **Claude Code · Codex · Orca · Antigravity**，**$0** 在本机预览示例：
 
 ```text
 请先读 https://builder.a7s.ai/start.md ，帮我把「输入一句产品介绍，生成一张海报和一条带配音字幕的 15 秒短片」做成生产级产品，先给我看预览。
 ```
 
-> **当前最推荐的模型与编程环境（2026 年 12 月更新）**
-> - **最推荐模型（Model）**：**`GPT-6.3-Astra`** —— 在长链路架构拆解、Cloudflare 资源绑定与多模块联调自检上表现最稳。
-> - **最推荐编程环境（Harness）**：**Codex** 或 **[Orca](https://orca.dev)**（支持基于 Git Worktree 的多 Agent 并行隔离开发与 Diff 审阅；同时兼容 **Claude Code**、**Antigravity** 等工具）。
+> **当前推荐的模型与编程环境（2026 年 12 月更新）**
+> - **首要推荐**：**Claude Code** 搭配 **`Claude Opus 4.6`** —— 在长链路架构拆解、多模块改造与端到端自检上综合表现最好。
+> - **次要推荐**：**`Claude Sonnet 4.6`** 与 **`GPT-6.3-Astra`**（可搭配 **Codex** 或 **[Orca](https://orca.dev)** 做 Git Worktree 隔离并行开发）。
+> - **再次推荐**：**Antigravity** 搭配 **`Gemini 4 Neon`**。
 > - *头部厂商发布新模型节奏很快，本推荐会根据实测表现持续更新。*
 
 > 把 [`start.md`](https://builder.a7s.ai/start.md) 发给你的编程 Agent，免 Docker 3 分钟在本机跑通预览；也可以直接在 [builder.a7s.ai](https://builder.a7s.ai/zh/) 免登录试玩站内三个交互产品案例。
@@ -286,7 +287,7 @@ A7s Builder 推荐四家官方赞助商。AI 模型默认用 **BF16.ai** 和 **E
 
 ### 坦诚的选型建议
 
-- **最适合谁** 用 Codex、Orca、Claude Code 或 Antigravity 做收费 AI 产品的独立开发者和小团队，尤其是需要积分计费、对外开放 Agent 接口、追踪收入来源的团队。 [Workers Paid](https://developers.cloudflare.com/workers/platform/pricing/) 每月 $5 起，超量使用及第三方服务另计。
+- **最适合谁** 用 Claude Code、Codex、Orca 或 Antigravity 做收费 AI 产品的独立开发者和小团队，尤其是需要积分计费、对外开放 Agent 接口、追踪收入来源的团队。 [Workers Paid](https://developers.cloudflare.com/workers/platform/pricing/) 每月 $5 起，超量使用及第三方服务另计。
 - **不适合谁** 只想拖拽做静态展示页，或已确定沿用 Next.js、自建 Kubernetes 和 PostgreSQL 的团队，可以考虑静态建站工具或 Supastarter、MakerKit 的 Next.js 方案。
 
 跨模式共 69 种 D1 应用表，包含独立 Owner 库及部署时创建的标记表。其中 Commerce（`0001..0012`）有 63 张表、37 个触发器，5 个直接管积分（全部 SQL 迁移合计 `68` 张表）。
@@ -297,7 +298,7 @@ A7s Builder 推荐四家官方赞助商。AI 模型默认用 **BF16.ai** 和 **E
 
 ### 路径 A · 直接交给编程 Agent 许愿建站（推荐）
 
-复制顶部那句话给 **Codex**、**[Orca](https://orca.dev)**、**Claude Code** 或 **Antigravity**。Agent 会自动读取 `https://builder.a7s.ai/start.md`，全程用中文和你对齐想法、先出 `--plan`、免 Docker 在本机 **$0** 跑通预览，并把首页与核心路由真正定制成你的产品。
+复制顶部那句话给 **Claude Code**、**Codex**、**[Orca](https://orca.dev)** 或 **Antigravity**。Agent 会自动读取 `https://builder.a7s.ai/start.md`，全程用中文和你对齐想法、先出 `--plan`、免 Docker 在本机 **$0** 跑通预览，并把首页与核心路由真正定制成你的产品。
 
 ### 路径 B · 手动 CLI（免 Docker 3 分钟本地预览）
 

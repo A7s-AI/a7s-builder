@@ -20,15 +20,16 @@ Build with A7s Builder. Grow with A7s Analytics.
 
 ---
 
-Copy one sentence into **Codex · Orca · Claude Code · Antigravity** and preview the sample locally at **$0**:
+Copy one sentence into **Claude Code · Codex · Orca · Antigravity** and preview the sample locally at **$0**:
 
 ```text
 Please read https://builder.a7s.ai/start.md first, then turn “Create a poster and a narrated, captioned 15-second video from one product description” into a production-ready product. Show me a preview first.
 ```
 
-> **Recommended Model & Harness (Updated Dec 2026)**
-> - **Best Model**: **`GPT-6.3-Astra`** — consistently strongest on long-horizon architecture decomposition, Cloudflare resource binding, and multi-module verification.
-> - **Best Harness**: **Codex** or **[Orca](https://orca.dev)** (Git worktree-isolated multi-agent execution & clean diff review; also fully compatible with **Claude Code** and **Antigravity**).
+> **Recommended Models & Harnesses (Updated Dec 2026)**
+> - **Top Pick**: **Claude Code** with **`Claude Opus 4.6`** — strongest overall on long-horizon architecture, multi-module changes, and end-to-end verification.
+> - **Strong Alternatives**: **`Claude Sonnet 4.6`** and **`GPT-6.3-Astra`** (works smoothly in **Codex** or **[Orca](https://orca.dev)** for Git worktree-isolated parallel workflows).
+> - **Also Recommended**: **Antigravity** with **`Gemini 4 Neon`**.
 > - *Frontier models evolve quickly — we continuously benchmark and update this recommendation.*
 
 > Build in your own coding agent using [`start.md`](https://builder.a7s.ai/start.md) to preview locally in minutes with zero Docker setup, or try all three login-free interactive product demos right on [builder.a7s.ai](https://builder.a7s.ai/).
@@ -286,7 +287,7 @@ Based on public documentation as of Dec 2026. Commercial plans and pricing may c
 
 ### When to Choose What
 
-- **Best for** Solo builders and small teams shipping paid AI tools with Codex, Orca, Claude Code or Antigravity who need credits, agent access and revenue attribution. [Workers Paid](https://developers.cloudflare.com/workers/platform/pricing/) starts at $5/month. Extra usage and third-party services cost more.
+- **Best for** Solo builders and small teams shipping paid AI tools with Claude Code, Codex, Orca or Antigravity who need credits, agent access and revenue attribution. [Workers Paid](https://developers.cloudflare.com/workers/platform/pricing/) starts at $5/month. Extra usage and third-party services cost more.
 - **When to look elsewhere** A static page builder may suit a brochure site. For a team committed to Next.js and self-hosted PostgreSQL or Kubernetes, consider Supastarter or MakerKit.
 
 Across all modes, 69 distinct D1 tables include the separate Owner database and its deployment marker. Commerce (`0001..0012`) accounts for 63 tables and 37 triggers, including five credit controls (`68` SQL tables across all migrations combined).
@@ -297,7 +298,7 @@ Across all modes, 69 distinct D1 tables include the separate Owner database and 
 
 ### Path A · Wish-Driven with Your Coding Agent (Recommended)
 
-Paste the wish at the top of this README into **Codex**, **[Orca](https://orca.dev)**, **Claude Code**, or **Antigravity**. Your agent reads `https://builder.a7s.ai/start.md`, aligns on your product idea, runs `--plan`, scaffolds a **Docker-free $0 local preview**, and customizes the app into your actual product.
+Paste the wish at the top of this README into **Claude Code**, **Codex**, **[Orca](https://orca.dev)**, or **Antigravity**. Your agent reads `https://builder.a7s.ai/start.md`, aligns on your product idea, runs `--plan`, scaffolds a **Docker-free $0 local preview**, and customizes the app into your actual product.
 
 ### Path B · Manual CLI (3-Minute Docker-Free Local Preview)
 
