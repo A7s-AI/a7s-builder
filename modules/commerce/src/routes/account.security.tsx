@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { isBlockingSubscription, useAccountWorkspace } from '../commerce/account-context.tsx'
+import { accountCustomization } from '../commerce/account-custom.tsx'
 import { getAuthCopy, isStrongPassword, passwordRuleState } from '../commerce/auth/auth-copy.ts'
 import { resolveAuthErrorMessage } from '../commerce/auth/auth-errors.ts'
 import { messages } from '../commerce/messages.ts'
@@ -25,6 +26,7 @@ import { Input } from '../components/ui/input'
 export const Route = createFileRoute('/account/security')({ component: AccountSecurityPage })
 
 function AccountSecurityPage() {
+  const workspace = useAccountWorkspace()
   const {
     language,
     service,
@@ -37,7 +39,7 @@ function AccountSecurityPage() {
     openPortal,
     productName,
     updateSettingsLocal,
-  } = useAccountWorkspace()
+  } = workspace
   const copy = messages[language]
   const words = settingsCopy[language]
   const ui = getAuthCopy(language)
@@ -373,6 +375,8 @@ function AccountSecurityPage() {
           ))}
         </CardContent>
       </Card>
+
+      {accountCustomization.securitySections?.(workspace)}
 
       {/* GDPR Self-Service Account Deletion */}
       {!local && (

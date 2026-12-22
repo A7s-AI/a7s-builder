@@ -11,6 +11,7 @@ import {
   Users,
 } from 'lucide-react'
 import { useAccountWorkspace } from '../commerce/account-context.tsx'
+import { accountCustomization } from '../commerce/account-custom.tsx'
 import { getAuthCopy } from '../commerce/auth/auth-copy.ts'
 import { messages, statusLabel } from '../commerce/messages.ts'
 import { formatMoney } from '../commerce/order-card.tsx'
@@ -22,7 +23,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../co
 export const Route = createFileRoute('/account/')({ component: AccountOverviewPage })
 
 function AccountOverviewPage() {
-  const { language, service, dashboard, navigateTo, productName } = useAccountWorkspace()
+  const workspace = useAccountWorkspace()
+  const { language, service, dashboard, navigateTo, productName } = workspace
   const copy = messages[language]
   const words = settingsCopy[language]
   const ui = getAuthCopy(language)
@@ -202,6 +204,8 @@ function AccountOverviewPage() {
           </button>
         )}
       </div>
+
+      {accountCustomization.overviewSections?.(workspace)}
 
       {/* Recent Orders */}
       {space.role === 'owner' && (

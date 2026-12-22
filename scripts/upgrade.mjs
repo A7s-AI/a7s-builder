@@ -24,6 +24,7 @@ const USER_OWNED_PATHS = new Set([
   'DESIGN.md',
   'src/styles/design-tokens.css',
   'src/routes/index.tsx',
+  'src/commerce/account-custom.tsx',
   'README.md',
   'README.zh-CN.md',
   'LICENSE',
@@ -40,7 +41,7 @@ const MARKETING_POSTERS = new Set([...RELEASED_WEBP.keys()].map(width => 'public
 export const marketingPosterFiles = ['poster.jpg', ...Array.from(MARKETING_POSTERS, file => posix.basename(file))]
 const HERO = 'src/blocks/hero.tsx'
 const HERO_TEST = 'tests/marketing/navigation.spec.ts'
-const CREATE_IF_MISSING_USER_OWNED = new Set(['src/styles/design-tokens.css', ...MARKETING_POSTERS])
+const CREATE_IF_MISSING_USER_OWNED = new Set(['src/styles/design-tokens.css', 'src/commerce/account-custom.tsx', ...MARKETING_POSTERS])
 const USER_OWNED_PREFIXES = ['public/sample/', 'app-migrations/', 'src/routes/app/']
 
 async function safeLstat(filePath) {

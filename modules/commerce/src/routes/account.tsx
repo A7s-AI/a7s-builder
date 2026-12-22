@@ -39,6 +39,7 @@ import {
   type AccountProduct,
   type AccountState,
 } from '../commerce/account-context.tsx'
+import { accountCustomization } from '../commerce/account-custom.tsx'
 import { announceChange, monitorSpace, onOtherTabChange, viewKey } from '../commerce/account-events.ts'
 import { hasFiles, hasKeys } from '../commerce/account-slot.tsx'
 import { getAuthCopy } from '../commerce/auth/auth-copy.ts'
@@ -791,15 +792,34 @@ function AccountLayout() {
     displayProduct,
   }
 
+  const extraNavItems = accountCustomization.extraNavItems?.(contextValue) ?? []
+  const extraNavGroups = accountCustomization.extraNavGroups?.(contextValue) ?? []
+  const resolvedNavGroups: AppShellNavGroup[] =
+    extraNavItems.length > 0 || extraNavGroups.length > 0
+      ? [
+          ...navGroups.map((group, idx) =>
+            idx === 0 && extraNavItems.length > 0 ? { ...group, items: [...group.items, ...extraNavItems] } : group,
+          ),
+          ...extraNavGroups,
+        ]
+      : navGroups
+  const brandHref = accountCustomization.brandHref?.(language) ?? `/?lang=${language}`
+  const customBackLink = accountCustomization.backLink?.(contextValue)
+  const resolvedBackLink =
+    customBackLink === null
+      ? null
+      : (customBackLink ?? { href: `/studio?lang=${language}`, label: ui.backToWorkspace })
+  const customTopbarActions = accountCustomization.topbarActions?.(contextValue)
+
   return (
     <AccountWorkspaceContext.Provider value={contextValue}>
       <AppShell
         activePath={pathname}
-        groups={navGroups}
+        groups={resolvedNavGroups}
         mobileTitle={ui.mobileNavTitle}
         onNavigate={href => void navigate({ to: href as never, search: { lang: language } as never })}
         brand={
-          <a href={`/?lang=${language}`} className="flex min-w-0 items-center gap-2.5">
+          <a href={brandHref} className="flex min-w-0 items-center gap-2.5">
             {!officialDemo && site.brandLogoUrl ? (
               <img src={site.brandLogoUrl} alt="" className="h-6 w-auto max-w-28 object-contain" />
             ) : (
@@ -850,13 +870,16 @@ function AccountLayout() {
         }
         topbarRight={
           <>
-            <a
-              href={`/studio?lang=${language}`}
-              className="hidden h-8 items-center gap-1.5 rounded-[var(--radius-button)] border border-border bg-card px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:inline-flex"
-            >
-              <ArrowLeft className="size-3.5" aria-hidden="true" />
-              <span>{ui.backToWorkspace}</span>
-            </a>
+            {customTopbarActions}
+            {resolvedBackLink && (
+              <a
+                href={resolvedBackLink.href}
+                className="hidden h-8 items-center gap-1.5 rounded-[var(--radius-button)] border border-border bg-card px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:inline-flex"
+              >
+                <ArrowLeft className="size-3.5" aria-hidden="true" />
+                <span>{resolvedBackLink.label}</span>
+              </a>
+            )}
 
             <label className="relative inline-flex h-8 items-center rounded-[var(--radius-button)] border border-border bg-card px-2 text-xs text-muted-foreground">
               <Globe className="mr-1 size-3.5 shrink-0" aria-hidden="true" />
