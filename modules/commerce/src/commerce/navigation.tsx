@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { locale, messages } from './messages.ts'
 import { monitorSpace, onOtherTabChange, viewKey } from './account-events.ts'
+import { signInHref } from './return.ts'
 import './account.css'
 
 // May also be installed into an older, customized shell without this build flag.
@@ -17,9 +18,13 @@ function isStudioOrHomePath(pathname: string): boolean {
 }
 
 export function CommerceNavigation() {
-  const onHome = useRouterState({ select: state => isStudioOrHomePath(state.location.pathname) })
+  const currentLocation = useRouterState({
+    select: state => ({ pathname: state.location.pathname, publicHref: state.location.publicHref }),
+  })
+  const onHome = isStudioOrHomePath(currentLocation.pathname)
   const [language, setLanguage] = useState<ReturnType<typeof locale>>('en')
   const [balance, setBalance] = useState<Balance>()
+  const [guestSignIn, setGuestSignIn] = useState(false)
   const [visible, setVisible] = useState(false)
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   useEffect(() => {
@@ -50,8 +55,12 @@ export function CommerceNavigation() {
         const status = payload?.status
         if (options.signal.aborted) return
         setVisible(Boolean(status && ['ready', 'local', 'setup'].includes(status)))
-        if (status !== 'ready' && status !== 'local') return
+        if (status !== 'ready' && status !== 'local') {
+          setGuestSignIn(false)
+          return
+        }
         if (payload?.signedIn === false) {
+          setGuestSignIn(true)
           if (identity !== undefined && identity !== '') return reset()
           identity = ''
           return
@@ -60,6 +69,7 @@ export function CommerceNavigation() {
         if (!account.ok && account.status !== 401) return
         const space = account.ok ? await account.json() : null
         if (options.signal.aborted) return
+        setGuestSignIn(!space)
         const next = space ? viewKey(space) : ''
         if (identity !== undefined && identity !== next) return reset()
         identity = next
@@ -91,9 +101,12 @@ export function CommerceNavigation() {
   }, [onHome])
   if (!onHome || !visible) return null
   const copy = messages[language]
+  const href = guestSignIn
+    ? signInHref(currentLocation.publicHref || currentLocation.pathname, language)
+    : '/account?lang=' + language
   const link = <nav className="starter-commerce-nav" aria-label={copy.title}>
     {balance && <span>{copy[balance.space]} · {copy.credits} <strong>{new Intl.NumberFormat(language).format(balance.units)}</strong></span>}
-    <a href={'/account?lang=' + language}>{copy.navigation} <span aria-hidden="true">↗</span></a>
+    <a href={href}>{copy.navigation} <span aria-hidden="true">↗</span></a>
   </nav>
   return slot ? createPortal(link, slot) : link
 }

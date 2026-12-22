@@ -181,9 +181,23 @@ test('team invite, cross-tab workspace sync, leave, and cross-tab logout isolate
 test('legacy hash redirects, returnTo destinations, and invalid links are recoverable', async ({ page, baseURL }) => {
   test.setTimeout(90_000)
   const f = await connect(page, baseURL!)
-  await page.goto('/sign-in?lang=en&returnTo=' + encodeURIComponent('/'))
+  // Guest sign-in entry on public page carries returnTo back to the origin page.
+  await page.goto('/?lang=en')
+  const guestNavLink = page.locator('.starter-commerce-nav a, header a[href^="/sign-in"]').first()
+  await expect(guestNavLink).toBeVisible()
+  await expect(guestNavLink).toHaveAttribute('href', /\/sign-in\?lang=en&returnTo=%2F/)
+  await guestNavLink.click()
+  await expect(page).toHaveURL(/\/sign-in\?lang=en&returnTo=%2F/)
   await signIn(page, f)
   await expect(page).toHaveURL(baseURL + '/?lang=en')
+
+  // Auth-route returnTo values fall back safely to /account instead of looping.
+  await page.goto('/account?lang=en')
+  await page.locator('button:has(svg.lucide-log-out)').first().click()
+  await expect(page).toHaveURL(/\/sign-in/)
+  await page.goto('/sign-in?lang=en&returnTo=' + encodeURIComponent('/sign-up'))
+  await signIn(page, f)
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/account')
 
   // Legacy /account#orders hash maps to /account/billing.
   await page.goto('/account?lang=en#orders')

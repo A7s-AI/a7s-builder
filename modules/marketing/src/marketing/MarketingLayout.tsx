@@ -74,6 +74,7 @@ export function MarketingLayout({
   studioPath?: string
   children: ReactNode
 }) {
+  const route = useLocation()
   const suffix = `?lang=${locale}`
   const studioHref = normalizeStudioPath(studioPath) + suffix
 
@@ -102,6 +103,7 @@ export function MarketingLayout({
         navItems={navItems}
         primaryCta={{ label: copy.nav.studio, href: studioHref }}
         hasCommerce={hasCommerceModule}
+        signInReturnTo={route.publicHref}
         accountLabel={copy.nav.account}
       />
 

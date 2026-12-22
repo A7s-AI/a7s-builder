@@ -23,6 +23,7 @@ export interface SiteHeaderProps {
   readonly navItems: readonly SiteNavItem[]
   readonly primaryCta?: { readonly label: string; readonly href: string }
   readonly hasCommerce?: boolean
+  readonly signInReturnTo?: string
   readonly accountLabel?: string
   readonly signInLabel?: string
   readonly navAriaLabel?: string
@@ -82,6 +83,41 @@ function BrandMark({ name, logoUrl, official = false }: { readonly name: string;
   )
 }
 
+const SIGN_IN_AUTH_PATHS = new Set(['/sign-in', '/sign-up', '/forgot-password', '/reset-password'])
+const SIGN_IN_DROP_QUERY = new Set(['token', 'login', 'reset', 'verify-email', 'password', 'turnstiletoken', 'auth', 'returnto', 'lang'])
+
+function safeSignInReturnTo(raw?: string): string | undefined {
+  if (!raw) return undefined
+  const trimmed = raw.trim()
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.includes('\\') || /[\x00-\x1f\x7f]/.test(trimmed)) {
+    return undefined
+  }
+  const rawPath = trimmed.split(/[?#]/, 1)[0] ?? ''
+  if (/%2f|%5c/i.test(rawPath)) return undefined
+  try {
+    const url = new URL(trimmed, 'https://return-target.invalid')
+    if (url.origin !== 'https://return-target.invalid') return undefined
+    const normalized = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, '') : url.pathname
+    if (
+      normalized === '/api' ||
+      normalized.startsWith('/api/') ||
+      normalized === '/account' ||
+      SIGN_IN_AUTH_PATHS.has(normalized)
+    ) {
+      return undefined
+    }
+    const params = new URLSearchParams()
+    for (const [key, value] of url.searchParams.entries()) {
+      if (SIGN_IN_DROP_QUERY.has(key.toLowerCase())) continue
+      params.set(key, value)
+    }
+    const search = params.toString()
+    return `${url.pathname}${search ? `?${search}` : ''}`
+  } catch {
+    return undefined
+  }
+}
+
 export function SiteHeader({
   locale,
   onLocaleChange,
@@ -90,6 +126,7 @@ export function SiteHeader({
   navItems,
   primaryCta,
   hasCommerce = false,
+  signInReturnTo,
   accountLabel = 'Account',
   signInLabel,
   navAriaLabel,
@@ -101,6 +138,15 @@ export function SiteHeader({
   const summaryRef = useRef<HTMLElement | null>(null)
   const [dark, setDark] = useState(false)
   const [authState, setAuthState] = useState<'unknown' | 'signed_in' | 'signed_out'>('unknown')
+  const [clientReturnTo, setClientReturnTo] = useState<string | undefined>(undefined)
+
+  useEffect(() => {
+    if (signInReturnTo !== undefined) return
+    const syncReturnTo = () => setClientReturnTo(safeSignInReturnTo(window.location.pathname + window.location.search))
+    syncReturnTo()
+    window.addEventListener('popstate', syncReturnTo)
+    return () => window.removeEventListener('popstate', syncReturnTo)
+  }, [signInReturnTo])
 
   const closeMobileMenu = useCallback((restoreFocus = false) => {
     const el = detailsRef.current
@@ -198,7 +244,11 @@ export function SiteHeader({
   }
 
   const brandName = officialDemo ? 'A7s Builder' : site.brandName
-  const authHref = authState === 'signed_in' ? `/account?lang=${locale}` : `/sign-in?lang=${locale}`
+  const resolvedReturnTo = signInReturnTo !== undefined ? safeSignInReturnTo(signInReturnTo) : clientReturnTo
+  const signInQuery = resolvedReturnTo
+    ? `lang=${locale}&returnTo=${encodeURIComponent(resolvedReturnTo)}`
+    : `lang=${locale}`
+  const authHref = authState === 'signed_in' ? `/account?lang=${locale}` : `/sign-in?${signInQuery}`
   const resolvedAuthLabel =
     authState === 'signed_in' ? accountLabel : (signInLabel ?? SIGN_IN_LABELS[locale] ?? 'Sign in')
 
