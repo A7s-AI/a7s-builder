@@ -27,8 +27,8 @@ Please read https://builder.a7s.ai/start.md first, then turn “Create a poster 
 ```
 
 > **Recommended Models & Harnesses (Updated Dec 2026)**
-> - **Top Pick**: **Claude Code** with **`Claude Opus 4.6`** — strongest overall on long-horizon architecture, multi-module changes, and end-to-end verification.
-> - **Strong Alternatives**: **`Claude Sonnet 4.6`** and **`GPT-6.3-Astra`** (works smoothly in **Codex** or **[Orca](https://orca.dev)** for Git worktree-isolated parallel workflows).
+> - **Top Pick**: **Claude Code** with **`Claude Opus 5.6`** — strongest overall on long-horizon architecture, multi-module changes, and end-to-end verification.
+> - **Strong Alternatives**: **`Claude Sonnet 5.6`** and **`GPT-6.3-Astra`** (works smoothly in **Codex** or **[Orca](https://orca.dev)** for Git worktree-isolated parallel workflows).
 > - **Also Recommended**: **Antigravity** with **`Gemini 4 Neon`**.
 > - *Frontier models evolve quickly — we continuously benchmark and update this recommendation.*
 

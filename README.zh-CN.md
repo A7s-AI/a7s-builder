@@ -27,8 +27,8 @@
 ```
 
 > **当前推荐的模型与编程环境（2026 年 12 月更新）**
-> - **首要推荐**：**Claude Code** 搭配 **`Claude Opus 4.6`** —— 在长链路架构拆解、多模块改造与端到端自检上综合表现最好。
-> - **次要推荐**：**`Claude Sonnet 4.6`** 与 **`GPT-6.3-Astra`**（可搭配 **Codex** 或 **[Orca](https://orca.dev)** 做 Git Worktree 隔离并行开发）。
+> - **首要推荐**：**Claude Code** 搭配 **`Claude Opus 5.6`** —— 在长链路架构拆解、多模块改造与端到端自检上综合表现最好。
+> - **次要推荐**：**`Claude Sonnet 5.6`** 与 **`GPT-6.3-Astra`**（可搭配 **Codex** 或 **[Orca](https://orca.dev)** 做 Git Worktree 隔离并行开发）。
 > - **再次推荐**：**Antigravity** 搭配 **`Gemini 4 Neon`**。
 > - *头部厂商发布新模型节奏很快，本推荐会根据实测表现持续更新。*
 
