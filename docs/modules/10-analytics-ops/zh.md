@@ -3,9 +3,9 @@ slug: analytics-ops
 order: 100
 group: ops
 since: v1.0.0
-updated: v1.3.0
+updated: v1.4.2
 install: "pnpm create:starter --target ../my-product --add a7s --plan"
-verify: "pnpm run deploy:check -- --profile default"
+verify: "pnpm run deploy:check --profile default"
 routes: [/analytics-preview, /admin/analytics, /api/version]
 env_vars: [A7S_SITE_KEY, A7S_STATS_API_KEY, A7S_SECRET_KEY]
 commands: [growth, db:pull-local, deploy:check, deploy, budget:check]
@@ -41,7 +41,7 @@ flowchart LR
 | 草稿分支 | `pnpm growth draft --config /private/cmo.json` | 未授权 `"draft": "authorized"` 时安全跳过 |
 | 脱敏拉库 | `pnpm run db:pull-local` | 30 张 Tier-0 表置空，禁用 `--no-redact` |
 | 体积门禁 | `pnpm run budget:check` | 检查 Worker 与公开首页 JS gzip 闭包 |
-| 生产发布 | `pnpm run deploy -- --profile default` | 仅使用 `cf@1.0.0`（`cloudflare.config.ts`） |
+| 生产发布 | `pnpm run deploy --profile default` | 仅使用 `cf@1.0.0`（`cloudflare.config.ts`） |
 
 ## 零代码收入归因（`a7s_visitor_id`）
 
@@ -62,7 +62,7 @@ flowchart LR
 
 ## Cloudflare Email 双模与 `cf deploy`
 
-事务邮件默认走原生 `COMMERCE_EMAIL` 绑定，也支持 `cloudflare_rest`（仅需最小权限 `Email Sending: Edit` Token）。发布前确认单账号 `cf` profile（`pnpm exec cf auth whoami --profile default --json`），先跑 `pnpm run deploy:check -- --profile default`，上线后请求 `GET /api/version` 核对版本元数据。
+事务邮件默认走原生 `COMMERCE_EMAIL` 绑定，也支持 `cloudflare_rest`（仅需最小权限 `Email Sending: Edit` Token）。发布前确认单账号 `cf` profile（`pnpm exec cf auth whoami --profile default --json`），先跑 `pnpm run deploy:check --profile default`，上线后请求 `GET /api/version` 核对版本元数据。
 
 > [!TIP]
 > **A7s Analytics** 永久免费支持最多 5 个站点、每月 10 万人类 PV，AI 爬虫与机器人流量不计入额度。

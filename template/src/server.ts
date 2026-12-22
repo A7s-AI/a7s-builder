@@ -164,7 +164,10 @@ function listInstalledModuleNames(env: Env): string[] {
 const encoder = new TextEncoder()
 const cookieName = 'launch_demo'
 const sessionTtl = 60 * 60 * 8
-const previewFiles = new Set(['MEDIA-LICENSE.txt', ...Object.values(assets).map(asset => asset.file)])
+const previewFiles = new Set([
+  'MEDIA-LICENSE.txt', ...Object.values(assets).map(asset => asset.file),
+  ...(installed('marketing') ? ['poster-640.webp', 'poster-960.webp', 'poster-1280.webp'] : []),
+])
 function loopback(url: URL) {
   return ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
 }

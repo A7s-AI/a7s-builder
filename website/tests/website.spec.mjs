@@ -103,6 +103,23 @@ test('GET /start.md returns 200 text/markdown without Accept-Language redirect a
 
 const buttons = (page, key) => page.locator(`[data-opt="${key}"] button`)
 
+test('the preview worker revalidates the English homepage without changing its cache policy', async ({ request }) => {
+  const url = '/?lang=en&utm_source=demo'
+  const headers = { 'Accept-Language': 'zh-CN' }
+  const home = await request.get(url, { headers, maxRedirects: 0 })
+  expect(home.status()).toBe(200)
+  const etag = home.headers().etag
+  expect(etag).toBeTruthy()
+  expect(home.headers()['cache-control']).toBe('private, no-cache')
+  expect(home.headers().vary).toBe('Accept-Language, Cookie')
+  const refreshed = await request.get(url, { headers: { ...headers, 'If-None-Match': etag }, maxRedirects: 0 })
+  expect(refreshed.status()).toBe(304)
+  expect((await refreshed.body()).length).toBe(0)
+  for (const key of ['etag', 'content-language', 'cache-control', 'vary']) {
+    expect(refreshed.headers()[key], key).toBe(home.headers()[key])
+  }
+})
+
 test('language selection, regional codes, legacy /en/ and /guide redirects, and unsupported language fallback', async ({
   request,
 }) => {
@@ -110,7 +127,7 @@ test('language selection, regional codes, legacy /en/ and /guide redirects, and 
   expect(rootEn.status()).toBe(200)
   expect(rootEn.headers()['content-language']).toBe('en')
   expect(rootEn.headers()['vary']).toBe('Accept-Language, Cookie')
-  expect(rootEn.headers()['cache-control']).toBe('private, no-store')
+  expect(rootEn.headers()['cache-control']).toBe('private, no-cache')
 
   for (const [url, accept, status, path] of [
     ['/', 'nl,fr;q=0.6,de;q=0.9', 302, '/de/'],
@@ -143,7 +160,7 @@ test('language selection, regional codes, legacy /en/ and /guide redirects, and 
       expect(rootDirect.status()).toBe(200)
       expect(rootDirect.headers()['content-language']).toBe('en')
       expect(rootDirect.headers()['vary']).toBe('Accept-Language, Cookie')
-      expect(rootDirect.headers()['cache-control']).toBe('private, no-store')
+      expect(rootDirect.headers()['cache-control']).toBe('private, no-cache')
       if (method === 'get') {
         const html = await rootDirect.text()
         expect(html).toContain('<html lang="en">')
@@ -161,7 +178,7 @@ test('language selection, regional codes, legacy /en/ and /guide redirects, and 
         expect(finalRes.status()).toBe(200)
         expect(finalRes.headers()['content-language']).toBe('en')
         expect(finalRes.headers()['vary']).toBe('Accept-Language, Cookie')
-        expect(finalRes.headers()['cache-control']).toBe('private, no-store')
+        expect(finalRes.headers()['cache-control']).toBe('private, no-cache')
         const finalParsed = new URL(finalRes.url())
         expect(finalParsed.pathname).toBe('/')
         expect(finalParsed.searchParams.get('lang')).toBe('en')
@@ -499,11 +516,15 @@ test('MP4 assets serve RFC 9110 single byte ranges (206/416/GET/HEAD) on live pr
   const assets = readdirSync(new URL('../public/assets/', import.meta.url))
   const wideFile = assets.find((f) => /^next-stop\.[a-f0-9]{16}\.mp4$/.test(f))
   const tallFile = assets.find((f) => /^next-stop-vertical\.[a-f0-9]{16}\.mp4$/.test(f))
-  expect(wideFile && tallFile).toBeTruthy()
+  const wideSmall = assets.find((f) => /^next-stop-720p\.[a-f0-9]{16}\.mp4$/.test(f))
+  const tallSmall = assets.find((f) => /^next-stop-vertical-720p\.[a-f0-9]{16}\.mp4$/.test(f))
+  expect(wideFile && tallFile && wideSmall && tallSmall).toBeTruthy()
 
   for (const [hashed, src] of [
     [wideFile, 'next-stop.mp4'],
     [tallFile, 'next-stop-vertical.mp4'],
+    [wideSmall, 'next-stop-720p.mp4'],
+    [tallSmall, 'next-stop-vertical-720p.mp4'],
   ]) {
     const source = readFileSync(new URL('../assets/' + src, import.meta.url))
     const total = source.byteLength
@@ -979,4 +1000,51 @@ test('The highlighted column stays readable throughout a theme switch', async ({
   }
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect(page.locator('.a7s-btn-ink').first()).toHaveCSS('transition-duration', '0s')
+})
+
+for (const [width, saveData] of [[390, false], [1440, true], [1440, false]]) {
+  test('demo media selection at ' + width + 'px with Save-Data ' + saveData, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await page.addInitScript(value => Object.defineProperty(navigator, 'connection', { value: { saveData: value } }), saveData)
+    const requests = []
+    page.on('request', req => requests.push(new URL(req.url()).pathname))
+    await page.goto('/zh/')
+    await page.waitForLoadState('networkidle')
+    const movie = page.locator('#a7s-movie')
+    const poster = width <= 810 ? /^\/assets\/poster-768\.[\da-f]{16}\.webp$/ : /^\/assets\/poster\.[\da-f]{16}\.webp$/
+    await expect(movie).toHaveAttribute('poster', poster)
+    expect(requests.filter(url => url.startsWith('/assets/poster'))).toEqual([expect.stringMatching(poster)])
+    const download = page.locator('#a7s-save-movie')
+    await expect(download).toHaveAttribute('href', /^\/assets\/next-stop\.[\da-f]{16}\.mp4$/)
+    await page.locator('[data-ratio=tall]').click()
+    await expect(movie).toHaveAttribute('poster', /^\/assets\/poster-vertical\.[\da-f]{16}\.webp$/)
+    await expect(download).toHaveAttribute('href', /^\/assets\/next-stop-vertical\.[\da-f]{16}\.mp4$/)
+    expect(requests.filter(url => url.endsWith('.mp4'))).toEqual([])
+    await page.locator('#a7s-cover').click()
+    const small = width <= 810 || saveData
+    await expect(movie).toHaveAttribute('src', small ? /-vertical-720p\.[\da-f]{16}\.mp4$/ : /-vertical\.[\da-f]{16}\.mp4$/)
+    await page.locator('[data-ratio=wide]').click()
+    await expect(movie).toHaveAttribute('src', small ? /next-stop-720p\.[\da-f]{16}\.mp4$/ : /next-stop\.[\da-f]{16}\.mp4$/)
+    await expect(movie).toHaveAttribute('poster', poster)
+    await expect(download).toHaveAttribute('href', /^\/assets\/next-stop\.[\da-f]{16}\.mp4$/)
+  })
+}
+
+test('all documentation links serve their localized social images on the preview worker', async ({ request }) => {
+  const sitemap = await (await request.get('/sitemap.xml')).text()
+  const docs = [...sitemap.matchAll(/<loc>([^<]+\/docs\/(?:[^/]+\/)?)<\/loc>/g)]
+  expect(docs).toHaveLength(88)
+  for (const [, url] of docs) {
+    const path = new URL(url).pathname
+    const lang = path.split('docs/')[0].split('/')[1] || 'en'
+    const page = await request.get(path)
+    expect(page.status(), path).toBe(200)
+    const image = (await page.text()).match(/property="og:image" content="([^"]+)"/)?.[1]
+    expect(image, path).toContain('https://builder.a7s.ai/assets/share-home-' + lang + '.')
+    const response = await request.get(new URL(image).pathname)
+    expect(response.status(), path).toBe(200)
+    expect(response.headers()['content-type'], path).toBe('image/jpeg')
+    const source = readFileSync(new URL('../assets/social/home-' + lang + '.jpg', import.meta.url))
+    expect((await response.body()).equals(source), path).toBe(true)
+  }
 })

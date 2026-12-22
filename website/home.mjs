@@ -108,6 +108,7 @@ function threeCases(c, media) {
     .replace('{total}', initialCost(initialTotal))
 
   return `<section id="sample" class="a7s-wrap a7s-cases" aria-label="${c.sectionAria}" tabindex="-1">
+    <div class="a7s-case-kicker"><span id="a7s-case-num">01</span><span>${c.kickerLabel}</span><span class="a7s-seal">${c.badge}</span></div>
     <div class="a7s-casebar">
       <div class="a7s-tabs" role="tablist" aria-label="${c.tabsAria}">
         ${tabIds
@@ -121,7 +122,6 @@ function threeCases(c, media) {
     </div>
     <div class="a7s-stage">
       <div class="a7s-intro">
-        <div class="a7s-case-kicker"><span id="a7s-case-num">01</span><span>${c.kickerLabel}</span><span class="a7s-seal">${c.badge}</span></div>
         <h2 id="a7s-case-product">${first.product}</h2>
         <p id="a7s-case-pitch">${first.pitch}</p>
         <div class="a7s-pricing"><span>${c.pricingLabel}</span><b id="a7s-case-price">${first.priceTemplate.replace('{price}', `<strong>${first.priceValue}</strong>`)}</b></div>
@@ -157,7 +157,8 @@ function threeCases(c, media) {
         </div>
         <div id="a7s-theater">
           <div id="a7s-screen">
-            <video id="a7s-movie" playsinline preload="none" poster="${media.widePoster}" aria-label="${f.videoAria}" aria-describedby="a7s-case-quote"></video>
+            <video id="a7s-movie" playsinline preload="none" aria-label="${f.videoAria}" aria-describedby="a7s-case-quote"></video>
+            <noscript><picture><source media="(max-width: 810px)" srcset="${media.widePosterSmall}"><img src="${media.widePoster}" width="1280" height="720" alt=""></picture></noscript>
             <button type="button" id="a7s-cover" aria-label="${f.coverPlay}"><span>${sym('play')}</span></button>
             <div class="a7s-controls">
               <button type="button" id="a7s-play" aria-label="${f.play}">${sym('play')}</button>

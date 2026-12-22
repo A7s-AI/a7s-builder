@@ -3,7 +3,7 @@ slug: getting-started
 order: 10
 group: start
 since: v1.0.0
-updated: v1.3.0
+updated: v1.4.2
 install: "pnpm create:starter --target ../my-product --preset launch-assistant"
 verify: "pnpm run test:core"
 routes: [/, /studio, /api/version]
@@ -18,10 +18,10 @@ next: themes-design-md
 title: "Schnellstart: Von der Idee zur lokalen Vorschau"
 nav_label: "Schnellstart"
 summary: "Starte ohne Docker oder API-Schlüssel mit einer lokalen $0-Vorschau, ergänze Module sicher mit --add und prüfe den Deploy offline per cf CLI."
-hero_alt: "A7s Builder Ablauf: Produktidee zu --plan, lokaler $0-Vorschau, --add und cf-Deploy-Prüfung."
+hero_alt: "Lokale Vorschau unter /studio mit Eingabefeld für die Produktbeschreibung und Beispielen."
 ---
 
-Jedes **A7s Builder**-Projekt beginnt mit einer kostenlosen lokalen Vorschau ohne Docker, bevor Cloud-Ressourcen, API-Schlüssel oder Zahlungskonten eingerichtet werden. Dieser Leitfaden beschreibt den Ablauf in `v1.3.0`.
+Jedes **A7s Builder**-Projekt beginnt mit einer kostenlosen lokalen Vorschau ohne Docker, bevor Cloud-Ressourcen, API-Schlüssel oder Zahlungskonten eingerichtet werden.
 
 ## Ablauf im Überblick
 
@@ -48,6 +48,8 @@ flowchart LR
 
 Installiere **Node.js 24 LTS+** (kompatibel mit Node 26 LTS) und **pnpm 10.34.5**.
 
+Fehlt Corepack wie bei Node.js 26, verwenden Sie `npm install -g pnpm@10.34.5` anstelle des folgenden Corepack-Befehls.
+
 ```sh
 node -v
 corepack enable && corepack prepare pnpm@10.34.5 --activate
@@ -73,14 +75,14 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Beispielausgabe von `--plan`:
+Die Dateianzahl variiert je nach Version. Beispielausgabe von `--plan`:
 
 ```json
 {
-  "project": "my-product-589a70ba8fe5",
-  "source": "8334cf702cbb3889fcc3d4a370f220acfdf00741",
+  "project": "my-product-aaed0f92e8c9",
+  "source": "5a730e5a1f97175a0a49532f26df26dd74dfa660",
   "modules": ["launch-assistant", "image", "video", "tts", "agent-api", "media", "a7s"],
-  "wouldWrite": 142,
+  "wouldWrite": 355,
   "kept": 0
 }
 ```

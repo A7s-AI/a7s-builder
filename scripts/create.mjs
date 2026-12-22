@@ -34,7 +34,7 @@ const features = {
   'agent-api': ['launch-copy.txt'],
   media: [],
   a7s: [],
-  marketing: [],
+  marketing: ['poster.jpg', 'poster-640.webp', 'poster-960.webp', 'poster-1280.webp'],
   sandbox: [],
 }
 
@@ -283,7 +283,14 @@ async function create() {
     if (['media/render.py', 'media/Dockerfile', 'media/.dockerignore', 'tests/media/render_test.py'].includes(relative) && !(withMedia && withLaunch)) continue
     if (relative.startsWith('public/sample/') && !assets.has(relative.slice('public/sample/'.length))) continue
     const input = await readFile(join(template, relative))
-    if (relative === 'package.json') {
+    if (relative === 'site.config.json' && !fromStarter && !withLaunch) {
+      // Edit only the template bytes. An additive install never parses or rewrites the site's SEO.
+      const site = JSON.parse(input.toString('utf8'))
+      site.seo.description = 'Explore the project and its available features.'
+      // Marketing bundles artwork for display even when the product has no image workflow.
+      if (!selected.includes('image')) site.seo.ogImage = ''
+      outputs.set(relative, JSON.stringify(site, null, 2) + '\n')
+    } else if (relative === 'package.json') {
       const value = JSON.parse(input.toString('utf8'))
       value.name = name
       if (!withCommerce && value.scripts) {

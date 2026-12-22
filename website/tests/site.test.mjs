@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { gzipSync } from 'node:zlib'
+import { brotliCompressSync, constants, gzipSync } from 'node:zlib'
 import { locales, homePath, root, repo, raphaelUrl, startDocUrl, contactEmail, language } from '../locales.mjs'
 import worker, { parseLangCookie, prefersMarkdown, route } from '../worker.mjs'
 import { collectAssetPaths } from '../verify.mjs'
@@ -269,7 +269,9 @@ test('complete localizations, consistent examples and no default copy leaking in
     assert.ok(html.includes(t.hero.license))
     assert.ok(html.includes('Codex　Orca　Claude Code　Antigravity'), lang)
     assert.doesNotMatch(html, /本次预览|语言预览|当前为中文稿|<iframe/i)
-    assert.match(html, /<video id="a7s-movie" playsinline preload="none" poster="\/assets\/poster\.[a-f0-9]{16}\.webp"/)
+    assert.match(html, /<video id="a7s-movie" playsinline preload="none" aria-label=/)
+    assert.match(html, /rel="preload" as="image" media="\(max-width: 810px\)" href="\/assets\/poster-768\.[a-f0-9]{16}\.webp"/)
+    assert.match(html, /rel="preload" as="image" media="\(width > 810px\)" href="\/assets\/poster\.[a-f0-9]{16}\.webp"/)
     assert.doesNotMatch(html, /<video[^>]+src=/i, `${lang} video must load strictly on demand`)
     assert.match(html, /href="\/assets\/next-stop\.[a-f0-9]{16}\.mp4"/)
     assert.match(html, /href="\/assets\/reconciliation\.[a-f0-9]{16}\.xlsx"/)
@@ -598,7 +600,7 @@ test('worker serves /start.md as 200 text/markdown without Accept-Language redir
         assert.equal(res.status, 200, `${label} ${method} ${path}`)
         assert.equal(res.headers.get('content-language'), 'en', `${label} ${method} ${path}`)
         assert.equal(res.headers.get('vary'), 'Accept-Language, Cookie', `${label} ${method} ${path}`)
-        assert.equal(res.headers.get('cache-control'), 'private, no-store', `${label} ${method} ${path}`)
+        assert.equal(res.headers.get('cache-control'), 'private, no-cache', `${label} ${method} ${path}`)
         assert.equal(finalUrl.searchParams.get('utm_source'), 'x', `${label} ${method} ${path}`)
         const body = await res.text()
         if (method === 'GET') {
@@ -623,7 +625,7 @@ test('worker serves /start.md as 200 text/markdown without Accept-Language redir
         assert.equal(res.status, 200, `${label} ${method} ${guidePath} final`)
         assert.equal(res.headers.get('content-language'), 'en', `${label} ${method} ${guidePath} final`)
         assert.equal(res.headers.get('vary'), 'Accept-Language, Cookie', `${label} ${method} ${guidePath} final`)
-        assert.equal(res.headers.get('cache-control'), 'private, no-store', `${label} ${method} ${guidePath} final`)
+        assert.equal(res.headers.get('cache-control'), 'private, no-cache', `${label} ${method} ${guidePath} final`)
         assert.equal(finalUrl.pathname, '/', `${label} ${method} ${guidePath} final pathname`)
         assert.equal(finalUrl.searchParams.get('lang'), 'en', `${label} ${method} ${guidePath} final lang`)
         assert.equal(finalUrl.searchParams.get('utm_source'), 'x', `${label} ${method} ${guidePath} final utm`)
@@ -661,14 +663,33 @@ test('worker serves /start.md as 200 text/markdown without Accept-Language redir
   assert.equal(rootNoHeader.status, 200)
   assert.equal(rootNoHeader.headers.get('content-language'), 'en')
   assert.equal(rootNoHeader.headers.get('vary'), 'Accept-Language, Cookie')
-  assert.equal(rootNoHeader.headers.get('cache-control'), 'private, no-store')
+  assert.equal(rootNoHeader.headers.get('cache-control'), 'private, no-cache')
   assert.ok((await rootNoHeader.text()).includes('<html lang="en">'))
+
+  const validator = rootNoHeader.headers.get('etag')
+  assert.equal(validator, '"asset-etag-v1"')
+  for (const method of ['GET', 'HEAD']) {
+    const headers = { 'If-None-Match': validator }
+    const unchanged = await req('/', { method, headers })
+    assert.equal(unchanged.status, 304)
+    assert.equal(await unchanged.text(), '')
+    for (const key of ['cache-control', 'vary', 'etag', 'content-language']) {
+      assert.equal(unchanged.headers.get(key), rootNoHeader.headers.get(key), key)
+    }
+    const changed = await req('/', { method, headers: { 'If-None-Match': '"old"' } })
+    assert.equal(changed.status, 200)
+    const redirect = await req('/?utm_source=x', { method, headers: { ...headers, 'Accept-Language': 'zh' } })
+    assert.equal(redirect.status, 302)
+    assert.equal(redirect.headers.get('location'), '/zh/?utm_source=x')
+    assert.equal(redirect.headers.get('cache-control'), 'private, no-store')
+    assert.equal(redirect.headers.get('vary'), 'Accept-Language, Cookie')
+  }
 
   const rootEnHeader = await req('/', { headers: { 'Accept-Language': 'en-US,en;q=0.9' } })
   assert.equal(rootEnHeader.status, 200)
   assert.equal(rootEnHeader.headers.get('content-language'), 'en')
   assert.equal(rootEnHeader.headers.get('vary'), 'Accept-Language, Cookie')
-  assert.equal(rootEnHeader.headers.get('cache-control'), 'private, no-store')
+  assert.equal(rootEnHeader.headers.get('cache-control'), 'private, no-cache')
 
   const rootZhNoCookie = await req('/', { headers: { 'Accept-Language': 'zh-CN,zh;q=0.9' } })
   assert.equal(rootZhNoCookie.status, 302)
@@ -682,7 +703,7 @@ test('worker serves /start.md as 200 text/markdown without Accept-Language redir
   assert.equal(rootZhWithEnCookie.status, 200)
   assert.equal(rootZhWithEnCookie.headers.get('content-language'), 'en')
   assert.equal(rootZhWithEnCookie.headers.get('vary'), 'Accept-Language, Cookie')
-  assert.equal(rootZhWithEnCookie.headers.get('cache-control'), 'private, no-store')
+  assert.equal(rootZhWithEnCookie.headers.get('cache-control'), 'private, no-cache')
 
   const rootEnWithJaCookie = await req('/', {
     headers: { 'Accept-Language': 'en-US,en;q=0.9', Cookie: 'a7s_builder_lang=ja' },
@@ -1067,5 +1088,154 @@ test('collectAssetPaths recursively emits only real sorted POSIX file paths and 
     ])
   } finally {
     rmSync(sandbox, { recursive: true, force: true })
+  }
+})
+
+test('demo clips include smaller fast-start variants for both aspect ratios', () => {
+  const { caseMedia } = JSON.parse(readHTML('/').match(/id="a7s-page-data">(.+?)<\/script>/)[1])
+  for (const orientation of ['wide', 'tall']) {
+    const clip = caseMedia[orientation + 'VideoSmall']
+    assert.match(clip, /-720p\.[a-f0-9]{16}\.mp4$/)
+    const bytes = readFileSync(new URL('../public' + clip, import.meta.url))
+    assert.ok(bytes.length < 2_000_000)
+    assert.ok(bytes.indexOf('moov') > 0 && bytes.indexOf('moov') < bytes.indexOf('mdat'))
+  }
+})
+
+test('Chinese homepage cold resources fit 180 KB with either poster', () => {
+  const assets = new URL('../public/assets/', import.meta.url)
+  const logo = readFileSync(new URL(readdirSync(assets).find(f => f.startsWith('evolink-logo.')), assets))
+  assert.deepEqual([logo.readUInt32BE(16), logo.readUInt32BE(20)], [96, 85])
+  assert.ok(logo.length <= 5000)
+  const small = readdirSync(assets).find(f => f.startsWith('poster-768.'))
+  assert.ok(small && statSync(new URL(small, assets)).size <= 30_000)
+
+  // Count each lazy storyboard image once, even when visible below the fold.
+  const html = readHTML('/zh/')
+  const { caseMedia } = JSON.parse(html.match(/id="a7s-page-data">(.+?)<\/script>/)[1])
+  const files = readdirSync(assets)
+  const scriptsAndStyles = files.filter(f => /^(?:home\..+\.css|site\..+\.js)$/.test(f))
+  const images = files.filter(f => /^(raphael|shot-\d+|evolink-logo)\./.test(f))
+  assert.equal(scriptsAndStyles.length, 2)
+  assert.equal(images.length, 6)
+  const text = [html, get('/favicon.svg'), ...scriptsAndStyles.map(f => get('/assets/' + f))]
+  const options = { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } }
+  const compressed = text.reduce((n, body) => n + brotliCompressSync(body, options).length, 0)
+  // Reserve room for response headers on the eleven initial requests.
+  const base = 8_000 + compressed + images.reduce((n, f) => n + statSync(new URL(f, assets)).size, 0)
+  for (const poster of [caseMedia.widePosterSmall, caseMedia.widePoster]) {
+    const bytes = base + statSync(new URL('../public' + poster, import.meta.url)).size
+    assert.ok(bytes <= 180_000, poster + ' gives ' + bytes + ' bytes')
+  }
+})
+
+test('chapter 01 labels the whole demo section above the tabs', () => {
+  for (const [path, html] of pages) {
+    const number = html.indexOf('id="a7s-case-num">01')
+    assert.ok(number > html.indexOf('id="sample"') && number < html.indexOf('class="a7s-casebar"'), path)
+  }
+})
+
+test('all localized documentation cards reuse their published homepage cover', () => {
+  const paths = [...get('/sitemap.xml').matchAll(/<loc>([^<]+\/docs\/(?:[^/]+\/)?)<\/loc>/g)]
+  assert.equal(paths.length, 88)
+  for (const [, url] of paths) {
+    const path = parse(url).pathname
+    const html = readHTML(path)
+    const home = path.split('docs/')[0]
+    const cover = readHTML(home).match(/property="og:image" content="([^"]+)"/)[1]
+    assert.ok(html.includes('property="og:image" content="' + cover + '"'), path)
+    assert.match(html, /property="og:image:alt" content="[^"]+"/)
+    assert.match(html, /property="og:image:width" content="1200"/)
+    assert.match(html, /property="og:image:height" content="630"/)
+    assert.match(html, /name="twitter:card" content="summary_large_image"/)
+    assert.ok(html.includes('name="twitter:image" content="' + cover + '"'), path)
+  }
+})
+
+test('docs navigation follows the same group order in the sidebar, hub and pager', () => {
+  for (const lang of all) {
+    const base = homePath(lang) + 'docs/'
+    const hub = readHTML(base)
+    const groups = [...hub.matchAll(/class="a7s-side-group">(.+?)<\/div>/g)].slice(0, 4)
+      .map(([, body]) => [...body.matchAll(/href="([^"]+)"/g)].map(([, url]) => url.slice(base.length, -1)))
+    assert.deepEqual(groups.map(g => g.length), [1, 4, 3, 2])
+    assert.deepEqual(groups[2], ['agent-mcp', 'media-containers', 'sandbox'])
+    assert.deepEqual(groups[3], ['marketing-blog', 'analytics-ops'])
+    const urls = groups.flat().map(slug => base + slug + '/')
+    const cards = [...hub.matchAll(/class="a7s-hub-card" href="([^"]+)"><div class="a7s-hub-card-top"><span>(\d+)<\/span>/g)]
+    assert.deepEqual(cards.map(([, url]) => url), urls)
+    for (const [i, url] of urls.entries()) {
+      assert.equal(cards[i][2], String(i + 1).padStart(2, '0'))
+      const pager = [...readHTML(url).matchAll(/class="a7s-pager-card[^"]*" href="([^"]+)"/g)]
+      assert.deepEqual(pager.map(([, href]) => href), [urls[i - 1], urls[i + 1]].filter(Boolean), url)
+    }
+  }
+})
+
+test('root language negotiation isolates request data and keeps other responses out of private revalidation', async () => {
+  const env = {
+    A7S_SITE_KEY: 's_localtest',
+    ASSETS: {
+      async fetch(request) {
+        assert.equal(request.headers.get('cookie'), null)
+        assert.equal(request.headers.get('authorization'), null)
+        assert.equal(new URL(request.url).search, '')
+        return new Response(readHTML('/'), { headers: { 'Content-Type': 'text/html' } })
+      },
+    },
+  }
+  const getRoot = (value) => worker.fetch(new Request(parse('/?utm_source=' + value), {
+    headers: { Cookie: 'a7s_builder_lang=en; private=' + value, Authorization: 'Bearer ' + value, 'Accept-Language': 'zh' },
+  }), env)
+  const bodies = []
+  for (const value of ['first-private-probe', 'second-private-probe']) {
+    const response = await getRoot(value)
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('vary'), 'Accept-Language, Cookie')
+    assert.equal(response.headers.get('cache-control'), 'private, no-cache')
+    assert.equal(response.headers.get('set-cookie'), null)
+    const html = await response.text()
+    assert.ok(!html.includes(value) && html.includes('data-site="s_localtest"'))
+    bodies.push(html)
+  }
+  assert.equal(bodies[0], bodies[1])
+  for (const path of ['/_a7s/e', '/unknown']) {
+    const response = await worker.fetch(new Request(parse(path)), env)
+    assert.equal(response.headers.get('cache-control'), 'no-store', path)
+  }
+})
+
+test('only validated English homepage responses get the private revalidation policy', async () => {
+  const date = 'Mon, 07 Dec 2026 00:00:00 GMT'
+  const headers = { 'If-Modified-Since': date, 'Accept-Language': 'zh', Cookie: 'a7s_builder_lang=zh' }
+  const env = {
+    ASSETS: {
+      async fetch(request) {
+        assert.equal(new URL(request.url).pathname, '/index.html')
+        if (request.headers.get('if-modified-since') === date) {
+          return new Response(null, { status: 304, headers: { 'Last-Modified': date } })
+        }
+        return new Response(readHTML('/'), { headers: { ETag: '"asset"' } })
+      },
+    },
+  }
+  const request = new Request(parse('/?lang=en&utm_source=x'), { headers })
+  const validated = await worker.fetch(request, env)
+  assert.equal(validated.status, 304)
+  assert.equal(validated.headers.get('last-modified'), date)
+  assert.equal(validated.headers.get('cache-control'), 'private, no-cache')
+  assert.equal(validated.headers.get('vary'), 'Accept-Language, Cookie')
+  const injected = await worker.fetch(request, { ...env, A7S_SITE_KEY: 's_localtest' })
+  assert.equal(injected.status, 200)
+  assert.equal(injected.headers.get('etag'), null)
+  assert.ok((await injected.text()).includes('data-site="s_localtest"'))
+
+  for (const status of [304, 403, 500]) {
+    const response = await worker.fetch(new Request(parse('/')), {
+      ASSETS: { fetch: async () => new Response(null, { status }) },
+    })
+    assert.equal(response.status, status)
+    assert.equal(response.headers.get('cache-control'), 'private, no-store')
   }
 })

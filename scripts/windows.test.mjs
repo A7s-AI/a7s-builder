@@ -46,8 +46,10 @@ test('seven modules plan, generate and add from a path with spaces and Chinese c
   assert.equal(created.written, plan.wouldWrite)
   assert.equal(created.kept, 0)
   assert.equal(created.commerce.homeNavigation, true)
-  assert.deepEqual((await readdir(join(target, 'public/sample'))).sort(),
-    ['MEDIA-LICENSE.txt', 'captions.vtt', 'launch-copy.txt', 'poster.jpg', 'voiceover.mp3'])
+  assert.deepEqual((await readdir(join(target, 'public/sample'))).sort(), [
+    'MEDIA-LICENSE.txt', 'captions.vtt', 'launch-copy.txt',
+    'poster-1280.webp', 'poster-640.webp', 'poster-960.webp', 'poster.jpg', 'voiceover.mp3',
+  ])
   assert.deepEqual((await readdir(join(target, 'src/features/installed'))).sort(),
     ['a7s.ts', 'agent-api.ts', 'image.ts', 'marketing.ts', 'media.ts', 'tts.ts'])
   const starter = JSON.parse(await readFile(join(target, 'starter.json')))

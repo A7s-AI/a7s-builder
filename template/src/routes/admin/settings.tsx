@@ -652,7 +652,7 @@ function AdminSettingsPage() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:items-start">
         <nav
           aria-label={zh ? '配置分组' : 'Settings groups'}
-          className="flex gap-1.5 overflow-x-auto pb-1 lg:sticky lg:top-[calc(5rem+var(--top-banner-h,0px))] lg:flex-col lg:overflow-visible lg:pb-0"
+          className="flex gap-1.5 overflow-x-auto pb-1 max-lg:relative lg:sticky lg:top-[calc(5rem+var(--top-banner-h,0px))] lg:flex-col lg:overflow-visible lg:pb-0"
         >
           {groups.map(group => {
             const active = currentGroup?.id === group.id

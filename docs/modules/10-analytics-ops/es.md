@@ -3,9 +3,9 @@ slug: analytics-ops
 order: 100
 group: ops
 since: v1.0.0
-updated: v1.3.0
+updated: v1.4.2
 install: "pnpm create:starter --target ../my-product --add a7s --plan"
-verify: "pnpm run deploy:check -- --profile default"
+verify: "pnpm run deploy:check --profile default"
 routes: [/analytics-preview, /admin/analytics, /api/version]
 env_vars: [A7S_SITE_KEY, A7S_STATS_API_KEY, A7S_SECRET_KEY]
 commands: [growth, db:pull-local, deploy:check, deploy, budget:check]
@@ -41,7 +41,7 @@ flowchart LR
 | PR borrador | `pnpm growth draft --config /private/cmo.json` | Omite si falta `"draft": "authorized"` |
 | Pull D1 | `pnpm run db:pull-local` | 30 tablas Tier-0 vacías; sin `--no-redact` |
 | Presupuesto | `pnpm run budget:check` | Valida gzip de Worker y JS inicial |
-| Despliegue | `pnpm run deploy -- --profile default` | Solo `cf@1.0.0` (`cloudflare.config.ts`) |
+| Despliegue | `pnpm run deploy --profile default` | Solo `cf@1.0.0` (`cloudflare.config.ts`) |
 
 ## Atribución de ingresos sin código (`a7s_visitor_id`)
 
@@ -57,7 +57,7 @@ Antes de `POST /api/commerce/checkout`, se lee `window.a7s?.('visitor')` síncro
 
 ## Cloudflare Email y `cf deploy`
 
-Por defecto usa el binding nativo `COMMERCE_EMAIL` y admite `cloudflare_rest` (`Email Sending: Edit`). Verifica tu perfil único con `pnpm exec cf auth whoami --profile default --json`, ejecuta `pnpm run deploy:check -- --profile default` y revisa `GET /api/version` tras el despliegue aprobado.
+Por defecto usa el binding nativo `COMMERCE_EMAIL` y admite `cloudflare_rest` (`Email Sending: Edit`). Verifica tu perfil único con `pnpm exec cf auth whoami --profile default --json`, ejecuta `pnpm run deploy:check --profile default` y revisa `GET /api/version` tras el despliegue aprobado.
 
 > [!TIP]
 > **A7s Analytics** ofrece gratis hasta 5 sitios y 100.000 vistas humanas/mes sin contar bots ni rastreadores IA.

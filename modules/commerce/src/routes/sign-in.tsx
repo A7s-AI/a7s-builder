@@ -14,6 +14,7 @@ import { TurnstileWidget } from '../components/TurnstileWidget.tsx'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs'
+import { initialLocale } from '../studio/locale'
 import { officialDemo } from '../studio/site'
 
 export const Route = createFileRoute('/sign-in')({ head: () => ({ meta: [{ name: 'robots', content: 'noindex, nofollow' }] }), component: SignInPage })
@@ -31,7 +32,7 @@ function readReturnToParam(): string {
 }
 
 function SignInPage() {
-  const [language, setLanguage] = useState<Language>('en')
+  const [language, setLanguage] = useState<Language>(initialLocale)
   const [service, setService] = useState<CommerceStatusResponse>()
   const [checking, setChecking] = useState(true)
   const [busy, setBusy] = useState(false)

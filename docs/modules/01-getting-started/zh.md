@@ -3,7 +3,7 @@ slug: getting-started
 order: 10
 group: start
 since: v1.0.0
-updated: v1.3.0
+updated: v1.4.2
 install: "pnpm create:starter --target ../my-product --preset launch-assistant"
 verify: "pnpm run test:core"
 routes: [/, /studio, /api/version]
@@ -18,10 +18,10 @@ next: themes-design-md
 title: "快速上手：从一句话到本地预览"
 nav_label: "快速上手"
 summary: "无需 Docker、无需密钥，先用假数据在本地跑通 $0 预览，再用 --add 安全追加模块并用 cf CLI 做部署前检查。"
-hero_alt: "A7s Builder 工作流：从产品想法到 --plan 预演、$0 本地预览、--add 追加模块和 cf 部署检查。"
+hero_alt: "本地 /studio 预览中的产品描述输入框和三个示例。"
 ---
 
-用 **A7s Builder** 做产品，第一步永远是在自己电脑上跑通免费的本地预览，不用急着开云资源、买模型额度或接支付商户号。这篇指南把 `v1.3.0` 的真实步骤摊开讲清，人能照着走，编程 Agent 也能直接照抄执行。
+用 **A7s Builder** 做产品，第一步永远是在自己电脑上跑通免费的本地预览，不用急着开云资源、买模型额度或接支付商户号。
 
 ## 整体流程
 
@@ -48,6 +48,8 @@ flowchart LR
 
 确认本地已安装 **Node.js 24 LTS+**（兼容 Node 26 LTS）和 **pnpm 10.34.5**。
 
+如果没有 Corepack（例如使用 Node.js 26），请用 `npm install -g pnpm@10.34.5` 替代下方的 Corepack 命令。
+
 ```sh
 node -v
 corepack enable && corepack prepare pnpm@10.34.5 --activate
@@ -73,14 +75,14 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-`--plan` 返回的 JSON 大致长这样：
+文件数量会随版本变化。 `--plan` 返回的 JSON 大致长这样：
 
 ```json
 {
-  "project": "my-product-589a70ba8fe5",
-  "source": "8334cf702cbb3889fcc3d4a370f220acfdf00741",
+  "project": "my-product-aaed0f92e8c9",
+  "source": "5a730e5a1f97175a0a49532f26df26dd74dfa660",
   "modules": ["launch-assistant", "image", "video", "tts", "agent-api", "media", "a7s"],
-  "wouldWrite": 142,
+  "wouldWrite": 355,
   "kept": 0
 }
 ```

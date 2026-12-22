@@ -7,6 +7,9 @@ process.env.STUDIO_TEST_VERSION_TOKEN ??= randomBytes(32).toString('hex')
 
 export default defineConfig({
   testDir: 'tests',
+  // These specs need the separate Commerce server, migrations and project configuration.
+  testIgnore: '**/tests/e2e-commerce/**',
+  reporter: process.env.PLAYWRIGHT_JSON_OUTPUT_FILE ? [['list'], ['json']] : undefined,
   // One browser worker shares the same Vite and workerd runtime. Projects can run concurrently.
   workers: 1,
   globalSetup: './tests/fixture-ready.ts',

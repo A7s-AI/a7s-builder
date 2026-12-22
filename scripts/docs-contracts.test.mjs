@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import { checkDocsContracts } from './check-docs-contracts.mjs'
 
+import { selectUpgradingEntries } from './upgrade.mjs'
 const repoRoot = resolve(fileURLToPath(new URL('..', import.meta.url)))
 
 test('checkDocsContracts passes on the current repository', async () => {
@@ -46,6 +48,8 @@ test('checkDocsContracts catches parity drift, forbidden terms, utm_, and bad st
       zhOrig
         .replace('order: 10', 'order: 99')
         .replace('快速上手', '领域编排')
+        .replace('npm install -g', 'npm other')
+        .replace('deploy:check --profile', ['deploy:check', '--', '--profile'].join(' '))
         .concat('\nSee https://example.com/?utm_source=bad\n'),
     )
     const enPath = join(tmp, 'docs', 'modules', '01-getting-started', 'en.md')
@@ -59,11 +63,37 @@ test('checkDocsContracts catches parity drift, forbidden terms, utm_, and bad st
     const res2 = await checkDocsContracts({ repoRoot: tmp, checkPublic: false, checkCreateIsolation: false })
     assert.equal(res2.ok, false)
     const joined2 = res2.errors.join('\n')
+    assert.match(joined2, /\[deploy\]/)
+    assert.match(joined2, /\[pnpm\]/)
     assert.match(joined2, /\[parity\]/)
     assert.match(joined2, /\[zh-tone\]/)
     assert.match(joined2, /\[utm\]/)
     assert.match(joined2, /\[anchors\]/)
   } finally {
     rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('deployment checks allow a single pnpm separator and still validate all arguments', () => {
+  const script = join(repoRoot, 'template/scripts/deploy.mjs')
+  // Stop at the dry-run safety gate, before loading a profile or building anything.
+  for (const prefix of [['--dry-run'], ['--dry-run', '--'], ['--', '--dry-run']]) {
+    const run = (...args) => spawnSync(process.execPath, [script, ...prefix, ...args], { encoding: 'utf8' })
+    const result = run('--profile', 'default', '--remote-check')
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /Separate local --dry-run/)
+    assert.match(run('--unknown').stderr, /ERR_PARSE_ARGS_UNKNOWN_OPTION/)
+    assert.match(run('unexpected').stderr, /ERR_PARSE_ARGS_UNEXPECTED_POSITIONAL/)
+    assert.match(run('--profile').stderr, /ERR_PARSE_ARGS_INVALID_OPTION_VALUE/)
+  }
+})
+
+test('upgrade summaries cover recent releases and include the first action for nested lists', () => {
+  const entries = selectUpgradingEntries(readFileSync(join(repoRoot, 'UPGRADING.md'), 'utf8'), '1.1.3', '1.4.1')
+  assert.deepEqual(entries.map(e => e.version), ['1.1.4', '1.2.0', '1.2.1', '1.3.0', '1.4.0', '1.4.1'])
+  for (const { body, summary } of entries) {
+    assert.match(summary, /^- \*\*Action required\*\*: \S/)
+    const firstAction = body.match(/^- \*\*Action required\*\*:\s*\n\s+- (.+)/m)
+    if (firstAction) assert.equal(summary, '- **Action required**: ' + firstAction[1])
   }
 })

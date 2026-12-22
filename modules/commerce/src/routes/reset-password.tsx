@@ -10,6 +10,7 @@ import { destination } from '../commerce/return.ts'
 import { settingsCopy } from '../commerce/settings-copy.ts'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
+import { initialLocale } from '../studio/locale'
 
 export const Route = createFileRoute('/reset-password')({ head: () => ({ meta: [{ name: 'robots', content: 'noindex, nofollow' }] }), component: ResetPasswordPage })
 
@@ -31,7 +32,7 @@ function extractResetTokenAndScrubHash(): string {
 }
 
 function ResetPasswordPage() {
-  const [language, setLanguage] = useState<Language>('en')
+  const [language, setLanguage] = useState<Language>(initialLocale)
   const [token, setToken] = useState('')
   const [returnTo, setReturnTo] = useState('/account')
   const [ready, setReady] = useState(false)

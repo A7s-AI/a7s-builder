@@ -52,9 +52,30 @@ test.beforeAll(async ({ request }) => {
 test('starts the generated project with the selected modules', async ({ page }) => {
   test.skip(fullPreset, 'Covered by the full preset scenarios.')
   await captureEvents(page)
-  await page.goto(home)
+  await Promise.all([page.waitForResponse('**/api/config'), page.goto(home)])
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-  if (activeModes.length === 0) return
+  if (activeModes.length === 0) {
+    const main = page.getByRole('main')
+    await expect(main.getByRole('heading', { level: 1 })).toHaveText(english.blankTitle)
+    await expect(main.locator('a[href^="/account"]')).toHaveCount(Number(existsSync('src/commerce/entry.ts')))
+    await expect(main.locator('a[href^="/landing"]')).toHaveCount(Number(existsSync('src/features/installed/marketing.ts')))
+    await expect(main.locator('a[href^="/admin"],a[href^="/analytics-preview"],a[href^="/sandbox"]')).toHaveCount(0)
+    if (existsSync('src/features/installed/sandbox.ts')) {
+      await main.locator('summary').filter({ hasText: /Sandbox/ }).press('Enter')
+      await expect(main.getByText('pnpm run test:sandbox')).toBeVisible()
+    }
+    await page.context().grantPermissions(['clipboard-write', 'clipboard-read'])
+    const actions = main.getByRole('listitem')
+    await expect(actions).toHaveCount(3)
+    for (const action of await actions.all()) {
+      await action.getByRole('button').press('Enter')
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(await action.locator('p').innerText())
+    }
+    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }))
+    await actions.first().getByRole('button').press('Space')
+    await expect(main.getByRole('status')).toContainText('copy it manually')
+    return
+  }
 
   await page.getByLabel(english.code).fill(code)
   await page.locator('form').getByRole('button', { name: english.login }).click()

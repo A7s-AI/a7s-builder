@@ -49,3 +49,4 @@ node .agents/skills/generate-asset/scripts/generate.mjs \
 
 - Keep final web assets optimized and saved under `public/assets/` (never commit `.dev.vars` or raw API responses).
 - Reference assets with clean root-relative paths (`/assets/...`) and update `site.config.json` `seo.ogImage` if generating the primary Open Graph image.
+- For a replacement marketing hero, export 16:9 WebP variants at 640, 960 and 1280 pixels wide. Match the paths in `src/blocks/hero.tsx`, preserve explicit dimensions and check that a 390px viewport at 2× downloads one image under 25 KB. Keep a separate JPEG for video covers and any configured share card.

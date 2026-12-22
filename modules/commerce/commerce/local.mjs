@@ -1,7 +1,8 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { realpathSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { resolveCfBinOrThrow } from '../scripts/cf-bin.mjs'
@@ -181,6 +182,16 @@ export function buildLocalRefundSimulation({
   }
 }
 
+// Marketing shares the preview database but has its own numbered migration history.
+export function applyLocalMarketingMigrations(d1, root = process.cwd()) {
+  const dir = 'marketing/migrations'
+  if (!existsSync(join(root, dir, '0001_waitlist.sql'))) return
+  const args = ['--dir', dir, '--table', 'starter_marketing_migrations']
+  d1(['migrations', 'apply'], args, true)
+  const replay = d1(['migrations', 'apply'], args, true)
+  if (replay.length !== 0) throw new Error('Local Marketing replay still has pending migrations.')
+}
+
 async function main() {
   const { values } = parseArgs({ options: {
     profile: { type: 'string', default: 'default' },
@@ -270,6 +281,7 @@ async function main() {
   d1(['raw'], ['--sql', "INSERT OR IGNORE INTO starter_environment VALUES (1, ?, 'test')", '--params', origin])
   const marker = d1(['raw'], ['--sql', 'SELECT origin, mode FROM starter_environment WHERE slot = 1'])
   if (marker[0]?.results?.rows?.[0]?.join(' ') !== origin + ' test') throw new Error('Local D1 is bound to another environment.')
+  applyLocalMarketingMigrations(d1)
   console.log('Local D1 migration and replay verified.')
 
   if (values['simulate-grant']) {

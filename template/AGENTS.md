@@ -1,6 +1,6 @@
 # AGENTS.md — Engineering Rules for This A7s Builder Project
 
-This project was generated with **A7s Builder v1.4.1** (MIT, by A7s.ai, `https://github.com/A7s-AI/a7s-builder`). Follow these rules whenever you extend, test, or deploy it with **Codex**, **Orca**, **Claude Code**, **Antigravity**, or any other coding agent.
+This project was generated with **A7s Builder v1.4.2** (MIT, by A7s.ai, `https://github.com/A7s-AI/a7s-builder`). Follow these rules whenever you extend, test, or deploy it with **Codex**, **Orca**, **Claude Code**, **Antigravity**, or any other coding agent.
 
 ## 1. Non-Negotiable Ground Rules
 
@@ -32,7 +32,7 @@ Keep domain orchestration decoupled from external vendors by using the built-in 
 - **Payment Providers, Billing Modules & Lifecycle Hooks (`src/commerce/billing/`, `src/commerce/providers/`)**:
   - Built-in full-loop support for **Waffo Pancake**, **Dodo Payments**, and **Stripe** across subscriptions, credit packs, one-time unlocks, lazy external receipt URL backfill (`starter_charge_invoices`), and optional toggleable redeem codes (`STARTER_COMMERCE_REDEEM=true` / `COMMERCE_REDEEM_ENABLED=true`, migrations `0009..0011`).
   - `src/commerce/billing/` splits catalog, checkout, period reconciliation, webhook settlement, entitlements, refund handling, and OCP `PaymentLifecycleHooks` (`onChargeSettled`, `onChargeRefunded`, `onReviewCreated`) while keeping `src/commerce/billing.ts` as a backward-compatible facade.
-  - Add new gateways via `registerPaymentProvider()` and `registerProviderPolicy()` without altering the D1 ledger state machine or numbered SQL migrations (`commerce/migrations/0001..0011`).
+  - Add new gateways via `registerPaymentProvider()` and `registerProviderPolicy()` without altering the D1 ledger state machine or numbered SQL migrations (`commerce/migrations/0001..0012`).
 - **Auth Lifecycle Hooks, OIDC Foundation & Split Routes (`src/kernel/auth-hooks.ts`, `src/commerce/oidc.ts`)**:
   - Business modules subscribe to `onUserCreated`, `onSessionIssued`, `onEmailVerified`, and `onAccountDeleted` via DIP `registerAuthLifecycleHooks()` without core auth importing downstream modules. Never auto-elevate the first registered user to an admin role.
   - Auth flows live on dedicated routes (`/sign-in`, `/sign-up`, `/forgot-password`, `/reset-password`, `/verify-email` with 60s persistent cooldown and cross-tab auto-wakeup) and the customer console runs on a shared `AppShell` across 9 `/account/*` sub-routes (`overview`, `profile` with private R2 avatars, `security`, `billing`, `credits`, `team`, `files`, `apikeys`, `redeem`).

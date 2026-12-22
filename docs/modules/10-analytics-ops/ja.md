@@ -3,9 +3,9 @@ slug: analytics-ops
 order: 100
 group: ops
 since: v1.0.0
-updated: v1.3.0
+updated: v1.4.2
 install: "pnpm create:starter --target ../my-product --add a7s --plan"
-verify: "pnpm run deploy:check -- --profile default"
+verify: "pnpm run deploy:check --profile default"
 routes: [/analytics-preview, /admin/analytics, /api/version]
 env_vars: [A7S_SITE_KEY, A7S_STATS_API_KEY, A7S_SECRET_KEY]
 commands: [growth, db:pull-local, deploy:check, deploy, budget:check]
@@ -41,7 +41,7 @@ flowchart LR
 | ドラフト PR | `pnpm growth draft --config /private/cmo.json` | `"draft": "authorized"` 未設定時はスキップ |
 | 匿名化取得 | `pnpm run db:pull-local` | 30 Tier-0 テーブル空・`--no-redact` 禁止 |
 | 容量予算 | `pnpm run budget:check` | Worker と公開トップの JS gzip 上限を検証 |
-| 本番公開 | `pnpm run deploy -- --profile default` | `cf@1.0.0`（`cloudflare.config.ts`）専用 |
+| 本番公開 | `pnpm run deploy --profile default` | `cf@1.0.0`（`cloudflare.config.ts`）専用 |
 
 ## ゼロコード収益帰属（`a7s_visitor_id`）
 
@@ -57,7 +57,7 @@ flowchart LR
 
 ## Cloudflare Email と `cf deploy`
 
-既定はネイティブ `COMMERCE_EMAIL` バインディング、最小権限 `cloudflare_rest`（`Email Sending: Edit`）にも対応します。公開前に単一アカウントの `cf` プロファイルを `pnpm exec cf auth whoami --profile default --json` で確認し、`pnpm run deploy:check -- --profile default` 後に承認を得てデプロイ、最後に `GET /api/version` を検証してください。
+既定はネイティブ `COMMERCE_EMAIL` バインディング、最小権限 `cloudflare_rest`（`Email Sending: Edit`）にも対応します。公開前に単一アカウントの `cf` プロファイルを `pnpm exec cf auth whoami --profile default --json` で確認し、`pnpm run deploy:check --profile default` 後に承認を得てデプロイ、最後に `GET /api/version` を検証してください。
 
 > [!TIP]
 > **A7s Analytics** は最大5サイト・月10万 PV まで無料、AI クローラー分は課金対象外です。

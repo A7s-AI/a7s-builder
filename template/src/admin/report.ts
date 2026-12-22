@@ -225,13 +225,13 @@ async function load(ctx: Context, period: Range, previous: Range, live: boolean)
 // A bounded isolate-local cache. Never store raw responses, plaintext keys,
 // or requests. Site membership is rechecked on every read, including hits.
 const recent = new Map<string, { time: number; report: Awaited<ReturnType<typeof load>> }>()
-export async function readReport(env: AdminEnv, days: number, get = fetch, now = new Date()) {
+export async function readReport(env: AdminEnv, days: number, get = fetch, now = new Date(), timeoutMs = 19_000) {
   const { A7S_DOMAIN: domain, A7S_SITE_ID: id, A7S_STATS_API_KEY: key, A7S_LIVE_VERIFIED_FROM: verified } = env
   if (!id || !key || !domain) return { status: 'setup' } as const
   if (!/^[a-zA-Z0-9._~-]{1,128}$/.test(id) || id === '.' || id === '..' || ![7, 14, 30].includes(days) ||
       key.startsWith('a7s_share_') || key.startsWith('a7s_sk_')) return { status: 'invalid' } as const
   try {
-    const signal = AbortSignal.timeout(19_000)
+    const signal = AbortSignal.timeout(timeoutMs)
     const sites = rows((await request(new URL('https://a7s.ai/api/sites'), key, get, signal)).data)
     const matches = (s: Row) => typeof s.domain === 'string' && s.domain.toLowerCase() === domain
     const candidates = sites.filter(s => s.id === id || matches(s))

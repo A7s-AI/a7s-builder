@@ -4,6 +4,22 @@ All notable user-visible changes to **A7s Builder** are documented in this file.
 
 Format: [Semantic Versioning](https://semver.org/) · Release notes are generated from `.changesets/` cards via `pnpm release:prepare`.
 
+## v1.4.2
+
+Released 2026-12-22 · [Compare with v1.4.1](https://github.com/A7s-AI/a7s-builder/compare/v1.4.1...v1.4.2)
+
+### Bug Fixes
+
+- The admin dashboard now shows local results without waiting for A7s Analytics, compares the correct periods, and matches chart labels to the selected dates. Failed list requests offer a retry, and wide permission matrices and settings tabs scroll within their panels.
+- Sign-in, registration, password recovery and email verification pages now show the requested language before JavaScript loads.
+- The English homepage now keeps its private cache policy after a refresh so browsers can restore demo selections when visitors go back.
+- New projects without Studio tools now show installed features and three prompts you can copy to your coding agent. Marketing pages load a responsive poster and show only available previews. New projects without image or launch tools leave the share image blank. Adding modules preserves existing site settings and custom home pages. For an existing marketing site, run `pnpm create:starter --target <project> --add marketing --plan` and review the missing samples before adding them. Update the hero and the protected preview file list together. If you use custom artwork, supply matching 640, 960 and 1280 pixel WebP files and check your share image separately. Thanks to @jgsliu7 for pointing out the missing share image in projects without image tools in [PR #3](https://github.com/A7s-AI/a7s-builder/pull/3).
+- New Commerce and Marketing projects now pass their default browser tests. The release check generates and tests each project separately. Existing projects can merge the updated Playwright configuration and the affected account, checkout, One Tap and marketing navigation tests. Run the dedicated Commerce mock suite separately with `pnpm run test:e2e:commerce:mock`.
+- Deployment checks now accept commands copied with or without the extra pnpm separator. The eight quick starts show the local Studio, the current file plan and how to install pnpm without Corepack. The upgrade guide now covers three missing releases and the planner shows the first action for nested instructions.
+- The homepage loads faster on phones and plays smaller videos on narrow screens or when data saving is on. Downloads still use the full 1080p videos. The demo section number now sits above the tabs, and the English homepage can preserve demo state when visitors go back. Documentation links include localized social previews, and the sidebar groups Sandbox with AI and Marketing with growth.
+- Local Commerce previews now prepare the waitlist table when Marketing is installed. Run `pnpm upgrade:starter --target <project> --plan` before merging updates. Keep custom files and rerun local Commerce setup to initialize the waitlist. This patch requires no new production migrations or secrets.
+- Upgrade plans in shallow clones now check the original release before asking you to merge unchanged files. If the published release is unavailable, the plan gives a manual recovery command and keeps uncertain files in the review list.
+
 ## v1.4.1
 
 Released 2026-12-19 · [Compare with v1.4.0](https://github.com/A7s-AI/a7s-builder/compare/v1.4.0...v1.4.1)

@@ -3,7 +3,7 @@ slug: getting-started
 order: 10
 group: start
 since: v1.0.0
-updated: v1.3.0
+updated: v1.4.2
 install: "pnpm create:starter --target ../my-product --preset launch-assistant"
 verify: "pnpm run test:core"
 routes: [/, /studio, /api/version]
@@ -18,10 +18,10 @@ next: themes-design-md
 title: "빠른 시작: 아이디어에서 로컬 프리뷰까지"
 nav_label: "빠른 시작"
 summary: "Docker와 API 키 없이 $0 로컬 프리뷰로 시작하고, --add로 모듈을 안전하게 추가한 뒤 cf CLI로 배포 전 점검을 마칩니다."
-hero_alt: "A7s Builder 흐름: 제품 요청부터 --plan, $0 로컬 프리뷰, --add 모듈 추가, cf 배포 점검까지."
+hero_alt: "로컬 /studio 미리보기의 제품 설명 입력란과 예시."
 ---
 
-**A7s Builder**는 클라우드 리소스나 API 키, 결제 계정을 연결하기 전에 먼저 Docker 없는 무료 로컬 프리뷰로 핵심 흐름을 검증합니다. `v1.3.0` 기준 실행 순서를 정리했습니다.
+**A7s Builder**는 클라우드 리소스나 API 키, 결제 계정을 연결하기 전에 먼저 Docker 없는 무료 로컬 프리뷰로 핵심 흐름을 검증합니다.
 
 ## 전체 흐름
 
@@ -48,6 +48,8 @@ flowchart LR
 
 **Node.js 24 LTS+**(Node 26 LTS 호환)와 **pnpm 10.34.5**가 필요합니다.
 
+Node.js 26 등에서 Corepack을 사용할 수 없다면 아래 Corepack 명령 대신 `npm install -g pnpm@10.34.5` 명령을 실행하세요.
+
 ```sh
 node -v
 corepack enable && corepack prepare pnpm@10.34.5 --activate
@@ -73,14 +75,14 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-`--plan` 출력 예시:
+파일 수는 버전에 따라 달라집니다. `--plan` 출력 예시:
 
 ```json
 {
-  "project": "my-product-589a70ba8fe5",
-  "source": "8334cf702cbb3889fcc3d4a370f220acfdf00741",
+  "project": "my-product-aaed0f92e8c9",
+  "source": "5a730e5a1f97175a0a49532f26df26dd74dfa660",
   "modules": ["launch-assistant", "image", "video", "tts", "agent-api", "media", "a7s"],
-  "wouldWrite": 142,
+  "wouldWrite": 355,
   "kept": 0
 }
 ```

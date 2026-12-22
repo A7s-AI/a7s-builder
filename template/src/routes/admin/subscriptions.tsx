@@ -189,6 +189,8 @@ function AdminSubscriptionsPage() {
         searchPlaceholder={zh ? '搜索订阅号、SKU 或用户…' : 'Search subscription ref, SKU, user…'}
         isLoading={subsQuery.isLoading}
         isFetching={subsQuery.isFetching}
+        error={subsQuery.error}
+        onRetry={() => void subsQuery.refetch()}
         toolbarExtra={
           <NativeSelect
             aria-label={zh ? '筛选订阅状态' : 'Filter subscription status'}

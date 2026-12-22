@@ -17,6 +17,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } 
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { isDeepStrictEqual } from 'node:util'
 import { gzipSync } from 'node:zlib'
 import {
   assertBalancedFences,
@@ -153,6 +154,60 @@ function checkForbiddenCopy(text, label, lang, errors) {
   }
 }
 
+function checkSetup(text, label, manager, errors) {
+  if (/\bdeploy(?::check)?[ \t]+--(?=\s|$)/m.test(text)) {
+    errors.push(`[deploy] ${label} passes an extra argument separator`)
+  }
+  if ((label.includes('getting-started') || text.includes('corepack enable')) && !text.includes(`npm install -g ${manager}`)) {
+    errors.push(`[pnpm] ${label} needs the fallback installer for machines without Corepack`)
+  }
+}
+
+function checkStarterFacts(root, start, errors) {
+  const catalog = JSON.parse(readFileSync(join(root, 'template/scripts/design-catalog.json'), 'utf8'))
+  const presets = readdirSync(join(root, 'template/scripts/design-curated'), { withFileTypes: true })
+    .filter(entry => entry.isDirectory()).map(entry => entry.name).sort()
+  if (catalog.total !== catalog.items.length || !isDeepStrictEqual([...catalog.curatedSlugs].sort(), presets)) {
+    errors.push('[design] catalog totals and curated directories must agree')
+  }
+  const slugs = catalog.curatedSlugs.map(slug => '`' + slug + '`').join(', ')
+  const union = [...catalog.curatedSlugs, 'design-md', 'editorial-paper'].map(slug => "'" + slug + "'").join(' | ')
+  if (!start.includes(`${presets.length} offline MIT curated systems (${slugs})`) ||
+      !start.includes(`${catalog.items.length} catalog entries`) || !start.includes('preset?: ' + union)) {
+    errors.push('[design] refresh the START.md offline presets, catalog size and preset type')
+  }
+  for (const match of start.matchAll(/\b(\d+)(?:-entry `DESIGN.md`| (?:catalog (?:entries|design systems)|categorized design systems|offline MIT|Offline-Ready Curated|built-in MIT curated|curated (?:MIT|design languages)))/g)) {
+    const count = /entry|catalog|categorized/.test(match[0]) ? catalog.items.length : presets.length
+    if (Number(match[1]) !== count) errors.push(`[design] START.md: stale count in "${match[0]}"`)
+  }
+  const migrations = readdirSync(join(root, 'modules/commerce/commerce/migrations')).filter(name => /^\d{4}_.*\.sql$/.test(name)).sort()
+  const range = '0001..' + migrations.at(-1).slice(0, 4)
+  for (const file of ['AGENTS.md', 'template/AGENTS.md']) {
+    const text = readFileSync(join(root, file), 'utf8')
+    if (!text.includes(range) || [...text.matchAll(/0001\.\.\d{4}/g)].some(m => m[0] !== range)) {
+      errors.push(`[migrations] ${file} should protect ${range}`)
+    }
+  }
+}
+
+function checkQuickStart(entries, plan, errors) {
+  for (const { rel, body, frontmatter } of Object.values(entries)) {
+    if (!frontmatter.hero_alt?.includes('/studio') || /\bv\d+\.\d+\.\d+\b/.test(body.split('## ')[0])) {
+      errors.push(`[preview] ${rel} should describe /studio without pinning the walkthrough to a release`)
+    }
+    try {
+      const sample = JSON.parse(body.match(/```json\s+([\s\S]*?)```/)?.[1])
+      // The random suffix and checkout revision vary across invocations.
+      if (!/^my-product-[a-f0-9]{12}$/.test(sample.project) || !/^[a-f0-9]{40}$/.test(sample.source) ||
+          !isDeepStrictEqual({ ...sample, project: plan.project, source: plan.source }, plan)) {
+        errors.push(`[plan] ${rel} does not match the launch-assistant dry run`)
+      }
+    } catch {
+      errors.push(`[plan] ${rel} needs a valid JSON example`)
+    }
+  }
+}
+
 export async function checkDocsContracts({
   repoRoot = resolve(fileURLToPath(new URL('..', import.meta.url))),
   checkPublic = existsSync(join(repoRoot, 'website', 'public', 'llms.txt')),
@@ -196,6 +251,11 @@ export async function checkDocsContracts({
   const startPath = join(repoRoot, 'START.md')
   const startText = existsSync(startPath) ? readFileSync(startPath, 'utf8') : ''
   const startAnchors = collectAnchors(startText)
+  const manager = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8')).packageManager
+  checkSetup(startText, 'START.md', manager, errors)
+  for (const rel of ['docs/INSTALLATION.md', 'docs/INSTALLATION.zh-CN.md']) {
+    if (existsSync(join(repoRoot, rel))) checkSetup(readFileSync(join(repoRoot, rel), 'utf8'), rel, manager, errors)
+  }
 
   const validCommands = new Set()
   for (const relPkg of ['package.json', 'template/package.json']) {
@@ -247,6 +307,7 @@ export async function checkDocsContracts({
       }
       // Gate 3: forbidden copy & zero utm_
       checkForbiddenCopy(raw, rel, lang, errors)
+      checkSetup(raw, rel, manager, errors)
 
       const { frontmatter, body } = parseFrontmatter(raw)
       const parsed = parseMarkdownDocument(raw, { context: rel })
@@ -543,10 +604,16 @@ export async function checkDocsContracts({
     }
   }
 
+  if (checkCreateIsolation) checkStarterFacts(repoRoot, startText, errors)
+
   // Gate 8: scripts/create.mjs isolation (+0 KB leaked docs/)
   if (checkCreateIsolation) {
     const tmp = mkdtempSync(join(tmpdir(), 'a7s-docs-isolation-'))
     try {
+      const plan = JSON.parse(execFileSync(process.execPath, [
+        join(repoRoot, 'scripts/create.mjs'), '--target', join(tmp, 'my-product'), '--preset', 'launch-assistant', '--plan',
+      ], { cwd: repoRoot, encoding: 'utf8' }))
+      checkQuickStart(modBySlug.get('getting-started')?.entries ?? {}, plan, errors)
       const outDir = join(tmp, 'app')
       execFileSync(
         process.execPath,

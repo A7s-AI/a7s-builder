@@ -167,6 +167,8 @@ function AdminAuditPage() {
         searchPlaceholder={zh ? '搜索执行者、动作、目标对象…' : 'Search actor, action, target…'}
         isLoading={auditQuery.isLoading}
         isFetching={auditQuery.isFetching}
+        error={auditQuery.error}
+        onRetry={() => void auditQuery.refetch()}
         onRowClick={row => setSelected(row)}
       />
 

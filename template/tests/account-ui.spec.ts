@@ -64,7 +64,11 @@ test('standalone account shell isolates scoped balances, retries failed reads, a
       index = 1
       return route.fulfill({ json: { ok: true } })
     }
-    if (action === 'entitlements') return route.fulfill({ json: { units: index ? 17 : 42, features: [], subscriptions: [] } })
+    if (action === 'dashboard' || action === 'entitlements') {
+      expect(request.headers()['x-account-session']).toBe('sess-' + space.id)
+      const access = { units: index ? 17 : 42, features: [], subscriptions: [] }
+      return route.fulfill({ json: action === 'dashboard' ? { ...access, frozenDisputeCredits: 0, openDisputes: [] } : access })
+    }
     if (action === 'tickets') return route.fulfill({ json: { items: [] } })
     if (action === 'billing') {
       if (unavailable) {

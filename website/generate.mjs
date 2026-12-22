@@ -53,6 +53,9 @@ const raphaelPortrait = asset('raphael.webp')
 const caseMedia = {
   wideVideo: asset('next-stop.mp4'),
   tallVideo: asset('next-stop-vertical.mp4'),
+  wideVideoSmall: asset('next-stop-720p.mp4'),
+  tallVideoSmall: asset('next-stop-vertical-720p.mp4'),
+  widePosterSmall: asset('poster-768.webp'),
   widePoster: asset('poster.webp'),
   tallPoster: asset('poster-vertical.webp'),
   shots: [
@@ -81,14 +84,6 @@ const favicon = read('assets/mark.svg').trim()
 write('favicon.svg', favicon)
 const brandMark = favicon.replace('fill="#24221e"', 'fill="currentColor" aria-hidden="true"')
 
-const socialCache = new Map()
-function socialCover(id) {
-  if (!socialCache.has(id)) {
-    socialCache.set(id, asset(`share-${id}.jpg`, readFileSync(`assets/social/${id}.jpg`)))
-  }
-  return root + socialCache.get(id)
-}
-
 const extAttrs = 'target="_blank" rel="noopener noreferrer"'
 const a7sExtAttrs = 'target="_blank" rel="noopener"'
 const a7sReferralHref = (lang, campaign) => {
@@ -100,6 +95,7 @@ const promptMarkup = (before, after, docTitle) =>
 
 const allLangs = Object.keys(locales)
 const uiByLang = {}
+const coverTags = {}
 for (const lang of allLangs) {
   uiByLang[lang] = (await import(`./docs-ui/${lang}.mjs`)).default
 }
@@ -107,6 +103,14 @@ const sitemapUrls = []
 const lastmod = '2026-12-19'
 for (const lang of allLangs) {
   const { default: t } = await import(`./content/${lang}.mjs`)
+  const ogImage = root + asset(`share-home-${lang}.jpg`, readFileSync(`assets/social/home-${lang}.jpg`))
+  coverTags[lang] = `<meta property="og:image" content="${ogImage}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:alt" content="${esc(t.title)}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="${ogImage}">`
   const docsUi = uiByLang[lang]
   const [nativeName, htmlLang, ogLocale, shortCode] = locales[lang]
   const homePath = localeHomePath(lang)
@@ -191,7 +195,6 @@ for (const lang of allLangs) {
     const isMissing = subpath === '404.html'
     const pagePath = homePath + subpath
     const canonical = root + pagePath
-    const ogImage = socialCover(`home-${lang}`)
     const seoGraph = [
       { '@type': 'WebSite', '@id': `${root}/#site`, url: root, name: 'A7s Builder', inLanguage: allLangs.map(k => locales[k][1]) },
       { '@type': 'WebPage', '@id': canonical, url: canonical, name: title, headline: title, description, inLanguage: htmlLang, isPartOf: { '@id': `${root}/#site` }, image: ogImage },
@@ -207,13 +210,7 @@ for (const lang of allLangs) {
   <meta property="og:title" content="${esc(title)}">
   <meta property="og:description" content="${esc(description)}">
   <meta property="og:locale" content="${ogLocale}">
-  <meta property="og:image" content="${ogImage}">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
-  <meta property="og:image:type" content="image/jpeg">
-  <meta property="og:image:alt" content="${esc(title)}">
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:image" content="${ogImage}">
+  ${coverTags[lang]}
   <script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': seoGraph }).replaceAll('<', '\\u003c')}</script>`
     const dataTag = pageData
       ? `<script type="application/json" id="a7s-page-data">${JSON.stringify(pageData).replaceAll('<', '\\u003c')}</script>`
@@ -228,6 +225,8 @@ for (const lang of allLangs) {
   <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="stylesheet" href="${subpath ? stylesUrl : homeStylesUrl}">
+  ${isMissing ? '' : `<link rel="preload" as="image" media="(max-width: 810px)" href="${caseMedia.widePosterSmall}">
+  <link rel="preload" as="image" media="(width > 810px)" href="${caseMedia.widePoster}">`}
   ${headMeta}
   <script defer src="${scriptUrl}"></script>
 </head>
@@ -278,7 +277,7 @@ for (const lang of allLangs) {
   writePage('404.html', `404 · A7s Builder`, t.missingBody, missingHtml)
 }
 
-const docsStats = buildDocsSite({ fontCSS, brandMark, icon, lastmod, sitemapUrls, uiByLang })
+const docsStats = buildDocsSite({ fontCSS, brandMark, icon, lastmod, sitemapUrls, uiByLang, coverTags })
 
 write('robots.txt', `User-agent: *\nAllow: /\nSitemap: ${root}/sitemap.xml\n`)
 write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${sitemapUrls.map(url => `  <url><loc>${url}</loc><lastmod>${lastmod}</lastmod></url>`).join('\n')}\n</urlset>\n`)

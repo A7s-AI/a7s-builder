@@ -7,15 +7,15 @@ import {
   CreditCard,
   Filter,
   Repeat,
-  TrendingDown,
-  TrendingUp,
   Users,
   X,
 } from 'lucide-react'
 import { useState } from 'react'
-import { adminFetch, formatMoney, navigateInternalHref } from '../../admin/ui/api'
+import { AdminApiError, adminFetch, formatMoney, hasAdminCapability, navigateInternalHref } from '../../admin/ui/api'
 import { useAdminSession } from '../../admin/ui/context'
 import { useAdminLocale } from '../../admin/ui/i18n'
+import { useAdminReport } from '../../admin/ui/report'
+import { DeltaBadge } from '../../components/admin/DeltaBadge'
 import { AccessibleTrendChart } from '../../components/patterns/AccessibleTrendChart'
 import { Badge } from '../../components/ui/badge'
 import { Button } from '../../components/ui/button'
@@ -31,11 +31,6 @@ export const Route = createFileRoute('/admin/')({
 interface OverviewResponse {
   days: number
   hasCommerceDb: boolean
-  a7s: {
-    status: string
-    current?: { visitors: number; pageviews: number; aiVisits: number; referred: number }
-    previous?: { visitors: number; pageviews: number; aiVisits: number; referred: number }
-  }
   kpis: {
     totalUsers: number
     newUsers: number
@@ -75,36 +70,6 @@ const FUNNEL_DIMS: Array<{ key: FunnelDimKey; en: string; zh: string }> = [
   { key: 'utm_term', en: 'Term', zh: '关键词 (Term)' },
   { key: 'utm_content', en: 'Content', zh: '内容 (Content)' },
 ]
-
-function DeltaBadge({ current, previous, zh }: { current: number; previous: number; zh: boolean }) {
-  if (previous <= 0 && current <= 0) return null
-  if (previous <= 0) {
-    return (
-      <Badge variant="success" className="gap-0.5 px-1.5 py-0 text-[10px]">
-        <TrendingUp className="size-2.5" aria-hidden="true" />
-        {zh ? '新增' : 'New'}
-      </Badge>
-    )
-  }
-  const pct = Math.round(((current - previous) / previous) * 100)
-  if (pct === 0) {
-    return (
-      <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
-        0%
-      </Badge>
-    )
-  }
-  return (
-    <Badge variant={pct > 0 ? 'success' : 'destructive'} className="gap-0.5 px-1.5 py-0 text-[10px]">
-      {pct > 0 ? (
-        <TrendingUp className="size-2.5" aria-hidden="true" />
-      ) : (
-        <TrendingDown className="size-2.5" aria-hidden="true" />
-      )}
-      {pct > 0 ? `+${pct}%` : `${pct}%`}
-    </Badge>
-  )
-}
 
 function ratioPct(num: number | null | undefined, den: number | null | undefined): number | null {
   if (num === null || num === undefined || !den || den <= 0) return null
@@ -217,6 +182,92 @@ function buildFunnelStepView(
   }
 }
 
+async function fetchOverview(days: number) {
+  try {
+    return await adminFetch<OverviewResponse>('/api/admin/overview', { query: { days, localOnly: true } })
+  } catch (error) {
+    // During a rolling upgrade only an older Worker rejecting this field needs the original request.
+    if (error instanceof AdminApiError && error.status === 400 && error.code === 'unknown_field' &&
+        error.details?.field === 'localOnly') {
+      return adminFetch<OverviewResponse>('/api/admin/overview', { query: { days } })
+    }
+    throw error
+  }
+}
+
+function TrafficCard({ days }: { days: 7 | 14 | 30 }) {
+  const { locale, t } = useAdminLocale()
+  const zh = locale === 'zh'
+  const report = useAdminReport(days)
+  const data = report.isError ? undefined : report.data
+  const title = (
+    <CardHeader className="flex flex-row items-center justify-between pb-2">
+      <CardTitle className="text-xs font-medium text-muted-foreground">{t('overview.a7sTraffic')}</CardTitle>
+      <Bot className="size-4 text-muted-foreground" aria-hidden="true" />
+    </CardHeader>
+  )
+
+  const linkClass = 'group block rounded-[var(--radius-card)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+  const cardClass = 'h-full transition-colors group-hover:bg-accent/25 group-hover:ring-primary-ink/25'
+  if (data?.status === 'setup') {
+    return (
+      <Link to="/admin/settings" search={{ group: 'analytics' }} className={linkClass}>
+        <Card className={cardClass}>
+          {title}
+          <CardContent>
+            <div className="flex items-center gap-2">
+              <span className="font-display text-lg font-semibold text-foreground">{t('overview.setupNeeded')}</span>
+              <Badge variant="info" className="text-[10px]">A7s.ai</Badge>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">{t('overview.connectA7sHint')}</p>
+          </CardContent>
+        </Card>
+      </Link>
+    )
+  }
+  if (data?.status !== 'ok' || !data.current) {
+    return (
+      <Card aria-busy={report.isFetching}>
+        {title}
+        <CardContent>
+          {report.isFetching ? (
+            <Skeleton className="h-8" />
+          ) : (
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <span role="status">{zh ? '暂时无法获取 A7s 统计数据' : 'A7s Analytics is unavailable'}</span>
+              <Button type="button" variant="outline" size="sm" onClick={() => void report.refetch()}>
+                {t('common.retry')}
+              </Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    )
+  }
+
+  const current = data.current
+  return (
+    <Link to="/admin/analytics" className={linkClass}>
+      <Card className={cardClass}>
+        {title}
+        <CardContent>
+          <div className="flex items-baseline gap-2">
+            <span className="font-display text-2xl font-semibold tabular-nums">
+              {current.visitors.toLocaleString()}
+            </span>
+            <DeltaBadge current={current.visitors} previous={data.sections?.previous?.visitors} zh={zh} />
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+            {zh
+              ? `AI 爬虫: ${current.aiVisits} · AI 引荐: ${current.referred}`
+              : `AI crawlers: ${current.aiVisits} · AI referrals: ${current.referred}`}
+          </p>
+        </CardContent>
+      </Card>
+    </Link>
+  )
+}
+
 function AdminOverviewPage() {
   const navigate = useNavigate()
   const { session } = useAdminSession()
@@ -229,8 +280,8 @@ function AdminOverviewPage() {
   const [filterDimPicker, setFilterDimPicker] = useState<FunnelDimKey>('utm_source')
 
   const overviewQuery = useQuery({
-    queryKey: ['admin-overview', days, session.principal.actorId],
-    queryFn: () => adminFetch<OverviewResponse>('/api/admin/overview', { query: { days } }),
+    queryKey: ['admin-overview', session.principal.actorId, session.environment, days],
+    queryFn: () => fetchOverview(days),
   })
 
   const funnelQuery = useQuery({
@@ -357,162 +408,114 @@ function AdminOverviewPage() {
         </div>
       </div>
 
-      {/* 4 Core Business KPI Cards — all real <Link> navigations */}
-      {overviewQuery.isLoading ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {['k1', 'k2', 'k3', 'k4'].map(k => (
-            <Skeleton key={k} className="h-32 rounded-[var(--radius-card)]" />
-          ))}
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <Link
-            to="/admin/orders"
-            className="group block rounded-[var(--radius-card)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Card className="h-full transition-colors group-hover:bg-accent/25 group-hover:ring-primary-ink/25">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-xs font-medium text-muted-foreground">
-                  {t('overview.netRevenue')} ({days}{zh ? '天' : 'd'})
-                </CardTitle>
-                <CreditCard className="size-4 text-muted-foreground" aria-hidden="true" />
-              </CardHeader>
-              <CardContent>
-                <div className="flex flex-wrap items-baseline gap-2">
-                  <span className="font-display text-2xl font-semibold tabular-nums">
-                    {primaryRev ? formatMoney(primaryRev.currentMinor, primaryRev.currency, locale) : formatMoney(0, 'USD', locale)}
-                  </span>
-                  {primaryRev ? (
-                    <DeltaBadge current={primaryRev.currentMinor} previous={primaryRev.previousMinor} zh={zh} />
-                  ) : null}
-                </div>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {primaryRev
-                    ? `${primaryRev.paidOrders} ${zh ? '笔真实收款（不含直授/兑换）' : 'paid charges (excl. admin/redeem)'}`
-                    : zh
-                      ? '暂未产生真实收款'
-                      : 'No paid charges yet'}
-                </p>
-                {extraRevs.length > 0 ? (
-                  <div className="mt-1.5 flex flex-wrap gap-1">
-                    {extraRevs.map(r => (
-                      <Badge key={r.currency} variant="outline" className="text-[10px] tabular-nums">
-                        {formatMoney(r.currentMinor, r.currency, locale)}
-                      </Badge>
-                    ))}
-                  </div>
-                ) : null}
-              </CardContent>
-            </Card>
-          </Link>
-
-          <Link
-            to="/admin/users"
-            className="group block rounded-[var(--radius-card)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Card className="h-full transition-colors group-hover:bg-accent/25 group-hover:ring-primary-ink/25">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-xs font-medium text-muted-foreground">{t('overview.registeredUsers')}</CardTitle>
-                <Users className="size-4 text-muted-foreground" aria-hidden="true" />
-              </CardHeader>
-              <CardContent>
-                <div className="flex items-baseline gap-2">
-                  <span className="font-display text-2xl font-semibold tabular-nums">
-                    {(data?.kpis.totalUsers ?? 0).toLocaleString()}
-                  </span>
-                  <DeltaBadge current={data?.kpis.newUsers ?? 0} previous={data?.kpis.prevNewUsers ?? 0} zh={zh} />
-                </div>
-                <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-                  +{data?.kpis.newUsers ?? 0}{' '}
-                  {zh
-                    ? `近 ${days} 天新增（上期 ${data?.kpis.prevNewUsers ?? 0}）`
-                    : `in last ${days}d (prev ${data?.kpis.prevNewUsers ?? 0})`}
-                </p>
-              </CardContent>
-            </Card>
-          </Link>
-
-          <Link
-            to="/admin/subscriptions"
-            className="group block rounded-[var(--radius-card)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Card className="h-full transition-colors group-hover:bg-accent/25 group-hover:ring-primary-ink/25">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-xs font-medium text-muted-foreground">{t('overview.activeSubs')}</CardTitle>
-                <Repeat className="size-4 text-muted-foreground" aria-hidden="true" />
-              </CardHeader>
-              <CardContent>
-                <div className="font-display text-2xl font-semibold tabular-nums">
-                  {(data?.kpis.activePaidSubscriptions ?? 0).toLocaleString()}
-                </div>
-                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
-                  <Badge variant={(data?.kpis.pendingReviews ?? 0) > 0 ? 'destructive' : 'secondary'} className="text-[10px]">
-                    {data?.kpis.pendingReviews ?? 0} {zh ? '待复核' : 'reviews'}
-                  </Badge>
-                  <Badge variant={(data?.kpis.openTickets ?? 0) > 0 ? 'warning' : 'secondary'} className="text-[10px]">
-                    {data?.kpis.openTickets ?? 0} {zh ? '待办工单' : 'open tickets'}
-                  </Badge>
-                </div>
-              </CardContent>
-            </Card>
-          </Link>
-
-          {data?.a7s.status === 'ok' ? (
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {overviewQuery.isLoading ? (
+          ['k1', 'k2', 'k3'].map(k => <Skeleton key={k} className="h-32 rounded-[var(--radius-card)]" />)
+        ) : overviewQuery.isError ? (
+          <Card className="sm:col-span-2 xl:col-span-3">
+            <CardContent className="flex flex-wrap items-center gap-3">
+              <span role="alert">{zh ? '总览数据加载失败' : 'Failed to load dashboard data'}</span>
+              <Button type="button" variant="outline" size="sm" onClick={() => void overviewQuery.refetch()}>
+                {t('common.retry')}
+              </Button>
+            </CardContent>
+          </Card>
+        ) : (
+          <>
             <Link
-              to="/admin/analytics"
+              to="/admin/orders"
               className="group block rounded-[var(--radius-card)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Card className="h-full transition-colors group-hover:bg-accent/25 group-hover:ring-primary-ink/25">
                 <CardHeader className="flex flex-row items-center justify-between pb-2">
-                  <CardTitle className="text-xs font-medium text-muted-foreground">{t('overview.a7sTraffic')}</CardTitle>
-                  <Bot className="size-4 text-muted-foreground" aria-hidden="true" />
+                  <CardTitle className="text-xs font-medium text-muted-foreground">
+                    {t('overview.netRevenue')} ({days}{zh ? '天' : 'd'})
+                  </CardTitle>
+                  <CreditCard className="size-4 text-muted-foreground" aria-hidden="true" />
                 </CardHeader>
                 <CardContent>
-                  {data.a7s.current ? (
-                    <>
-                      <div className="flex items-baseline gap-2">
-                        <span className="font-display text-2xl font-semibold tabular-nums">
-                          {data.a7s.current.visitors.toLocaleString()}
-                        </span>
-                        {data.a7s.previous ? (
-                          <DeltaBadge current={data.a7s.current.visitors} previous={data.a7s.previous.visitors} zh={zh} />
-                        ) : null}
-                      </div>
-                      <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-                        {zh
-                          ? `AI 爬虫: ${data.a7s.current.aiVisits} · AI 引荐: ${data.a7s.current.referred}`
-                          : `AI crawlers: ${data.a7s.current.aiVisits} · AI referrals: ${data.a7s.current.referred}`}
-                      </p>
-                    </>
+                  <div className="flex flex-wrap items-baseline gap-2">
+                    <span className="font-display text-2xl font-semibold tabular-nums">
+                      {primaryRev ? formatMoney(primaryRev.currentMinor, primaryRev.currency, locale) : formatMoney(0, 'USD', locale)}
+                    </span>
+                    {primaryRev ? (
+                      <DeltaBadge current={primaryRev.currentMinor} previous={primaryRev.previousMinor} zh={zh} />
+                    ) : null}
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {primaryRev
+                      ? `${primaryRev.paidOrders} ${zh ? '笔真实收款（不含直授/兑换）' : 'paid charges (excl. admin/redeem)'}`
+                      : zh
+                        ? '暂未产生真实收款'
+                        : 'No paid charges yet'}
+                  </p>
+                  {extraRevs.length > 0 ? (
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      {extraRevs.map(r => (
+                        <Badge key={r.currency} variant="outline" className="text-[10px] tabular-nums">
+                          {formatMoney(r.currentMinor, r.currency, locale)}
+                        </Badge>
+                      ))}
+                    </div>
                   ) : null}
                 </CardContent>
               </Card>
             </Link>
-          ) : (
+
             <Link
-              to="/admin/settings"
-              search={{ group: 'analytics' }}
+              to="/admin/users"
               className="group block rounded-[var(--radius-card)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Card className="h-full transition-colors group-hover:bg-accent/25 group-hover:ring-primary-ink/25">
                 <CardHeader className="flex flex-row items-center justify-between pb-2">
-                  <CardTitle className="text-xs font-medium text-muted-foreground">{t('overview.a7sTraffic')}</CardTitle>
-                  <Bot className="size-4 text-muted-foreground" aria-hidden="true" />
+                  <CardTitle className="text-xs font-medium text-muted-foreground">{t('overview.registeredUsers')}</CardTitle>
+                  <Users className="size-4 text-muted-foreground" aria-hidden="true" />
                 </CardHeader>
                 <CardContent>
-                  <div className="flex items-center gap-2">
-                    <span className="font-display text-lg font-semibold text-foreground">{t('overview.setupNeeded')}</span>
-                    <Badge variant="info" className="text-[10px]">
-                      A7s.ai
+                  <div className="flex items-baseline gap-2">
+                    <span className="font-display text-2xl font-semibold tabular-nums">
+                      {(data?.kpis.totalUsers ?? 0).toLocaleString()}
+                    </span>
+                    <DeltaBadge current={data?.kpis.newUsers} previous={data?.kpis.prevNewUsers} zh={zh} />
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+                    +{data?.kpis.newUsers ?? 0}{' '}
+                    {zh
+                      ? `近 ${days} 天新增（上期 ${data?.kpis.prevNewUsers ?? 0}）`
+                      : `in last ${days}d (prev ${data?.kpis.prevNewUsers ?? 0})`}
+                  </p>
+                </CardContent>
+              </Card>
+            </Link>
+
+            <Link
+              to="/admin/subscriptions"
+              className="group block rounded-[var(--radius-card)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Card className="h-full transition-colors group-hover:bg-accent/25 group-hover:ring-primary-ink/25">
+                <CardHeader className="flex flex-row items-center justify-between pb-2">
+                  <CardTitle className="text-xs font-medium text-muted-foreground">{t('overview.activeSubs')}</CardTitle>
+                  <Repeat className="size-4 text-muted-foreground" aria-hidden="true" />
+                </CardHeader>
+                <CardContent>
+                  <div className="font-display text-2xl font-semibold tabular-nums">
+                    {(data?.kpis.activePaidSubscriptions ?? 0).toLocaleString()}
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+                    <Badge variant={(data?.kpis.pendingReviews ?? 0) > 0 ? 'destructive' : 'secondary'} className="text-[10px]">
+                      {data?.kpis.pendingReviews ?? 0} {zh ? '待复核' : 'reviews'}
+                    </Badge>
+                    <Badge variant={(data?.kpis.openTickets ?? 0) > 0 ? 'warning' : 'secondary'} className="text-[10px]">
+                      {data?.kpis.openTickets ?? 0} {zh ? '待办工单' : 'open tickets'}
                     </Badge>
                   </div>
-                  <p className="mt-1 text-xs text-muted-foreground">{t('overview.connectA7sHint')}</p>
                 </CardContent>
               </Card>
             </Link>
-          )}
-        </div>
-      )}
+          </>
+        )}
+        {hasAdminCapability(session, 'admin.analytics.read') ? <TrafficCard days={days} /> : null}
+      </div>
 
       {/* Full-Width Responsive Pointer-Events + Keyboard Accessible Daily Trend Chart */}
       <Card className="min-w-0 overflow-hidden">

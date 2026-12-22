@@ -344,6 +344,8 @@ export function AuditTab() {
             onPageChange={setExecPage}
             isLoading={executionsQuery.isLoading}
             isFetching={executionsQuery.isFetching}
+            error={executionsQuery.error}
+            onRetry={() => void executionsQuery.refetch()}
             onRowClick={row => setInspectExec(row)}
           />
         </div>
@@ -364,6 +366,8 @@ export function AuditTab() {
           searchPlaceholder={zh ? '搜索执行者（如 agent:）、动作、目标对象…' : 'Search actor (e.g. agent:), action, target…'}
           isLoading={auditQuery.isLoading}
           isFetching={auditQuery.isFetching}
+          error={auditQuery.error}
+          onRetry={() => void auditQuery.refetch()}
           onRowClick={row => setInspectAudit(row)}
         />
       )}

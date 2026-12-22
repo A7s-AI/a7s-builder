@@ -51,18 +51,20 @@ export function AccessibleTrendChart({
   const [activeIndex, setActiveIndex] = useState<number | null>(null)
   const scrubbingRef = useRef(false)
 
+  const hasData = data.length > 0
   useEffect(() => {
+    if (!hasData) return
     const el = containerRef.current
     if (!el || typeof ResizeObserver === 'undefined') return
     const update = () => {
-      const next = Math.max(240, Math.round(el.getBoundingClientRect().width))
+      const next = Math.max(240, el.getBoundingClientRect().width)
       if (next > 0) setChartWidth(next)
     }
     update()
     const observer = new ResizeObserver(update)
     observer.observe(el)
     return () => observer.disconnect()
-  }, [])
+  }, [hasData])
 
   const height = 196
   const padLeft = 42
@@ -96,11 +98,12 @@ export function AccessibleTrendChart({
   const maxTicks = chartWidth < 420 ? 4 : chartWidth < 680 ? 5 : 7
   const tickIndices = selectTickIndices(points.length, maxTicks)
 
-  function handlePointer(clientX: number) {
-    const el = containerRef.current
-    if (!el || points.length === 0) return
-    const rect = el.getBoundingClientRect()
-    const relX = clientX - rect.left - padLeft
+  function handlePointer(event: ReactPointerEvent<SVGSVGElement>) {
+    const matrix = event.currentTarget.getScreenCTM()
+    if (!matrix || points.length === 0) return
+    const { x } = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse())
+    if (!Number.isFinite(x)) return
+    const relX = x - padLeft
     const ratio = points.length <= 1 ? 0 : Math.min(1, Math.max(0, relX / Math.max(1, plotW)))
     setActiveIndex(Math.round(ratio * (points.length - 1)))
   }
@@ -112,12 +115,12 @@ export function AccessibleTrendChart({
     } catch {
       // Synthetic or unsupported capture contexts.
     }
-    handlePointer(e.clientX)
+    handlePointer(e)
   }
 
   function onPointerMove(e: ReactPointerEvent<SVGSVGElement>) {
     if (e.pointerType === 'mouse' || scrubbingRef.current || e.buttons > 0) {
-      handlePointer(e.clientX)
+      handlePointer(e)
     }
   }
 

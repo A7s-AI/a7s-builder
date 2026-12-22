@@ -9,7 +9,7 @@ This guide covers prerequisites, wish-driven vs. manual CLI scaffolding, two-lay
 ## Prerequisites
 
 - **Node.js 24 LTS+** (compatible with Node 26 LTS; enforced via `engines.node: ">=24.0.0"`)
-- **pnpm 10.34.5** (`corepack enable && corepack prepare pnpm@10.34.5 --activate`)
+- **pnpm 10.34.5** (`corepack enable && corepack prepare pnpm@10.34.5 --activate`). If Corepack is missing, as on Node.js 26, run `npm install -g pnpm@10.34.5` instead.
 - **Official Cloudflare `cf` CLI** (pinned at `cf@1.0.0` in every generated project; invoke via `pnpm exec cf` or built-in npm scripts)
   - **Never** install or run `wrangler` / `npx wrangler`, and **never** create `wrangler.toml` or `wrangler.jsonc`.
 - **Docker**: **Not required** for local preview, general web/SaaS apps, AI text/image/TTS tools, Commerce, Marketing, or external `/mcp` services. Local Docker Buildx (`linux/amd64`) is required only when the FFmpeg launch-film renderer (`media/Dockerfile`) is enabled and you perform a first-time local image build or modify `media/Dockerfile` locally (building in cloud CI or resuming an interrupted upload via `--resume-image-tag` requires no local Docker rebuild).
@@ -92,7 +92,7 @@ Available modules (10): `launch-assistant`, `image`, `video`, `tts`, `agent-api`
 
 ### Layer 2: Enabling Features Inside `commerce`
 
-Installing `commerce` / `credit-packs` lets you start with free login and `/account` (checkout disabled). Enable **Cloudflare Email** (default, native binding or REST API fallback), **Google OAuth**, **PBKDF2 password auth**, **Teams**, **Agent API keys**, **Redeem codes**, **Verified signup bonus**, and **Stripe / Dodo Payments / Waffo Pancake** incrementally via configuration flags — without modifying the `0001..0012` D1 migration chain (`0009..0011` add the Admin Console, Admin Agent/MCP control plane, and redeem/invoice tables; `0012` adds payment disputes, email alias normalization, signup bonus claims, View-As sessions, and hardened Last-Owner triggers; historical `0001..0011` remain immutable). See [Configuration Reference](CONFIGURATION.md).
+Installing `commerce` / `credit-packs` lets you start with free login and `/account` (checkout disabled). Enable **Cloudflare Email** (default, native binding or REST API fallback), **Google OAuth**, **PBKDF2 password auth**, **Teams**, **Agent API keys**, **Redeem codes**, **Verified signup bonus**, and **Stripe / Dodo Payments / Waffo Pancake** incrementally via configuration flags — without modifying the `0001..0012` D1 migration chain (`0009..0011` add the Admin Console, Admin Agent/MCP control plane, and redeem/invoice tables; `0012` adds payment disputes, email alias normalization, signup bonus claims, View-As sessions, and hardened Last-Owner triggers; published migrations `0001..0012` remain immutable). See [Configuration Reference](CONFIGURATION.md).
 
 ---
 

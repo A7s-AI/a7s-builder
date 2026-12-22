@@ -12,6 +12,7 @@ import { settingsCopy } from '../commerce/settings-copy.ts'
 import { TurnstileWidget } from '../components/TurnstileWidget.tsx'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
+import { initialLocale } from '../studio/locale'
 import { officialDemo } from '../studio/site'
 
 export const Route = createFileRoute('/sign-up')({ head: () => ({ meta: [{ name: 'robots', content: 'noindex, nofollow' }] }), component: SignUpPage })
@@ -22,7 +23,7 @@ const VERIFY_COOLDOWN_KEY = 'a7s.verify.cooldownUntil'
 const VERIFY_PENDING_EMAIL_KEY = 'a7s.verify.pendingEmail'
 
 function SignUpPage() {
-  const [language, setLanguage] = useState<Language>('en')
+  const [language, setLanguage] = useState<Language>(initialLocale)
   const [service, setService] = useState<CommerceStatusResponse>()
   const [checking, setChecking] = useState(true)
   const [busy, setBusy] = useState(false)

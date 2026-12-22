@@ -263,6 +263,8 @@ function AdminMediaJobsPage() {
         searchPlaceholder={zh ? '搜索任务 ID 或账户 ID…' : 'Search job ID or account…'}
         isLoading={jobsQuery.isLoading}
         isFetching={jobsQuery.isFetching}
+        error={jobsQuery.error}
+        onRetry={() => void jobsQuery.refetch()}
         onRowClick={row => setInspectJob(row)}
         toolbarExtra={
           <NativeSelect

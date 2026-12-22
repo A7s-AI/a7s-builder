@@ -3,9 +3,9 @@ slug: analytics-ops
 order: 100
 group: ops
 since: v1.0.0
-updated: v1.3.0
+updated: v1.4.2
 install: "pnpm create:starter --target ../my-product --add a7s --plan"
-verify: "pnpm run deploy:check -- --profile default"
+verify: "pnpm run deploy:check --profile default"
 routes: [/analytics-preview, /admin/analytics, /api/version]
 env_vars: [A7S_SITE_KEY, A7S_STATS_API_KEY, A7S_SECRET_KEY]
 commands: [growth, db:pull-local, deploy:check, deploy, budget:check]
@@ -41,7 +41,7 @@ flowchart LR
 | Draft PR | `pnpm growth draft --config /private/cmo.json` | Skips cleanly unless `"draft": "authorized"` |
 | Local DB pull | `pnpm run db:pull-local` | 30 Tier-0 tables empty; no `--no-redact` flag |
 | Bundle budget | `pnpm run budget:check` | Checks Worker & public home JS gzip closures |
-| Deploy | `pnpm run deploy -- --profile default` | Uses `cf@1.0.0` (`cloudflare.config.ts`) only |
+| Deploy | `pnpm run deploy --profile default` | Uses `cf@1.0.0` (`cloudflare.config.ts`) only |
 
 ## Zero-Code Revenue Attribution (`a7s_visitor_id`)
 
@@ -62,7 +62,7 @@ Before `POST /api/commerce/checkout`, the browser reads `window.a7s?.('visitor')
 
 ## Cloudflare Email Dual-Mode & `cf deploy`
 
-Transactional mail defaults to the native `COMMERCE_EMAIL` binding and supports optional `cloudflare_rest` transport (`Email Sending: Edit` least-privilege token). Before going live, authenticate a single-account `cf` profile (`pnpm exec cf auth whoami --profile default --json`), run `pnpm run deploy:check -- --profile default`, and verify `GET /api/version` after an approved deploy.
+Transactional mail defaults to the native `COMMERCE_EMAIL` binding and supports optional `cloudflare_rest` transport (`Email Sending: Edit` least-privilege token). Before going live, authenticate a single-account `cf` profile (`pnpm exec cf auth whoami --profile default --json`), run `pnpm run deploy:check --profile default`, and verify `GET /api/version` after an approved deploy.
 
 > [!TIP]
 > Up to 5 sites and 100,000 human pageviews/month are free forever on **A7s Analytics**, and AI crawler/bot hits never count against your quota.

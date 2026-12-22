@@ -248,12 +248,19 @@ function buildLlmsFull(modules) {
   return parts.join('\n') + '\n'
 }
 
-export function buildDocsSite({ fontCSS, brandMark, icon, lastmod, sitemapUrls, uiByLang }) {
+export function buildDocsSite({ fontCSS, brandMark, icon, lastmod, sitemapUrls, uiByLang, coverTags }) {
   const repoRoot = resolve('..')
   const allLangs = Object.keys(locales)
   const assetMap = publishDocsAssets(repoRoot)
   const modules = loadDocModules(repoRoot, allLangs, uiByLang, assetMap)
-  const modulesBySlug = new Map(modules.map((m) => [m.slug, m]))
+  // Keep the website pager and card numbers in sidebar order, independent of source file numbers.
+  const grouped = new Map(GROUP_ORDER.map((g) => [g, []]))
+  for (const mod of modules) {
+    if (!grouped.has(mod.group)) grouped.set(mod.group, [])
+    grouped.get(mod.group).push(mod)
+  }
+  const navigation = [...grouped.values()].flat()
+  const orderIndexBySlug = new Map(navigation.map((m, i) => [m.slug, i]))
 
   const docsCssBytes = Buffer.from(`${fontCSS}\n${readFileSync('docs.css', 'utf8')}`, 'utf8')
   const docsCssUrl = `/assets/docs.${sha16(docsCssBytes)}.css`
@@ -292,11 +299,6 @@ export function buildDocsSite({ fontCSS, brandMark, icon, lastmod, sitemapUrls, 
   function renderSidebarGroups(lang, activeSlug) {
     const ui = uiByLang[lang]
     const home = localeHomePath(lang)
-    const grouped = new Map(GROUP_ORDER.map((g) => [g, []]))
-    for (const mod of modules) {
-      if (!grouped.has(mod.group)) grouped.set(mod.group, [])
-      grouped.get(mod.group).push(mod)
-    }
     const sections = []
     for (const groupKey of grouped.keys()) {
       const list = grouped.get(groupKey)
@@ -379,6 +381,7 @@ export function buildDocsSite({ fontCSS, brandMark, icon, lastmod, sitemapUrls, 
   <meta property="og:title" content="${esc(title)}">
   <meta property="og:description" content="${esc(description)}">
   <meta property="og:locale" content="${ogLocale}">
+  ${coverTags[lang]}
   <script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': jsonLdGraph }).replaceAll('<', '\\u003c')}</script>
   <script defer src="${docsJsUrl}"></script>
 </head>
@@ -450,7 +453,6 @@ export function buildDocsSite({ fontCSS, brandMark, icon, lastmod, sitemapUrls, 
   }
 
   const emittedDocPaths = []
-  const orderIndexBySlug = new Map(modules.map((m, i) => [m.slug, i]))
 
   // Emit 8 docs hub pages + 8 llms-<lang>.txt
   for (const lang of allLangs) {
@@ -458,11 +460,6 @@ export function buildDocsSite({ fontCSS, brandMark, icon, lastmod, sitemapUrls, 
     const [, htmlLang] = locales[lang]
     const home = localeHomePath(lang)
     const countText = ui.hubCountLabel.replace('{n}', String(modules.length))
-    const grouped = new Map(GROUP_ORDER.map((g) => [g, []]))
-    for (const mod of modules) {
-      if (!grouped.has(mod.group)) grouped.set(mod.group, [])
-      grouped.get(mod.group).push(mod)
-    }
     const sectionsHtml = [...grouped.entries()]
       .filter(([, list]) => list.length > 0)
       .map(([groupKey, list]) => {
@@ -551,8 +548,9 @@ export function buildDocsSite({ fontCSS, brandMark, icon, lastmod, sitemapUrls, 
         figureHtml += `<figure class="a7s-doc-figure${heroDark ? ' has-dark' : ''}"><img class="a7s-fig-light" src="${esc(heroLight.src)}" alt="${esc(heroAlt)}"${dims} loading="lazy" decoding="async">${darkImg}</figure>`
       }
 
-      const prevMod = fm.prev && modulesBySlug.has(fm.prev) ? modulesBySlug.get(fm.prev) : null
-      const nextMod = fm.next && modulesBySlug.has(fm.next) ? modulesBySlug.get(fm.next) : null
+      const index = orderIndexBySlug.get(mod.slug)
+      const prevMod = navigation[index - 1]
+      const nextMod = navigation[index + 1]
       const pagerHtml =
         prevMod || nextMod
           ? `<nav class="a7s-doc-pager" aria-label="${esc(ui.pagination.label)}">${

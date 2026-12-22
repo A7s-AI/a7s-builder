@@ -61,6 +61,59 @@ test('creates from an empty directory, keeps edits, and adds only requested asse
   ])
 })
 
+test('new sites advertise only available share images and use a neutral description without Launch', async t => {
+  const dir = await fixture(t)
+  for (const modules of ['', 'commerce', 'sandbox', 'marketing', 'tts,marketing', 'video,marketing', 'image', 'launch-assistant']) {
+    const target = join(dir, modules || 'core')
+    create(target, '--modules', modules)
+    const { seo } = JSON.parse(await readFile(join(target, 'site.config.json'), 'utf8'))
+    const hasImage = modules === 'image' || modules === 'launch-assistant'
+    assert.equal(seo.ogImage, hasImage ? '/sample/poster.jpg' : '', modules)
+    if (hasImage) assert.ok(existsSync(join(target, 'public', seo.ogImage)))
+    if (modules !== 'launch-assistant') assert.doesNotMatch(seo.description, /launch kit|poster|film/i)
+  }
+})
+
+test('marketing includes responsive artwork without installing unrelated modes or samples', async t => {
+  const dir = await fixture(t)
+  for (const modules of ['marketing', 'tts,marketing', 'video,marketing', 'image,video,marketing', 'launch-assistant,marketing']) {
+    const target = join(dir, modules)
+    create(target, '--modules', modules)
+    const files = await readdir(join(target, 'public/sample'))
+    assert.doesNotMatch(await readFile(join(target, 'src/blocks/hero.tsx'), 'utf8'), /4K|PNG|SRT/)
+    assert.ok(files.includes('poster.jpg'), modules)
+    assert.ok(files.includes('MEDIA-LICENSE.txt'), modules)
+    for (const width of [640, 960, 1280]) {
+      const bytes = await readFile(join(target, 'public/sample', `poster-${width}.webp`))
+      assert.equal(bytes.toString('ascii', 8, 12), 'WEBP')
+      if (width <= 960) assert.ok(bytes.length < 24700)
+    }
+    assert.equal(files.includes('launch-film.mp4'), /video|launch-assistant/.test(modules))
+    assert.equal(files.includes('launch-kit.zip'), modules.includes('launch-assistant'))
+    assert.deepEqual((await readdir(join(target, 'src/features/installed'))).sort(), modules.split(',').map(name => name + '.ts').sort())
+    const { seo } = JSON.parse(await readFile(join(target, 'site.config.json'), 'utf8'))
+    assert.equal(seo.ogImage, /image|launch-assistant/.test(modules) ? '/sample/poster.jpg' : '')
+  }
+})
+
+test('adding marketing preserves existing site bytes even for null, invalid or stock-looking settings', async t => {
+  const dir = await fixture(t)
+  const stock = await readFile(join(root, 'template/site.config.json'), 'utf8')
+  for (const [index, content] of [stock, 'null\n', '{', '{"seo":null}', ' { "seo": { "ogImage": "/my.jpg" } }\r\n'].entries()) {
+    const target = join(dir, 'site-' + index)
+    create(target)
+    const site = join(target, 'site.config.json')
+    await writeFile(site, content)
+    create(target, '--add', 'marketing', '--plan')
+    assert.equal(await readFile(site, 'utf8'), content)
+    assert.ok(!existsSync(join(target, 'public/sample/poster.jpg')))
+    create(target, '--add', 'marketing')
+    assert.equal(await readFile(site, 'utf8'), content)
+    assert.ok(existsSync(join(target, 'public/sample/poster.jpg')))
+    assert.equal(JSON.parse(create(target, '--add', 'marketing', '--plan')).wouldWrite, 0)
+  }
+})
+
 test('--add marketing typechecks with the two-argument public helpers retained from v1.1.0', async t => {
   const cwd = await fixture(t)
   create(cwd, '--name', 'legacy-locale-site')
@@ -507,6 +560,20 @@ test('built marketing SSR follows linked posts, ignores unpublished files and ch
       const response = await fetch(server.url + path, { signal: AbortSignal.timeout(15_000) })
       assert.equal(response.status, 200, path)
       return response.text()
+    }
+    const home = await html('/')
+    assert.match(home, /Your starter is running/)
+    assert.doesNotMatch(home, /Add a module|href="\/(?:account|admin|media)\?/)
+    const landing = await html('/landing')
+    assert.doesNotMatch(home + landing, /property="og:image"|name="twitter:image"/)
+    assert.doesNotMatch(landing, /role="tab|launch-film\.mp4/)
+    const poster = landing.match(/<img [^>]*poster-\d+\.webp[^>]*>/)?.[0] ?? ''
+    assert.match(poster, /fetchPriority="high"/i)
+    assert.match(poster, /width="1280" height="720"/)
+    for (const width of [640, 960, 1280]) {
+      const path = '/sample/poster-' + width + '.webp'
+      assert.ok(poster.includes(path + ' ' + width + 'w'))
+      assert.equal((await fetch(server.url + path)).status, 200)
     }
     const index = await html('/blog')
     assert.match(index, /PostTitleMarker/)

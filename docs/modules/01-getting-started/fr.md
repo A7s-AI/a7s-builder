@@ -3,7 +3,7 @@ slug: getting-started
 order: 10
 group: start
 since: v1.0.0
-updated: v1.3.0
+updated: v1.4.2
 install: "pnpm create:starter --target ../my-product --preset launch-assistant"
 verify: "pnpm run test:core"
 routes: [/, /studio, /api/version]
@@ -18,10 +18,10 @@ next: themes-design-md
 title: "Démarrage rapide : de l’idée à l’aperçu local"
 nav_label: "Démarrage"
 summary: "Lancez un aperçu local à 0 $ sans Docker ni clé API, ajoutez des modules avec --add et vérifiez le déploiement hors ligne avec cf CLI."
-hero_alt: "Parcours A7s Builder : idée vers --plan, aperçu local 0 $, --add et contrôle cf CLI."
+hero_alt: "Aperçu local de /studio avec le champ de description du produit et des exemples."
 ---
 
-Chaque projet **A7s Builder** commence par un aperçu local gratuit sans Docker, avant de provisionner des ressources cloud ou des moyens de paiement. Ce guide décrit le parcours exact de la version `v1.3.0`.
+Chaque projet **A7s Builder** commence par un aperçu local gratuit sans Docker, avant de provisionner des ressources cloud ou des moyens de paiement.
 
 ## Vue d’ensemble
 
@@ -48,6 +48,8 @@ flowchart LR
 
 Vérifiez que **Node.js 24 LTS+** (compatible Node 26 LTS) et **pnpm 10.34.5** sont actifs.
 
+Si Corepack est absent, comme avec Node.js 26, utilisez `npm install -g pnpm@10.34.5` à la place de la commande Corepack ci-dessous.
+
 ```sh
 node -v
 corepack enable && corepack prepare pnpm@10.34.5 --activate
@@ -73,14 +75,14 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Exemple de réponse `--plan` :
+Le nombre de fichiers varie selon la version. Exemple de réponse `--plan` :
 
 ```json
 {
-  "project": "my-product-589a70ba8fe5",
-  "source": "8334cf702cbb3889fcc3d4a370f220acfdf00741",
+  "project": "my-product-aaed0f92e8c9",
+  "source": "5a730e5a1f97175a0a49532f26df26dd74dfa660",
   "modules": ["launch-assistant", "image", "video", "tts", "agent-api", "media", "a7s"],
-  "wouldWrite": 142,
+  "wouldWrite": 355,
   "kept": 0
 }
 ```

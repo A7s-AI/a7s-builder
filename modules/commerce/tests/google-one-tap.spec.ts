@@ -69,6 +69,7 @@ async function openLogin(page: Page, mode: 'enabled' | 'disabled' | 'blocked' | 
             settings: { profile: { name: '', lowBalance: false, revision: 0 }, method: 'email', emailVerified: true, sessions: [] },
           })
         : reply({ error: 'sign_in_required' }, 401)
+      case 'dashboard': return reply({ units: 0, features: [], subscriptions: [], frozenDisputeCredits: 0, openDisputes: [] })
       case 'entitlements': return reply({ units: 0, features: [], subscriptions: [] })
       case 'billing': return reply({ products: [], orders: [] })
       case 'tickets': return reply({ items: [] })

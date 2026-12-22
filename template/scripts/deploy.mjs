@@ -10,7 +10,11 @@ import { checkRuntime } from './runtime.ts'
 import { assertBundleBudgets, SERVER_GZIP_BUDGET_BYTES } from './bundle-budget.mjs'
 
 const flag = { type: 'boolean' }
-const { values } = parseArgs({ options: {
+// pnpm forwards the optional separator after the script's own --dry-run flag.
+const args = process.argv.slice(2)
+const separator = args[0] === '--dry-run' ? 1 : 0
+if (args[separator] === '--') args.splice(separator, 1)
+const { values } = parseArgs({ args, options: {
   profile: { type: 'string', default: 'default' }, url: { type: 'string' }, 'secrets-file': { type: 'string' },
   'dry-run': flag, 'local-db': flag, 'remote-check': flag, 'create-missing': flag, 'init-empty': flag,
   'apply-migrations': flag, 'reuse-media': flag, 'repair-triggers': flag, 'discover-url': flag,

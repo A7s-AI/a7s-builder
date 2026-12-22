@@ -320,7 +320,13 @@ export function createWorker(fetchFn = fetch) {
         output.set('Vary', 'Accept')
       } else if (target.varyLang) {
         if (target.lang) output.set('Content-Language', locales[lang][1])
-        output.set('Cache-Control', 'private, no-store')
+        // Browsers merge 304 headers into the cached 200. ASSETS validates the
+        // selected English file only when we forward a conditional request.
+        const revalidated = response.status === 304 && !willInjectA7s &&
+          Boolean(request.headers.get('If-None-Match') || request.headers.get('If-Modified-Since'))
+        const home = url.pathname === '/' && target.lang === 'en' && target.file === '/index.html' &&
+          (response.status === 200 || revalidated)
+        output.set('Cache-Control', home ? 'private, no-cache' : 'private, no-store')
         output.set('Vary', 'Accept-Language, Cookie')
       } else {
         if (target.lang) output.set('Content-Language', locales[lang][1])

@@ -108,7 +108,10 @@ const opsHealthSchema = strictObject({
   to: optional(str({ pattern: /^\d{4}-\d{2}-\d{2}$/, min: 10, max: 10 })),
 })
 const idSchema = strictObject({ id: str({ min: 1, max: 128 }) })
-const overviewSchema = strictObject({ days: optional(int({ min: 7, max: 30 })) })
+const overviewSchema = strictObject({
+  days: optional(int({ min: 7, max: 30 })),
+  localOnly: optional(bool()),
+})
 const funnelSchema = strictObject({
   days: optional(int({ min: 7, max: 30 })),
   utm_source: optional(str({ max: 120 })),
@@ -315,13 +318,16 @@ export const commerceAdminOperations: readonly ErasedAdminOperationSpec[] = [
     risk: 'low',
     capability: 'admin.analytics.read',
     summary: 'Get admin overview dashboard',
-    description: 'Read 4 core business KPIs (excluding admin/redeem providers), daily trend series, A7s summary, and next-step alerts.',
+    description: 'Read local business KPIs, daily trends and alerts. Set localOnly to skip the legacy A7s summary and fetch analytics.report.get separately.',
     http: { method: 'GET', path: '/api/admin/overview' },
     inputSchema: overviewSchema.jsonSchema,
     parseInput: overviewSchema.parse,
     async execute(input, ctx) {
       const days = input.days === 14 ? 14 : input.days === 30 ? 30 : 7
-      return getAdminOverview(ctx.db, ctx.env as BillingEnv & Record<string, unknown>, ctx.environment, days, ctx.fetch ?? fetch, ctx.nowEpoch)
+      return getAdminOverview(
+        ctx.db, ctx.env as BillingEnv & Record<string, unknown>, ctx.environment, days,
+        ctx.fetch ?? fetch, ctx.nowEpoch, input.localOnly,
+      )
     },
   }),
 

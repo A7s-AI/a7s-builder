@@ -411,6 +411,11 @@ export function checkI18nContracts(repoRoot = resolve(import.meta.dirname, '..')
     }
     // Also verify reference `en` has no accidental blanks outside optional accent.
     assertNonEmptyExceptAccent(catalogs.en, 'en', errors)
+    const steps = extractExportedLiteral(join(repoRoot, 'template/src/studio/nextStepsCopy.ts'), 'nextStepsCopy')
+    assertNonEmptyExceptAccent(steps.en, 'nextSteps.en', errors, false)
+    for (const code of EIGHT_LOCALES) {
+      if (code !== 'en') compareTrees(steps.en, steps[code], 'nextSteps', code, errors, false)
+    }
     groups.push(`studio (${EIGHT_LOCALES.length} locales)`)
   }
 

@@ -3,7 +3,7 @@ slug: getting-started
 order: 10
 group: start
 since: v1.0.0
-updated: v1.3.0
+updated: v1.4.2
 install: "pnpm create:starter --target ../my-product --preset launch-assistant"
 verify: "pnpm run test:core"
 routes: [/, /studio, /api/version]
@@ -18,10 +18,10 @@ next: themes-design-md
 title: "Quick Start: From Wish to Local Preview"
 nav_label: "Quick Start"
 summary: "Go from a single product wish to a Docker-free $0 local preview, add modules safely with --add, and preflight Cloudflare deployment with cf CLI."
-hero_alt: "A7s Builder workflow from product wish to --plan, $0 local preview, incremental --add, and cf deploy."
+hero_alt: "Local preview of Launch Studio at /studio with the product description form and sample briefs."
 ---
 
-Start every **A7s Builder** project with a free, Docker-free local preview before touching cloud resources, API keys, or merchant accounts. This guide walks through the exact workflow in `v1.3.0` for both solo founders and coding agents.
+Start every **A7s Builder** project with a free, Docker-free local preview before touching cloud resources, API keys, or merchant accounts.
 
 ## Workflow Overview
 
@@ -48,6 +48,8 @@ flowchart LR
 
 Make sure your machine has **Node.js 24 LTS+** (Node 26 LTS is compatible) and **pnpm 10.34.5**.
 
+If Corepack is unavailable, as on Node.js 26, use `npm install -g pnpm@10.34.5` instead of the Corepack command below.
+
 ```sh
 node -v
 corepack enable && corepack prepare pnpm@10.34.5 --activate
@@ -73,14 +75,14 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-A dry-run `--plan` response looks like this:
+File counts vary by release. A dry-run `--plan` response looks like this:
 
 ```json
 {
-  "project": "my-product-589a70ba8fe5",
-  "source": "8334cf702cbb3889fcc3d4a370f220acfdf00741",
+  "project": "my-product-aaed0f92e8c9",
+  "source": "5a730e5a1f97175a0a49532f26df26dd74dfa660",
   "modules": ["launch-assistant", "image", "video", "tts", "agent-api", "media", "a7s"],
-  "wouldWrite": 142,
+  "wouldWrite": 355,
   "kept": 0
 }
 ```

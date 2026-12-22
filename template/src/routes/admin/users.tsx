@@ -188,6 +188,8 @@ function AdminUsersPage() {
         searchPlaceholder={locale === 'zh' ? '搜索用户 ID、昵称或精确邮箱…' : 'Search ID, name, or email…'}
         isLoading={usersQuery.isLoading}
         isFetching={usersQuery.isFetching}
+        error={usersQuery.error}
+        onRetry={() => void usersQuery.refetch()}
         onRowClick={row => void navigate({ to: '/admin/users/$id', params: { id: row.userId } })}
         toolbarExtra={
           <div className="flex flex-wrap items-center gap-2">

@@ -31,6 +31,8 @@ Thank you for helping make **A7s Builder** better! · 感谢你为 **A7s Builder
 
 ### Local Quality Gates (Run Before Opening a PR)
 
+`pnpm release:check` also generates separate Commerce and Marketing projects in temporary directories, runs `pnpm install --frozen-lockfile` and `pnpm test` in each, and checks the browser results before a release can proceed. Install Chromium once with `pnpm exec playwright install chromium` in a generated project after installing its dependencies. The separate `pnpm run test:e2e:commerce:mock` suite uses its own local server and needs no merchant credentials.
+
 ```sh
 set -e
 
@@ -82,6 +84,8 @@ pnpm create:starter --target /tmp/a7s-pr-check --preset launch-assistant --add m
 - 维护者发版时运行 `pnpm release:prepare` 更新 [CHANGELOG.md](CHANGELOG.md) 与全仓版本号，推送 `vX.Y.Z` tag 后将自动发布 GitHub Release 并通过官方 `cf` CLI 部署 `builder.a7s.ai`。
 
 ### 提交 PR 前必跑质检
+
+`pnpm release:check` 会在临时目录分别生成 Commerce 和 Marketing 项目，逐个执行 `pnpm install --frozen-lockfile` 和 `pnpm test`，并核对浏览器测试结果。首次使用前，在已安装依赖的生成项目中执行 `pnpm exec playwright install chromium`。商务专用模拟测试通过 `pnpm run test:e2e:commerce:mock` 独立运行，使用本地服务，无需商户密钥。
 
 请在提交前完整运行上方英文段列出的 `pnpm release:check`、`pnpm test`、`website/` 测试与生成项目全量 `lint` / `typecheck` / `build` / `test:*` / `deploy:check`。
 完整媒体验收还须在仓库根目录运行 `node --test scripts/media-launch.integration.mjs`，两项渲染测试需要 Python 3、ffprobe 和支持 libass、libx264、libmp3lame 及 AAC 的 FFmpeg。

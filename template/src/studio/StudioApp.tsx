@@ -8,6 +8,7 @@ import { ownerCopy } from '../media/owner-copy'
 import { labels as liveCopy } from './liveWords'
 import { publicLocale, switchPublicLocale } from '../locale-paths'
 import { initialLocale, supportedLanguage } from './locale'
+import { NextSteps } from './NextSteps'
 import { Preview } from './Preview'
 import { officialDemo, officialLaunchLink } from './site'
 import { Brand, Dialog, Icon, ImportBrief, Language } from './ui'
@@ -367,6 +368,23 @@ export function StudioApp() {
     {(studio || growthRequested && !allowTools) && <Dialog locale={locale} title={entryLabel} close={leave}>{loginPanel}</Dialog>}
   </>
 
+  const analyticsPreview = installed('a7s') && config?.signedIn && <a className="side-link" href={`/analytics-preview?lang=${locale}`}>
+    <Icon name="chart" />{growth[locale]}
+  </a>
+  if (!available.length) return <div className="studio compact">
+    <div className="desk">
+      <header className="topbar">
+        <Brand locale={locale} official={officialDemo} />
+        <div id="account-tools" />
+        {language}{signOut}
+      </header>
+      <main className="main-content">
+        <NextSteps key={locale} locale={locale} interactive={interactive} marketing={STUDIO_NAV_LABELS[locale]} ownerEntry={ownerEntry}
+          analyticsPreview={analyticsPreview} localSetup={config?.ownerSetup === true && !officialDemo} />
+      </main>
+    </div>
+  </div>
+
   function reset() {
     changeKind(kind)
     setIntro('')
@@ -382,9 +400,7 @@ export function StudioApp() {
     {allowTools && !live && <button type="button" className="side-link new-task" onClick={reset} disabled={locked}>
       <Icon name="edit" />{ui.newTask}
     </button>}
-    {installed('a7s') && config?.signedIn && <a className="side-link" href={`/analytics-preview?lang=${locale}`}>
-      <Icon name="chart" />{growth[locale]}
-    </a>}
+    {analyticsPreview}
     {ownerEntry}
     {ownerMedia && <a className="side-link" href={`/media?lang=${locale}`}><Icon name="edit" />{ownerCopy(locale).title}</a>}
     {allowTools && !live && <>
@@ -422,8 +438,7 @@ export function StudioApp() {
         {language}{signOut}
       </header>
       <main className={`main-content${current && !live ? ' has-result' : ''}`}>
-        {!available.length ? <section className="hero"><h1>{text.blankTitle}</h1><p>{text.blankHint}</p></section>
-          : !allowTools && !live ? <>
+        {!allowTools && !live ? <>
             <section className="hero"><h1>{text[tabKey[kind]]}</h1></section>
             {hasLive && <button type="button" className="text-button media-toggle" onClick={() => setShowSample(false)}>{ui.backToLive}</button>}
             {loginPanel}

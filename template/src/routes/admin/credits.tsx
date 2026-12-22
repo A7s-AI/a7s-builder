@@ -179,6 +179,8 @@ function AdminCreditsPage() {
         searchPlaceholder={zh ? '按精确账户 ID 筛选…' : 'Filter by exact account ID…'}
         isLoading={ledgerQuery.isLoading}
         isFetching={ledgerQuery.isFetching}
+        error={ledgerQuery.error}
+        onRetry={() => void ledgerQuery.refetch()}
         toolbarExtra={
           <NativeSelect
             aria-label={zh ? '筛选流水动作' : 'Filter ledger action'}

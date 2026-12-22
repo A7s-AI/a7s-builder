@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import {
   Bot,
@@ -9,14 +8,14 @@ import {
   MonitorSmartphone,
   Settings,
   Sparkles,
-  TrendingDown,
-  TrendingUp,
 } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { labels as a7sLabels } from '../../admin/copy'
-import { adminFetch, navigateInternalHref } from '../../admin/ui/api'
+import { navigateInternalHref } from '../../admin/ui/api'
 import { useAdminLocale } from '../../admin/ui/i18n'
+import { type A7sReportResponse, type BreakdownItem, useAdminReport } from '../../admin/ui/report'
+import { DeltaBadge } from '../../components/admin/DeltaBadge'
 import { AccessibleTrendChart } from '../../components/patterns/AccessibleTrendChart'
 import { EmptyState } from '../../components/patterns/EmptyState'
 import { Badge } from '../../components/ui/badge'
@@ -28,59 +27,11 @@ export const Route = createFileRoute('/admin/analytics')({
   component: AdminAnalyticsPage,
 })
 
-interface BreakdownItem {
-  key: string
-  visitors: number
-  pageviews: number
-}
-
 interface ChannelActionGap {
   key: string
   pageviews: number
   deliveries: number
   densityPer100: number
-}
-
-interface A7sReportResponse {
-  status: string
-  period?: { from: string; to: string }
-  previousPeriod?: { from: string; to: string }
-  timezone?: string
-  current?: { visitors: number; pageviews: number; aiVisits: number; referred: number; usd: number | null }
-  previous?: { visitors: number; pageviews: number; aiVisits: number; referred: number; usd: number | null }
-  sections?: {
-    visitors?: Array<{ date: string; value: { human: number; ai: number } | null }>
-    channel?: { items: BreakdownItem[] }
-    page?: { items: BreakdownItem[] }
-    country?: { items: BreakdownItem[] }
-    device?: { items: BreakdownItem[] }
-    actions?: {
-      samples?: { human: number; ai: number }
-      downloads?: { human: number; ai: number }
-      completed?: { human: number; ai: number }
-      byChannel?: Array<{ key: string; pageviews: number; downloads: number }>
-    }
-    bots?: number
-  }
-}
-
-function DeltaPill({ current, previous, zh = false }: { current: number; previous?: number; zh?: boolean }) {
-  if (previous === undefined || (previous === 0 && current === 0)) return null
-  if (previous === 0) {
-    return (
-      <Badge variant="success" className="gap-0.5 px-1.5 py-0 text-[10px]">
-        <TrendingUp className="size-2.5" aria-hidden="true" />
-        {zh ? '新增' : 'New'}
-      </Badge>
-    )
-  }
-  const pct = Math.round(((current - previous) / previous) * 100)
-  return (
-    <Badge variant={pct >= 0 ? 'success' : 'destructive'} className="gap-0.5 px-1.5 py-0 text-[10px]">
-      {pct >= 0 ? <TrendingUp className="size-2.5" aria-hidden="true" /> : <TrendingDown className="size-2.5" aria-hidden="true" />}
-      {pct >= 0 ? `+${pct}%` : `${pct}%`}
-    </Badge>
-  )
 }
 
 function buildActionableInsight(
@@ -191,10 +142,7 @@ function AdminAnalyticsPage() {
   const [days, setDays] = useState<7 | 14 | 30>(7)
   const [copiedTask, setCopiedTask] = useState(false)
 
-  const reportQuery = useQuery({
-    queryKey: ['admin-a7s-report', days],
-    queryFn: () => adminFetch<A7sReportResponse>('/api/admin/analytics/report', { query: { days } }),
-  })
+  const reportQuery = useAdminReport(days)
 
   const data = reportQuery.data
   const insight = data?.status === 'ok' ? buildActionableInsight(data, locale, days) : null
@@ -284,7 +232,7 @@ function AdminAnalyticsPage() {
                   <span className="font-display text-2xl font-semibold tabular-nums">
                     {data.current.visitors.toLocaleString()}
                   </span>
-                  <DeltaPill current={data.current.visitors} previous={data.previous?.visitors} zh={locale === 'zh'} />
+                  <DeltaBadge current={data.current.visitors} previous={data.sections?.previous?.visitors} zh={locale === 'zh'} />
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground tabular-nums">
                   {data.current.pageviews.toLocaleString()} {locale === 'zh' ? '次浏览' : 'pageviews'}
@@ -303,7 +251,7 @@ function AdminAnalyticsPage() {
                   <span className="font-display text-2xl font-semibold tabular-nums">
                     {data.current.aiVisits.toLocaleString()}
                   </span>
-                  <DeltaPill current={data.current.aiVisits} previous={data.previous?.aiVisits} zh={locale === 'zh'} />
+                  <DeltaBadge current={data.current.aiVisits} previous={data.sections?.previous?.aiVisits} zh={locale === 'zh'} />
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {locale === 'zh' ? 'LLM 抓取与 AI 搜索索引' : 'LLM fetches & search indexers'}
@@ -322,7 +270,7 @@ function AdminAnalyticsPage() {
                   <span className="font-display text-2xl font-semibold tabular-nums">
                     {data.current.referred.toLocaleString()}
                   </span>
-                  <DeltaPill current={data.current.referred} previous={data.previous?.referred} zh={locale === 'zh'} />
+                  <DeltaBadge current={data.current.referred} previous={data.sections?.previous?.referred} zh={locale === 'zh'} />
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {locale === 'zh' ? '来自 AI 助手的真实访客' : 'Visitors arriving from AI assistants'}

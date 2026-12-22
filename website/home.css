@@ -722,7 +722,7 @@ body:has(.a7s-cases dialog[open], .a7s-cases #a7s-theater.a7s-max) { overflow: h
 }
 :where(.a7s-cases) .a7s-stage > * { min-width: 0; }
 :where(.a7s-cases) .a7s-intro { padding-top: 10px; }
-:where(.a7s-cases) .a7s-case-kicker { color: var(--a7s-accent); gap: 9px; font-size: 14px; font-weight: 550; }
+:where(.a7s-cases) .a7s-case-kicker { margin-bottom: 10px; color: var(--a7s-accent); gap: 9px; font-size: 14px; font-weight: 550; }
 :where(.a7s-cases) #a7s-case-num { font: italic 20px Georgia, serif; }
 :where(.a7s-cases) #a7s-case-num::after {
   content: '';
@@ -823,7 +823,7 @@ body:has(.a7s-cases dialog[open], .a7s-cases #a7s-theater.a7s-max) { overflow: h
 :where(.a7s-cases) #a7s-theater.a7s-max { position: fixed; inset: 0; }
 :where(.a7s-cases) #a7s-theater:fullscreen #a7s-screen,
 :where(.a7s-cases) #a7s-theater.a7s-max #a7s-screen { height: 100%; width: 100%; }
-:where(.a7s-cases) video, :where(.a7s-cases) #a7s-cover {
+:where(.a7s-cases) video, :where(.a7s-cases) #a7s-screen picture img, :where(.a7s-cases) #a7s-cover {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -1105,9 +1105,8 @@ body:has(.a7s-cases dialog[open], .a7s-cases #a7s-theater.a7s-max) { overflow: h
 @media (max-width: 900px) {
   :where(.a7s-cases) .a7s-stage { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto auto; gap: 20px 28px; }
   :where(.a7s-cases) .a7s-intro { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 7px 12px; padding: 0; }
-  :where(.a7s-cases) .a7s-case-kicker { grid-column: 1 / -1; }
   :where(.a7s-cases) #a7s-case-product { font-size: 26px; margin: 0; }
-  :where(.a7s-cases) #a7s-case-pitch { grid-area: 3 / 1 / 4 / 3; }
+  :where(.a7s-cases) #a7s-case-pitch { grid-area: 2 / 1 / 3 / 3; }
   :where(.a7s-cases) .a7s-pricing { padding: 0; border: 0; margin: 0; justify-content: flex-end; }
   :where(.a7s-cases) .a7s-output { grid-area: 2 / 1 / 3 / 3; }
   :where(.a7s-cases) .a7s-request { grid-area: 3 / 1 / 4 / 2; }

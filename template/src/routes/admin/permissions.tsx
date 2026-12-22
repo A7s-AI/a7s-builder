@@ -292,7 +292,7 @@ function AdminPermissionsPage() {
                 </span>
               </div>
 
-              <div className="max-h-[68vh] overflow-auto rounded-[var(--radius-card)] ring-1 ring-foreground/10">
+              <div className="relative max-h-[68vh] overflow-auto rounded-[var(--radius-card)] ring-1 ring-foreground/10">
                 <table className="w-max border-separate border-spacing-0 text-left text-xs">
                   <thead>
                     <tr>

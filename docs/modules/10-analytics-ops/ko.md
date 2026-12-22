@@ -3,9 +3,9 @@ slug: analytics-ops
 order: 100
 group: ops
 since: v1.0.0
-updated: v1.3.0
+updated: v1.4.2
 install: "pnpm create:starter --target ../my-product --add a7s --plan"
-verify: "pnpm run deploy:check -- --profile default"
+verify: "pnpm run deploy:check --profile default"
 routes: [/analytics-preview, /admin/analytics, /api/version]
 env_vars: [A7S_SITE_KEY, A7S_STATS_API_KEY, A7S_SECRET_KEY]
 commands: [growth, db:pull-local, deploy:check, deploy, budget:check]
@@ -41,7 +41,7 @@ flowchart LR
 | 드래프트 PR | `pnpm growth draft --config /private/cmo.json` | `"draft": "authorized"` 없으면 안전 스킵 |
 | 비식별 동기화 | `pnpm run db:pull-local` | 30개 Tier-0 공백·`--no-redact` 거부 |
 | 번들 예산 | `pnpm run budget:check` | Worker 및 홈 JS gzip 한도 검증 |
-| 운영 배포 | `pnpm run deploy -- --profile default` | `cf@1.0.0`(`cloudflare.config.ts`) 전용 |
+| 운영 배포 | `pnpm run deploy --profile default` | `cf@1.0.0`(`cloudflare.config.ts`) 전용 |
 
 ## 무코드 매출 귀속(`a7s_visitor_id`)
 
@@ -57,7 +57,7 @@ flowchart LR
 
 ## Cloudflare Email 이중 모드 & `cf deploy`
 
-기본 `COMMERCE_EMAIL` 바인딩과 최소 권한 `cloudflare_rest`(`Email Sending: Edit`)를 모두 지원합니다. 배포 전 `pnpm exec cf auth whoami --profile default --json`으로 단일 계정을 확인하고, `pnpm run deploy:check -- --profile default` 후 승인된 배포를 진행해 `GET /api/version`을 점검하세요.
+기본 `COMMERCE_EMAIL` 바인딩과 최소 권한 `cloudflare_rest`(`Email Sending: Edit`)를 모두 지원합니다. 배포 전 `pnpm exec cf auth whoami --profile default --json`으로 단일 계정을 확인하고, `pnpm run deploy:check --profile default` 후 승인된 배포를 진행해 `GET /api/version`을 점검하세요.
 
 > [!TIP]
 > **A7s Analytics**는 최대 5개 사이트, 월 10만 PV까지 무료이며 AI 크롤러 트래픽은 한도에서 제외됩니다.

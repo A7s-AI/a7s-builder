@@ -88,7 +88,7 @@ async function runVerification(argv = process.argv.slice(2)) {
         assert.ok(!headers.has('set-cookie'), 'unexpected cookie')
         if (lang === 'en') {
           assert.equal(headers.get('vary'), 'Accept-Language, Cookie')
-          assert.equal(headers.get('cache-control'), 'private, no-store')
+          assert.equal(headers.get('cache-control'), 'private, no-cache')
         }
         const html = bytes.toString()
         assert.ok(html.includes('rel="canonical" href="' + root + path + '"'), 'wrong canonical')
@@ -106,7 +106,7 @@ async function runVerification(argv = process.argv.slice(2)) {
           assert.match(resHeaders.get('content-type') || '', /text\/html/)
           assert.equal(resHeaders.get('content-language'), locales.en[1])
           assert.equal(resHeaders.get('vary'), 'Accept-Language, Cookie')
-          assert.equal(resHeaders.get('cache-control'), 'private, no-store')
+          assert.equal(resHeaders.get('cache-control'), 'private, no-cache')
           assert.ok(compareHtml(bytes, '/index.html'), 'content differs from this build')
         }
         report.pages++

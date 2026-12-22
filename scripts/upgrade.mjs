@@ -105,28 +105,69 @@ const KNOWN_RELEASE_COMMITS = {
   '1.2.0': 'fc3a397',
 }
 
-function resolveHistoricalCommit(repoRoot, starterMeta, fromVersion) {
-  const candidates = []
-  if (typeof starterMeta?.source === 'string' && /^[0-9a-f]{7,40}$/i.test(starterMeta.source.trim())) {
-    candidates.push(starterMeta.source.trim())
+const PUBLIC_BUILDER = 'https://github.com/A7s-AI/a7s-builder.git'
+
+function historyGit(repoRoot, args, timeout = 10_000) {
+  return execFileSync('git', ['-C', repoRoot, '--no-replace-objects', ...args], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'],
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1' },
+    timeout,
+  }).trim()
+}
+
+function localRelease(repoRoot, ref, version) {
+  try {
+    const sha = historyGit(repoRoot, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])
+    const marker = JSON.parse(historyGit(repoRoot, ['show', `${sha}:template/starter.json`]))
+    return marker.version === version && SUPPORTED_GENERATORS.has(marker.generator) ? sha : null
+  } catch {
+    return null
   }
-  if (fromVersion && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(fromVersion)) {
-    candidates.push(`v${fromVersion}`)
-    if (Object.hasOwn(KNOWN_RELEASE_COMMITS, fromVersion)) {
-      candidates.push(KNOWN_RELEASE_COMMITS[fromVersion])
-    }
+}
+
+async function resolveHistoricalCommit(repoRoot, starterMeta, fromVersion, notes) {
+  const source = typeof starterMeta.source === 'string' ? starterMeta.source.trim() : ''
+  const tag = `refs/tags/v${fromVersion}`
+  const candidates = []
+  if (/^[0-9a-f]{7,40}$/i.test(source)) candidates.push(source)
+  if (/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(fromVersion)) {
+    candidates.push(tag)
+    if (Object.hasOwn(KNOWN_RELEASE_COMMITS, fromVersion)) candidates.push(KNOWN_RELEASE_COMMITS[fromVersion])
   }
   for (const ref of candidates) {
-    try {
-      const sha = execFileSync('git', ['-C', repoRoot, 'rev-parse', '--verify', '--quiet', `${ref}^{commit}`], {
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'ignore'],
-      }).trim()
-      if (sha) return sha
-    } catch {
-      // Try next historical ref candidate.
-    }
+    const sha = localRelease(repoRoot, ref, fromVersion)
+    if (sha) return sha
   }
+
+  // Never send a project-supplied SHA to a remote. Resolve just the published
+  // release tag (including annotated tags) on the official HTTPS endpoint.
+  let reason = 'local release history is missing'
+  try {
+    const releases = await readFile(join(repoRoot, 'CHANGELOG.md'), 'utf8')
+    if (starterMeta.version === fromVersion && /^\d+\.\d+\.\d+$/.test(fromVersion) &&
+        releases.split(/\r?\n/).includes(`## v${fromVersion}`) &&
+        historyGit(repoRoot, ['rev-parse', '--is-shallow-repository']) === 'true' &&
+        historyGit(repoRoot, ['remote', 'get-url', 'origin']) === PUBLIC_BUILDER &&
+        historyGit(repoRoot, ['ls-remote', '--get-url', PUBLIC_BUILDER]) === PUBLIC_BUILDER) {
+      reason = 'the official release could not be fetched or verified'
+      const opts = ['-c', 'http.followRedirects=false']
+      const peeled = tag + '^{}'
+      const listing = historyGit(repoRoot, [...opts, 'ls-remote', '--tags', PUBLIC_BUILDER, tag, peeled], 15_000)
+      const refs = new Map(listing.split('\n').map(line => line.split('\t').reverse()))
+      const sha = refs.get(peeled) ?? refs.get(tag)
+      if (/^[0-9a-f]{40}$/.test(sha)) {
+        if (localRelease(repoRoot, sha, fromVersion) === sha) return sha
+        historyGit(repoRoot, [...opts, 'fetch', '--depth=1', '--no-tags', '--no-recurse-submodules',
+          '--no-write-fetch-head', '--no-auto-maintenance', PUBLIC_BUILDER, sha], 90_000)
+        if (localRelease(repoRoot, sha, fromVersion) === sha) return sha
+      }
+    }
+  } catch {
+    // No repository, unavailable network or missing objects: keep the conservative plan.
+  }
+  notes.unshift(`Could not compare v${fromVersion} because ${reason}. Unchanged files may appear in needsAgentMerge. ` +
+    `Run git clone ${PUBLIC_BUILDER} a7s-builder-history and rerun upgrade:starter --plan from that checkout.`)
   return null
 }
 
@@ -135,9 +176,10 @@ function buildHistoricalRepoPathMap(repoRoot, baseCommit, installedModules) {
   if (!baseCommit) return pathMap
   let entries = []
   try {
-    const out = execFileSync('git', ['-C', repoRoot, 'ls-tree', '-r', '--name-only', baseCommit], {
+    const out = execFileSync('git', ['-C', repoRoot, '--no-replace-objects', 'ls-tree', '-r', '--name-only', baseCommit], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
+      env: { ...process.env, GIT_NO_LAZY_FETCH: '1' },
       maxBuffer: 16 * 1024 * 1024,
     })
     entries = out.split('\n').filter(Boolean)
@@ -161,8 +203,9 @@ function buildHistoricalRepoPathMap(repoRoot, baseCommit, installedModules) {
 
 function readHistoricalGitFile(repoRoot, baseCommit, repoPath) {
   try {
-    return execFileSync('git', ['-C', repoRoot, 'show', `${baseCommit}:${repoPath}`], {
+    return execFileSync('git', ['-C', repoRoot, '--no-replace-objects', 'show', `${baseCommit}:${repoPath}`], {
       stdio: ['ignore', 'pipe', 'ignore'],
+      env: { ...process.env, GIT_NO_LAZY_FETCH: '1' },
       maxBuffer: 16 * 1024 * 1024,
     })
   } catch {
@@ -211,10 +254,18 @@ export function selectUpgradingEntries(upgradingMarkdown, fromVersion, toVersion
     if (compareSemver(sec.lowerVersion, to) > 0) continue
     const endLine = i + 1 < sections.length ? sections[i + 1].lineIndex : lines.length
     const body = lines.slice(sec.lineIndex + 1, endLine).join('\n').trim()
+    const action = '- **Action required**:'
+    const linesInSection = body.split('\n')
+    const index = linesInSection.findIndex(line => line.startsWith(action))
+    let summary = linesInSection[index]?.trim() ?? ''
+    if (summary === action) {
+      const first = linesInSection.slice(index + 1).find(line => line.trim())
+      summary = first ? action + ' ' + first.trim().replace(/^[-*]\s+/, '') : ''
+    }
     matched.push({
       heading: sec.heading,
       version: sec.upperVersion.version,
-      summary: body.split('\n').find(line => line.startsWith('- **Action required**:')) ?? '',
+      summary,
       body,
     })
   }
@@ -431,7 +482,7 @@ export async function planStarterUpgrade({ target: targetArg, repoRoot = DEFAULT
   const userOwned = []
   const needsAgentMerge = []
   const notes = [...basePlan.notes]
-  const baseCommit = resolveHistoricalCommit(repoRoot, starterMeta, fromVersion)
+  const baseCommit = await resolveHistoricalCommit(repoRoot, starterMeta, fromVersion, notes)
   const historicalRepoPaths = buildHistoricalRepoPathMap(repoRoot, baseCommit, installedModules)
 
   for (const [relative, expectedBytes] of outputs.entries()) {
@@ -471,7 +522,7 @@ export async function planStarterUpgrade({ target: targetArg, repoRoot = DEFAULT
 
   // Brand-new files (including new numbered SQL migrations) are pure additions:
   // they never overwrite existing files, so classify them in `newFiles` and
-  // `autoUpgrade` while keeping historical migrations 0001..0011 untouched.
+  // `autoUpgrade` while keeping historical migrations 0001..0012 untouched.
   for (const file of [...newFilesSet]) {
     if (file.startsWith('commerce/migrations/') && file.endsWith('.sql')) {
       autoUpgradeSet.add(file)
@@ -485,7 +536,7 @@ export async function planStarterUpgrade({ target: targetArg, repoRoot = DEFAULT
     notes.push(
       `New SQL migrations (${migrationsToApply.join(', ')}) are classified in newFiles and autoUpgrade as pure additions. ` +
         'Apply them in ascending filename order together with the matching src/commerce/* runtime in the same release window, ' +
-        'and never edit or rewrite historical migrations 0001..0011.',
+        'and never edit or rewrite historical migrations 0001..0012.',
     )
   }
 

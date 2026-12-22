@@ -17,6 +17,7 @@ import { buildDirectGrantSubscriptionRef, grantPlanToAccount } from '../../src/c
 import { executeProactiveRefund, REFUND_CLAIM_TIMEOUT_SECONDS } from '../../src/commerce/refund-claim.ts'
 import { createSupportTicket, replyAdminSupportTicket } from '../../src/commerce/support.ts'
 import { availableCredits, reserveTask } from '../../src/commerce/tasks.ts'
+import { host, registration, statsDouble } from '../../tests/admin-stats.ts'
 import { fixture, seedIdentity, setting } from './fixture.ts'
 
 const superOwner: AdminPrincipal = {
@@ -28,6 +29,38 @@ const superOwner: AdminPrincipal = {
   authMethod: 'account_session',
   isEnvOwner: true,
 }
+
+test('local dashboard reads never fetch analytics and the legacy overview still returns the report', async t => {
+  const { sqlite, db, env } = fixture()
+  t.after(() => sqlite.close())
+  await seedIdentity(sqlite, 'overview')
+  const registry = createAdminOperationRegistry(commerceAdminOperations)
+  const operation = registry.get('analytics.overview.get')!
+  assert.equal(operation.capability, 'admin.analytics.read')
+  assert.equal(registry.get('analytics.report.get')?.capability, operation.capability)
+  const calls: string[] = []
+  const configured = { ...env, A7S_DOMAIN: host, A7S_SITE_ID: registration.id, A7S_STATS_API_KEY: crypto.randomUUID() }
+  const adminDb = db as unknown as AdminDatabase
+  const fetchImpl = statsDouble('', url => calls.push(url.pathname))
+  const now = Math.floor(Date.now() / 1000)
+  const { output } = await operation.parseAndRun({ days: 7, localOnly: true }, {
+    requestId: 'overview-local', principal: superOwner, channel: 'web', env: configured,
+    db: adminDb, environment: 'test', origin: 'https://starter.example.test', nowEpoch: now,
+    fetch: fetchImpl, markAuditWritten() {},
+  })
+  const local = output as Awaited<ReturnType<typeof getAdminOverview>>
+  assert.equal(calls.length, 0)
+  assert.equal(local.kpis.totalUsers, 1)
+  assert.equal(local.nextSteps.some(step => step.id === 'setup_a7s'), false)
+  const legacy = await getAdminOverview(adminDb, configured, 'test', 7, fetchImpl, now)
+  assert.deepEqual(local.kpis, legacy.kpis)
+  assert.deepEqual(local.series, legacy.series)
+  assert.equal(legacy.a7s.status, 'ok')
+  assert.ok('previous' in legacy.a7s && legacy.a7s.previous.from)
+  assert.ok('sections' in legacy.a7s)
+  assert.equal((legacy.a7s.sections.previous as { visitors: number }).visitors, 847)
+  assert.ok(calls.includes('/api/sites'))
+})
 
 test('direct plan grant writes deterministic non-null subscription_ref passing 0008 triggers, extends same SKU, and blocks conflicts', async () => {
   const { sqlite, db, env } = fixture()

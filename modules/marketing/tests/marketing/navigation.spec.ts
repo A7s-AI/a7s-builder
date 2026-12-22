@@ -1,6 +1,47 @@
-import { expect } from '@playwright/test'
+import { existsSync } from 'node:fs'
+import { expect, type Page } from '@playwright/test'
 import { marketingCopy } from '../../src/marketing/i18n'
 import { test } from '../fixtures'
+
+// The header also renders a closed mobile drawer. Target the exposed navigation in its current locale.
+const navigation = (page: Page, locale: 'zh' | 'de') => page.getByRole('banner').getByRole('navigation', {
+  name: locale === 'zh' ? '网站导航' : 'Website-Navigation', exact: true,
+})
+
+test('the stage only offers installed previews and loads one protected responsive image', async ({ page, baseURL }) => {
+  const has = (mode: string) => existsSync('src/features/installed/' + mode + '.ts')
+  const launch = has('launch-assistant')
+  const tabs = [has('image') || launch, has('video') || launch, launch].filter(Boolean).length
+  const poster = '/sample/poster-960.webp'
+  expect((await page.request.get(poster)).status()).toBe(401)
+  const session = await page.request.post('/api/session', {
+    headers: { Origin: baseURL! }, data: { code: process.env.STUDIO_TEST_CODE },
+  })
+  expect(session.ok()).toBe(true)
+  const downloads: string[] = []
+  page.on('request', req => {
+    if (req.url().includes('/sample/poster')) downloads.push(new URL(req.url()).pathname)
+  })
+  await page.route('https://a7s.ai/js/a7s.js', route => route.fulfill({ contentType: 'application/javascript', body: '' }))
+  await page.setViewportSize({ width: 748, height: 980 })
+  await Promise.all([page.waitForResponse('**/api/config'), page.goto('/landing')])
+  const stage = page.getByRole('tab')
+  await expect(stage).toHaveCount(tabs > 1 ? tabs : 0)
+  const img = page.locator('main img[srcset]')
+  await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0)
+  expect(downloads).toEqual([poster])
+  const response = await page.request.get(poster)
+  expect(response.headers()['cache-control']).toMatch(/private, no-store/)
+  if (tabs > 1) {
+    await stage.first().press('ArrowRight')
+    await expect(stage.nth(1)).toBeFocused()
+    await expect(page.locator('main video')).toHaveCount(1)
+    await stage.nth(1).press('End')
+    await expect(stage.last()).toHaveAttribute('aria-selected', 'true')
+    await stage.last().press('Home')
+    await expect(stage.first()).toBeFocused()
+  }
+})
 
 test('marketing links keep the document, locale and blog history while Studio opens a fresh page', async ({ page }) => {
   const documents: string[] = []
@@ -11,7 +52,7 @@ test('marketing links keep the document, locale and blog history while Studio op
   const [, response] = await Promise.all([page.waitForResponse('**/api/config'), page.goto('/landing?lang=zh')])
   expect(await response?.text()).toContain('href="/blog?lang=zh"')
 
-  const nav = page.getByRole('navigation', { name: /^(Site navigation|网站导航)$/ })
+  const nav = navigation(page, 'zh')
   await nav.locator('a[href="/blog?lang=zh"]').press('Enter')
   await expect(page).toHaveURL(/\/blog\?lang=zh$/)
   await expect(nav.locator('[aria-current="page"]')).toHaveAttribute('href', '/blog?lang=zh')
@@ -34,7 +75,7 @@ test('marketing links keep the document, locale and blog history while Studio op
   }
 
   await page.getByRole('banner').getByRole('combobox', { name: /^(Language|语言|Sprache|Langue)$/ }).selectOption('de')
-  await nav.locator('a[href="/landing?lang=de"]').click()
+  await navigation(page, 'de').locator('a[href="/landing?lang=de"]').click()
   await page.locator('main a[href="/waitlist?source=landing&lang=de"]').click()
   await expect(page).toHaveURL(/\/waitlist\?source=landing&lang=de$/)
   await expect(page.locator('html')).toHaveAttribute('lang', 'de')
@@ -49,7 +90,9 @@ test('marketing links keep the document, locale and blog history while Studio op
   await expect(page).toHaveURL(/\/landing\?lang=de$/)
   expect(documents).toEqual(['/landing'])
 
-  await page.locator('header a[href="/studio?lang=de"]').click()
+  const studio = page.getByRole('banner').getByRole('link', { name: marketingCopy('de').nav.studio, exact: true })
+  await expect(studio).toHaveAttribute('href', '/studio?lang=de')
+  await studio.click()
   await expect(page).toHaveURL(/\/studio\?lang=de$/)
   expect(documents).toEqual(['/landing', '/studio'])
 })
@@ -59,16 +102,15 @@ test('waitlist search history restores the displayed and submitted locale', asyn
   await page.route('**/api/marketing/waitlist', route => route.fulfill({ json: { ok: true, status: 'already_subscribed' } }))
   const original = '/waitlist?source=landing&lang=zh'
   await Promise.all([page.waitForResponse('**/api/config'), page.goto(original)])
-  const nav = page.getByRole('navigation', { name: /^(Site navigation|网站导航)$/ })
   const language = page.getByRole('banner').getByRole('combobox', { name: /^(Language|语言|Sprache|Langue)$/ })
   async function expectLocale(locale: 'zh' | 'de') {
     await expect(page.locator('html')).toHaveAttribute('lang', locale)
     await expect(language).toHaveValue(locale)
     await expect(page.locator('h1')).toHaveText(marketingCopy(locale).waitlist.title)
-    await expect(nav.locator('a[href^="/blog"]')).toHaveAttribute('href', '/blog?lang=' + locale)
+    await expect(navigation(page, locale).locator('a[href^="/blog"]')).toHaveAttribute('href', '/blog?lang=' + locale)
   }
 
-  await nav.locator('a[href="/waitlist?lang=zh"]').click()
+  await navigation(page, 'zh').locator('a[href="/waitlist?lang=zh"]').click()
   await expect(page).toHaveURL('/waitlist?lang=zh')
   await language.selectOption('de')
   await expect(page).toHaveURL('/waitlist?lang=de')
@@ -106,7 +148,7 @@ test.describe('waitlist history with a Chinese browser', () => {
       await Promise.all([page.waitForResponse('**/api/config'), page.goto(original)])
       const language = page.getByRole('banner').getByRole('combobox', { name: /^(Language|语言|Sprache|Langue)$/ })
       await expect(language).toHaveValue('zh')
-      await page.locator('header nav a[href="/landing?lang=zh"]').click()
+      await navigation(page, 'zh').locator('a[href="/landing?lang=zh"]').click()
       await expect(page).toHaveURL('/landing?lang=zh')
       await expect(page.locator('main a[href="/waitlist?source=landing&lang=zh"]')).toBeVisible()
       await language.selectOption('fr')

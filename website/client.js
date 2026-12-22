@@ -582,7 +582,17 @@ function initFilmCase(F, MEDIA, movie, notify, trackDemo) {
     syncTime()
   }
 
+  const smallScreen = matchMedia('(max-width: 810px)')
+  function syncPoster() {
+    movie.poster = ratio === 'tall' ? MEDIA.tallPoster : smallScreen.matches ? MEDIA.widePosterSmall : MEDIA.widePoster
+  }
+  smallScreen.addEventListener('change', syncPoster)
+  syncPoster()
+
   function videoUrl(r) {
+    if (smallScreen.matches || navigator.connection?.saveData) {
+      return r === 'tall' ? MEDIA.tallVideoSmall : MEDIA.wideVideoSmall
+    }
     return r === 'tall' ? MEDIA.tallVideo : MEDIA.wideVideo
   }
 
@@ -646,8 +656,8 @@ function initFilmCase(F, MEDIA, movie, notify, trackDemo) {
     const tall = ratio === 'tall'
     theater.classList.toggle('a7s-vertical', tall)
     formats.forEach((btn) => btn.setAttribute('aria-pressed', String(btn.dataset.ratio === ratio)))
-    movie.poster = tall ? MEDIA.tallPoster : MEDIA.widePoster
-    saveMovie.href = videoUrl(ratio)
+    syncPoster()
+    saveMovie.href = tall ? MEDIA.tallVideo : MEDIA.wideVideo
     saveMovie.download = tall ? 'next-stop-vertical.mp4' : 'next-stop.mp4'
     qualityEl.textContent = tall ? F.qualityTall : F.qualityWide
     if (wasLoaded) {

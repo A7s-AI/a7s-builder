@@ -10,6 +10,7 @@ import { destination } from '../commerce/return.ts'
 import { TurnstileWidget } from '../components/TurnstileWidget.tsx'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
+import { initialLocale } from '../studio/locale'
 import { officialDemo } from '../studio/site'
 
 export const Route = createFileRoute('/forgot-password')({ head: () => ({ meta: [{ name: 'robots', content: 'noindex, nofollow' }] }), component: ForgotPasswordPage })
@@ -17,7 +18,7 @@ export const Route = createFileRoute('/forgot-password')({ head: () => ({ meta: 
 type Language = ReturnType<typeof locale>
 
 function ForgotPasswordPage() {
-  const [language, setLanguage] = useState<Language>('en')
+  const [language, setLanguage] = useState<Language>(initialLocale)
   const [service, setService] = useState<CommerceStatusResponse>()
   const [checking, setChecking] = useState(true)
   const [busy, setBusy] = useState(false)

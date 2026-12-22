@@ -31,7 +31,7 @@ export interface DataTableProps<T> {
   readonly toolbarExtra?: ReactNode
   readonly isLoading?: boolean
   readonly isFetching?: boolean
-  readonly error?: Error | null
+  readonly error: Error | null
   readonly onRetry?: () => void
   readonly emptyTitle?: string
   readonly emptyDescription?: string
@@ -61,7 +61,7 @@ export function DataTable<T>({
   toolbarExtra,
   isLoading = false,
   isFetching = false,
-  error = null,
+  error,
   onRetry,
   emptyTitle: emptyTitleProp,
   emptyDescription: emptyDescriptionProp,

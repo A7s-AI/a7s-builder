@@ -9,9 +9,9 @@ This guide is the authoritative, reverse-chronological upgrade ledger for projec
    ```sh
    pnpm upgrade:starter --target /path/to/your-project --plan
    ```
-   Inspect `autoUpgrade` (unmodified stock base files), `userOwned` (never overwritten), `needsAgentMerge` (customized shared base files), `conflicts`, and `upgradingVersions`.
+   Inspect `autoUpgrade` (unmodified stock base files), `userOwned` (never overwritten), `needsAgentMerge` (customized shared base files), `conflicts`, and `upgradingEntries`.
 3. **Apply version entries oldest-to-newest**: Follow every `## vX.Y.Z` entry below strictly greater than `starter.json.version` up to your target version. Keep every listed **Files that move together** group synchronized in the same commit. Always copy binary assets such as `.woff2` font files and images byte-for-byte with `cp` or `copyFileSync` (plus their license directories such as `src/assets/fonts/LICENSES/`), never with text editing or text merge tools.
-4. **Never break D1 ledger invariants**: Never edit published historical Commerce migrations (`commerce/migrations/0001..0011`); `0012_disputes_signup_bonus_and_view_as.sql` is additive for `v1.3.0`. Always upgrade Commerce runtime code and numbered migrations as a complete matched release set.
+4. **Never break D1 ledger invariants**: Never edit published historical Commerce migrations (`commerce/migrations/0001..0012`). Always upgrade Commerce runtime code and numbered migrations as a complete matched release set.
 5. **Run full verification gates**:
    ```sh
    pnpm install --frozen-lockfile && pnpm run lint && pnpm run typecheck && pnpm run build && pnpm run test:core
@@ -20,6 +20,45 @@ This guide is the authoritative, reverse-chronological upgrade ledger for projec
 6. **Deliver an exact-value Human Handoff Checklist**: At the end of the upgrade, list every manual action required by the site owner using exact command names, migration filenames, and environment variable keys (never fabricate cloud IDs or secrets).
 
 ---
+
+## v1.4.2
+
+Released 2026-12-22
+
+- **Action required**:
+  - Update the admin routes, shared components and report queries together. For Commerce, merge the matching overview service and operations.
+  - Run `pnpm upgrade:starter --target <project> --plan` and review changes before merging them. Keep your custom homepage, site settings and artwork.
+  - Merge the Playwright configuration and the tests for the modules you use. Preserve any custom deployment checks when updating `scripts/deploy.mjs`.
+  - For projects with Commerce and Marketing, merge `commerce/local.mjs` and rerun local setup to initialize the waitlist.
+- **Files that move together**:
+  - `src/routes/admin/`
+  - `src/admin/report.ts`
+  - `src/admin/ui/`
+  - `src/components/admin/DeltaBadge.tsx`
+  - `src/components/patterns/AccessibleTrendChart.tsx`
+  - `src/components/patterns/DataTable.tsx`
+  - `src/commerce/admin-operations.ts`
+  - `src/commerce/admin-service.ts`
+  - `src/studio/StudioApp.tsx`
+  - `src/studio/NextSteps.tsx`
+  - `src/studio/nextStepsCopy.ts`
+  - `src/i18n/`
+- **Manual handoff**:
+  - For Marketing, run `pnpm create:starter --target <project> --add marketing --plan` to review missing samples. Merge `src/blocks/hero.tsx` and `src/server.ts` together and supply the JPEG and matching 640, 960 and 1280 pixel WebP posters in `public/sample/`. Check your own share image URL.
+  - Run `pnpm test` in the upgraded project. For Commerce, run `pnpm run test:e2e:commerce:mock` separately.
+  - This patch adds no production migrations or secrets. Keep all previously applied SQL files unchanged.
+
+## v1.4.1
+
+Released 2026-12-19
+
+- **Action required**: None for generated projects. This patch fixes verification of the documentation site's nested assets.
+
+## v1.4.0
+
+Released 2026-12-19
+
+- **Action required**: None for generated projects. The multilingual guides and their Markdown versions are published on the A7s Builder website.
 
 ## v1.3.0
 
@@ -130,6 +169,12 @@ Released 2026-12-18
   - Legacy hash URLs such as /account#login=..., /account#reset=..., and /account#invite=... redirect automatically to their standalone routes.
   - Run pnpm run budget:check after pnpm run build to verify prebuilt server gzip and client homepage static closure budgets; deploy.mjs runs this check automatically and accepts --prebuilt to reuse an existing build.
   - Configure optional live support widgets with SUPPORT_CHAT_PROVIDER set to none, crisp, or tawk together with CRISP_WEBSITE_ID or TAWK_PROPERTY_ID, and add OPS_NOTIFY_DISCORD_WEBHOOK_URL for Discord embed alerts.
+
+## v1.1.4
+
+Released 2026-12-18
+
+- **Action required**: None for generated projects. This patch fixes the spacing around the guide URL in Chinese and French homepage prompts.
 
 ## v1.1.3
 

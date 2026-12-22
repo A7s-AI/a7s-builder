@@ -141,13 +141,17 @@ export async function getAdminOverview(
   days: 7 | 14 | 30,
   fetchImpl: typeof fetch,
   nowEpoch = Math.floor(Date.now() / 1000),
+  localOnly = false,
 ) {
   const sinceSec = nowEpoch - days * 86400
   const prevSinceSec = sinceSec - days * 86400
 
-  const a7sReport = await readReport(env, days, fetchImpl, new Date(nowEpoch * 1000)).catch(() => ({
-    status: 'unavailable' as const,
-  }))
+  // Keep the embedded report bounded for older clients. The dashboard fetches it separately.
+  const a7sReport = localOnly
+    ? { status: env.A7S_DOMAIN && env.A7S_SITE_ID && env.A7S_STATS_API_KEY ? 'deferred' as const : 'setup' as const }
+    : await readReport(env, days, fetchImpl, new Date(nowEpoch * 1000), 2_000).catch(() => ({
+        status: 'unavailable' as const,
+      }))
 
   if (!db || !environment) {
     return {

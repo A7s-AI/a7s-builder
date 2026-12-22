@@ -9,7 +9,7 @@
 ## 环境前置要求
 
 - **Node.js 24 LTS+**（兼容 Node 26 LTS，`engines.node: ">=24.0.0"`）
-- **pnpm 10.34.5**（可通过 `corepack enable && corepack prepare pnpm@10.34.5 --activate` 激活）
+- **pnpm 10.34.5**（可通过 `corepack enable && corepack prepare pnpm@10.34.5 --activate` 激活）。如果没有 Corepack（例如使用 Node.js 26），请改用 `npm install -g pnpm@10.34.5`。
 - **Cloudflare 官方 `cf` CLI**（每个生成项目均内置锁定 `cf@1.0.0`，通过 `pnpm exec cf` 或内置脚本调用）
   - **严禁**安装或调用 `wrangler` / `npx wrangler`，**严禁**创建 `wrangler.toml` 或 `wrangler.jsonc`。
 - **Docker**：本地预览、通用 Web/SaaS 应用、AI 文案/生图/语音工具、Commerce 账务、Marketing 营销页、对外 `/mcp` 服务**均完全不需要本机 Docker**。仅当启用 FFmpeg 短片成片渲染器（`media/Dockerfile`）且在本机进行首次镜像构建或修改 `media/Dockerfile` 时才需要本机 Docker Buildx（`linux/amd64`）；云端 CI 构建与同次构建中断后使用 `--resume-image-tag` 续跑无需本机重编。
@@ -92,7 +92,7 @@ pnpm install --frozen-lockfile
 
 ### 第 2 层：`commerce` 内部按开关渐进启用
 
-安装 `commerce` / `credit-packs` 后，你可以先只开放免费登录和 `/account` 用户中心（关闭结账）；后续随时通过环境变量开关渐进开启 **Cloudflare Email（默认，支持原生绑定与 REST API 回退）**、**Google OAuth**、**PBKDF2 邮箱密码登录**、**团队空间**、**Agent API 密钥**、**兑换码**、**验邮新人积分礼遇** 以及 **Stripe / Dodo Payments / Waffo Pancake** 收款，无需拆改 `0001..0012` D1 迁移链（`0009..0011` 新增管理后台、Admin Agent/MCP 控制面与兑换码/发票收据表；`0012` 新增支付争议、邮箱别名归一化、迎新积分防刷台账、只读排障 View-As 会话与 Last-Owner 加固触发器；已发布的 `0001..0011` 保持不可变）。详见[环境变量与配置手册](CONFIGURATION.zh-CN.md)。
+安装 `commerce` / `credit-packs` 后，你可以先只开放免费登录和 `/account` 用户中心（关闭结账）；后续随时通过环境变量开关渐进开启 **Cloudflare Email（默认，支持原生绑定与 REST API 回退）**、**Google OAuth**、**PBKDF2 邮箱密码登录**、**团队空间**、**Agent API 密钥**、**兑换码**、**验邮新人积分礼遇** 以及 **Stripe / Dodo Payments / Waffo Pancake** 收款，无需拆改 `0001..0012` D1 迁移链（`0009..0011` 新增管理后台、Admin Agent/MCP 控制面与兑换码/发票收据表；`0012` 新增支付争议、邮箱别名归一化、迎新积分防刷台账、只读排障 View-As 会话与 Last-Owner 加固触发器；已发布的 `0001..0012` 保持不可变）。详见[环境变量与配置手册](CONFIGURATION.zh-CN.md)。
 
 ---
 

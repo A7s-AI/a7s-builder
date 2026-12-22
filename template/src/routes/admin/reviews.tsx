@@ -936,6 +936,8 @@ function AdminReviewsPage() {
           onPageChange={setDisputePage}
           isLoading={disputesQuery.isLoading}
           isFetching={disputesQuery.isFetching}
+          error={disputesQuery.error}
+          onRetry={() => void disputesQuery.refetch()}
           emptyTitle={zh ? '暂无拒付争议记录' : 'No chargeback disputes'}
           emptyDescription={zh ? '当前筛选条件下没有银行拒付或早期预警。' : 'No payment disputes or early fraud warnings match this filter.'}
           toolbarExtra={
@@ -984,6 +986,8 @@ function AdminReviewsPage() {
           onPageChange={setLegacyPage}
           isLoading={reviewsQuery.isLoading}
           isFetching={reviewsQuery.isFetching}
+          error={reviewsQuery.error}
+          onRetry={() => void reviewsQuery.refetch()}
           emptyTitle={zh ? '暂无待复核异常' : 'No reviews in queue'}
           emptyDescription={zh ? '所有账务异常与退款争议均已清空。' : 'All billing exceptions and refund reviews are clear.'}
           toolbarExtra={
@@ -1013,6 +1017,11 @@ function AdminReviewsPage() {
           onPageChange={() => {}}
           isLoading={disputesQuery.isLoading || reviewsQuery.isLoading}
           isFetching={disputesQuery.isFetching || reviewsQuery.isFetching}
+          error={disputesQuery.error ?? reviewsQuery.error}
+          onRetry={() => {
+            if (disputesQuery.error) void disputesQuery.refetch()
+            if (reviewsQuery.error) void reviewsQuery.refetch()
+          }}
           emptyTitle={zh ? '暂无复核与拒付记录' : 'No disputes or billing reviews'}
           emptyDescription={zh ? '当前队列一切正常。' : 'Everything is clear.'}
         />

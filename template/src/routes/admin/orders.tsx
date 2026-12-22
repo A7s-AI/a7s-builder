@@ -384,6 +384,8 @@ function AdminOrdersPage() {
         searchPlaceholder={zh ? '搜索订单 ID、账户、SKU…' : 'Search order ID, account, SKU…'}
         isLoading={ordersQuery.isLoading}
         isFetching={ordersQuery.isFetching}
+        error={ordersQuery.error}
+        onRetry={() => void ordersQuery.refetch()}
         onRowClick={row => openOrder(row.id)}
         toolbarExtra={
           <div className="flex flex-wrap items-center gap-2">

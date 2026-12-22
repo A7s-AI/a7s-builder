@@ -1,7 +1,7 @@
 ---
 slug: sandbox
 order: 90
-group: ops
+group: ai_runtime
 since: v1.0.0
 updated: v1.3.0
 install: "pnpm create:starter --target ../my-product --add sandbox --plan"

@@ -12,6 +12,7 @@ import type { Settings } from '../commerce/settings.ts'
 import { settingsCopy } from '../commerce/settings-copy.ts'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
+import { initialLocale } from '../studio/locale'
 
 export const Route = createFileRoute('/verify-email')({ head: () => ({ meta: [{ name: 'robots', content: 'noindex, nofollow' }] }), component: VerifyEmailPage })
 
@@ -82,7 +83,7 @@ function extractVerifyTokenAndScrubHash(): string {
 }
 
 function VerifyEmailPage() {
-  const [language, setLanguage] = useState<Language>('en')
+  const [language, setLanguage] = useState<Language>(initialLocale)
   const [account, setAccount] = useState<AccountProbe | null>(null)
   const [checking, setChecking] = useState(true)
   const [verified, setVerified] = useState(false)

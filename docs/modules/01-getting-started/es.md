@@ -3,7 +3,7 @@ slug: getting-started
 order: 10
 group: start
 since: v1.0.0
-updated: v1.3.0
+updated: v1.4.2
 install: "pnpm create:starter --target ../my-product --preset launch-assistant"
 verify: "pnpm run test:core"
 routes: [/, /studio, /api/version]
@@ -18,10 +18,10 @@ next: themes-design-md
 title: "Inicio rápido: de una idea a la vista previa local"
 nav_label: "Inicio rápido"
 summary: "Arranca con una vista previa local de $0 sin Docker ni claves API, añade módulos con --add y valida el despliegue offline con cf CLI."
-hero_alt: "Flujo de A7s Builder: de la idea a --plan, vista previa local de $0, --add y revisión con cf CLI."
+hero_alt: "Vista previa local de /studio con el campo de descripción del producto y ejemplos."
 ---
 
-Todo proyecto en **A7s Builder** empieza con una vista previa local gratuita y sin Docker, antes de crear recursos en la nube o conectar pasarelas de pago. Esta guía resume el flujo real en `v1.3.0`.
+Todo proyecto en **A7s Builder** empieza con una vista previa local gratuita y sin Docker, antes de crear recursos en la nube o conectar pasarelas de pago.
 
 ## Resumen del flujo
 
@@ -48,6 +48,8 @@ flowchart LR
 
 Asegúrate de tener **Node.js 24 LTS+** (compatible con Node 26 LTS) y **pnpm 10.34.5**.
 
+Si no tienes Corepack, como ocurre con Node.js 26, usa `npm install -g pnpm@10.34.5` en lugar del comando de Corepack que aparece abajo.
+
 ```sh
 node -v
 corepack enable && corepack prepare pnpm@10.34.5 --activate
@@ -73,14 +75,14 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Salida típica de `--plan`:
+El número de archivos varía según la versión. Salida típica de `--plan`:
 
 ```json
 {
-  "project": "my-product-589a70ba8fe5",
-  "source": "8334cf702cbb3889fcc3d4a370f220acfdf00741",
+  "project": "my-product-aaed0f92e8c9",
+  "source": "5a730e5a1f97175a0a49532f26df26dd74dfa660",
   "modules": ["launch-assistant", "image", "video", "tts", "agent-api", "media", "a7s"],
-  "wouldWrite": 142,
+  "wouldWrite": 355,
   "kept": 0
 }
 ```

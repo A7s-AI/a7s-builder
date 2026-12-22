@@ -9,10 +9,12 @@ test.skip('officialDemo' in site && site.officialDemo === true, 'Self-hosted acc
 const marker = (page: Page) => page.evaluate(() => sessionStorage.getItem('starter-checkout:return'))
 const retry = (page: Page) =>
   page.locator('div[role="status"]').filter({ hasText: messages.en.pending }).getByRole('button', { name: settingsCopy.en.retry })
-const balanceFooter = (page: Page) => page.locator('[data-slot="sidebar-footer"] .tabular-nums').first()
 const orderSummary = (page: Page) => page.locator('details summary').first()
-const expectBalance = (page: Page, units: number) =>
-  expect(balanceFooter(page)).toHaveText(new RegExp('^' + units + '\\s'))
+async function expectBalance(page: Page, units: number) {
+  const meter = page.locator('[data-slot="sidebar-meter"]')
+  await expect(meter.getByText(messages.en.credits, { exact: true })).toBeVisible()
+  await expect(meter.locator('.tabular-nums')).toHaveText(String(units))
+}
 
 const delays = [2000, 4000, 7000, 11000, 15000]
 
@@ -23,14 +25,19 @@ async function checkout(page: Page, { subscription = false, paidOnReturn = false
   const space = { accountId: 'personal', kind: 'personal', role: 'owner', scopeVersion: 1, session: 'active' }
   const product = { sku: subscription ? 'pro-monthly' : 'credits-100', kind: subscription ? 'subscription' : 'pack',
     amount: 1000, currency: 'USD', units: 100, available: true }
-  const state = { space, paid: paidOnReturn, activated: false, checkouts: 0, reads: 0, accessReads: 0, failAccess: false }
+  const state = {
+    space, paid: paidOnReturn, activated: false, checkouts: 0, reads: 0,
+    accessPaths: [] as string[], failAccess: false,
+    get accessReads() { return this.accessPaths.length },
+  }
   await page.route('**/api/commerce/**', async route => {
     const request = route.request()
     const url = new URL(request.url())
     const reply = (json: object) => route.fulfill({ json })
     const order = { ...product, id: 'purchased', provider: 'waffo', created: 1, status: state.paid ? 'paid' : 'open',
       subscriptionStatus: state.activated ? 'active' : null }
-    switch (url.pathname.split('/').pop()) {
+    const action = url.pathname.split('/').pop()
+    switch (action) {
       case 'status': return reply({ status: 'ready', canGoogle, canEmail: true })
       case 'account': {
         const settings = { profile: { name: '', lowBalance: false, revision: 0 }, method: 'email', emailVerified: true,
@@ -45,12 +52,16 @@ async function checkout(page: Page, { subscription = false, paidOnReturn = false
         expect(request.headers()['x-account-session']).toBe(space.session)
         if (state.checkouts) state.reads++
         return reply({ products: [product], orders: state.checkouts ? [order] : [] })
+      case 'dashboard':
       case 'entitlements': {
-        if (state.checkouts) state.accessReads++
+        expect(request.headers()['x-account-scope']).toBe('personal:' + space.scopeVersion)
+        expect(request.headers()['x-account-session']).toBe(space.session)
+        if (state.checkouts) state.accessPaths.push(action)
         if (state.failAccess) return route.fulfill({ status: 503, json: { error: 'unavailable' } })
         const subscriptions = subscription ? ['another-order', ...(state.activated ? [order.id] : [])] : []
         const credited = subscription ? state.activated : state.paid && state.accessReads > 1
-        return reply({ units: (subscription ? 25 : 0) + (credited ? 100 : 0), subscriptions, features: [] })
+        const access = { units: (subscription ? 25 : 0) + (credited ? 100 : 0), subscriptions, features: [] }
+        return reply(action === 'dashboard' ? { ...access, frozenDisputeCredits: 0, openDisputes: [] } : access)
       }
       case 'tickets': return reply({ items: [] })
       default: return route.abort()
@@ -179,6 +190,7 @@ test('a first paid billing response repairs an earlier stale entitlements snapsh
   const state = await checkout(page, { paidOnReturn: true })
   await expectBalance(page, 100)
   expect(state.accessReads).toBe(2)
+  expect(state.accessPaths).toEqual(['dashboard', 'entitlements'])
   expect(state.reads).toBe(1)
   expect(await marker(page)).toBeNull()
 })

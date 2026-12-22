@@ -3,7 +3,7 @@ slug: getting-started
 order: 10
 group: start
 since: v1.0.0
-updated: v1.3.0
+updated: v1.4.2
 install: "pnpm create:starter --target ../my-product --preset launch-assistant"
 verify: "pnpm run test:core"
 routes: [/, /studio, /api/version]
@@ -18,10 +18,10 @@ next: themes-design-md
 title: "クイックスタート：アイデアからローカルプレビューまで"
 nav_label: "クイックスタート"
 summary: "Docker・API キー不要の $0 ローカルプレビューから始め、--add で安全にモジュールを追加し、cf CLI で事前チェックを行います。"
-hero_alt: "A7s Builder の流れ：要望から --plan、$0 ローカルプレビュー、--add 追加、cf デプロイ検証まで。"
+hero_alt: "ローカルの /studio に表示される製品説明の入力欄とサンプル。"
 ---
 
-**A7s Builder** では、クラウドリソースや API キー、決済アカウントを用意する前に、まず手元で無料のローカルプレビューを動かします。`v1.3.0` の標準手順を簡潔にまとめます。
+**A7s Builder** では、クラウドリソースや API キー、決済アカウントを用意する前に、まず手元で無料のローカルプレビューを動かします。
 
 ## 全体フロー
 
@@ -48,6 +48,8 @@ flowchart LR
 
 **Node.js 24 LTS+**（Node 26 LTS 対応）と **pnpm 10.34.5** を用意してください。
 
+Node.js 26 などで Corepack がない場合は、下の Corepack コマンドの代わりに `npm install -g pnpm@10.34.5` を実行してください。
+
 ```sh
 node -v
 corepack enable && corepack prepare pnpm@10.34.5 --activate
@@ -73,14 +75,14 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-`--plan` の出力例：
+ファイル数はバージョンによって異なります。 `--plan` の出力例：
 
 ```json
 {
-  "project": "my-product-589a70ba8fe5",
-  "source": "8334cf702cbb3889fcc3d4a370f220acfdf00741",
+  "project": "my-product-aaed0f92e8c9",
+  "source": "5a730e5a1f97175a0a49532f26df26dd74dfa660",
   "modules": ["launch-assistant", "image", "video", "tts", "agent-api", "media", "a7s"],
-  "wouldWrite": 142,
+  "wouldWrite": 355,
   "kept": 0
 }
 ```
