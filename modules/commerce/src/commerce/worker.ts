@@ -22,6 +22,8 @@ import {
 import { mailEnabled } from './mail/index.ts'
 import { locale } from './messages.ts'
 import { chargeHistory, history } from './order-history.ts'
+import { originsMatchForEnvironment } from './origin-match.ts'
+export { originsMatchForEnvironment }
 import {
   changePassword, loginWithPassword, passwordAuthEnabled, registerWithPassword,
   requestPasswordReset, resetPasswordWithToken,
@@ -101,7 +103,8 @@ export function localPreview(request: Request, env: BillingEnv) {
   const url = new URL(request.url)
   return Boolean(import.meta.env?.DEV && env.COMMERCE_LOCAL_PREVIEW === 'true' && mode(env) === 'test' &&
     env.OFFICIAL_DEMO !== 'true' && (typeof __OFFICIAL_DEMO__ === 'undefined' || !__OFFICIAL_DEMO__) &&
-    env.COMMERCE_ORIGIN === url.origin && url.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(url.hostname))
+    originsMatchForEnvironment(env.COMMERCE_ORIGIN, url.origin, 'test') &&
+    url.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(url.hostname))
 }
 
 export function localSimulateAllowed(request: Request, env: BillingEnv) {
@@ -112,12 +115,12 @@ export async function bindEnvironment(request: Request, env: BillingEnv) {
   const environment = mode(env)
   const origin = new URL(request.url).origin
   const db = env.COMMERCE_DB
-  if (!db || !environment || env.COMMERCE_ORIGIN !== origin || (env.COMMERCE_AUTH_SECRET?.length ?? 0) < 32 ||
+  if (!db || !environment || !originsMatchForEnvironment(env.COMMERCE_ORIGIN, origin, environment) || (env.COMMERCE_AUTH_SECRET?.length ?? 0) < 32 ||
       (!origin.startsWith('https://') && !(environment === 'test' && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)))) {
     throw new CommerceError('commerce_unavailable', 503)
   }
   const row = await sql(db, 'SELECT origin, mode FROM starter_environment WHERE slot = 1').first<{ origin: string; mode: string }>()
-  if (row?.origin !== origin || row.mode !== environment) throw new CommerceError('commerce_unavailable', 503)
+  if (!originsMatchForEnvironment(row?.origin, origin, environment) || row?.mode !== environment) throw new CommerceError('commerce_unavailable', 503)
   return { db, environment }
 }
 
@@ -138,6 +141,15 @@ async function reviews(db: Database) {
       ON ped.provider = r.provider AND ped.environment = r.environment AND ped.event_ref = r.event_ref
     ORDER BY r.created DESC LIMIT 100`).all()
   return { refunds: refunds.results, usage: usage.results, exceptions: exceptions.results }
+}
+
+async function hasCreditHistory(db: Database, accountId: string): Promise<boolean> {
+  const row = await sql(
+    db,
+    'SELECT EXISTS (SELECT 1 FROM starter_credit_batches WHERE account_id = ?) AS hasCreditHistory',
+    accountId,
+  ).first<{ hasCreditHistory: number }>()
+  return row?.hasCreditHistory === 1
 }
 
 function hasCandidateSessionCookie(request: Request, env: BillingEnv, url: URL): boolean {
@@ -212,6 +224,15 @@ export async function commerce(
             signedIn = false
           }
         }
+        let hasCredits = false
+        let hasSubscriptions = false
+        try {
+          const items = catalog(env).products
+          hasCredits = items.some(p => p.kind === 'pack' || (p.units ?? 0) > 0)
+          hasSubscriptions = items.some(p => p.kind === 'subscription')
+        } catch {
+          // Keep status endpoint resilient when catalog is not configured yet.
+        }
         return json({
           status: localPreview(request, env) ? 'local' : 'ready',
           ...(includeSession ? { signedIn } : {}),
@@ -219,6 +240,8 @@ export async function commerce(
           googleOneTapClientId: googleOneTapClientId(env),
           ...(passwordAuthEnabled(env) ? { canPassword: true } : {}),
           ...(redeemEnabled(env) ? { canRedeem: true } : {}),
+          ...(hasCredits ? { hasCredits: true } : {}),
+          ...(hasSubscriptions ? { hasSubscriptions: true } : {}),
           ...(turnstileSiteKey ? { turnstileSiteKey } : {}),
           canEmail: mailEnabled(env),
         })
@@ -474,9 +497,15 @@ export async function commerce(
           })
         }
         if (action === 'dashboard') {
+          const [accessInfo, disputeInfo, creditHistory] = await Promise.all([
+            entitlements(db, context),
+            getAccountDisputeSummary(db, context.accountId, environment),
+            hasCreditHistory(db, context.accountId),
+          ])
           return vjson({
-            ...(await entitlements(db, context)),
-            ...(await getAccountDisputeSummary(db, context.accountId, environment)),
+            ...accessInfo,
+            ...disputeInfo,
+            hasCreditHistory: creditHistory,
             viewAs: banner,
           })
         }
@@ -529,9 +558,15 @@ export async function commerce(
         accounts: source === 'session' ? (await listAccounts(db, context, teams)).results : [] })
     }
     if (context.source === 'session' && action === 'dashboard' && method === 'GET') {
+      const [accessInfo, disputeInfo, creditHistory] = await Promise.all([
+        entitlements(db, context),
+        getAccountDisputeSummary(db, context.accountId, environment),
+        hasCreditHistory(db, context.accountId),
+      ])
       return json({
-        ...(await entitlements(db, context)),
-        ...(await getAccountDisputeSummary(db, context.accountId, environment)),
+        ...accessInfo,
+        ...disputeInfo,
+        hasCreditHistory: creditHistory,
       })
     }
     if (context.source !== 'session') throw new CommerceError('forbidden', 403)

@@ -6,6 +6,7 @@ import { accountCustomization } from '../commerce/account-custom.tsx'
 import { viewKey } from '../commerce/account-events.ts'
 import { getAuthCopy } from '../commerce/auth/auth-copy.ts'
 import { resolveAuthErrorMessage } from '../commerce/auth/auth-errors.ts'
+import { resolveAccountBillingSurface } from '../commerce/billing/surface-mode.ts'
 import { messages } from '../commerce/messages.ts'
 import type { Preferences } from '../commerce/settings.ts'
 import { settingsCopy } from '../commerce/settings-copy.ts'
@@ -15,8 +16,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../co
 import { Input } from '../components/ui/input'
 import { avatarInitials, avatarToneClass } from '../lib/avatar'
 import { cn } from '../lib/cn'
+import { privateRouteHead } from '../page-titles'
 
-export const Route = createFileRoute('/account/profile')({ component: AccountProfilePage })
+export const Route = createFileRoute('/account/profile')({ head: ({ match }) => privateRouteHead('account.profile', match), component: AccountProfilePage })
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024
 
@@ -359,19 +361,28 @@ function ProfileEditor() {
                 />
               </div>
 
-              <label className="flex cursor-pointer items-start gap-2.5 text-sm text-foreground">
-                <input
-                  type="checkbox"
-                  checked={balanceEdit ?? profile.lowBalance}
-                  disabled={saving || readOnlyViewAs}
-                  onChange={event => {
-                    clearFeedback()
-                    setBalanceEdit(event.target.checked)
-                  }}
-                  className="mt-0.5 size-4 rounded border-input accent-primary"
-                />
-                <span className="text-sm leading-relaxed text-muted-foreground">{words.notify}</span>
-              </label>
+              {resolveAccountBillingSurface({
+                products: dashboard.billing.products,
+                orders: dashboard.billing.orders,
+                units: dashboard.access.units,
+                subscriptions: dashboard.access.subscriptions,
+                frozenDisputeCredits: dashboard.access.frozenDisputeCredits,
+                hasCreditHistory: dashboard.access.hasCreditHistory,
+              }).showCredits && (
+                <label className="flex cursor-pointer items-start gap-2.5 text-sm text-foreground">
+                  <input
+                    type="checkbox"
+                    checked={balanceEdit ?? profile.lowBalance}
+                    disabled={saving || readOnlyViewAs}
+                    onChange={event => {
+                      clearFeedback()
+                      setBalanceEdit(event.target.checked)
+                    }}
+                    className="mt-0.5 size-4 rounded border-input accent-primary"
+                  />
+                  <span className="text-sm leading-relaxed text-muted-foreground">{words.notify}</span>
+                </label>
+              )}
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <Button

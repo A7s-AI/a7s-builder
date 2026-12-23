@@ -41,12 +41,14 @@ import {
   type AccountState,
 } from '../commerce/account-context.tsx'
 import { accountCustomization } from '../commerce/account-custom.tsx'
-import { announceChange, monitorSpace, onOtherTabChange, viewKey } from '../commerce/account-events.ts'
+import { announceChange, monitorSpace, onOtherTabChange, reconcileAccountDrafts, reconcileSignedInAccount, viewKey } from '../commerce/account-events.ts'
+import { resolveSetupLocalNotice } from '../commerce/auth/setup-local-notice.ts'
 import { hasFiles, hasKeys } from '../commerce/account-slot.tsx'
 import { getAuthCopy } from '../commerce/auth/auth-copy.ts'
 import { resolveAuthErrorMessage } from '../commerce/auth/auth-errors.ts'
 import { persistAuthLocale, resolveInitialAuthLocale } from '../commerce/auth/AuthShell.tsx'
 import { commerceApi, type CommerceApiOptions, type CommerceStatusResponse } from '../commerce/auth/client.ts'
+import { getNeutralAccountCopy, resolveAccountBillingSurface } from '../commerce/billing/surface-mode.ts'
 import { forgetCheckout, rememberCheckout, watchCheckout } from '../commerce/checkout-return.ts'
 import { disableGoogleAutoSelect } from '../commerce/google-one-tap.tsx'
 import { intervalLabel, locale, messages } from '../commerce/messages.ts'
@@ -55,6 +57,7 @@ import { getSupportCopy } from '../commerce/support-copy.ts'
 import type { Settings } from '../commerce/settings.ts'
 import { settingsCopy } from '../commerce/settings-copy.ts'
 import { AppShell, type AppShellNavGroup, type AppShellNavItem } from '../components/shell/AppShell'
+import { BrandMark } from '../components/site/BrandMark'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { SidebarMeter } from '../components/ui/sidebar'
@@ -62,10 +65,26 @@ import { languageNames } from '../i18n'
 import { usePublicSiteConfig } from '../kernel/public-config-context'
 import { avatarInitials, avatarToneClass } from '../lib/avatar'
 import { cn } from '../lib/cn'
+import { buildPageTitle, privateRouteHead, type PageTitleKey } from '../page-titles'
 import { officialDemo } from '../studio/site'
 import { applyThemeMode, resolveEffectiveColorScheme } from '../theme'
 
-export const Route = createFileRoute('/account')({ head: () => ({ meta: [{ name: 'robots', content: 'noindex, nofollow' }] }), component: AccountLayout })
+const hasStudioRoute = Object.keys(import.meta.glob('./studio.tsx')).length > 0
+
+const ACCOUNT_ROUTE_TITLE_KEYS: Readonly<Record<string, PageTitleKey>> = {
+  '/account': 'account.overview',
+  '/account/profile': 'account.profile',
+  '/account/security': 'account.security',
+  '/account/billing': 'account.billing',
+  '/account/credits': 'account.credits',
+  '/account/team': 'account.team',
+  '/account/files': 'account.files',
+  '/account/apikeys': 'account.apikeys',
+  '/account/redeem': 'account.redeem',
+  '/account/support': 'account.support',
+}
+
+export const Route = createFileRoute('/account')({ head: ({ match }) => privateRouteHead('account.root', match), component: AccountLayout })
 
 const REDEEM_SKU_LABELS: Record<AccountLanguage, string> = {
   en: 'Redeem Code',
@@ -196,6 +215,12 @@ function AccountLayout() {
     }
   }, [])
 
+  useEffect(() => {
+    const cleanPath = pathname.replace(/\/+$/, '') || '/account'
+    const key = ACCOUNT_ROUTE_TITLE_KEYS[cleanPath] ?? 'account.root'
+    document.title = buildPageTitle(key, language, officialDemo ? 'A7s Builder' : site.brandName)
+  }, [language, pathname, site.brandName])
+
   const setLanguage = useCallback((next: AccountLanguage) => {
     setLanguageState(next)
     persistAuthLocale(next)
@@ -279,6 +304,7 @@ function AccountLayout() {
 
         const space = await commerceApi<AccountState>('account?settings=1', { signal })
         const reqOpts = { signal, scope: `${space.accountId}:${space.scopeVersion}`, session: space.session }
+        reconcileAccountDrafts(reqOpts.scope)
         const [access, billing, memberRows] = await Promise.all([
           commerceApi<AccountAccess>('dashboard', reqOpts),
           commerceApi<AccountBilling>('billing', reqOpts),
@@ -419,13 +445,15 @@ function AccountLayout() {
       else if (authResult === 'email_unverified') setBanner('linkEmailUnverified')
       else if (authResult === 'linked') setBanner('linkSuccess')
       if ((authResult === 'complete' || authResult === 'linked') && !officialDemo) {
-        announceChange()
+        announceChange('sign-in')
         const rawReturnTo = url.searchParams.get('returnTo')
         if (rawReturnTo) {
           const dest = destinationWithLocale(rawReturnTo, initialLang)
           const current = window.location.pathname + window.location.search + window.location.hash
           if (dest !== current) {
-            window.location.replace(dest)
+            void reconcileSignedInAccount().finally(() => {
+              window.location.replace(dest)
+            })
             return
           }
         }
@@ -515,7 +543,7 @@ function AccountLayout() {
         forgetCheckout()
         clearCheckoutSnapshots()
         await clearPrivateForTransition()
-        announceChange()
+        announceChange('workspace-switch')
         await refreshRef.current()
       } catch (err) {
         setNotice(resolveAuthErrorMessage(language, err))
@@ -535,7 +563,7 @@ function AccountLayout() {
       await request('logout', { form: {} })
       await clearPrivateForTransition()
       disableGoogleAutoSelect()
-      announceChange()
+      announceChange('sign-out')
       window.location.replace(`/sign-in?lang=${language}`)
     } catch (err) {
       setNotice(resolveAuthErrorMessage(language, err))
@@ -670,6 +698,23 @@ function AccountLayout() {
     [language, copy, productName, numberFormatter],
   )
 
+  const neutral = getNeutralAccountCopy(language)
+  const billingSurface = useMemo(
+    () =>
+      dashboard
+        ? resolveAccountBillingSurface({
+            products: dashboard.billing.products,
+            orders: dashboard.billing.orders,
+            units: dashboard.access.units,
+            subscriptions: dashboard.access.subscriptions,
+            frozenDisputeCredits: dashboard.access.frozenDisputeCredits,
+            hasCreditHistory: dashboard.access.hasCreditHistory,
+          })
+        : { showCredits: false, showSubscriptions: false },
+    [dashboard],
+  )
+  const hasPlansOrCredits = billingSurface.showCredits || billingSurface.showSubscriptions
+
   const navGroups = useMemo<AppShellNavGroup[]>(() => {
     if (!dashboard || !service) return []
     const { space } = dashboard
@@ -687,14 +732,21 @@ function AccountLayout() {
     ]
 
     const billingItems: AppShellNavItem[] = [
-      { id: 'billing', label: ui.navBilling, href: '/account/billing', icon: CreditCard },
       {
+        id: 'billing',
+        label: hasPlansOrCredits ? ui.navBilling : neutral.navOrders,
+        href: '/account/billing',
+        icon: CreditCard,
+      },
+    ]
+    if (billingSurface.showCredits) {
+      billingItems.push({
         id: 'credits',
         label: ui.navCredits,
         href: '/account/credits',
         icon: Coins,
-      },
-    ]
+      })
+    }
     if (service.canRedeem || space.canRedeem) {
       billingItems.push({ id: 'redeem', label: ui.navRedeem, href: '/account/redeem', icon: Ticket })
     }
@@ -722,12 +774,16 @@ function AccountLayout() {
 
     return [
       { id: 'general', label: ui.navGroupGeneral, items: generalItems },
-      { id: 'billing', label: ui.navGroupBilling, items: billingItems },
+      {
+        id: 'billing',
+        label: billingSurface.showCredits ? ui.navGroupBilling : neutral.navGroupOrders,
+        items: billingItems,
+      },
       ...(workspaceItems.length > 0
         ? [{ id: 'workspace', label: ui.navGroupWorkspace, items: workspaceItems }]
         : []),
     ]
-  }, [dashboard, service, ui, numberFormatter, language, supportOpenCount])
+  }, [dashboard, service, ui, neutral, billingSurface, hasPlansOrCredits, numberFormatter, language, supportOpenCount])
 
   function toggleTheme() {
     const nextDark = !isDark
@@ -747,12 +803,18 @@ function AccountLayout() {
   }
 
   if (!service || service.status === 'protected_demo' || service.status === 'setup') {
+    const setupNotice = service?.status === 'setup' ? resolveSetupLocalNotice(language) : null
     return (
       <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
         <h1 className="font-display text-2xl font-[var(--heading-weight)] text-foreground">{copy.title}</h1>
         <p className="text-sm leading-relaxed text-muted-foreground">
-          {service?.status === 'setup' ? copy.setupLocal : copy.unavailable}
+          {setupNotice ? setupNotice.message : copy.unavailable}
         </p>
+        {setupNotice?.command && (
+          <pre className="w-full rounded-[var(--radius-sm)] border border-border bg-muted/50 px-4 py-3 text-left font-mono text-xs leading-relaxed text-foreground select-all">
+            {setupNotice.command}
+          </pre>
+        )}
         <div className="flex items-center gap-2.5 pt-2">
           {service?.status === 'setup' && (
             <Button type="button" onClick={() => window.location.assign(`/account/setup?lang=${language}`)}>
@@ -837,7 +899,10 @@ function AccountLayout() {
   const resolvedBackLink =
     customBackLink === null
       ? null
-      : (customBackLink ?? { href: `/studio?lang=${language}`, label: ui.backToWorkspace })
+      : (customBackLink ?? {
+          href: `${hasStudioRoute ? '/studio' : '/'}?lang=${language}`,
+          label: hasStudioRoute ? ui.backToWorkspace : neutral.backToHome,
+        })
   const customTopbarActions = accountCustomization.topbarActions?.(contextValue)
 
   return (
@@ -856,18 +921,13 @@ function AccountLayout() {
         }}
         brand={
           <a href={brandHref} className="flex min-w-0 items-center gap-2.5">
-            {!officialDemo && site.brandLogoUrl ? (
-              <img src={site.brandLogoUrl} alt="" className="h-6 w-auto max-w-28 object-contain" />
-            ) : (
-              <span
-                aria-hidden="true"
-                className="flex size-7 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-primary text-primary-foreground shadow-2xs"
-              >
-                <span className="text-xs font-semibold">
-                  {Array.from(brandName.trim())[0]?.toUpperCase() || 'A'}
-                </span>
-              </span>
-            )}
+            <BrandMark
+              name={brandName}
+              logoUrl={officialDemo ? null : site.brandLogoUrl}
+              official={officialDemo}
+              size="md"
+              hideLabel
+            />
             <div className="min-w-0">
               <span className="block truncate font-display text-sm font-[var(--heading-weight)] tracking-tight text-foreground">
                 {brandName}
@@ -949,6 +1009,7 @@ function AccountLayout() {
               type="button"
               variant="ghost"
               size="sm"
+              aria-label={copy.signOut}
               disabled={busy || readOnlyViewAs}
               title={readOnlyViewAs ? words.viewAsReadOnlyTooltip : undefined}
               onClick={() => void logout()}
@@ -960,23 +1021,25 @@ function AccountLayout() {
           </>
         }
         sidebarBottomCard={
-          <SidebarMeter
-            label={copy.credits}
-            value={numberFormatter.format(access.units)}
-            progress={access.units <= 0 ? 0 : Math.min(100, Math.round((access.units / Math.max(access.units, 100)) * 100))}
-            warning={access.units <= 10}
-            action={
-              <button
-                type="button"
-                aria-label={ui.navBilling}
-                title={ui.navBilling}
-                onClick={() => void navigate({ to: '/account/billing' as never, search: { lang: language } as never })}
-                className="inline-flex size-6 shrink-0 items-center justify-center rounded-[var(--radius-button)] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <ArrowUpRight className="size-3.5" aria-hidden="true" />
-              </button>
-            }
-          />
+          billingSurface.showCredits ? (
+            <SidebarMeter
+              label={copy.credits}
+              value={numberFormatter.format(access.units)}
+              progress={access.units <= 0 ? 0 : Math.min(100, Math.round((access.units / Math.max(access.units, 100)) * 100))}
+              warning={access.units <= 10}
+              action={
+                <button
+                  type="button"
+                  aria-label={hasPlansOrCredits ? ui.navBilling : neutral.navOrders}
+                  title={hasPlansOrCredits ? ui.navBilling : neutral.navOrders}
+                  onClick={() => void navigate({ to: '/account/billing' as never, search: { lang: language } as never })}
+                  className="inline-flex size-6 shrink-0 items-center justify-center rounded-[var(--radius-button)] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                </button>
+              }
+            />
+          ) : undefined
         }
         sidebarFooter={
           <div className="flex items-center justify-between gap-2.5 rounded-[var(--radius-card)] bg-muted/45 px-2.5 py-2 ring-1 ring-foreground/6">

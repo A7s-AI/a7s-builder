@@ -57,12 +57,13 @@ export default {
     button: 'Suche',
     shortcut: '⌘K',
     placeholder: 'Leitfäden, Env-Vars, Routen, Befehle…',
-    empty: 'Keine passenden Einträge gefunden.',
+    empty: 'Keine Treffer für „{q}“. Siehe https://builder.a7s.ai/start.md oder öffne einen beliebten Leitfaden:',
     count: '{n} Treffer',
     hintNavigate: '↑↓ wählen',
     hintSelect: '↵ öffnen',
     hintClose: 'Esc schließen',
     dialogAria: 'Dokumentation durchsuchen',
+    loading: 'Suchindex wird geladen…',
     loadError: 'Suchindex konnte nicht geladen werden.',
   },
   callouts: {
@@ -85,6 +86,7 @@ export default {
     themeDarkAria: 'Zum dunklen Modus wechseln',
     githubTitle: 'Kostenlos und Open Source unter MIT-Lizenz',
     close: 'Schließen',
+    zoomImage: 'Bild vergrößern',
   },
   footer: {
     meta: 'A7s Builder · MIT Open Source',

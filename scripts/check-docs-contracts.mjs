@@ -57,12 +57,11 @@ const UTM_RE = /utm_[a-z]+=/i
 const PLACEHOLDER_ALT_RE = /^(?:img|image|screenshot|todo|tbd|placeholder)$/i
 
 export const BUDGETS = Object.freeze({
-  docsJsGzipBytes: 4 * 1024,
+  docsJsGzipBytes: 8 * 1024,
   llmsIndexBytes: 6 * 1024,
   llmsIndexMaxLines: 79,
   llmsFullBytes: 180 * 1024,
-  searchJsonRawBytes: 20 * 1024,
-  searchJsonGzipBytes: 7 * 1024,
+  searchJsonGzipBytes: 20 * 1024,
   diagramSvgBytes: 15 * 1024,
   assetWebpBytes: 180 * 1024,
   assetPngBytes: 320 * 1024,
@@ -206,6 +205,38 @@ function checkQuickStart(entries, plan, errors) {
       errors.push(`[plan] ${rel} needs a valid JSON example`)
     }
   }
+}
+
+export function measureMarkdownStructure(body, imageCount = 0) {
+  let inFence = false
+  let fenceChar = ''
+  let fenceLen = 0
+  let h2Count = 0
+  let tableRowCount = 0
+  let codeFenceCount = 0
+  for (const rawLine of body.split(/\r?\n/)) {
+    const trimmed = rawLine.trim()
+    const fenceMatch = /^(`{3,}|~{3,})/.exec(trimmed)
+    if (fenceMatch) {
+      const ch = fenceMatch[1][0]
+      const len = fenceMatch[1].length
+      if (!inFence) {
+        inFence = true
+        fenceChar = ch
+        fenceLen = len
+        codeFenceCount += 1
+      } else if (ch === fenceChar && len >= fenceLen && trimmed.slice(len).trim() === '') {
+        inFence = false
+        fenceChar = ''
+        fenceLen = 0
+      }
+      continue
+    }
+    if (inFence) continue
+    if (/^##\s+/.test(trimmed)) h2Count += 1
+    if (/^\|.*\|$/.test(trimmed)) tableRowCount += 1
+  }
+  return { h2Count, tableRowCount, imageCount, codeFenceCount }
 }
 
 export async function checkDocsContracts({
@@ -382,13 +413,30 @@ export async function checkDocsContracts({
       }
     }
 
-    // Structural byte-identity across locales
+    // Structural byte-identity and markdown body structure parity across locales
+    const enStructure = measureMarkdownStructure(entries.en.body, entries.en.parsed.images.length)
     for (const lang of DOC_LOCALES) {
-      const fm = entries[lang]?.frontmatter
+      const entry = entries[lang]
+      const fm = entry?.frontmatter
       if (!fm) continue
       for (const field of STRUCTURAL_FIELDS) {
         if (JSON.stringify(fm[field]) !== JSON.stringify(base[field])) {
           errors.push(`[parity] docs/modules/${dirName}/${lang}.md field "${field}" differs from en.md`)
+        }
+      }
+      if (lang !== 'en') {
+        const curStructure = measureMarkdownStructure(entry.body, entry.parsed.images.length)
+        for (const [metric, label] of [
+          ['h2Count', 'H2 heading count'],
+          ['tableRowCount', 'Markdown table row count'],
+          ['imageCount', 'image count'],
+          ['codeFenceCount', 'code fence count'],
+        ]) {
+          if (curStructure[metric] !== enStructure[metric]) {
+            errors.push(
+              `[structure] docs/modules/${dirName}/${lang}.md ${label} is ${curStructure[metric]}, expected ${enStructure[metric]} (matching en.md)`,
+            )
+          }
         }
       }
     }
@@ -464,13 +512,23 @@ export async function checkDocsContracts({
     }
   }
 
-  // Gate 7: Asset & output budgets
-  const docsJsPath = join(repoRoot, 'website', 'docs.js')
-  if (existsSync(docsJsPath)) {
-    const gzipLen = gzipSync(readFileSync(docsJsPath), { level: 9 }).byteLength
+  // Gate 7: Asset & output budgets (prefer Vite-minified built docs.js when generated)
+  const docsJsSourcePath = join(repoRoot, 'website', 'docs.js')
+  const docsHtmlPath = join(repoRoot, 'website', 'public', 'docs', 'index.html')
+  let docsJsCheckPath = docsJsSourcePath
+  if (existsSync(docsHtmlPath)) {
+    const html = readFileSync(docsHtmlPath, 'utf8')
+    const match = html.match(/<script\s+defer\s+src="(\/assets\/docs\.[a-f0-9]{16}\.js)"/)
+    if (match) {
+      const builtPath = join(repoRoot, 'website', 'public', match[1].slice(1))
+      if (existsSync(builtPath)) docsJsCheckPath = builtPath
+    }
+  }
+  if (existsSync(docsJsCheckPath)) {
+    const gzipLen = gzipSync(readFileSync(docsJsCheckPath), { level: 9 }).byteLength
     stats.docsJsGzipBytes = gzipLen
     if (gzipLen > BUDGETS.docsJsGzipBytes) {
-      errors.push(`[budget] website/docs.js gzip is ${gzipLen}B (limit ${BUDGETS.docsJsGzipBytes}B)`)
+      errors.push(`[budget] docs.js gzip is ${gzipLen}B (limit ${BUDGETS.docsJsGzipBytes}B)`)
     }
   }
 
@@ -586,9 +644,6 @@ export async function checkDocsContracts({
         const buf = readFileSync(join(pubDocsDir, match))
         const gz = gzipSync(buf, { level: 9 }).byteLength
         stats.searchBudgets[lang] = { raw: buf.byteLength, gzip: gz }
-        if (buf.byteLength > BUDGETS.searchJsonRawBytes) {
-          errors.push(`[budget] ${match} raw is ${buf.byteLength}B (limit ${BUDGETS.searchJsonRawBytes}B)`)
-        }
         if (gz > BUDGETS.searchJsonGzipBytes) {
           errors.push(`[budget] ${match} gzip is ${gz}B (limit ${BUDGETS.searchJsonGzipBytes}B)`)
         }

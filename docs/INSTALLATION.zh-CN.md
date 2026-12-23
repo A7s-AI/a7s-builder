@@ -56,7 +56,8 @@ pnpm create:starter --target ../my-product --preset launch-assistant
 pnpm create:starter --target ../my-product --modules image,marketing,commerce --plan
 pnpm create:starter --target ../my-product --modules image,marketing,commerce
 
-# 或用脱敏后的自然语言需求文档自动推断模块
+# 或用脱敏后的自然语言需求文档做保守推断（三态确认：提到账号/收费/订阅时，交互终端以默认不装 (y/N) 问一次；
+# 非交互终端不写盘并打印两条显式 --modules 命令且含 commerce 排第 1；最终未装 commerce 时结尾统一附一句 --add commerce 命令）
 pnpm create:starter --target ../my-product --brief ../brief.md --plan
 pnpm create:starter --target ../my-product --brief ../brief.md
 ```

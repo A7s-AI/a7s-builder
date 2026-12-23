@@ -69,10 +69,20 @@ async function withProfileTabs(base: string, run: (
 }
 
 test('profile drafts keep focus and selection through a real tab switch and merge untouched fields', async ({ baseURL }) => {
+  test.setTimeout(120_000)
   await withProfileTabs(baseURL!, async (page, other, switchTabs) => {
     const f = await connect(page, baseURL!)
     await page.goto(baseURL + '/sign-in?lang=en')
     await signIn(page, f)
+    // Seed a credit pack batch so the low-balance credit reminder checkbox is visible for multi-tab merge testing.
+    f.sqlite.exec(`INSERT INTO starter_orders(id, account_id, buyer_id, request_key, provider, environment, sku, product_ref, kind, units,
+      minor_amount, currency, status, created)
+      SELECT 'tab-pack', id, personal_user, 'internal-tab-pack', 'stripe', 'test', 'credits-100', 'internal', 'pack',
+        100, 500, 'USD', 'paid', unixepoch() FROM starter_accounts WHERE kind = 'personal';
+      INSERT INTO starter_charges(id, order_id, provider, environment, payment_ref, cycle_ref, minor_amount, currency, units)
+        VALUES ('tab-pack-charge', 'tab-pack', 'stripe', 'test', 'internal-tab-pack', 'one', 500, 'USD', 100);
+      INSERT INTO starter_credit_batches(id, account_id, units, starts)
+        SELECT 'tab-pack-charge', account_id, 100, unixepoch() - 60 FROM starter_orders WHERE id = 'tab-pack'`)
     const url = baseURL + '/account/profile?lang=en'
     await page.goto(url)
     const input = nameField(page)
@@ -240,8 +250,9 @@ test('standalone sign-in, profile settings, receipts, 8 languages, and user swit
 
   await page.goto('/account/profile?lang=en')
   await expect(nameField(page)).toBeVisible()
+  // Low-balance credit reminder stays hidden when the site/account has no credits configured.
+  await expect(page.locator('form input[type=checkbox]')).toHaveCount(0)
   await nameField(page).fill('Studio')
-  await page.locator('form input[type=checkbox]').check()
   await page.getByRole('button', { name: settingsCopy.en.save }).click()
   await expect(page.locator('form [role=status]')).toContainText(settingsCopy.en.saved)
   await page.screenshot({ path: info.outputPath('profile-en.png') })
@@ -269,6 +280,22 @@ test('standalone sign-in, profile settings, receipts, 8 languages, and user swit
   await expect(summary).toBeVisible()
   await summary.click()
   await expect(page.locator('details[open]')).toContainText('$7.50')
+
+  // Grant a real credit pack batch so the low-balance credit reminder control becomes relevant and visible.
+  f.sqlite.exec(`INSERT INTO starter_orders(id, account_id, buyer_id, request_key, provider, environment, sku, product_ref, kind, units,
+    minor_amount, currency, status, created)
+    SELECT 'sample-pack', id, personal_user, 'internal-pack', 'stripe', 'test', 'credits-100', 'internal', 'pack',
+      100, 500, 'USD', 'paid', unixepoch() FROM starter_accounts WHERE kind = 'personal';
+    INSERT INTO starter_charges(id, order_id, provider, environment, payment_ref, cycle_ref, minor_amount, currency, units)
+      VALUES ('sample-pack-charge', 'sample-pack', 'stripe', 'test', 'internal-pack', 'one', 500, 'USD', 100);
+    INSERT INTO starter_credit_batches(id, account_id, units, starts)
+      SELECT 'sample-pack-charge', account_id, 100, unixepoch() - 60 FROM starter_orders WHERE id = 'sample-pack'`)
+
+  await page.goto('/account/profile?lang=en')
+  await expect(page.locator('form input[type=checkbox]')).toBeVisible()
+  await page.locator('form input[type=checkbox]').check()
+  await page.getByRole('button', { name: settingsCopy.en.save }).click()
+  await expect(page.locator('form [role=status]')).toContainText(settingsCopy.en.saved)
 
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 940 })
@@ -342,7 +369,10 @@ test('team invite, cross-tab workspace sync, leave, and cross-tab logout isolate
 
   // Cross-tab logout: signing out in second tab clears first tab workspace and routes to /sign-in.
   await page.goto('/account/profile?lang=en')
-  await second.bringToFront()
+  await expect.poll(async () => {
+    await second.bringToFront()
+    return second.evaluate(() => document.visibilityState)
+  }).toBe('visible')
   await second.goto('/account/profile?lang=en')
   await second.locator('button:has(svg.lucide-log-out)').first().click()
   await expect(second).toHaveURL(/\/sign-in/)

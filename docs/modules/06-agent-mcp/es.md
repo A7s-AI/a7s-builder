@@ -37,23 +37,25 @@ flowchart LR
 | --- | --- | --- | --- |
 | MCP usuario | `POST /mcp` | Clave en `/account/apikeys` | Streamable HTTP `2025-11-25` |
 | REST usuario | `/api/v1/media/tasks` | Clave de usuario | Descubrimiento en `/agent.md` |
-| MCP admin | `POST /api/owner/agent/mcp` | `Bearer a7s_adm_*` | JSON-RPC, avisos `202` |
-| Catálogo/Ejecución | `/api/owner/agent/operations`, `/execute` | `a7s_adm_*` | Mismo motor de políticas |
-| Esquema | `/api/owner/agent/openapi`, `/skill` | `a7s_adm_*` | OpenAPI y skill |
+| MCP admin | `POST /api/owner/agent/mcp` | `Authorization: Bearer a7s_adm_*` | JSON-RPC simple/lote; `202` para avisos |
+| Catálogo | `GET /api/owner/agent/operations` | `a7s_adm_*` | Operaciones filtradas por permisos |
+| Ejecución REST | `POST /api/owner/agent/execute` | `a7s_adm_*` | Mismo motor de políticas que MCP |
+| Esquema y Skill | `/api/owner/agent/openapi`, `/skill` | `a7s_adm_*` | Esquema OpenAPI y manifiesto de skill |
 
 ## Hash SHA-256, techo y desactivación lógica
 
-- Las claves `a7s_adm_*` se crean en `/admin/agents`; el secreto se muestra una vez y solo se guarda el hash SHA-256.
-- Nunca se borran físicamente (`revoked_at`/`status`); las aprobaciones de una clave revocada fallan con `409 key_revoked`.
-- El alcance efectivo es `min(callerGrant, ceiling)`. RBAC, aprobaciones, `admin.users.view_as` y `AGENT_FORBIDDEN_SETTING_KEYS` son solo humanos.
+- **Claves con hash mostradas una sola vez**: las claves `a7s_adm_*` (sufijo base64url de 43 caracteres) las crea una sesión humana en `/admin/agents`; el secreto en claro se muestra una vez y solo se guarda su hash SHA-256.
+- **Sin borrado físico**: las cuentas de servicio y claves se desactivan de forma lógica (`revoked_at` / `status`), nunca se borran definitivamente. Una clave revocada devuelve `401` y sus aprobaciones pendientes fallan de forma segura con `409 key_revoked`.
+- **Techo de alcance efectivo**: siempre `min(callerGrant, ceiling)` (`src/admin/control-plane/ceiling.ts`). En `readOnlyMode`, las herramientas de escritura desaparecen de `tools/list`. Las acciones solo humanas (`admin.users.view_as`, asignaciones RBAC, decisiones de aprobación) y `AGENT_FORBIDDEN_SETTING_KEYS` nunca pueden ser ejecutadas por agentes.
 
 ## Idempotencia y aprobaciones
 
-Toda escritura exige `Idempotency-Key` (`/^[A-Za-z0-9_.:-]{8,128}$/`). Los duplicados devuelven `409` y los cambios sensibles escalan a `202 approval_required`; actualizar secretos es siempre `human_only`.
+Toda llamada de escritura requiere una cabecera `Idempotency-Key` que cumpla `/^[A-Za-z0-9_.:-]{8,128}$/`:
 
-![Página de claves API de usuario en el centro de cuenta de A7s Builder](/docs/assets/docs/agent-mcp/account-apikeys-en.webp)
-
-Desde terminal usa `scripts/admin-client.mjs` (permisos `0600` en `~/.a7s-builder/admin-sites.json`) y `scripts/mcp-stdio-bridge.mjs <site-slug>`.
+- Los duplicados simultáneos devuelven `409 execution_in_progress_or_unknown`.
+- Las claves se vinculan al nombre de la operación y al hash canónico de la entrada para rechazar cambios de carga útil.
+- Las escrituras de riesgo escalan a `202 approval_required` con un `approvalId` y una URL de revisión humana en `/admin/agents`.
+- Las actualizaciones de secretos escalan dinámicamente a `human_only` y nunca guardan texto plano en `starter_admin_approvals`.
 
 ```sh
 curl -X POST https://app.example.com/api/owner/agent/mcp \
@@ -63,6 +65,12 @@ curl -X POST https://app.example.com/api/owner/agent/mcp \
   -H "Content-Type: application/json" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
+
+## Claves API de usuario externas (`/account/apikeys`)
+
+![Página de claves API de usuario en el centro de cuenta de A7s Builder](/docs/assets/docs/agent-mcp/account-apikeys-en.webp)
+
+Los clientes emiten claves API acotadas en `/account/apikeys` para operar `/api/v1/media/*` y `POST /mcp` contra el saldo de su propio espacio de trabajo. Para flujos desde terminal, `scripts/admin-client.mjs` guarda credenciales con permisos `0600` en `~/.a7s-builder/admin-sites.json` y `scripts/mcp-stdio-bridge.mjs <site-slug>` conecta clientes MCP stdio de forma limpia.
 
 > [!TIP]
 > Envía siempre `Accept: application/json, text/event-stream` en `POST /mcp` para evitar `406 unsupported_accept`.

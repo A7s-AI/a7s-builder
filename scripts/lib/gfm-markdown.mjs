@@ -612,9 +612,17 @@ function renderBlocks(markdown, ctx, options, isNested = false) {
           if (cleanSrc) {
             ctx.images.push({ src: cleanSrc, alt: img.label })
             const resolved = options.resolveImageSrc ? options.resolveImageSrc(cleanSrc, img.label) : cleanSrc
+            const zoomLabel = options.labels?.zoomImage ?? 'Zoom image'
+            const wrapZoom = (href, imgTag) =>
+              options.zoomImages
+                ? `<a class="a7s-zoom" href="${escapeHtml(href)}" aria-label="${escapeHtml(`${zoomLabel}: ${img.label}`)}">${imgTag}</a>`
+                : imgTag
             if (typeof resolved === 'string') {
               parts.push(
-                `<img src="${escapeHtml(resolved)}" alt="${escapeHtml(img.label)}" loading="lazy" decoding="async" class="a7s-doc-img" />`,
+                wrapZoom(
+                  resolved,
+                  `<img src="${escapeHtml(resolved)}" alt="${escapeHtml(img.label)}" loading="lazy" decoding="async" class="a7s-doc-img" />`,
+                ),
               )
             } else if (resolved && resolved.src) {
               const dims =
@@ -622,7 +630,10 @@ function renderBlocks(markdown, ctx, options, isNested = false) {
                   ? ` width="${escapeHtml(resolved.width)}" height="${escapeHtml(resolved.height)}"`
                   : ''
               parts.push(
-                `<img src="${escapeHtml(resolved.src)}" alt="${escapeHtml(img.label)}"${dims} loading="lazy" decoding="async" class="a7s-doc-img" />`,
+                wrapZoom(
+                  resolved.src,
+                  `<img src="${escapeHtml(resolved.src)}" alt="${escapeHtml(img.label)}"${dims} loading="lazy" decoding="async" class="a7s-doc-img" />`,
+                ),
               )
             } else {
               parts.push(escapeHtml(img.label))

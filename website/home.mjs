@@ -182,14 +182,17 @@ function threeCases(c, media) {
             ${f.shots
               .map(
                 ([label, aria], i) =>
-                  `<button type="button" data-time="${shotTimes[i]}" title="${aria}"${i === 0 ? ' aria-current="true"' : ''}><span><img src="${media.shots[i]}" alt="" width="640" height="360" loading="lazy"><time>${shotTimeLabels[i]}</time></span><span>${label}</span></button>`,
+                  `<button type="button" data-time="${shotTimes[i]}" title="${aria}"${i === 0 ? ' aria-current="true"' : ''}><span><img src="${media.shots[i]}" alt="" width="480" height="270" loading="lazy"><time>${shotTimeLabels[i]}</time></span><span>${label}</span></button>`,
               )
               .join('')}
           </div>
         </div>
         <div class="a7s-export">
-          <span id="a7s-quality">${f.qualityWide}</span>
-          <a class="a7s-primary" id="a7s-save-movie" href="${media.wideVideo}" download="next-stop.mp4">${sym('download')}<span>${f.download}</span></a>
+          <div class="a7s-export-meta">
+            <span id="a7s-quality">${f.qualityWide}</span>
+            <a class="a7s-export-link" id="a7s-save-movie" href="${media.wideVideo}" download="next-stop.mp4">${sym('download')}<span>${f.download}</span></a>
+          </div>
+          <button type="button" class="a7s-primary" data-case-copy="a7s-case-prompt" data-case-index="0">${sym('copy')}<span>${c.buildOneBtn}</span></button>
         </div>
       </section>
 
@@ -228,8 +231,11 @@ function threeCases(c, media) {
           <p id="a7s-draft">${initialOfferDraft}</p>
         </div>
         <div class="a7s-export">
-          <span>${o.exportHint}</span>
-          <button type="button" class="a7s-primary" id="a7s-export-offer">${sym('download')}<span>${o.exportBtn}</span></button>
+          <div class="a7s-export-meta">
+            <span>${o.exportHint}</span>
+            <button type="button" class="a7s-export-link" id="a7s-export-offer">${sym('download')}<span>${o.exportBtn}</span></button>
+          </div>
+          <button type="button" class="a7s-primary" data-case-copy="a7s-case-prompt" data-case-index="1">${sym('copy')}<span>${c.buildOneBtn}</span></button>
         </div>
       </section>
 
@@ -259,8 +265,11 @@ function threeCases(c, media) {
         <div id="a7s-grid" tabindex="0" role="region" aria-label="${b.gridAria}" data-sheet="0"></div>
         <div id="a7s-proof" aria-live="polite"><b>${b.sheetHints[0][0]}</b>${b.sheetHints[0][1]}</div>
         <div class="a7s-export">
-          <span>${b.exportHint}</span>
-          <a class="a7s-primary" id="a7s-save-books" href="${media.workbook}" download="${b.downloadFile}">${sym('download')}<span>${b.exportBtn}</span></a>
+          <div class="a7s-export-meta">
+            <span>${b.exportHint}</span>
+            <a class="a7s-export-link" id="a7s-save-books" href="${media.workbook}" download="${b.downloadFile}">${sym('download')}<span>${b.exportBtn}</span></a>
+          </div>
+          <button type="button" class="a7s-primary" data-case-copy="a7s-case-prompt" data-case-index="2">${sym('copy')}<span>${c.buildOneBtn}</span></button>
         </div>
       </section>
     </div>
@@ -347,8 +356,8 @@ function numbers(n, media) {
         <a class="inline" href="#start" data-prompt="3">${n.use} ↘</a>
       </div>
       <div class="comparison">
-        <figure><img src="${media.shots[0]}" alt="" width="640" height="360" loading="lazy"><figcaption>${n.before}</figcaption></figure>
-        <figure><img src="${media.shots[3]}" alt="" width="640" height="360" loading="lazy"><figcaption>${n.after}</figcaption></figure>
+        <figure><img src="${media.shots[0]}" alt="" width="480" height="270" loading="lazy"><figcaption>${n.before}</figcaption></figure>
+        <figure><img src="${media.shots[3]}" alt="" width="480" height="270" loading="lazy"><figcaption>${n.after}</figcaption></figure>
       </div>
     </div>
   </section>`
@@ -358,7 +367,7 @@ function raphaelNote(copy, portrait) {
   const link = `<a href="${raphaelUrl}" target="_blank" rel="noopener noreferrer">Raphael AI</a>`
   const monthly = copy.monthly.replace('{users}', `<span>${copy.users}</span>`).replace('Raphael AI', link)
   return `<aside id="raphael" class="sheet" aria-labelledby="raphael-monthly">
-    <div class="portrait"><img src="${portrait}" alt="" width="56" height="56"></div>
+    <div class="portrait"><img src="${portrait}" alt="" width="56" height="56" loading="lazy"></div>
     <p id="raphael-monthly">${monthly}</p>
     <p>${copy.architecture}</p>
   </aside>`
@@ -371,7 +380,7 @@ function capabilities(m) {
       <div class="moduleHead">${options('filter', m.label, m.filters, 3)}<span class="note">${m.hint}</span></div>
       <div class="aside" id="plan" aria-live="polite">${m.plans[3]}</div>
       <div class="index">${m.items.map(([title, body], i) => `<details><summary><small>${String(i + 1).padStart(2, '0')}</small>${title}</summary><p>${body}</p></details>`).join('')}</div>
-      <details class="technical" id="stack" open><summary>${m.stackTitle}</summary>
+      <details class="technical" id="stack"><summary>${m.stackTitle}</summary>
         <dl>${m.stack.map(([title, body], i) => `<div><dt>${title}</dt><dd><b>${technologies[i]}</b><p>${body}</p></dd></div>`).join('')}</dl>
       </details>
     </div>

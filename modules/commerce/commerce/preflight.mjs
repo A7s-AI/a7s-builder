@@ -442,6 +442,216 @@ export function runCommerceMigrationPreflight(queryRows) {
   assertNoOverlappingActiveCharges(queryRows)
 }
 
+export async function assertNoDuplicateAccountOwnersAsync(queryRowsAsync) {
+  const names = (await queryRowsAsync(
+    "SELECT name FROM sqlite_schema WHERE type='table' AND name = 'starter_members'",
+  )).flat()
+  if (!names.includes('starter_members')) return
+  const duplicates = await queryRowsAsync(
+    "SELECT account_id, COUNT(*) AS owner_count FROM starter_members WHERE role = 'owner' GROUP BY account_id HAVING COUNT(*) > 1",
+  )
+  if (!duplicates.length) return
+  const details = []
+  for (const [accountId, ownerCount] of duplicates) {
+    const owners = (await queryRowsAsync(
+      "SELECT user_id FROM starter_members WHERE account_id = ? AND role = 'owner' ORDER BY user_id",
+      [String(accountId)],
+    )).flat()
+    const guidance = owners.map(userId =>
+      `  -- Keep one confirmed owner and demote extras, e.g.:\n  UPDATE starter_members SET role = 'member' WHERE account_id = '${String(accountId)}' AND user_id = '${String(userId)}';`)
+      .join('\n')
+    details.push(`Account ${String(accountId)} has ${String(ownerCount)} owners (${owners.join(', ')}):\n${guidance}`)
+  }
+  throw new Error(
+    'Duplicate account owners detected in starter_members. Resolve manually before applying migrations (no owner will be silently demoted):\n' +
+    details.join('\n'),
+  )
+}
+
+export async function assertCompatiblePaymentEventsSchemaAsync(queryRowsAsync) {
+  const names = (await queryRowsAsync(
+    "SELECT name FROM sqlite_schema WHERE type='table' AND name = 'starter_payment_events'",
+  )).flat()
+  if (!names.includes('starter_payment_events')) return
+  const columns = (await queryRowsAsync('PRAGMA table_info(starter_payment_events)'))
+    .map(row => String(row[1]))
+  if (columns.includes('details') || columns.length > 4) {
+    throw new Error(
+      `Unsupported intermediate 5-column starter_payment_events schema detected (${columns.join(', ')}). ` +
+      'Before applying 0008_consistency_and_hardening.sql, migrate any non-null details into starter_payment_event_details ' +
+      'and rebuild starter_payment_events to its canonical 4-column form (provider, environment, event_ref, received):\n' +
+      '  CREATE TABLE IF NOT EXISTS starter_payment_event_details (provider TEXT NOT NULL, environment TEXT NOT NULL, event_ref TEXT NOT NULL, details TEXT NOT NULL, recorded_at TEXT NOT NULL, PRIMARY KEY (provider, environment, event_ref));\n' +
+      "  INSERT OR IGNORE INTO starter_payment_event_details(provider, environment, event_ref, details, recorded_at) SELECT provider, environment, event_ref, details, datetime(received, 'unixepoch') FROM starter_payment_events WHERE details IS NOT NULL;\n" +
+      '  ALTER TABLE starter_payment_events DROP COLUMN details;',
+    )
+  }
+}
+
+export async function assertNoOverlappingActiveChargesAsync(queryRowsAsync) {
+  const tables = (await queryRowsAsync(
+    "SELECT name FROM sqlite_schema WHERE type='table' AND name IN ('starter_charges', 'starter_orders', 'starter_subscription_periods', 'd1_migrations')",
+  )).flat()
+  if (!tables.includes('starter_charges') || !tables.includes('starter_orders')) return
+  if (tables.includes('d1_migrations')) {
+    const applied = (await queryRowsAsync(
+      "SELECT name FROM d1_migrations WHERE name = '0008_consistency_and_hardening.sql'",
+    )).flat()
+    if (applied.includes('0008_consistency_and_hardening.sql')) return
+  }
+  const hasPeriods = tables.includes('starter_subscription_periods')
+  const query = hasPeriods
+    ? `WITH active_sub_charges AS (
+        SELECT
+          c.id,
+          c.order_id,
+          c.payment_ref,
+          COALESCE(c.period_start, p.starts) AS starts_at,
+          COALESCE(c.period_end, p.expires) AS expires_at
+        FROM starter_charges c
+        JOIN starter_orders o ON o.id = c.order_id
+        LEFT JOIN starter_subscription_periods p
+          ON p.order_id = c.order_id AND p.subscription_ref = c.subscription_ref AND p.cycle_ref = c.cycle_ref
+        WHERE o.kind = 'subscription'
+          AND c.refunded = 0
+          AND COALESCE(c.period_start, p.starts) IS NOT NULL
+          AND COALESCE(c.period_end, p.expires) IS NOT NULL
+          AND COALESCE(c.period_end, p.expires) > COALESCE(c.period_start, p.starts)
+      )
+      SELECT
+        a.order_id AS order_id,
+        a.payment_ref AS pay_a, a.starts_at AS start_a, a.expires_at AS end_a,
+        b.payment_ref AS pay_b, b.starts_at AS start_b, b.expires_at AS end_b
+      FROM active_sub_charges a
+      JOIN active_sub_charges b
+        ON a.order_id = b.order_id
+       AND a.id < b.id
+       AND a.starts_at < b.expires_at
+       AND b.starts_at < a.expires_at
+      ORDER BY a.order_id, a.starts_at, b.starts_at`
+    : `WITH active_sub_charges AS (
+        SELECT
+          c.id,
+          c.order_id,
+          c.payment_ref,
+          c.period_start AS starts_at,
+          c.period_end AS expires_at
+        FROM starter_charges c
+        JOIN starter_orders o ON o.id = c.order_id
+        WHERE o.kind = 'subscription'
+          AND c.refunded = 0
+          AND c.period_start IS NOT NULL
+          AND c.period_end IS NOT NULL
+          AND c.period_end > c.period_start
+      )
+      SELECT
+        a.order_id AS order_id,
+        a.payment_ref AS pay_a, a.starts_at AS start_a, a.expires_at AS end_a,
+        b.payment_ref AS pay_b, b.starts_at AS start_b, b.expires_at AS end_b
+      FROM active_sub_charges a
+      JOIN active_sub_charges b
+        ON a.order_id = b.order_id
+       AND a.id < b.id
+       AND a.starts_at < b.expires_at
+       AND b.starts_at < a.expires_at
+      ORDER BY a.order_id, a.starts_at, b.starts_at`
+  const overlaps = await queryRowsAsync(query)
+  if (!overlaps.length) return
+  const details = overlaps.map(([orderId, payA, startA, endA, payB, startB, endB]) =>
+    `  - Order ${String(orderId)}: payment ${String(payA)} [${String(startA)}, ${String(endA)}) overlaps payment ${String(payB)} [${String(startB)}, ${String(endB)})`,
+  ).join('\n')
+  throw new Error(
+    'Overlapping unrefunded subscription charges detected before applying 0008_consistency_and_hardening.sql. ' +
+    'Reconcile or refund duplicate charges manually before migrating (historical usage will never be silently reversed):\n' +
+    details,
+  )
+}
+
+export async function inspectRequiredSchemaContractAsync(queryRowsAsync) {
+  const tableSet = new Set(
+    (await queryRowsAsync("SELECT name FROM sqlite_schema WHERE type = 'table'")).flat().map(String),
+  )
+  const viewSet = new Set(
+    (await queryRowsAsync("SELECT name FROM sqlite_schema WHERE type = 'view'")).flat().map(String),
+  )
+  const triggerSet = new Set(
+    (await queryRowsAsync("SELECT name FROM sqlite_schema WHERE type = 'trigger'")).flat().map(String),
+  )
+
+  const appliedMigrations = new Set()
+  if (tableSet.has('d1_migrations')) {
+    try {
+      for (const name of (await queryRowsAsync('SELECT name FROM d1_migrations')).flat()) {
+        if (name) appliedMigrations.add(String(name))
+      }
+    } catch {
+      // Ignore unexpected d1_migrations shape and fall back to object presence detection.
+    }
+  }
+
+  const missingTables = REQUIRED_0008_SCHEMA_CONTRACT.tables.filter(name => !tableSet.has(name))
+  const missingColumns = []
+  for (const [table, requiredCols] of Object.entries(REQUIRED_0008_SCHEMA_CONTRACT.columns)) {
+    if (!tableSet.has(table)) {
+      for (const col of requiredCols) missingColumns.push(`${table}.${col}`)
+      continue
+    }
+    const colSet = new Set(
+      (await queryRowsAsync(`SELECT name FROM pragma_table_info('${table}')`)).flat().map(String),
+    )
+    for (const col of requiredCols) {
+      if (!colSet.has(col)) missingColumns.push(`${table}.${col}`)
+    }
+  }
+  const missingViews = REQUIRED_0008_SCHEMA_CONTRACT.views.filter(name => !viewSet.has(name))
+  const missingTriggers = REQUIRED_0008_SCHEMA_CONTRACT.triggers.filter(name => !triggerSet.has(name))
+
+  for (const contract of POST_0008_CONTRACTS) {
+    const active =
+      appliedMigrations.has(contract.migration) ||
+      contract.tables.some(name => tableSet.has(name)) ||
+      contract.triggers.some(name => triggerSet.has(name))
+    if (!active) continue
+    for (const table of contract.tables) {
+      if (!tableSet.has(table)) missingTables.push(table)
+    }
+    for (const trigger of contract.triggers) {
+      if (!triggerSet.has(trigger)) missingTriggers.push(trigger)
+    }
+  }
+
+  const missing = [...missingTables, ...missingColumns, ...missingViews, ...missingTriggers]
+  const missingByMigration = groupMissingObjectsByMigration({
+    missingTables,
+    missingColumns,
+    missingViews,
+    missingTriggers,
+  }, appliedMigrations)
+
+  return {
+    compatible: missing.length === 0,
+    missingTables,
+    missingColumns,
+    missingViews,
+    missingTriggers,
+    missing,
+    missingByMigration,
+  }
+}
+
+export async function assertRequiredSchemaContractAsync(queryRowsAsync) {
+  const report = await inspectRequiredSchemaContractAsync(queryRowsAsync)
+  if (!report.compatible) {
+    throw new Error(formatRequiredSchemaContractError(report))
+  }
+  return report
+}
+
+export async function runCommerceMigrationPreflightAsync(queryRowsAsync) {
+  await assertNoDuplicateAccountOwnersAsync(queryRowsAsync)
+  await assertCompatiblePaymentEventsSchemaAsync(queryRowsAsync)
+  await assertNoOverlappingActiveChargesAsync(queryRowsAsync)
+}
+
 // Keep the CLI out of the deployment import path. resources.mjs imports this
 // module, so load it only after evaluation, without a circular top-level await.
 const usage = 'Usage: node commerce/preflight.mjs --local-preview [--local-port <port>] [--media]\n' +

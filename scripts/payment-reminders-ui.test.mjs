@@ -23,6 +23,7 @@ test('payment reminder copy covers all 8 locales completely with exact neutral C
     assert.ok(copy.statusInsufficientSignal.length > 2, `${locale}.statusInsufficientSignal`)
     assert.ok(copy.neverReceived.length > 2, `${locale}.neverReceived`)
     assert.ok(copy.configHintNote.length > 15, `${locale}.configHintNote`)
+    assert.doesNotMatch(copy.configHintNote, /\b7\b|7\s*[天日일]/, `${locale}.configHintNote must not hardcode a 7-day window`)
     assert.ok(copy.insufficientSignalNote.includes('{days}'), `${locale}.insufficientSignalNote must include {days}`)
     assert.ok(copy.insufficientSignalNote.length > 25, `${locale}.insufficientSignalNote`)
     assert.ok(copy.orderScopeHint.includes('{days}') && copy.orderScopeHint.includes('{limit}'), `${locale}.orderScopeHint`)
@@ -50,6 +51,10 @@ test('payment reminder copy covers all 8 locales completely with exact neutral C
     'Waffo 买家需在付款完成页点击 Done 才会返回。没点 Done 时，本站无法为这笔订单单独提醒，只能检查该渠道整体的通知情况。',
   )
   assert.equal(zh.neverReceived, '尚未收到')
+  assert.equal(
+    zh.configHintNote,
+    '最近有新订单，但没有收到对应的支付通知。可能是通知没送到，也可能只是没有人付款，建议到支付平台看一眼发送记录。',
+  )
   assert.equal(
     zh.insufficientSignalNote,
     '最近 {days} 天没有收到通知，新订单不多，暂时无法判断。可以到支付平台查看发送记录',

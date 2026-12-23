@@ -1,3 +1,4 @@
+import { privateRouteHead } from '../../page-titles'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { ArrowUpCircle, CheckCircle2, RefreshCw, ShieldCheck, Sparkles, Terminal, WifiOff } from 'lucide-react'
@@ -13,6 +14,7 @@ import { Skeleton } from '../../components/ui/skeleton'
 import { starter } from '../../starter-meta'
 
 export const Route = createFileRoute('/admin/updates')({
+  head: ({ match }) => privateRouteHead('admin.updates', match),
   component: AdminUpdatesPage,
 })
 

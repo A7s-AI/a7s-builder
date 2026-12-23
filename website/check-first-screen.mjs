@@ -58,8 +58,11 @@ function measure() {
     if (node.closest('#a7s-screen picture')) continue // Compared directly to the original video below.
     const [x, y, w, h] = rect(node)
     if (!w || !h || x >= innerWidth || y >= innerHeight || x + w <= 0 || y + h <= 0) continue
+    // Clip height to the viewport bottom so below-the-fold changes (e.g. collapsed lower sections)
+    // do not register as first-screen diffs on ancestor containers like <main>.
+    const visibleHeight = Math.min(y + h, innerHeight) - Math.max(y, 0)
     const text = [...node.childNodes].filter(n => n.nodeType === Node.TEXT_NODE && n.data.trim()).map(n => n.data).join('')
-    elements.push([node.localName, node.id, x, y, w, h, text])
+    elements.push([node.localName, node.id, x, y, w, visibleHeight, text])
   }
   const text = selector => document.querySelector(selector).textContent
   return {

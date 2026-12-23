@@ -1,16 +1,24 @@
+import { privateRouteHead } from '../page-titles'
 import { createFileRoute } from '@tanstack/react-router'
 import { AlertCircle, AlertTriangle, Coins, Gift, Loader2, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useAccountWorkspace } from '../commerce/account-context.tsx'
 import { getAuthCopy } from '../commerce/auth/auth-copy.ts'
 import { resolveAuthErrorMessage } from '../commerce/auth/auth-errors.ts'
+import { canAccessCreditsRoute, resolveAccountBillingSurface } from '../commerce/billing/surface-mode.ts'
+import {
+  creditLedgerActionLabel,
+  creditLedgerActionVariant,
+  creditLedgerAmountToneClass,
+  formatCreditLedgerUnits,
+} from '../commerce/billing/credit-ledger-display.ts'
 import type { CreditBatchView, CreditLedgerEntryView } from '../commerce/billing/entitlements.ts'
 import { settingsCopy } from '../commerce/settings-copy.ts'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card'
 
-export const Route = createFileRoute('/account/credits')({ component: AccountCreditsPage })
+export const Route = createFileRoute('/account/credits')({ head: ({ match }) => privateRouteHead('account.credits', match), component: AccountCreditsPage })
 
 const CREDIT_STATUS_LABELS: Record<string, { refresh: string; expired: string; exhausted: string }> = {
   en: { refresh: 'Refresh', expired: 'Expired', exhausted: 'Used up' },
@@ -43,12 +51,28 @@ function AccountCreditsPage() {
   const nowSeconds = Math.floor(Date.now() / 1000)
   const fmt = new Intl.NumberFormat(language)
   const frozenDisputeCredits = Math.max(0, Number(dashboard.access.frozenDisputeCredits ?? 0))
+  const surface = resolveAccountBillingSurface({
+    products: dashboard.billing.products,
+    orders: dashboard.billing.orders,
+    units: dashboard.access.units,
+    subscriptions: dashboard.access.subscriptions,
+    frozenDisputeCredits: dashboard.access.frozenDisputeCredits,
+    hasCreditHistory: dashboard.access.hasCreditHistory,
+  })
+  const creditsRouteAllowed = canAccessCreditsRoute(surface)
 
   const [data, setData] = useState<CreditLedgerResponse | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(creditsRouteAllowed)
   const [errorMsg, setErrorMsg] = useState('')
 
+  useEffect(() => {
+    if (!creditsRouteAllowed) {
+      navigateTo('/account')
+    }
+  }, [creditsRouteAllowed, navigateTo])
+
   const load = useCallback(async () => {
+    if (!creditsRouteAllowed) return
     setLoading(true)
     setErrorMsg('')
     try {
@@ -59,36 +83,15 @@ function AccountCreditsPage() {
     } finally {
       setLoading(false)
     }
-  }, [request, language])
+  }, [creditsRouteAllowed, request, language])
 
   useEffect(() => {
+    if (!creditsRouteAllowed) return
     void scope
     void load()
-  }, [scope, load])
+  }, [creditsRouteAllowed, scope, load])
 
-  function actionLabel(action: string): string {
-    switch (action) {
-      case 'grant':
-        return ui.actionGrant
-      case 'spend':
-        return ui.actionSpend
-      case 'hold':
-        return ui.actionHold
-      case 'release':
-        return ui.actionRelease
-      case 'reclaim':
-        return ui.actionReclaim
-      default:
-        return action
-    }
-  }
-
-  function actionVariant(action: string): 'success' | 'destructive' | 'warning' | 'secondary' {
-    if (action === 'grant' || action === 'release') return 'success'
-    if (action === 'reclaim') return 'destructive'
-    if (action === 'hold') return 'warning'
-    return 'secondary'
-  }
+  if (!creditsRouteAllowed) return null
 
   const formatDate = (ts: number) => new Date(ts * 1000).toLocaleDateString(language)
   const formatDateTime = (ts: number) => new Date(ts * 1000).toLocaleString(language)
@@ -241,21 +244,17 @@ function AccountCreditsPage() {
                     </thead>
                     <tbody className="divide-y divide-border/60">
                       {data.ledger.map(entry => {
-                        const positive = entry.action === 'grant' || entry.action === 'release'
                         return (
                           <tr key={entry.id}>
                             <td className="py-3 pr-4">
-                              <Badge variant={actionVariant(entry.action)}>
-                                {actionLabel(entry.action)}
+                              <Badge variant={creditLedgerActionVariant(entry)}>
+                                {creditLedgerActionLabel(entry.action, ui)}
                               </Badge>
                             </td>
                             <td
-                              className={`py-3 pr-4 font-medium tabular-nums ${
-                                positive ? 'text-success-ink' : 'text-foreground'
-                              }`}
+                              className={`py-3 pr-4 font-medium tabular-nums ${creditLedgerAmountToneClass(entry)}`}
                             >
-                              {positive ? '+' : '-'}
-                              {fmt.format(entry.units)}
+                              {formatCreditLedgerUnits(entry, fmt)}
                             </td>
                             <td className="py-3 pr-4 text-xs text-muted-foreground">
                               <div className="flex flex-wrap items-center gap-1.5">

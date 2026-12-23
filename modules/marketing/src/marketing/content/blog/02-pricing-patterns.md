@@ -3,6 +3,7 @@ slug: pricing-ai-products-with-credits-and-subscriptions
 title: Combining Subscriptions, Credit Packs, and One-Time Licenses
 date: 2026-12-10
 lang: en
+draft: true
 summary: Practical patterns for offering predictable monthly tiers alongside flexible pay-as-you-go AI usage credits.
 readingTime: 3 min read
 tags: pricing, growth

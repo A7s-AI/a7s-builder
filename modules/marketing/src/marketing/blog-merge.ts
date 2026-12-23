@@ -103,12 +103,14 @@ export function buildSlugLocaleCandidates<T extends CandidateLike>(
 
   for (const locale of orderedLocales) {
     const st = staticByLocale.get(locale)
+    const stPublished = st && st.status !== 'draft' && st.status !== 'archived' ? st : undefined
     const d1 = d1ByLocale.get(locale)
     const status: BlogVariantStatus = d1?.status ?? 'published'
 
     if (!d1) {
-      if (st) publicCandidates.push(st)
-      if (st) previewCandidates.push(st)
+      if (stPublished) publicCandidates.push(stPublished)
+      if (stPublished) previewCandidates.push(stPublished)
+      else if (st && options?.allowDraftPreview) previewCandidates.push(st)
       continue
     }
     if (status === 'published') {
@@ -117,9 +119,9 @@ export function buildSlugLocaleCandidates<T extends CandidateLike>(
       continue
     }
     if (status === 'draft') {
-      if (st) publicCandidates.push(st)
+      if (stPublished) publicCandidates.push(stPublished)
       if (options?.allowDraftPreview) previewCandidates.push(d1)
-      else if (st) previewCandidates.push(st)
+      else if (stPublished) previewCandidates.push(stPublished)
       continue
     }
     // Archived tombstone: hidden from public candidates; only visible in admin preview.

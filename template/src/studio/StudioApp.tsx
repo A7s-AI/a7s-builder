@@ -5,6 +5,7 @@ import { installed } from '../features'
 import { translations, type Locale, type Messages } from '../i18n'
 import { MediaStudio } from '../media/MediaStudio'
 import { ownerCopy } from '../media/owner-copy'
+import { isCustomizedProduct, productConfig } from '../product-config'
 import { labels as liveCopy } from './liveWords'
 import { publicLocale, switchPublicLocale } from '../locale-paths'
 import { initialLocale, supportedLanguage } from './locale'
@@ -12,6 +13,7 @@ import { NextSteps } from './NextSteps'
 import { Preview } from './Preview'
 import { officialDemo, officialLaunchLink } from './site'
 import { Brand, Dialog, Icon, ImportBrief, Language } from './ui'
+import { clearAllStudioDrafts, draftStorageKey, useDraft, writeDraftValue } from './useDraft'
 import { StartLinks, Wish } from './Wish'
 import { growth, ownerLogin, words } from './words'
 
@@ -92,7 +94,11 @@ export function StudioApp() {
   const [showSample, setShowSample] = useState(false)
   const [locale, setLocale] = useState<Locale>(initialLocale)
   const [kind, setKind] = useState<StudioMode>(available[0] ?? 'launch-assistant')
-  const [intro, setIntro] = useState('')
+  const {
+    value: intro,
+    setValue: setIntro,
+    clear: clearIntroDraft,
+  } = useDraft(draftStorageKey('guest', kind), { enabled: !officialDemo })
   const [code, setCode] = useState('')
   const [config, setConfig] = useState<StudioConfig | null>(null)
   const [current, setCurrent] = useState<StudioResult | null>(null)
@@ -107,6 +113,7 @@ export function StudioApp() {
   const generating = useRef(false)
   const downloadInFlight = useRef<AbortController | null>(null)
   const text = translations[locale]
+  const customProduct = !officialDemo && isCustomizedProduct(productConfig)
   const introInput = useRef<HTMLTextAreaElement>(null)
   const ui = words[locale]
   const hasLive = Boolean(!officialDemo && config?.media?.requested)
@@ -124,13 +131,17 @@ export function StudioApp() {
   const resultArea = useRef<HTMLElement>(null)
   const configRequest = useRef(0)
   const sessionEpoch = useRef(0)
+  const wasSignedIn = useRef(false)
 
-  function discard() {
+  function discard(clearSavedDrafts = false) {
     sessionEpoch.current++
     downloadInFlight.current?.abort()
     setRecent([])
     setCurrent(null)
-    setIntro('')
+    if (clearSavedDrafts) {
+      clearIntroDraft()
+      clearAllStudioDrafts()
+    }
     setCode('')
     setStatus(null)
     setExportStatus(null)
@@ -144,12 +155,19 @@ export function StudioApp() {
     try {
       const settings = await readConfig()
       if (id !== configRequest.current) return
-      if (!settings.signedIn) discard()
+      if (settings.signedIn) {
+        wasSignedIn.current = true
+      } else if (wasSignedIn.current) {
+        wasSignedIn.current = false
+        discard(true)
+      } else {
+        discard(false)
+      }
       setConfig(settings)
     } catch {
       if (id !== configRequest.current) return
       setConfig(null)
-      discard()
+      discard(wasSignedIn.current)
       setError('error')
     }
   }
@@ -247,10 +265,11 @@ export function StudioApp() {
     try {
       const response = await fetch('/api/session', { method: 'DELETE' })
       if (!response.ok) throw new Error('Logout failed')
-      discard()
+      wasSignedIn.current = false
+      discard(true)
       if (officialDemo) leave()
       await refresh()
-      setIntro('')
+      clearIntroDraft()
       changeKind(kind)
     } catch { setError('error') }
   }
@@ -371,7 +390,7 @@ export function StudioApp() {
   const analyticsPreview = installed('a7s') && config?.signedIn && <a className="side-link" href={`/analytics-preview?lang=${locale}`}>
     <Icon name="chart" />{growth[locale]}
   </a>
-  if (!available.length) return <div className="studio compact">
+  if (!available.length) return <div className="studio compact" data-starter-studio-shell="true">
     <div className="desk">
       <header className="topbar">
         <Brand locale={locale} official={officialDemo} />
@@ -387,7 +406,7 @@ export function StudioApp() {
 
   function reset() {
     changeKind(kind)
-    setIntro('')
+    clearIntroDraft()
     setDrawer(false)
     requestAnimationFrame(() => introInput.current?.focus())
   }
@@ -408,15 +427,19 @@ export function StudioApp() {
       {recent.length === 0 && <p>{ui.empty}</p>}
       {recent.map(item => <button type="button" key={item.result.id} disabled={locked} className="side-link"
         aria-current={current?.id === item.result.id ? 'true' : undefined} onClick={() => {
-          changeKind(item.kind)
-          setIntro(item.intro)
+          if (item.kind === kind) {
+            setIntro(item.intro)
+          } else {
+            writeDraftValue(draftStorageKey('guest', item.kind), item.intro)
+            changeKind(item.kind)
+          }
           setCurrent(item.result)
           setStatus('ready')
           setDrawer(false)
         }}><Icon name={item.kind} /><span>{item.intro}</span></button>)}
     </>}
   </>
-  return <div className={`studio${collapsed || !allowTools && !live ? ' compact' : ''}`}>
+  return <div className={`studio${collapsed || !allowTools && !live ? ' compact' : ''}`} data-starter-studio-shell="true">
     {(allowTools || live) && !collapsed && !drawer && <aside className="sidebar">{sidebar}</aside>}
     {drawer && <Dialog drawer close={() => setDrawer(false)} locale={locale} title={ui.menu}>{sidebar}</Dialog>}
     <div className="desk">
@@ -445,8 +468,16 @@ export function StudioApp() {
             {ownerEntry && <div className="owner-login">{ownerEntry}</div>}
           </> : <>
             <section className="hero">
-              <h1>{kind === 'launch-assistant' ? <>{text.title}{text.accent && ` ${text.accent}`}</> : text[tabKey[kind]]}</h1>
-              {kind === 'launch-assistant' && <p>{text.subtitle}</p>}
+              <h1>
+                {customProduct
+                  ? productConfig.name
+                  : kind === 'launch-assistant'
+                    ? <>{text.title}{text.accent && ` ${text.accent}`}</>
+                    : text[tabKey[kind]]}
+              </h1>
+              {(customProduct || kind === 'launch-assistant') && (
+                <p>{customProduct ? productConfig.tagline : text.subtitle}</p>
+              )}
             </section>
             <nav className="mode-nav" aria-label={text.examples}>
               {available.map(mode => <button type="button" key={mode} onClick={() => changeKind(mode)}
@@ -464,28 +495,28 @@ export function StudioApp() {
                   onKeyDown={event => {
                     if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !event.nativeEvent.isComposing)
                       event.currentTarget.form?.requestSubmit()
-                  }} maxLength={500} required placeholder={text.placeholder} disabled={busy} rows={3} />
+                  }} maxLength={500} required placeholder={customProduct ? productConfig.tagline : text.placeholder} disabled={busy} rows={3} />
                 <div className="tools">
                   <div className="flex items-center gap-2">
                     <ImportBrief locale={locale} limit={500} disabled={busy}
                       change={value => { setIntro(value); introInput.current?.focus() }} />
                     <span className="h-4 w-px bg-border" aria-hidden="true" />
                     <button type="button" className="text-button" disabled={busy}
-                      onClick={() => { setIntro(text.samplePrompt); introInput.current?.focus() }}>{text.useExample}</button>
+                      onClick={() => { setIntro(customProduct ? (productConfig.examples[0]?.prompt ?? text.samplePrompt) : text.samplePrompt); introInput.current?.focus() }}>{text.useExample}</button>
                   </div>
                   <span className="count">{intro.length} / 500</span>
                   <button type="submit" className="primary" disabled={locked || !intro.trim()} aria-busy={busy}>
-                    {busy ? text.generating : text.generate}<Icon name="send" />
+                    {busy ? text.generating : (customProduct ? productConfig.primaryAction : text.generate)}<Icon name="send" />
                   </button>
                 </div>
               </form>
               <p className="sample-notice">{text.sampleNotice} {ui.noCost}</p>
               {!current && (
                 <section aria-label={text.examples} className="mt-5 grid gap-3 sm:grid-cols-3">
-                  {[
-                    { ...IDEA_FIRST[locale], prompt: text.samplePrompt },
-                    ...IDEA_EXTRAS[locale],
-                  ].map(card => (
+                  {(customProduct
+                    ? productConfig.examples
+                    : [{ ...IDEA_FIRST[locale], prompt: text.samplePrompt }, ...IDEA_EXTRAS[locale]]
+                  ).map(card => (
                     <button
                       key={card.title}
                       type="button"

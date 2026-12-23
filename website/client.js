@@ -115,6 +115,18 @@ function activeSectionHash() {
   return current
 }
 
+function openAnchorDetails(target) {
+  if (!target) return
+  if (target.matches('details')) target.open = true
+  let ancestor = target.parentElement
+  while (ancestor) {
+    if (ancestor.matches('details')) ancestor.open = true
+    ancestor = ancestor.parentElement
+  }
+  const fold = target.querySelector(':scope > details.a7s-fold')
+  if (fold) fold.open = true
+}
+
 function initMenus() {
   const navInner = $('.nav-inner')
   const menuBtn = $('.menu-btn')
@@ -188,12 +200,9 @@ function initMenus() {
     if (!event.target.closest('.site-nav')) closeMobile()
     if (langDetails && !event.target.closest('#languages')) langDetails.open = false
 
-    const faqLink = event.target.closest(
-      'a[href="#deploy"], a[href="#interfaces"], a[href="#faq"], a[href="#license"]',
-    )
-    if (faqLink && faqLink.hash) {
-      const target = document.getElementById(faqLink.hash.slice(1))
-      if (target?.tagName === 'DETAILS') target.open = true
+    const anchorLink = event.target.closest('a[href^="#"]')
+    if (anchorLink && anchorLink.hash && anchorLink.hash.length > 1) {
+      openAnchorDetails(document.getElementById(anchorLink.hash.slice(1)))
     }
   })
 
@@ -331,7 +340,7 @@ function initExamples() {
   function revealTarget() {
     const target = document.getElementById(location.hash.slice(1))
     if (target === experiment) expand(true)
-    if (target?.matches('details')) target.open = true
+    openAnchorDetails(target)
   }
   revealTarget()
   window.addEventListener('hashchange', revealTarget)
@@ -351,15 +360,44 @@ function initPrompts() {
   let activePromptIndex = 0
   const buttons = $$('[data-copy]')
   const resetters = buttons.map((button) => {
+    const wrap = button.closest('.a7s-wish-wrap')
     const source = document.getElementById(button.dataset.copy)
-    const feedback = $('.feedback', button.closest('.a7s-wish-wrap'))
+    const feedback = $('.feedback', wrap)
     const label = $('span', button)
     let timer
+    let dismissCleanup = null
+    function detachDismiss() {
+      if (dismissCleanup) {
+        dismissCleanup()
+        dismissCleanup = null
+      }
+    }
     function reset() {
       clearTimeout(timer)
+      detachDismiss()
       label.textContent = copy.copyBtn
       button.classList.remove('copied')
       feedback.textContent = ''
+      feedback.classList.add('sr')
+      feedback.classList.remove('a7s-feedback-warn')
+      wrap?.classList.remove('a7s-has-feedback')
+    }
+    function attachDismiss() {
+      detachDismiss()
+      const startScrollY = window.scrollY
+      const shownAt = Date.now()
+      const onKeyDown = (event) => {
+        if (event.key === 'Tab') reset()
+      }
+      const onScroll = () => {
+        if (Math.abs(window.scrollY - startScrollY) > 120 && Date.now() - shownAt >= 2500) reset()
+      }
+      document.addEventListener('keydown', onKeyDown)
+      window.addEventListener('scroll', onScroll, { passive: true })
+      dismissCleanup = () => {
+        document.removeEventListener('keydown', onKeyDown)
+        window.removeEventListener('scroll', onScroll)
+      }
     }
     button.addEventListener('click', async () => {
       reset()
@@ -370,9 +408,14 @@ function initPrompts() {
       if (source.textContent !== text) return
       button.classList.toggle('copied', ok)
       label.textContent = ok ? copy.copiedBtn : PAGE.controls?.manual || copy.copyBtn
-      feedback.classList.toggle('sr', ok)
+      feedback.classList.remove('sr')
+      feedback.classList.toggle('a7s-feedback-warn', !ok)
       feedback.textContent = ok ? copy.copiedMsg : copy.fallbackMsg
-      if (ok) timer = setTimeout(reset, 2500)
+      wrap?.classList.add('a7s-has-feedback')
+      if (ok) {
+        attachDismiss()
+        timer = setTimeout(reset, 8000)
+      }
     })
     return reset
   })
@@ -433,14 +476,14 @@ function initThreeCases() {
   const money = (n) => '$' + fmt(n)
 
   let toastTimer
-  function notify(msg) {
+  function notify(msg, duration = 2400) {
     const toast = $('#a7s-toast')
     if (!toast) return
     clearTimeout(toastTimer)
     toast.textContent = msg
     toastTimer = setTimeout(() => {
       toast.textContent = ''
-    }, 2400)
+    }, duration)
   }
 
   // Case tabs & left column switcher
@@ -498,16 +541,42 @@ function initThreeCases() {
     })
   })
 
+  function casePromptFor(idx) {
+    const p = C.products[idx] || C.products[0]
+    return C.promptTemplate
+      .replace('{url}', PAGE.startDocUrl)
+      .replace('{product}', p.product)
+      .replace('{task}', p.task)
+      .replace('{billing}', p.billing)
+  }
+
   for (const btn of $$('[data-case-copy]', section)) {
+    let btnTimer
+    const labelSpan = $('span', btn)
+    const defaultLabel = labelSpan?.textContent || ''
     btn.addEventListener('click', async () => {
       const targetId = btn.dataset.caseCopy
       const source = document.getElementById(targetId)
       if (!source) return
       const isDraft = targetId === 'a7s-draft'
-      trackDemo(isDraft ? 'quote' : (caseKeys[activeCaseIdx] || 'mv'), isDraft ? 'copy_draft' : 'copy_prompt')
-      const ok = await copyTextWithFallback(source.textContent, null, source)
-      if (ok) notify(isDraft ? C.copiedDraftToast : C.copiedBuildToast)
-      else notify(PAGE.copy.fallbackMsg)
+      const caseIdx = btn.dataset.caseIndex != null ? Number(btn.dataset.caseIndex) : activeCaseIdx
+      const text = isDraft ? source.textContent : casePromptFor(caseIdx)
+      trackDemo(isDraft ? 'quote' : (caseKeys[caseIdx] || 'mv'), isDraft ? 'copy_draft' : 'copy_prompt')
+      const ok = await copyTextWithFallback(text, null, source)
+      if (ok) {
+        notify(isDraft ? C.copiedDraftToast : PAGE.copy.copiedMsg, isDraft ? 2400 : 8000)
+        if (!isDraft && labelSpan) {
+          clearTimeout(btnTimer)
+          btn.classList.add('copied')
+          labelSpan.textContent = PAGE.copy.copiedBtn
+          btnTimer = setTimeout(() => {
+            btn.classList.remove('copied')
+            labelSpan.textContent = defaultLabel
+          }, 8000)
+        }
+      } else {
+        notify(PAGE.copy.fallbackMsg, 4000)
+      }
     })
   }
 

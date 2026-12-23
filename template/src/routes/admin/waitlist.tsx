@@ -1,3 +1,4 @@
+import { privateRouteHead } from '../../page-titles'
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { Download, Eye, EyeOff } from 'lucide-react'
@@ -12,6 +13,7 @@ import { Badge } from '../../components/ui/badge'
 import { Button } from '../../components/ui/button'
 
 export const Route = createFileRoute('/admin/waitlist')({
+  head: ({ match }) => privateRouteHead('admin.waitlist', match),
   component: AdminWaitlistPage,
 })
 

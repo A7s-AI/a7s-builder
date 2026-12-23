@@ -4,13 +4,26 @@ import importlib.util
 import json
 from pathlib import Path
 import re
+import shutil
 import struct
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
 import unittest
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
+
+if shutil.which("ffmpeg") is None:
+    sys.stderr.write(
+        "未检测到 ffmpeg，无法运行媒体/视频合成测试。\n"
+        "Missing required dependency: ffmpeg (needed for media and video rendering tests).\n\n"
+        "请先安装 ffmpeg 后重试 (Install ffmpeg and re-run):\n"
+        "  macOS:   brew install ffmpeg\n"
+        "  Linux:   sudo apt install ffmpeg\n"
+        "  Windows: winget install Gyan.FFmpeg\n"
+    )
+    sys.exit(1)
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location("media_renderer", ROOT / "media/render.py")

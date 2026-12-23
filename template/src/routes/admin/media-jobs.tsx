@@ -1,3 +1,4 @@
+import { privateRouteHead } from '../../page-titles'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, useRouterState } from '@tanstack/react-router'
 import { RefreshCw, XCircle } from 'lucide-react'
@@ -16,6 +17,7 @@ import { NativeSelect } from '../../components/ui/native-select'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '../../components/ui/sheet'
 
 export const Route = createFileRoute('/admin/media-jobs')({
+  head: ({ match }) => privateRouteHead('admin.mediaJobs', match),
   validateSearch: (search: Record<string, unknown>): { search?: string; status?: string; accountId?: string } => ({
     search: typeof search.search === 'string' && search.search ? search.search : undefined,
     status: typeof search.status === 'string' && search.status ? search.status : undefined,

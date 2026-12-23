@@ -47,7 +47,10 @@ export async function mediaHttp(request: Request, service: MediaService | null,
     if (path === '/tasks' && request.method === 'GET') {
       const key = url.searchParams.get('taskKey')
       if (key !== null) return respond(await service.accountView(await service.find(account, { taskKey: key }), base, account))
-      const recent = await service.store.history(account.accountId)
+      const includeUsage = url.searchParams.get('include') === 'usage'
+      const [recent, usage] = includeUsage
+        ? await Promise.all([service.store.history(account.accountId), service.usage(account)])
+        : [await service.store.history(account.accountId), undefined]
       const tasks = await Promise.all(recent.map(job => service.accountView(job, base, account)))
       if (!external && recent.length === 30 && account.kind === 'team' && account.role === 'owner' &&
           !account.readOnlyViewAs && account.permission !== 'read') {
@@ -57,7 +60,8 @@ export async function mediaHttp(request: Request, service: MediaService | null,
         // Recheck every candidate against current membership before exposing an older task.
         tasks.unshift(...reviews.filter(view => view.canCancel))
       }
-      return respond({ tasks, scope })
+      const serverNow = Date.now()
+      return respond(includeUsage ? { tasks, scope, usage, serverNow } : { tasks, scope, serverNow })
     }
     const task = /^\/tasks\/([A-Za-z0-9_-]+)(?:\/(cancel|assets\/([a-z]+)))?$/.exec(path)
     if (task) {

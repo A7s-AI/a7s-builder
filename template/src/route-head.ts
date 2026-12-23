@@ -32,8 +32,9 @@ export function routeHead(
   const locales = pageLocales(path)
   if (!locales) {
     // Pages without configured locale prefixes are single-canonical pages: never
-    // fabricate eight ?lang= hreflang alternates on English/single-language pages.
-    const locale = input.match ? routeLanguage(input.match) ?? 'en' : initialLocale()
+    // fabricate eight ?lang= hreflang alternates, while honoring Accept-Language
+    // negotiation via initialLocale() when no explicit ?lang= query is supplied.
+    const locale = (input.match ? routeLanguage(input.match) : undefined) ?? initialLocale()
     if (!copy) return buildHeadMeta({ ...input, noindex: forceNoIndex })
     return buildHeadMeta({
       ...input,

@@ -89,3 +89,8 @@ pnpm run design:compile -- --dry-run
 
 > [!WARNING]
 > 폰트 업그레이드 시 반드시 `cp` 또는 `fs.copyFileSync`로 바이트 단위 복사하고 텍스트 편집기나 줄 단위 병합을 거치지 마세요.
+
+## 홈페이지 이미지·로고 교체 및 다국어 추가
+
+- **홈페이지 이미지와 로고**: 새 사이트에서 `public/favicon.svg`를 교체하면 브라우저 탭 아이콘과 기본 브랜드 마크가 함께 바뀝니다(`public/favicon.svg`가 없는 기존 사이트는 원래 표시 유지). `/admin/settings`에 `BRAND_LOGO_URL`을 설정하면 관리자 설정이 우선합니다. 커스텀 이미지는 `public/`에 두고 `site.config.json`의 `seo.siteName`·`seo.ogImage`나 `src/routes/index.tsx`를 수정하세요.
+- **다국어 수정 및 추가**: 기본 8개 언어는 `src/i18n/<lang>.ts` 등에서 문구를 바로 수정할 수 있습니다. 9번째 언어를 추가하려면 라우트·사전·법률·마케팅·계정 등 약 33개 파일을 보완해야 하며 `pnpm run typecheck`로 누락 항목을 확인할 수 있습니다.

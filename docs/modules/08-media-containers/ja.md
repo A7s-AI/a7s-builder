@@ -39,6 +39,7 @@ flowchart LR
 | `MEDIA_RENDERER` | 既定 `4` スロット（上限 `32`、`starter-renderer-`） |
 | `MEDIA_BUCKET` | プライベート R2（`nosniff`・安全 MIME） |
 | 決済 | `held` → 配信で `spent` / 失敗で `released` |
+| プローブとレンダリング制限時間 | 全体プローブ `45 s`、スロット確認 `15 s`、レンダリング上限 `90 s` |
 
 ## プロバイダー（ロックインなし）
 
@@ -47,10 +48,14 @@ flowchart LR
 | テキスト | **BF16.ai**（検閲なしLLM API） | **OpenRouter** | `BF16_API_KEY` / `OPENROUTER_API_KEY` |
 | マルチモーダル | **EvoLink**（低価格マルチモーダルAPI） | カスタムアダプタ | `EVOLINK_API_KEY` |
 
+> [!NOTE]
+> `BF16_BASE_URL` はオリジンのみ（`https://api.bf16.ai`、`/v1` なし）を指定してください。`BF16TextProvider` が自動で `/v1/chat/completions` を付与します。内蔵 OpenRouter は標準 Commerce ライブ専用で、Owner Studio と `acceptanceOnly` では意図的に無効化されます。
+
+## 監視と再試行（`/admin/media-jobs`）
+
 ![成功・処理中・失敗状態を確認できる A7s Builder メディアジョブ管理画面](/docs/assets/docs/media-containers/admin-media-jobs-en.webp)
 
-> [!NOTE]
-> `BF16_BASE_URL` はオリジンのみ（`https://api.bf16.ai`、`/v1` なし）を指定してください。内蔵 OpenRouter は標準 Commerce ライブ専用で、Owner Studio と `acceptanceOnly` では無効化されます。
+運用担当者は `/admin/media-jobs` からジョブ状態とミリ秒タイムラインを確認し、滞留タスクのキャンセル（確保済みクレジットの解放）や失敗ジョブの再投入を直接実行できます。
 
 ```sh
 pnpm run test:media

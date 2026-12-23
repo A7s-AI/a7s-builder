@@ -4,6 +4,53 @@ All notable user-visible changes to **A7s Builder** are documented in this file.
 
 Format: [Semantic Versioning](https://semver.org/) · Release notes are generated from `.changesets/` cards via `pnpm release:prepare`.
 
+## v1.7.0
+
+Released 2026-12-24 · [Compare with v1.6.0](https://github.com/A7s-AI/a7s-builder/compare/v1.6.0...v1.7.0)
+
+### Features
+
+- A new project opens on your own product: name, icon, titles, sharing text, legal pages, and README all match your wish.
+
+  - `pnpm run first-draft:check` stops leftovers of the starter page before a preview is handed over.
+  - The start guide adds a first-screen checklist, theme suggestions by audience, and a 390 px phone check.
+- `pnpm dev` now opens a working preview with one command, including the local database, sign-in secrets, and a free port.
+
+  - It never touches a deployed database.
+  - A freshly opened preview reacts to clicks about 0.2 seconds after the page appears, down from about one second in our tests.
+- Existing sites upgrade without a new database migration and keep their own pages, legal text, navigation, and sitemap.
+
+  - New defaults apply only to projects created with v1.7.0 or later. A few small fixes also reach older sites: sign-in, sign-up, password, and account page titles include your site name, credit history is easier to read, and a plan you pick on the billing page is marked "Selected" instead of "Active".
+  - Start with the [upgrade command for older sites](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#first-command-for-older-sites).
+  - Sites still on v1.5.x or earlier also receive the v1.6.0 migration `0015_payment_settlement.sql`. Follow the v1.6.0 notes for its low-traffic window.
+- The studio shows live progress while it works, lets you leave and come back, and keeps your unfinished text.
+
+  - Drafts are kept separately for posters, videos, voice, and launch kits, and separately for each account.
+- New sites fill in all legal pages from one place in `site.config.json`.
+
+  - `pnpm run deploy:check` names each missing or invalid value, shows what it found, and stops a deployment until support email, effective date, and jurisdiction are real (plus refund days when `commerce` is installed).
+- Customers keep their credit history after the balance reaches zero, with clear plus and minus signs.
+
+  - Temporary holds and releases appear in neutral grey without a sign, so they no longer look like a second charge.
+- Documentation search understands everyday questions in eight languages, and guide images open full size.
+
+  - On phones, search opens full screen with a close button, and each guide has a collapsible contents list.
+  - The home page folds its technical sections, explains the next step after you copy the prompt, and downloads less on phones.
+
+### Bug Fixes
+
+- Upgrades allow up to 15 minutes for installing packages and type checking, show progress, and say clearly when a step timed out.
+
+### Documentation
+
+- The start guide adds tested copy-paste recipes for the requests people make most.
+
+  - Sell videos, courses, downloads, or pay-per-use inside your own page, with a simulated payment that exists only in the local preview.
+  - Let AI read photos, with browser-side shrinking, clear errors, and honest samples when no key is connected.
+  - Share data between visitors without sign-in, and keep private details in an owner-only list.
+- After the first successful production launch, the start guide offers once to connect A7s Analytics, and nothing is installed unless you agree.
+- Upgrade guides now say which versions can be restored from files alone, what to check after deployment, and never to deduct credits while a dispute is still open.
+
 ## v1.6.0
 
 Released 2026-12-23 · [Compare with v1.5.1](https://github.com/A7s-AI/a7s-builder/compare/v1.5.1...v1.6.0)

@@ -44,6 +44,7 @@ export default {
     kickerLabel: 'Product you build',
     pricingLabel: 'Sample pricing',
     copyBuildBtn: 'Copy prompt for this product',
+    buildOneBtn: 'Build one like this',
     inspectPrompt: 'View full prompt',
     promptTemplate:
       'Please read {url} and use A7s Builder to build a paid “{product}” website. Customers register their own accounts and only see their own jobs and results. {task}. Let me set pricing in the owner console, starting with {billing}. Run sign-up, job submission, results, and billing locally with mock data so I can preview first.',
@@ -315,6 +316,8 @@ export default {
     ],
     title: "Built for the edge cases coding agents quietly break",
     subtitle: "Prompt-only code gets you to a demo. Real revenue breaks on concurrency, replays, refunds, and permission drift.",
+    expandArch: "Read all 6 production safeguards & source links",
+    expandSource: "Inspect modules, extension points & release gates",
     scenario: "Production scenario",
     code: "Source",
     risk: "Common prompt-only risks",
@@ -530,7 +533,7 @@ export default {
       ],
       [
         'I’ve never coded. Where do I start?',
-        'Paste the prompt above into Codex, Orca, or Claude Code. Describe who it’s for and what it should do, run it locally on your computer, and try it as your first user.',
+        '1. Install Node.js 24, Git, and a coding agent on your computer — starting with Claude Code (with Claude Opus 5.6), or Codex or Orca — and sign in with your own account. 2. Create an empty folder and open the agent inside it. 3. Paste the prompt above, answer its questions in plain words, and click Approve when it asks to run commands. Local previews need no Docker, API keys, or payment account; your coding agent’s own subscription is separate.',
       ],
       [
         'Can I try it without API keys or a merchant account?',
@@ -581,7 +584,7 @@ export default {
   guide: {
     copyBtn: 'Copy prompt',
     copiedBtn: 'Copied',
-    copiedMsg: 'Copied. Paste directly into your coding agent.',
+    copiedMsg: 'Copied. Paste in Claude Code (Claude Opus 5.6), Codex, or Orca (empty folder).',
     fallbackMsg: 'Prompt selected. Press ⌘C / Ctrl+C, or long-press on mobile.',
   },
   sponsors: {

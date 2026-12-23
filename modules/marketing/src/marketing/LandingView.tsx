@@ -1,5 +1,15 @@
 import { CtaBlock, FaqBlock, FeaturesBlock, HeroBlock, WorkflowBlock } from '../blocks'
-import { defaultStudioPath, MarketingLayout, normalizeStudioPath, useMarketingLocale } from './MarketingLayout'
+import { installed } from '../features'
+import { productConfig } from '../product-config'
+import { createdAtLeastV170, officialDemo } from '../studio/site'
+import { resolveLandingCopy } from './landing-copy'
+import {
+  defaultStudioPath,
+  hasCommerceModule,
+  MarketingLayout,
+  normalizeStudioPath,
+  useMarketingLocale,
+} from './MarketingLayout'
 
 /**
  * Reusable localized landing page view composed from replaceable blocks (`src/blocks/*`).
@@ -8,7 +18,22 @@ import { defaultStudioPath, MarketingLayout, normalizeStudioPath, useMarketingLo
  * the interactive studio remains reachable at `/studio` (or your custom `studioPath`).
  */
 export function LandingView({ studioPath = defaultStudioPath }: { studioPath?: string } = {}) {
-  const { locale, chooseLocale, copy } = useMarketingLocale()
+  const { locale, chooseLocale, copy: rawCopy } = useMarketingLocale()
+  const hasMedia =
+    installed('launch-assistant') ||
+    installed('image') ||
+    installed('video') ||
+    installed('tts') ||
+    installed('media')
+  const copy = resolveLandingCopy({
+    copy: rawCopy,
+    locale,
+    product: productConfig,
+    hasMedia,
+    hasCommerce: hasCommerceModule,
+    isOfficialDemo: officialDemo,
+    isLegacySite: !createdAtLeastV170,
+  })
   const suffix = `?lang=${locale}`
   const studioHref = normalizeStudioPath(studioPath) + suffix
 

@@ -11,7 +11,10 @@ import {
   type PublicPricingConfig,
   type PublicPricingOffer,
 } from '../marketing/pricing-config'
+import { getNeutralPricingState, shouldRenderPricingOfferCards } from '../marketing/pricing-surface'
 import type { MarketingCopy } from '../marketing/types'
+import { isCustomizedProduct, productConfig } from '../product-config'
+import { createdAtLeastV170, officialDemo } from '../studio/site'
 
 export function PricingBlock({
   config,
@@ -72,6 +75,41 @@ export function PricingBlock({
   const featureDisplay = featureOffer?.display?.[locale] ?? featureOffer?.display?.en
 
   const HeadingTag = headingAs
+  const showOfferCards = shouldRenderPricingOfferCards({
+    hasCommerce,
+    catalogConfigured,
+    isCustomized: isCustomizedProduct(productConfig),
+    isOfficialDemo: officialDemo,
+    isLegacySite: !createdAtLeastV170,
+  })
+
+  if (!showOfferCards) {
+    const neutral = getNeutralPricingState(locale, { hasCommerce })
+    const targetHref = neutral.hrefKind === 'home' ? publicHref('/', locale) : publicHref('/waitlist', locale)
+    return (
+      <section className="py-16 sm:py-24">
+        <div className="mx-auto max-w-3xl px-4 text-center sm:px-6">
+          <span className="mb-4 inline-flex items-center rounded-[var(--radius-pill)] border border-border bg-accent/60 px-3 py-1 text-xs font-medium text-muted-foreground">
+            {neutral.badge}
+          </span>
+          <HeadingTag className="font-display text-3xl font-[var(--heading-weight)] tracking-[var(--heading-tracking)] text-foreground sm:text-5xl">
+            {neutral.title}
+          </HeadingTag>
+          <p className="mx-auto mt-4 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
+            {neutral.body}
+          </p>
+          <div className="mt-8 flex justify-center">
+            <a
+              href={targetHref}
+              className="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-button)] bg-primary px-6 text-sm font-medium text-primary-foreground shadow-[var(--button-primary-shadow)] transition-opacity hover:opacity-90"
+            >
+              {neutral.cta}
+            </a>
+          </div>
+        </div>
+      </section>
+    )
+  }
 
   return (
     <section className="py-16 sm:py-24">

@@ -4,25 +4,29 @@ import { publicHref } from '../locale-paths'
 import { recordWaitlistSignup } from '../analytics'
 import { MarketingLayout, useMarketingLocale } from '../marketing/MarketingLayout'
 import { normalizeEmail, normalizeWaitlistSource } from '../marketing/waitlist-api'
+import { resolveSiteBrandName } from '../page-titles'
 import { routeHead } from '../route-head'
 import { marketingCopy } from '../marketing/i18n'
 import { officialDemo, siteSeo, testProtection } from '../studio/site'
 
 export const Route = createFileRoute('/waitlist')({
-  head: ({ match }) => routeHead({
-    match,
-    title: `Waitlist · ${siteSeo.siteName || 'Launch Studio'}`,
-    description: 'Join the waitlist and receive product launch updates.',
-    siteName: siteSeo.siteName,
-    siteUrl: siteSeo.siteUrl,
-    canonicalPath: '/waitlist',
-    ogImage: siteSeo.ogImage,
-    twitterCard: siteSeo.twitterCard,
-    robots: { officialDemo, testProtection },
-  }, locale => {
-    const copy = marketingCopy(locale)
-    return { title: copy.nav.waitlist + ' · ' + (siteSeo.siteName || 'Launch Studio'), description: copy.waitlist.subtitle }
-  }),
+  head: ({ match }) => {
+    const brand = resolveSiteBrandName()
+    return routeHead({
+      match,
+      title: `Waitlist · ${brand}`,
+      description: 'Join the waitlist and receive product launch updates.',
+      siteName: siteSeo.siteName || brand,
+      siteUrl: siteSeo.siteUrl,
+      canonicalPath: '/waitlist',
+      ogImage: siteSeo.ogImage,
+      twitterCard: siteSeo.twitterCard,
+      robots: { officialDemo, testProtection },
+    }, locale => {
+      const copy = marketingCopy(locale)
+      return { title: `${copy.nav.waitlist} · ${brand}`, description: copy.waitlist.subtitle }
+    })
+  },
   component: WaitlistPage,
 })
 

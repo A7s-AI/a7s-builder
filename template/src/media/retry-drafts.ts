@@ -1,11 +1,21 @@
+import { clearAllStudioDrafts } from '../studio/draft-store'
 import type { MediaInput, MediaView } from './contracts'
 
 export type RetryDraft = MediaInput & { scope: string; taskKey: string; savedAt: number }
 const storageKey = 'starter.mediaDrafts'
 const lifetime = 24 * 60 * 60_000
 
-export function clearDrafts() {
+function clearRetryStorage() {
   try { sessionStorage.removeItem(storageKey) } catch { /* Storage is optional. */ }
+}
+
+export function clearRetryDraftsOnly() {
+  clearRetryStorage()
+}
+
+export function clearDrafts() {
+  clearRetryStorage()
+  clearAllStudioDrafts()
 }
 
 // A window opened by another tab can inherit a snapshot of its sessionStorage.
@@ -17,8 +27,8 @@ if (typeof window !== 'undefined' && window.opener &&
 function write(entries: RetryDraft[]) {
   try {
     if (entries.length) sessionStorage.setItem(storageKey, JSON.stringify(entries.slice(0, 30)))
-    else clearDrafts()
-  } catch { clearDrafts() }
+    else clearRetryStorage()
+  } catch { clearRetryStorage() }
 }
 
 function read(scope: string): RetryDraft[] {

@@ -1,3 +1,4 @@
+import { privateRouteHead } from '../../page-titles'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, useNavigate, useRouterState } from '@tanstack/react-router'
 import {
@@ -60,6 +61,7 @@ import { cn } from '../../lib/cn'
 import { siteTheme } from '../../studio/site'
 
 export const Route = createFileRoute('/admin/settings')({
+  head: ({ match }) => privateRouteHead('admin.settings', match),
   validateSearch: (search: Record<string, unknown>): { group?: string } => ({
     group: typeof search.group === 'string' && search.group ? search.group : undefined,
   }),

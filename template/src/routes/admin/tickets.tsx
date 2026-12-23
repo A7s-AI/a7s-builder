@@ -1,3 +1,4 @@
+import { privateRouteHead } from '../../page-titles'
 import { keepPreviousData, onlineManager, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { ArrowUpRight, Mail, Send } from 'lucide-react'
@@ -31,6 +32,7 @@ import {
 import { Textarea } from '../../components/ui/textarea'
 
 export const Route = createFileRoute('/admin/tickets')({
+  head: ({ match }) => privateRouteHead('admin.tickets', match),
   validateSearch: (search: Record<string, unknown>): { ticket?: string; id?: string; search?: string } => ({
     ticket: typeof search.ticket === 'string' && search.ticket ? search.ticket : undefined,
     id: typeof search.id === 'string' && search.id ? search.id : undefined,

@@ -57,12 +57,13 @@ export default {
     button: 'Search',
     shortcut: '⌘K',
     placeholder: 'Search guides, env vars, routes, commands…',
-    empty: 'No matching guides or sections.',
+    empty: 'No matches for "{q}". Check https://builder.a7s.ai/start.md or open a popular guide:',
     count: '{n} results',
     hintNavigate: '↑↓ navigate',
     hintSelect: '↵ open',
     hintClose: 'Esc close',
     dialogAria: 'Search documentation',
+    loading: 'Loading search index…',
     loadError: 'Could not load the search index.',
   },
   callouts: {
@@ -85,6 +86,7 @@ export default {
     themeDarkAria: 'Switch to dark mode',
     githubTitle: 'Free and open source under the MIT License',
     close: 'Close',
+    zoomImage: 'Zoom image',
   },
   footer: {
     meta: 'A7s Builder · MIT open source',

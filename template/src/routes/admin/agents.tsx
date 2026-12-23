@@ -1,3 +1,4 @@
+import { privateRouteHead } from '../../page-titles'
 import { createFileRoute, useNavigate, useRouterState } from '@tanstack/react-router'
 import { Bot, Link2, ListChecks, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { AgentsTab } from '../../admin/ui/agents/AgentsTab'
@@ -12,6 +13,7 @@ import { Badge } from '../../components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs'
 
 export const Route = createFileRoute('/admin/agents')({
+  head: ({ match }) => privateRouteHead('admin.agents', match),
   validateSearch: (search: Record<string, unknown>): { tab?: string; proposal?: string; id?: string } => ({
     tab: typeof search.tab === 'string' && search.tab ? search.tab : undefined,
     proposal: typeof search.proposal === 'string' && search.proposal ? search.proposal : undefined,

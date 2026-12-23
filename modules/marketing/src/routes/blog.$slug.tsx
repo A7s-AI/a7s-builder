@@ -7,7 +7,8 @@ import { cn } from '../lib/cn'
 import { formatReadingTime, parseBlogLocale } from '../marketing/blog-merge'
 import { getBlogPost } from '../marketing/content.functions'
 import { Link, marketingLinkProps } from '../marketing/links'
-import { MarketingLayout, useMarketingLocale } from '../marketing/MarketingLayout'
+import { defaultStudioPath, MarketingLayout, useMarketingLocale } from '../marketing/MarketingLayout'
+import { resolveSiteBrandName } from '../page-titles'
 import { buildHeadMeta, resolveHeadOrigin } from '../seo'
 import { officialDemo, siteSeo, testProtection } from '../studio/site'
 
@@ -118,12 +119,13 @@ export const Route = createFileRoute('/blog/$slug')({
     return result
   },
   head: ({ loaderData }) => {
+    const brand = resolveSiteBrandName()
     const post = loaderData?.post
     if (!post) {
       return buildHeadMeta({
-        title: `404 · ${siteSeo.siteName || 'Launch Studio'}`,
+        title: `404 · ${brand}`,
         description: 'Article not found.',
-        siteName: siteSeo.siteName,
+        siteName: siteSeo.siteName || brand,
         siteUrl: siteSeo.siteUrl,
         ogImage: siteSeo.ogImage,
         twitterCard: siteSeo.twitterCard,
@@ -136,9 +138,9 @@ export const Route = createFileRoute('/blog/$slug')({
       ? `/blog/${post.slug}?lang=${encodeURIComponent(post.lang)}`
       : `/blog/${post.slug}`
     const head = buildHeadMeta({
-      title: `${post.title} · ${siteSeo.siteName || 'Launch Studio'}`,
+      title: `${post.title} · ${brand}`,
       description: post.summary || siteSeo.description,
-      siteName: siteSeo.siteName,
+      siteName: siteSeo.siteName || brand,
       siteUrl: siteSeo.siteUrl,
       canonicalPath,
       ogImage: post.coverImage || siteSeo.ogImage,
@@ -269,7 +271,7 @@ function BlogPostPage() {
     },
   }
 
-  const studioHref = `/studio?lang=${encodeURIComponent(locale)}`
+  const studioHref = `${defaultStudioPath}?lang=${encodeURIComponent(locale)}`
 
   return (
     <MarketingLayout active="blog" locale={locale} chooseLocale={chooseLocale} copy={copy}>

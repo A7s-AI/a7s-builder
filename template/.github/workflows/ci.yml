@@ -44,6 +44,10 @@ jobs:
       - name: Core runtime unit tests
         run: pnpm run test:core
 
+      - name: Install FFmpeg for launch film rendering tests
+        if: hashFiles('tests/media/render_test.py') != ''
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
       - name: Optional module unit tests
         run: |
           if [ -f src/features/installed/media.ts ]; then pnpm run test:media; fi

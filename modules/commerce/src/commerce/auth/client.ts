@@ -60,5 +60,7 @@ export interface CommerceStatusResponse {
   googleOneTapClientId?: string
   canPassword?: boolean
   canRedeem?: boolean
+  hasCredits?: boolean
+  hasSubscriptions?: boolean
   turnstileSiteKey?: string
 }

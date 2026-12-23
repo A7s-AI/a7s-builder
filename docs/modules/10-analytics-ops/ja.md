@@ -45,15 +45,20 @@ flowchart LR
 
 ## ゼロコード収益帰属（`a7s_visitor_id`）
 
-`POST /api/commerce/checkout` 前に `window.a7s?.('visitor')` を同期取得し、サーバーが `/^[a-f0-9]{32}$/` で検証した値のみ Waffo Pancake・Dodo Payments・Stripe の metadata へ転送します。既定では `analytics.cookieless` が `true` のため、オーナー同意で無効化するまで `window.a7s('visitor')` は `undefined` を返します（決済はブロックしません）。
+`POST /api/commerce/checkout` の前にブラウザが `try/catch` 内で `window.a7s?.('visitor')` を同期取得します。サーバーは `/^[a-f0-9]{32}$/` で厳格検証（不正値や PII は無音除去）した `a7s_visitor_id` をスキーマ変更なしで **Waffo Pancake**・**Dodo Payments**・**Stripe** のメタデータへ転送します。
+
+*（補足: `analytics.cookieless` は既定で `true` のため、オーナーの同意で cookieless モードを無効化するまで `window.a7s('visitor')` は `undefined` を返します。）*
 
 ## 匿名化シャドウ `db:pull-local`
 
 ![Tier-0 空テーブルと一貫仮名化を示す db:pull-local 匿名化フロー](/docs/assets/docs/analytics-ops/db-pull-local-shadow.webp)
 
-- `cf d1 raw` + `quote(col)` で `0o700` の一時シャードへ取得し、**30個の Tier-0** 認証・シークレット・セッション・監査・View-As テーブルを空に保ちます。
-- `payment_ref`・`subscription_ref`・`dispute_ref`・`redeem_codes` を一貫仮名化し、`starter_environment` を `test` に変換します。
-- `--no-redact`・`--skip-redact`・`--allow-raw-pii` を拒否し、`integrity_check`・`foreign_key_check`・再スキャン後に `swap-journal.json` で原子置換します。
+`scripts/db-pull-local.mjs` は `cf d1 raw` と `quote(col)` によるキーセットページネーションで本番 D1 を `0o700` の一時シャードへ取得します。
+
+- **30個の Tier-0** 認証・シークレット・セッション・監査・View-As テーブルを完全に空のまま保ちます（FK 違反なし）。
+- `payment_ref`・`subscription_ref`・`dispute_ref`・`redeem_codes` を一貫仮名化し、`starter_environment` を `test` に再マップします。
+- 迂回フラグ（`--no-redact`・`--skip-redact`・`--allow-raw-pii`）を拒否します。
+- `integrity_check`・`foreign_key_check`・匿名化後スキャンを実行したうえで、`swap-journal.json` を介して対象シャードのみ原子置換します。
 
 ## Cloudflare Email と `cf deploy`
 

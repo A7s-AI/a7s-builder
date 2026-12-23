@@ -1,4 +1,5 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { expect, type Page } from '@playwright/test'
 import { marketingCopy } from '../../src/marketing/i18n'
 import { test } from '../fixtures'
@@ -10,6 +11,23 @@ const navigation = (page: Page, locale: 'zh' | 'de') => page.getByRole('banner')
 
 const has = (mode: string) => existsSync('src/features/installed/' + mode + '.ts')
 const singleFilm = has('video') && !has('image') && !has('launch-assistant')
+
+function hasPublishedStaticBlogPosts(): boolean {
+  const dir = 'src/marketing/content/blog'
+  if (!existsSync(dir)) return false
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isFile() || entry.name.startsWith('.') || !entry.name.endsWith('.md')) continue
+    const raw = readFileSync(join(dir, entry.name), 'utf8').replace(/\r\n?/g, '\n')
+    const end = raw.startsWith('---\n') ? raw.indexOf('\n---\n', 4) : -1
+    const header = end > 0 ? raw.slice(4, end) : ''
+    const isDraft = /^(?:draft\s*:\s*(?:true|1|yes)|status\s*:\s*draft)\s*$/im.test(header)
+    if (!isDraft) return true
+  }
+  return false
+}
+
+const publishedBlog = hasPublishedStaticBlogPosts()
+const hasStudioRoute = existsSync('src/routes/studio.tsx')
 
 async function openStage(page: Page, baseURL: string) {
   const session = await page.request.post('/api/session', {
@@ -105,35 +123,45 @@ if (singleFilm) {
   })
 }
 
-test('marketing links keep the document, locale and blog history while Studio opens a fresh page', async ({ page }) => {
+test('marketing links keep the document, locale and navigation history while primary CTA opens a fresh page', async ({ page }) => {
   const documents: string[] = []
   page.on('request', request => {
     if (request.resourceType() === 'document') documents.push(new URL(request.url()).pathname)
   })
   await page.route('https://a7s.ai/js/a7s.js', route => route.fulfill({ contentType: 'application/javascript', body: '' }))
   const [, response] = await Promise.all([page.waitForResponse('**/api/config'), page.goto('/landing?lang=zh')])
-  expect(await response?.text()).toContain('href="/blog?lang=zh"')
-
+  const landingHtml = await response?.text()
   const nav = navigation(page, 'zh')
-  await nav.locator('a[href="/blog?lang=zh"]').press('Enter')
-  await expect(page).toHaveURL(/\/blog\?lang=zh$/)
-  await expect(nav.locator('[aria-current="page"]')).toHaveAttribute('href', '/blog?lang=zh')
 
-  expect(documents).toEqual(['/landing'])
-
-  // Projects may replace all sample posts or leave the blog empty.
-  const cards = page.locator('main article')
-  const articles = await cards.count()
-  const links = cards.locator('h2 a[href^="/blog/"]')
-  await expect(links).toHaveCount(articles)
-  if (articles > 0) {
-    const post = links.first()
-    const href = await post.evaluate(anchor => (anchor as HTMLAnchorElement).href)
-    await post.click()
-    await expect(page).toHaveURL(href)
-    await expect(page.locator('article h1')).toBeVisible()
-    await page.locator('main a[href="/blog?lang=zh"]').first().click()
+  if (publishedBlog) {
+    expect(landingHtml).toContain('href="/blog?lang=zh"')
+    await nav.locator('a[href="/blog?lang=zh"]').press('Enter')
     await expect(page).toHaveURL(/\/blog\?lang=zh$/)
+    await expect(nav.locator('[aria-current="page"]')).toHaveAttribute('href', '/blog?lang=zh')
+
+    expect(documents).toEqual(['/landing'])
+
+    const cards = page.locator('main article')
+    const articles = await cards.count()
+    const links = cards.locator('h2 a[href^="/blog/"]')
+    await expect(links).toHaveCount(articles)
+    if (articles > 0) {
+      const post = links.first()
+      const href = await post.evaluate(anchor => (anchor as HTMLAnchorElement).href)
+      await post.click()
+      await expect(page).toHaveURL(href)
+      await expect(page.locator('article h1')).toBeVisible()
+      await page.locator('main a[href="/blog?lang=zh"]').first().click()
+      await expect(page).toHaveURL(/\/blog\?lang=zh$/)
+    }
+  } else {
+    // When no blog articles are published, header and footer hide the Blog entry cleanly.
+    await expect(nav.locator('a[href^="/blog"]')).toHaveCount(0)
+    await expect(page.locator('footer a[href^="/blog"]')).toHaveCount(0)
+    await nav.locator('a[href="/changelog?lang=zh"]').press('Enter')
+    await expect(page).toHaveURL(/\/changelog\?lang=zh$/)
+    await expect(nav.locator('[aria-current="page"]')).toHaveAttribute('href', '/changelog?lang=zh')
+    expect(documents).toEqual(['/landing'])
   }
 
   await page.getByRole('banner').getByRole('combobox', { name: /^(Language|语言|Sprache|Langue)$/ }).selectOption('de')
@@ -152,11 +180,12 @@ test('marketing links keep the document, locale and blog history while Studio op
   await expect(page).toHaveURL(/\/landing\?lang=de$/)
   expect(documents).toEqual(['/landing'])
 
-  const studio = page.getByRole('banner').getByRole('link', { name: marketingCopy('de').nav.studio, exact: true })
-  await expect(studio).toHaveAttribute('href', '/studio?lang=de')
-  await studio.click()
-  await expect(page).toHaveURL(/\/studio\?lang=de$/)
-  expect(documents).toEqual(['/landing', '/studio'])
+  const primaryCta = page.getByRole('banner').locator('a[data-marketing-cta="primary"]').first()
+  const expectedPath = hasStudioRoute ? '/studio' : '/'
+  await expect(primaryCta).toHaveAttribute('href', `${expectedPath}?lang=de`)
+  await primaryCta.click()
+  await expect(page).toHaveURL(new RegExp(`${expectedPath === '/' ? '\\/' : expectedPath}\\?lang=de$`))
+  expect(documents).toEqual(['/landing', expectedPath])
 })
 
 test('waitlist search history restores the displayed and submitted locale', async ({ page }) => {
@@ -165,11 +194,12 @@ test('waitlist search history restores the displayed and submitted locale', asyn
   const original = '/waitlist?source=landing&lang=zh'
   await Promise.all([page.waitForResponse('**/api/config'), page.goto(original)])
   const language = page.getByRole('banner').getByRole('combobox', { name: /^(Language|语言|Sprache|Langue)$/ })
+  const navCheckPath = publishedBlog ? '/blog' : '/changelog'
   async function expectLocale(locale: 'zh' | 'de') {
     await expect(page.locator('html')).toHaveAttribute('lang', locale)
     await expect(language).toHaveValue(locale)
     await expect(page.locator('h1')).toHaveText(marketingCopy(locale).waitlist.title)
-    await expect(navigation(page, locale).locator('a[href^="/blog"]')).toHaveAttribute('href', '/blog?lang=' + locale)
+    await expect(navigation(page, locale).locator(`a[href^="${navCheckPath}"]`)).toHaveAttribute('href', `${navCheckPath}?lang=` + locale)
   }
 
   await navigation(page, 'zh').locator('a[href="/waitlist?lang=zh"]').click()

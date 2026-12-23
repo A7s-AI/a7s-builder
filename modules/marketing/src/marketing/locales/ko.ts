@@ -13,7 +13,7 @@ export const ko: MarketingCopy = {
   "hero": {
     "eyebrow": "AI 런치 크리에이티브 스튜디오",
     "title": "제품 소개 한 문장으로 바로 게시할 출시 캠페인을 완성하세요",
-    "subtitle": "포스터, 15초 내레이션 영상, 자막, 출시 자료 패키지까지 몇 분 만에 완성하고 모든 채널에 바로 공개할 수 있습니다.",
+    "subtitle": "8개 언어와 라이트·다크 테마를 지원하며 방문자가 핵심 작업을 빠르게 마치도록 돕습니다.",
     "primaryCta": "스튜디오 열기",
     "secondaryCta": "요금 보기"
   },
@@ -30,7 +30,7 @@ export const ko: MarketingCopy = {
     },
     {
       "title": "올인원 미디어 제작",
-      "description": "짧은 제품 설명 하나로 포스터, 보이스오버, 자막, 15초 홍보 영상을 한 번에 생성합니다."
+      "description": "불필요한 요소를 덜어내고 가장 중요한 사용자 흐름에 집중한 화면을 제공합니다."
     },
     {
       "title": "안전한 계정 및 결제 관리",
@@ -48,7 +48,7 @@ export const ko: MarketingCopy = {
     {
       "step": "02",
       "title": "모든 에셋 미리보기",
-      "description": "포스터, 15초 내레이션 영상, 자막, 소개 문구를 한 화면에서 점검하세요."
+      "description": "진행 전에 핵심 내용을 한눈에 확인하고 안심하고 다음 단계로 넘어가세요."
     },
     {
       "step": "03",
@@ -141,12 +141,18 @@ export const ko: MarketingCopy = {
     "readMore": "자세히 보기",
     "backToList": "전체 글",
     "notFound": "요청한 글을 찾을 수 없습니다.",
+    "emptyNotice": "아직 공개된 게시글이 없습니다.",
     "languageLabel": "문서 언어",
     "sampleLanguageHint": "일부 글은 원문 언어로 표시됩니다."
   },
   "changelog": {
     "title": "변경 이력",
-    "subtitle": "제품 업데이트, 개선 사항, 주요 릴리스 기록입니다."
+    "subtitle": "제품 업데이트, 개선 사항, 주요 릴리스 기록입니다.",
+    "defaultEntryHeading": "2026-12-12 · 첫 공개 출시",
+    "defaultEntryItems": [
+      "다국어 지원과 라이트/다크 테마를 갖춘 핵심 제품 경험을 공개했습니다.",
+      "투명한 요금 안내, 업데이트 기록, 대기자 명단 등록 기능을 추가했습니다."
+    ]
   },
   "waitlist": {
     "title": "대기자 명단 및 제품 소식 받기",
@@ -167,7 +173,7 @@ export const ko: MarketingCopy = {
     "privacyLink": "개인정보 처리방침"
   },
   "footer": {
-    "tagline": "한 문장으로 포스터, 15초 내레이션 영상, 출시 키트까지 한 번에.",
+    "tagline": "명확하고 쾌적한 다국어 웹 제품 경험.",
     "privacy": "개인정보",
     "terms": "이용약관",
     "refund": "환불 정책"

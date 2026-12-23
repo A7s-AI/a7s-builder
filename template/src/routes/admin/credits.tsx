@@ -1,3 +1,4 @@
+import { privateRouteHead } from '../../page-titles'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { createFileRoute, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
@@ -9,6 +10,7 @@ import { Badge } from '../../components/ui/badge'
 import { NativeSelect } from '../../components/ui/native-select'
 
 export const Route = createFileRoute('/admin/credits')({
+  head: ({ match }) => privateRouteHead('admin.credits', match),
   component: AdminCreditsPage,
 })
 

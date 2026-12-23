@@ -1,3 +1,4 @@
+import { privateRouteHead } from '../page-titles'
 import { createFileRoute } from '@tanstack/react-router'
 import {
   AlertCircle,
@@ -24,7 +25,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../co
 import { Input } from '../components/ui/input'
 import { useConfirm } from '../components/patterns/ConfirmDialog'
 
-export const Route = createFileRoute('/account/team')({ component: AccountTeamPage })
+export const Route = createFileRoute('/account/team')({ head: ({ match }) => privateRouteHead('account.team', match), component: AccountTeamPage })
 
 const TEAM_EXTRA: Record<string, {
   leaveTitle: string; leaveDesc: string; removeTitle: string; removeDesc: string
@@ -98,7 +99,7 @@ function AccountTeamPage() {
     return (
       <Card>
         <CardContent className="py-8 text-center text-sm text-muted-foreground">
-          {copy.unavailable}
+          {copy.featureDisabled}
         </CardContent>
       </Card>
     )

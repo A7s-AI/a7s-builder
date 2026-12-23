@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import { fixtureOrigin } from './fixture-ready'
-import { studioPath } from './studio-entry'
+import { hasExampleStudio, STUDIO_REMOVED_SKIP_REASON, studioPath } from './studio-entry'
 import { languageNames, type Locale } from '../src/i18n'
 import { ownerCopy } from '../src/media/owner-copy'
 import site from '../site.config.json' with { type: 'json' }
@@ -25,6 +25,7 @@ test('the protected official fixture keeps both injected provider bindings in de
 
 test('the owner sees a private login and explicitly confirms spending before submitting', async ({ page }) => {
   test.skip(official, 'The owner studio is available only on the self-hosted preset')
+  test.skip(!hasExampleStudio, STUDIO_REMOVED_SKIP_REASON)
   const origin = fixtureOrigin()
   const code = '9'.repeat(64)
   let authenticated = false

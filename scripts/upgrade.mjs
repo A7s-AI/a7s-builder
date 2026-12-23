@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { lstat, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
@@ -49,11 +49,15 @@ import {
   saveUpgradeReport,
 } from './upgrade-recovery.mjs'
 import { checkCommerceMigrationPairing, planSharedBaseUpgrades } from './base-upgrade.mjs'
+import { assertSupportedNodeVersion } from './lib/cli-guard.mjs'
+import { needsStudioRoute, stripStudioFromRouteTree } from './lib/studio-route.mjs'
 import { combinedEntry, combinedFile, configureMediaTypes, configureModules } from './media-install.mjs'
 import { configureProjectChecks, syncModuleLock } from './project-checks.mjs'
 import { compareSemver, parseSemver } from './release/semver.mjs'
 
 export const EXIT_NOT_CHECKED_YET = 3
+export const INSTALL_DEPENDENCIES_TIMEOUT_MS = 15 * 60 * 1000
+export const TYPECHECK_TIMEOUT_MS = 15 * 60 * 1000
 
 const DEFAULT_ROOT = fileURLToPath(new URL('../', import.meta.url))
 const SUPPORTED_GENERATORS = new Set(['a7s-builder', 'a7s-starter'])
@@ -93,10 +97,13 @@ const GENERATED_ROUTE_TREES = new Set([
 ])
 const ACCOUNT_CUSTOM = 'src/commerce/account-custom.tsx'
 const USER_OWNED_PATHS = new Set([
+  'product.config.json',
   'site.config.json',
+  'public/favicon.svg',
   'DESIGN.md',
   'src/styles/design-tokens.css',
   'src/routes/index.tsx',
+  'src/legal/content.ts',
   ACCOUNT_CUSTOM,
   'README.md',
   'README.zh-CN.md',
@@ -114,8 +121,19 @@ const MARKETING_POSTERS = new Set([...RELEASED_WEBP.keys()].map(width => 'public
 export const marketingPosterFiles = ['poster.jpg', ...Array.from(MARKETING_POSTERS, file => posix.basename(file))]
 const HERO = 'src/blocks/hero.tsx'
 const HERO_TEST = 'tests/marketing/navigation.spec.ts'
-const CREATE_IF_MISSING_USER_OWNED = new Set(['src/styles/design-tokens.css', ACCOUNT_CUSTOM, ...MARKETING_POSTERS])
-const USER_OWNED_PREFIXES = ['public/sample/', 'app-migrations/', 'src/routes/app/']
+const CREATE_IF_MISSING_USER_OWNED = new Set([
+  'product.config.json',
+  'src/styles/design-tokens.css',
+  ACCOUNT_CUSTOM,
+  ...MARKETING_POSTERS,
+])
+const USER_OWNED_PREFIXES = [
+  'public/sample/',
+  'app-migrations/',
+  'src/routes/app/',
+  'src/marketing/content/',
+  'src/marketing/locales/',
+]
 
 async function safeLstat(filePath) {
   try {
@@ -428,6 +446,7 @@ async function composedBlobs(root, revision, modules, meta, paths, composed) {
   if (commerce || media || marketing || sandbox) {
     const configured = JSON.parse(configureProjectChecks(content, { commerce, media, marketing, sandbox }))
     if (!manifest.scripts['budget:check']) delete configured.scripts['budget:check']
+    if (!manifest.scripts['first-draft:check']) delete configured.scripts['first-draft:check']
     for (const key of ['test:marketing', 'test:sandbox', 'test:media']) {
       if (manifest.scripts['test:core']?.includes('--experimental-transform-types') && !manifest.scripts[key] && configured.scripts[key]) {
         configured.scripts[key] = configured.scripts[key].replace('node --import', 'node --experimental-transform-types --import')
@@ -439,6 +458,10 @@ async function composedBlobs(root, revision, modules, meta, paths, composed) {
   if (commerce || media) {
     const lock = syncModuleLock(input('pnpm-lock.yaml'), JSON.parse(content), { commerce })
     record('pnpm-lock.yaml', lock)
+  }
+  if (media) {
+    const mediaRoute = readHistoricalGitFile(root, revision, 'template/media/route.tsx.template')
+    if (mediaRoute) record('src/routes/media.tsx', mediaRoute)
   }
 }
 
@@ -527,6 +550,7 @@ async function buildExpectedOutputs({ repoRoot, projectName, installedModules, t
   const withMedia = installedModules.includes('media')
   const withSandbox = installedModules.includes('sandbox')
   const withLaunch = installedModules.includes('launch-assistant')
+  const withStudioRoute = needsStudioRoute(installedModules)
   async function source(file) {
     const bytes = await readFile(join(repoRoot, file))
     if (tracked && tracked.get(file) !== blobId(bytes)) throw new Error('Unverified Builder input: ' + file)
@@ -538,13 +562,16 @@ async function buildExpectedOutputs({ repoRoot, projectName, installedModules, t
   const outputs = new Map()
   for (const relative of await filesUnder(templateDir)) {
     if (['starter.json', 'src/starter-meta.ts', 'media/route.tsx.template'].includes(relative)) continue
+    if (!withStudioRoute && relative === 'src/routes/studio.tsx') continue
     if (!withCommerce && (relative === 'playwright.commerce.config.ts' || relative.startsWith('tests/e2e-commerce/'))) continue
     if (relative.startsWith('src/features/installed/')) continue
     if (relative.startsWith('public/sample/') && !(withMarketing && MARKETING_POSTERS.has(relative))) continue
     if (RENDER_ONLY_FILES.has(relative) && !(withMedia && withLaunch)) continue
 
     const input = await source('template/' + relative)
-    if (relative === 'package.json') {
+    if (relative === 'src/routeTree.gen.ts' && !withStudioRoute) {
+      outputs.set(relative, Buffer.from(stripStudioFromRouteTree(input.toString('utf8')), 'utf8'))
+    } else if (relative === 'package.json') {
       const value = JSON.parse(input.toString('utf8'))
       if (projectName) value.name = projectName
       if (!withCommerce && value.scripts) {
@@ -866,6 +893,7 @@ async function inspectUpgrade({ target: targetArg, repoRoot = DEFAULT_ROOT, toVe
   const starterJsonPatch = {
     ...(typeof starterMeta.generator === 'string' ? { generator: starterMeta.generator } : {}),
     version: toVersion,
+    ...(typeof starterMeta.createdVersion === 'string' ? { createdVersion: starterMeta.createdVersion } : {}),
     ...(typeof starterMeta.name === 'string' ? { name: starterMeta.name } : {}),
     source: nextSource,
   }
@@ -1634,6 +1662,104 @@ async function tryRegenerateRouteTree(target, context = {}) {
   return { ok: true, preservedCopy, sha: nextSha }
 }
 
+export async function runStreamingCommand(
+  bin,
+  args,
+  { cwd, timeoutMs = INSTALL_DEPENDENCIES_TIMEOUT_MS, forceKillDelayMs = 2000, streamToStderr = true, onChunk } = {},
+) {
+  return await new Promise(resolvePromise => {
+    const child = spawn(bin, args, {
+      cwd,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    let output = ''
+    let timedOut = false
+    let settled = false
+    let killTimer = null
+    const append = chunk => {
+      const text = chunk.toString('utf8')
+      if (streamToStderr) process.stderr.write(text)
+      if (typeof onChunk === 'function') onChunk(text)
+      output += text
+      if (output.length > 16384) {
+        output = output.slice(-16384)
+      }
+    }
+    child.stdout?.on('data', append)
+    child.stderr?.on('data', append)
+
+    const finish = (code, err) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      if (killTimer) clearTimeout(killTimer)
+      const combined = (output + (err ? `\n${err.message}` : '')).trim()
+      const tail = combined.length > 4000 ? combined.slice(-4000) : combined
+      resolvePromise({
+        ok: !timedOut && !err && code === 0,
+        timedOut,
+        status: timedOut ? null : code,
+        output: tail,
+      })
+    }
+
+    const timer = setTimeout(() => {
+      timedOut = true
+      try {
+        child.kill('SIGTERM')
+      } catch {
+        // Ignore already-exited child.
+      }
+      killTimer = setTimeout(() => {
+        try {
+          child.kill('SIGKILL')
+        } catch {
+          // Ignore already-exited child.
+        }
+        try {
+          child.stdout?.destroy()
+          child.stderr?.destroy()
+          child.unref?.()
+        } catch {
+          // Ignore stream teardown errors.
+        }
+        finish(null, null)
+      }, forceKillDelayMs)
+      killTimer.unref?.()
+    }, timeoutMs)
+    timer.unref?.()
+
+    child.on('error', err => finish(null, err))
+    child.on('close', code => finish(code, null))
+  })
+}
+
+export function formatUpgradeStepFailure(kind, { timedOut = false, timeoutMs } = {}) {
+  const mins = Math.max(1, Math.round((timeoutMs ?? (kind === 'install' ? INSTALL_DEPENDENCIES_TIMEOUT_MS : TYPECHECK_TIMEOUT_MS)) / 60_000))
+  if (kind === 'install') {
+    if (timedOut) {
+      return {
+        message: `Installing locked dependencies (pnpm install --frozen-lockfile) timed out after ${mins} minutes. Re-run the exact same command to resume downloading from cache and finish installing.`,
+        messageZh: `安装锁定依赖（pnpm install --frozen-lockfile）超过 ${mins} 分钟已超时。请直接再跑一次同一条命令，pnpm 会接着已下载缓存继续完成安装。`,
+      }
+    }
+    return {
+      message: 'Failed to install locked dependencies with pnpm install --frozen-lockfile.',
+      messageZh: '执行 pnpm install --frozen-lockfile 安装依赖失败，请先检查网络或锁文件后重试。',
+    }
+  }
+  if (timedOut) {
+    return {
+      message: `Project typecheck (pnpm run typecheck) timed out after ${mins} minutes. Re-run the exact same command to continue checking.`,
+      messageZh: `项目类型检查（pnpm run typecheck）超过 ${mins} 分钟已超时。请直接再跑一次同一条命令继续检查。`,
+    }
+  }
+  return {
+    message: 'Project typecheck (`pnpm run typecheck`) failed.',
+    messageZh: '项目类型检查（pnpm run typecheck）未通过，升级未完成。',
+  }
+}
+
 /**
  * R4 Blocker 2: Runs the project's own native `pnpm run typecheck` (which automatically
  * regenerates `src/routeTree.gen.ts` for newly added routes and runs `tsc --noEmit`).
@@ -1641,6 +1767,7 @@ async function tryRegenerateRouteTree(target, context = {}) {
 async function runProjectTypecheck(target, routeTreeContext = {}) {
   const preservedCopy = await preserveCustomRouteTreeIfEdited(target, routeTreeContext)
   const windows = process.platform === 'win32'
+  const timeoutMs = routeTreeContext?.timeoutMs ?? TYPECHECK_TIMEOUT_MS
   let hasTypecheckScript = false
   try {
     const pkg = JSON.parse(readFileSync(join(target, 'package.json'), 'utf8'))
@@ -1650,76 +1777,67 @@ async function runProjectTypecheck(target, routeTreeContext = {}) {
   }
   if (hasTypecheckScript) {
     const args = ['--dir', target, 'run', 'typecheck']
-    const res = spawnSync(
+    process.stderr.write('Running project typecheck (pnpm run typecheck)... / 正在运行类型检查...\n')
+    const res = await runStreamingCommand(
       windows ? 'cmd.exe' : 'pnpm',
       windows ? ['/d', '/c', 'pnpm', ...args] : args,
-      {
-        cwd: target,
-        encoding: 'utf8',
-        timeout: 180_000,
-        maxBuffer: 16 * 1024 * 1024,
-      },
+      { cwd: target, timeoutMs, streamToStderr: true },
     )
     const rtPath = join(target, 'src', 'routeTree.gen.ts')
     const routeTreeSha = existsSync(rtPath) ? sha256(readFileSync(rtPath)) : null
-    if (res.status !== 0) {
+    if (!res.ok) {
       return {
         ok: false,
+        timedOut: res.timedOut,
         mode: 'typecheck',
         preservedCopy,
         routeTreeSha,
-        output: ((res.stdout || '') + '\n' + (res.stderr || '')).trim().slice(0, 4000),
+        output: res.output,
       }
     }
-    return { ok: true, mode: 'typecheck', preservedCopy, routeTreeSha }
+    return { ok: true, timedOut: false, mode: 'typecheck', preservedCopy, routeTreeSha }
   }
   const regen = await tryRegenerateRouteTree(target, routeTreeContext)
   const localTsc = join(target, 'node_modules', '.bin', windows ? 'tsc.cmd' : 'tsc')
-  const res = spawnSync(
+  process.stderr.write('Running TypeScript check (tsc --noEmit)... / 正在运行类型检查...\n')
+  const res = await runStreamingCommand(
     windows ? 'cmd.exe' : localTsc,
     windows ? ['/d', '/c', localTsc, '--noEmit'] : ['--noEmit'],
-    {
-      cwd: target,
-      encoding: 'utf8',
-      timeout: 120_000,
-      maxBuffer: 16 * 1024 * 1024,
-    },
+    { cwd: target, timeoutMs, streamToStderr: true },
   )
   const rtPath = join(target, 'src', 'routeTree.gen.ts')
   const routeTreeSha = regen.sha ?? (existsSync(rtPath) ? sha256(readFileSync(rtPath)) : null)
-  if (res.status !== 0) {
+  if (!res.ok) {
     return {
       ok: false,
+      timedOut: res.timedOut,
       mode: 'tsc',
       preservedCopy: preservedCopy ?? regen.preservedCopy,
       routeTreeSha,
-      output: ((res.stdout || '') + '\n' + (res.stderr || '')).trim().slice(0, 4000),
+      output: res.output,
     }
   }
-  return { ok: true, mode: 'tsc', preservedCopy: preservedCopy ?? regen.preservedCopy, routeTreeSha }
+  return { ok: true, timedOut: false, mode: 'tsc', preservedCopy: preservedCopy ?? regen.preservedCopy, routeTreeSha }
 }
 
-function installLockedDependencies(target) {
+async function installLockedDependencies(target, options = {}) {
   const windows = process.platform === 'win32'
   const args = ['--dir', target, 'install', '--frozen-lockfile']
+  const timeoutMs = options?.timeoutMs ?? INSTALL_DEPENDENCIES_TIMEOUT_MS
   process.stderr.write('Installing locked dependencies (pnpm install --frozen-lockfile)... / 正在安装锁定依赖...\n')
-  const res = spawnSync(
+  const res = await runStreamingCommand(
     windows ? 'cmd.exe' : 'pnpm',
     windows ? ['/d', '/c', 'pnpm', ...args] : args,
-    {
-      cwd: target,
-      encoding: 'utf8',
-      timeout: 180_000,
-      maxBuffer: 16 * 1024 * 1024,
-    },
+    { cwd: target, timeoutMs, streamToStderr: true },
   )
-  if (res.status !== 0) {
+  if (!res.ok) {
     return {
       ok: false,
-      output: ((res.stdout || '') + '\n' + (res.stderr || '')).trim().slice(0, 4000),
+      timedOut: res.timedOut,
+      output: res.output,
     }
   }
-  return { ok: true }
+  return { ok: true, timedOut: false }
 }
 
 async function applySafe(input) {
@@ -2041,16 +2159,18 @@ async function completeUpgrade(options) {
     if (needsTypecheck) {
       let depState = checkProjectDependenciesState(target, sessionState)
       if (options.install) {
-        const installed = installLockedDependencies(target)
+        const installed = await installLockedDependencies(target)
         if (!installed.ok) {
           process.exitCode = 1
+          const failure = formatUpgradeStepFailure('install', { timedOut: installed.timedOut })
           return {
             verified: false,
             status: 'install_failed',
+            ...(installed.timedOut ? { timedOut: true } : {}),
             version: report.toVersion,
             installError: installed.output,
-            message: 'Failed to install locked dependencies with pnpm install --frozen-lockfile.',
-            messageZh: '执行 pnpm install --frozen-lockfile 安装依赖失败，请先检查网络或锁文件后重试。',
+            message: failure.message,
+            messageZh: failure.messageZh,
             ...extra,
             next: invoke(target, '--verify', ...verifyFlags, '--install'),
           }
@@ -2147,6 +2267,25 @@ async function completeUpgrade(options) {
       typecheckStatus = check.mode + ':' + (check.ok ? 'passed' : 'failed')
       if (!check.ok) {
         process.exitCode = 1
+        if (check.timedOut) {
+          const failure = formatUpgradeStepFailure('typecheck', { timedOut: true })
+          return {
+            verified: false,
+            status: 'typecheck_failed',
+            timedOut: true,
+            version: report.toVersion,
+            autoMergedFiles,
+            ownerConfirmedMerged,
+            checkedFiles: filesToTypecheck,
+            ...(preservedCopies.length ? { preservedCopies } : {}),
+            typecheckError: check.output,
+            missingReleaseChanges,
+            message: failure.message,
+            messageZh: failure.messageZh,
+            ...extra,
+            next: invoke(target, '--verify', ...verifyFlags),
+          }
+        }
         // R5 Item 6: If typecheck failed with missing-module/dependency errors (e.g., stale or tampered
         // `node_modules`) and `--install` has not been run yet, point `Next:` to `--verify --install` FIRST
         // instead of suggesting a backup restore!
@@ -2628,6 +2767,7 @@ function formatCliSummary(mode, result, reportFile) {
 }
 
 async function main() {
+  assertSupportedNodeVersion()
   const flag = { type: 'boolean' }
   const string = { type: 'string' }
   const { values, tokens } = parseArgs({
@@ -2757,9 +2897,15 @@ async function main() {
   if (result.conflicts?.length) process.exitCode = 1
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
-  main().catch(error => {
+export async function runUpgradeCli() {
+  try {
+    await main()
+  } catch (error) {
     process.stderr.write((error instanceof Error ? error.message : String(error)) + '\n')
     process.exitCode = 1
-  })
+  }
+}
+
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+  void runUpgradeCli()
 }

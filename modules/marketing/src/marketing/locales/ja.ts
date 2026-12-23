@@ -13,7 +13,7 @@ export const ja: MarketingCopy = {
   "hero": {
     "eyebrow": "AI ローンチクリエイティブスタジオ",
     "title": "製品の一文紹介から、公開できるキャンペーン素材を一括生成",
-    "subtitle": "ポスター、15秒のナレーション動画、字幕、ローンチキットまで数分で完成。どのチャネルにもすぐ公開できます。",
+    "subtitle": "8言語とライト・ダークテーマに対応し、迷わず使える軽快なWeb体験を提供します。",
     "primaryCta": "スタジオを開く",
     "secondaryCta": "料金を見る"
   },
@@ -30,7 +30,7 @@ export const ja: MarketingCopy = {
     },
     {
       "title": "統一感のあるメディア制作",
-      "description": "短い製品説明ひとつから、ポスター、音声ナレーション、字幕、15秒動画をまとめて生成します。"
+      "description": "余計な装飾を省き、訪問者が求める主要な操作へスムーズに案内します。"
     },
     {
       "title": "安心のプライバシーと透明な請求",
@@ -48,7 +48,7 @@ export const ja: MarketingCopy = {
     {
       "step": "02",
       "title": "完成プレビューを確認",
-      "description": "ポスター、15秒動画、字幕、紹介文を並べて細部までチェックできます。"
+      "description": "確定前に必要な情報をひと目で確認し、安心して次のステップへ進めます。"
     },
     {
       "step": "03",
@@ -141,12 +141,18 @@ export const ja: MarketingCopy = {
     "readMore": "記事を読む",
     "backToList": "記事一覧へ",
     "notFound": "記事が見つかりませんでした。",
+    "emptyNotice": "公開済みの記事はまだありません。",
     "languageLabel": "記事の言語",
     "sampleLanguageHint": "一部の記事は原文の言語で表示されます。"
   },
   "changelog": {
     "title": "変更履歴",
-    "subtitle": "機能追加、改善内容、リリース節目の記録です。"
+    "subtitle": "機能追加、改善内容、リリース節目の記録です。",
+    "defaultEntryHeading": "2026-12-12 · 初回公開リリース",
+    "defaultEntryItems": [
+      "多言語表示とライト／ダークテーマに対応したコア体験を公開しました。",
+      "分かりやすい料金案内、更新履歴、ウェイトリスト登録を追加しました。"
+    ]
   },
   "waitlist": {
     "title": "ウェイトリストと製品アップデート",
@@ -167,7 +173,7 @@ export const ja: MarketingCopy = {
     "privacyLink": "プライバシーポリシー"
   },
   "footer": {
-    "tagline": "一文の製品紹介から、ポスター・15秒動画・ローンチキットをすぐに。",
+    "tagline": "わかりやすく軽快な多言語Web体験。",
     "privacy": "プライバシー",
     "terms": "利用規約",
     "refund": "返金ポリシー"

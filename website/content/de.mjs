@@ -44,6 +44,7 @@ export default {
     kickerLabel: 'Dein Produkt',
     pricingLabel: 'Preisbeispiel',
     copyBuildBtn: 'Prompt für dieses Produkt kopieren',
+    buildOneBtn: 'Ähnliches Produkt bauen',
     inspectPrompt: 'Vollständigen Prompt anzeigen',
     promptTemplate:
       'Lies bitte zuerst {url} und baue mit A7s Builder eine kostenpflichtige Website „{product}“. Kunden legen eigene Konten an und sehen nur ihre eigenen Aufträge und Ergebnisse. {task}. Ich lege die Preise im Betreiberbereich fest, beginnend mit {billing}. Teste Anmeldung, Auftrag, Ergebnis und Abrechnung zuerst lokal mit Beispieldaten.',
@@ -316,6 +317,8 @@ export default {
     ],
     title: "Wenn zwei Anfragen das letzte Guthaben ausgeben wollen",
     subtitle: "Eine Demo läuft schnell. Bei echten Zahlungen zählen gleichzeitige Zugriffe, Wiederholungen, Erstattungen und geänderte Rechte.",
+    expandArch: "Alle 6 Produktions-Schutzregeln & Quellen anzeigen",
+    expandSource: "Module, Schnittstellen & Release-Gates anzeigen",
     scenario: "Produktionsfall",
     code: "Quellcode",
     risk: "Risiken bei reiner Prompt-Eingabe",
@@ -534,7 +537,7 @@ export default {
       ],
       [
         'Ich habe noch nie programmiert. Wie fange ich an?',
-        'Kopiere den Prompt oben in Codex, Orca oder Claude Code, beschreibe Zielgruppe und Nutzen und probiere das Produkt zuerst lokal als erster Nutzer aus.',
+        '1. Installiere zuerst Node.js 24 und Git sowie einen Coding-Agenten auf deinem Rechner – empfohlen ist Claude Code mit Claude Opus 5.6 (alternativ Codex oder Orca) – und melde dich mit deinem Konto an. 2. Erstelle einen leeren Ordner und öffne den Agenten darin. 3. Füge den Prompt oben ein, beantworte die Fragen in einfachen Worten und klicke auf Genehmigen (Approve), wenn er Befehle ausführen möchte. Die lokale Vorschau braucht weder Docker noch API-Keys oder Zahlungskonto; das Abo deines Coding-Agenten ist separat.',
       ],
       [
         'Geht das auch ohne API-Keys und Händlerkonto?',
@@ -585,7 +588,7 @@ export default {
   guide: {
     copyBtn: 'Prompt kopieren',
     copiedBtn: 'Kopiert',
-    copiedMsg: 'Kopiert. Direkt in deinen Coding-Agenten einfügen.',
+    copiedMsg: 'Kopiert. Claude Code (Claude Opus 5.6), Codex oder Orca in leerem Ordner öffnen und einfügen.',
     fallbackMsg: 'Prompt markiert. Mit ⌘C / Strg+C oder langem Tippen kopieren.',
   },
   sponsors: {

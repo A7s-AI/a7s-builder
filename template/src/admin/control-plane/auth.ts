@@ -1,4 +1,4 @@
-import { registerAdminAgentAuthenticator, type AdminEnv } from '../auth.ts'
+import { originsMatchForAdminEnvironment, registerAdminAgentAuthenticator, type AdminEnv } from '../auth.ts'
 import type { CloudflareRateLimitBinding, RateLimitEnv } from '../../rate-limit.ts'
 import {
   AdminOperationError,
@@ -101,7 +101,7 @@ function validateEnvOriginAndMode(request: Request, env: AdminControlPlaneEnv): 
   if (
     !db ||
     !environment ||
-    env.COMMERCE_ORIGIN !== origin ||
+    !originsMatchForAdminEnvironment(env.COMMERCE_ORIGIN, origin, environment) ||
     secret.length < 32 ||
     !isAllowedOrigin
   ) {
@@ -127,7 +127,7 @@ export async function assertBoundEnvironment(
     .prepare('SELECT origin, mode FROM starter_environment WHERE slot = 1')
     .bind()
     .first<{ origin: string; mode: string }>()
-  if (row?.origin !== base.origin || row.mode !== base.environment) {
+  if (!row || row.origin !== env.COMMERCE_ORIGIN || row.mode !== base.environment) {
     throw new AdminOperationError('environment_mismatch', 'Database environment binding mismatch.', 503)
   }
   return base

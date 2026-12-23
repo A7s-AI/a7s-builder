@@ -34,16 +34,22 @@ flowchart LR
 
 | 가드 | 기본값 | 역할 |
 | --- | --- | --- |
-| `argv` 배열 전용 | 최대 `64`개 | 원시 셸 문자열 금지 |
-| `timeoutMs` | `15,000 ms`(최대 `60,000 ms`) | 초과 시 `proc.kill(9)` |
-| 출력 상한 | `65,536 B`(최대 `1,048,576 B`) | UTF-8 안전한 바이트 절단 |
-| 민감 env 제거 | 강제 적용 | `*_API_KEY`, `*_SECRET`, `*_TOKEN` 차단 |
+| `argv` 배열 전용 | 최대 `64`개 / `4096`자 | 원시 셸 명령 문자열 금지 |
+| `DEFAULT_SANDBOX_TIMEOUT_MS` | `15,000 ms`(최대 `60,000 ms`) | 시간 초과 프로세스를 `proc.kill(9)`로 정리 |
+| `DEFAULT_SANDBOX_MAX_OUTPUT_BYTES` | `65,536 B`(최대 `1,048,576 B`) | 멀티바이트 문자를 깨뜨리지 않는 UTF-8 안전 절단 |
+| 민감 env 제거 | 강제 적용 | `*_API_KEY`, `*_SECRET`, `*_TOKEN`, `CF_*`, `STRIPE_*`, `DODO_*`, `WAFFO_*`, `BF16_*`, `EVOLINK_*`, `OPENROUTER_*`, `TURNSTILE_*`, `DATABASE_URL` 차단 |
 
-`docker.io/cloudflare/sandbox:latest` 바인딩만으로는 `POST /exec`가 자동 노출되지 않습니다. `allowedEnvKeys`를 명시하고 테스트를 실행하세요.
+## 컴패니언 DO Runner(`runner-do.example.ts`)
+
+`--add sandbox`는 의도적으로 호출 측 계약(`DryRunSandboxExecutor`, `HttpSandboxExecutor`, `CloudflareContainerSandboxExecutor`)과 주석이 포함된 참고 파일 `sandbox/runner-do.example.ts`만 제공합니다.
+
+- 바인딩을 `docker.io/cloudflare/sandbox:latest`에 직접 연결해도 공개 `POST /exec`가 자동으로 열리지 않습니다.
+- `@cloudflare/sandbox@^1.0.3`에서는 컴패니언 `DurableObject`가 `this.ctx.container`를 소유하고 `container.exec(argv, ...)`를 실행하며 `SANDBOX_RUNNER_TOKEN`을 검증한 뒤 크기 제한된 stdout/stderr 버퍼를 반환합니다.
+- 인증 없는 `/exec` 경로는 절대 공개 인터넷에 노출하지 마세요.
 
 ```sh
 pnpm run test:sandbox
 ```
 
 > [!WARNING]
-> 인증 없는 공개 `/exec` 엔드포인트를 절대 열지 마세요. `sandbox/runner-do.example.ts` 기반 Runner는 `SANDBOX_RUNNER_TOKEN` 검증이 필수입니다.
+> 호출 Worker와 동반 Runner Worker(`sandbox/runner-do.example.ts`)는 항상 Bearer `SANDBOX_RUNNER_TOKEN` 검증과 명시적 `allowedEnvKeys` 허용 목록으로 분리하며, 인증 없는 공개 `/exec` 엔드포인트를 절대 열지 마세요.

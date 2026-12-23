@@ -121,12 +121,16 @@ export async function switchTabs(page: Page, whileHidden?: (other: Page) => Prom
       return states
     }
   })
-  await other.bringToFront()
-  await expect.poll(() => page.evaluate(() => document.visibilityState)).toBe('hidden')
+  await expect.poll(async () => {
+    await other.bringToFront()
+    return page.evaluate(() => document.visibilityState)
+  }).toBe('hidden')
   expect(await other.evaluate(() => document.visibilityState)).toBe('visible')
   await Promise.all([other.waitForTimeout(1500), whileHidden?.(other)])
-  await page.bringToFront()
-  await expect.poll(() => page.evaluate(() => document.visibilityState)).toBe('visible')
+  await expect.poll(async () => {
+    await page.bringToFront()
+    return page.evaluate(() => document.visibilityState)
+  }).toBe('visible')
   expect(await other.evaluate(() => document.visibilityState)).toBe('hidden')
   const states = await events.evaluate(stop => stop())
   await events.dispose()

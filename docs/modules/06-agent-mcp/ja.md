@@ -37,23 +37,25 @@ flowchart LR
 | --- | --- | --- | --- |
 | 顧客 MCP | `POST /mcp` | 顧客キー（`/account/apikeys`） | Streamable HTTP `2025-11-25` |
 | 顧客 REST | `/api/v1/media/tasks` | 顧客キー | `/agent.md` に仕様集約 |
-| 管理 MCP | `POST /api/owner/agent/mcp` | `Bearer a7s_adm_*` | JSON-RPC、通知は `202` |
-| 一覧・実行 | `/api/owner/agent/operations`, `/execute` | `a7s_adm_*` | 同一ポリシーエンジン |
-| 仕様 | `/api/owner/agent/openapi`, `/skill` | `a7s_adm_*` | OpenAPI / スキル定義 |
+| 管理 MCP | `POST /api/owner/agent/mcp` | `Authorization: Bearer a7s_adm_*` | 単一/バッチ JSON-RPC、通知は `202` |
+| 一覧 | `GET /api/owner/agent/operations` | `a7s_adm_*` | 権限上限に応じて絞り込んだ操作一覧 |
+| REST 実行 | `POST /api/owner/agent/execute` | `a7s_adm_*` | MCP と同一ポリシーエンジン |
+| 仕様とスキル | `/api/owner/agent/openapi`, `/skill` | `a7s_adm_*` | OpenAPI スキーマおよびスキル定義 |
 
 ## ハッシュ保存・上限・論理無効化
 
-- `a7s_adm_*` 鍵は `/admin/agents` で発行し、生シークレットは1回のみ表示して SHA-256 ハッシュのみ保存します。
-- 物理削除せず `revoked_at` / `status` で論理無効化し、失効鍵の承認待ちは `409 key_revoked` で遮断します。
-- 実効権限は常に `min(callerGrant, ceiling)` です。RBAC 変更・承認・`admin.users.view_as`・`AGENT_FORBIDDEN_SETTING_KEYS` は人間専用です。
+- **1回限りのハッシュ化キー**: `a7s_adm_*` 鍵（43文字の base64url サフィックス）は人間のブラウザセッションで `/admin/agents` から発行し、生シークレットは1回のみ表示して SHA-256 ハッシュのみ保存します。
+- **物理削除の禁止**: サービスアカウントと鍵は `revoked_at` / `status` で論理無効化し、物理削除しません。失効鍵は `401` を返し、失効鍵に紐づく承認待ちは `409 key_revoked` で安全側遮断します。
+- **実効権限上限**: 常に `min(callerGrant, ceiling)`（`src/admin/control-plane/ceiling.ts`）となります。`readOnlyMode` では書き込みツールが `tools/list` から消え、人間専用操作（`admin.users.view_as`、RBAC 変更、承認判断）と `AGENT_FORBIDDEN_SETTING_KEYS` はエージェントから実行できません。
 
 ## べき等キーと承認キュー
 
-更新系操作には `/^[A-Za-z0-9_.:-]{8,128}$/` の `Idempotency-Key` が必須です。競合時は `409`、高リスク更新は `202 approval_required` を返し、シークレット更新は `human_only` へ自動昇格します。
+すべての更新系呼び出しには `/^[A-Za-z0-9_.:-]{8,128}$/` に一致する `Idempotency-Key` ヘッダーが必要です。
 
-![顧客向け API キーを発行する A7s Builder アカウント画面](/docs/assets/docs/agent-mcp/account-apikeys-en.webp)
-
-端末運用では `scripts/admin-client.mjs`（`0600` 権限 `~/.a7s-builder/admin-sites.json`）と `scripts/mcp-stdio-bridge.mjs <site-slug>` を利用できます。
+- 並行した重複リクエストは `409 execution_in_progress_or_unknown` を返します。
+- キーは操作名と正規化入力ハッシュの双方に紐づき、ペイロード差し替えを拒否します。
+- 高リスクな書き込みは `202 approval_required` へ昇格し、`approvalId` と `/admin/agents` 内の人間承認 URL を返します。
+- シークレット更新は動的に `human_only` へ昇格し、`starter_admin_approvals` に平文を保存しません。
 
 ```sh
 curl -X POST https://app.example.com/api/owner/agent/mcp \
@@ -63,6 +65,12 @@ curl -X POST https://app.example.com/api/owner/agent/mcp \
   -H "Content-Type: application/json" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
+
+## 外部ユーザー API キー（`/account/apikeys`）
+
+![顧客向け API キーを発行する A7s Builder アカウント画面](/docs/assets/docs/agent-mcp/account-apikeys-en.webp)
+
+顧客は `/account/apikeys` でスコープ付き API キーを発行し、自身のワークスペース残高を使って `/api/v1/media/*` と `POST /mcp` を呼び出せます。端末からの運用では `scripts/admin-client.mjs` が `~/.a7s-builder/admin-sites.json` を `0600` 権限で保存し、`scripts/mcp-stdio-bridge.mjs <site-slug>` が stdio MCP クライアントを仲介します。
 
 > [!TIP]
 > `POST /mcp` では `Accept: application/json, text/event-stream` を必ず送付してください（欠落時は `406 unsupported_accept`）。

@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { locales, messages } from '../src/commerce/messages.ts'
 import { settingsCopy } from '../src/commerce/settings-copy.ts'
-import { getAuthCopy } from '../src/commerce/auth/auth-copy.ts'
+import { getNeutralAccountCopy } from '../src/commerce/billing/surface-mode.ts'
 import { test } from './fixtures'
 import site from '../site.config.json' with { type: 'json' }
 
@@ -93,7 +93,7 @@ async function openLogin(page: Page, mode: 'enabled' | 'disabled' | 'blocked' | 
 const retry = (page: Page) => page.getByRole('button', { name: settingsCopy.en.google + ' · ' + settingsCopy.en.again })
 const signedInShellReady = async (page: Page) => {
   await expect.poll(() => new URL(page.url()).pathname, { timeout: 20_000 }).toBe('/account/billing')
-  await expect(page.locator('main h1')).toHaveText(getAuthCopy('en').navBilling)
+  await expect(page.locator('main h1')).toHaveText(getNeutralAccountCopy('en').navOrders)
 }
 
 test('successful One Tap never offers a retry while home navigation is delayed', async ({ page }) => {

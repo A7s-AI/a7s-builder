@@ -3,8 +3,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { languageNames, type Locale } from '../../i18n'
 import { usePublicSiteConfig } from '../../kernel/public-config-context'
 import { cn } from '../../lib/cn'
-import { officialDemo } from '../../studio/site'
+import { createdAtLeastV170, officialDemo, resolveSiteHeaderAccountLabel } from '../../studio/site'
 import { applyThemeMode, resolveEffectiveColorScheme } from '../../theme'
+import { BrandMark } from './BrandMark'
 import { type RenderSiteLink, SiteLink } from './SiteLink'
 
 export interface SiteNavItem {
@@ -50,38 +51,6 @@ const HEADER_A11Y: Record<Locale, { light: string; dark: string; language: strin
   pt: { light: 'Mudar para modo claro', dark: 'Mudar para modo escuro', language: 'Idioma', openMenu: 'Abrir menu de navegação', nav: 'Navegação do site' },
 }
 
-function BrandMark({ name, logoUrl, official = false }: { readonly name: string; readonly logoUrl: string | null; readonly official?: boolean }) {
-  if (logoUrl) {
-    return (
-      <span className="inline-flex items-center gap-2.5">
-        <img src={logoUrl} alt="" className="h-6 w-auto max-w-28 object-contain" />
-        <span className="font-display text-[15px] font-[var(--heading-weight)] tracking-tight text-foreground">
-          {name}
-        </span>
-      </span>
-    )
-  }
-  return (
-    <span className="inline-flex items-center gap-2">
-      <span
-        aria-hidden="true"
-        className="inline-flex size-6 items-center justify-center rounded-[var(--radius-sm)] bg-primary text-xs font-semibold text-primary-foreground shadow-xs"
-      >
-        {official ? (
-          <svg aria-hidden="true" viewBox="0 0 20 20" width="13" height="13" fill="currentColor">
-            <path d="M10 2.5 18 9.2l-2.6 2.1L10 6.8 4.6 11.3 2 9.2 10 2.5Zm0 6.2 8 6.7-2.6 2.1L10 13l-5.4 4.5L2 15.4l8-6.7Z" />
-          </svg>
-        ) : (
-          <span>{Array.from(name.trim())[0]?.toUpperCase() || 'A'}</span>
-        )}
-      </span>
-      <span className="font-display text-[15px] font-[var(--heading-weight)] tracking-tight text-foreground">
-        {name}
-      </span>
-    </span>
-  )
-}
-
 export function SiteHeader({
   locale,
   onLocaleChange,
@@ -90,7 +59,7 @@ export function SiteHeader({
   navItems,
   primaryCta,
   hasCommerce = false,
-  accountLabel = 'Account',
+  accountLabel,
   signInLabel,
   navAriaLabel,
 }: SiteHeaderProps) {
@@ -199,8 +168,9 @@ export function SiteHeader({
 
   const brandName = officialDemo ? 'A7s Builder' : site.brandName
   const authHref = authState === 'signed_in' ? `/account?lang=${locale}` : `/sign-in?lang=${locale}`
+  const resolvedAccountLabel = resolveSiteHeaderAccountLabel(locale, accountLabel, createdAtLeastV170)
   const resolvedAuthLabel =
-    authState === 'signed_in' ? accountLabel : (signInLabel ?? SIGN_IN_LABELS[locale] ?? 'Sign in')
+    authState === 'signed_in' ? resolvedAccountLabel : (signInLabel ?? SIGN_IN_LABELS[locale] ?? 'Sign in')
 
   return (
     <header className="sticky top-[var(--top-banner-h,0px)] z-40 border-b border-border/75">
@@ -210,9 +180,14 @@ export function SiteHeader({
         <SiteLink
           href={brandHref}
           renderLink={renderBrandLink}
-          className="inline-flex shrink-0 items-center rounded-[var(--radius-sm)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="inline-flex min-w-0 max-w-[calc(100vw-8.5rem)] items-center rounded-[var(--radius-sm)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:max-w-xs"
         >
-          <BrandMark name={brandName} logoUrl={officialDemo ? null : site.brandLogoUrl} official={officialDemo} />
+          <BrandMark
+            name={brandName}
+            logoUrl={officialDemo ? null : site.brandLogoUrl}
+            official={officialDemo}
+            labelClassName="min-w-0 truncate font-display text-[15px] font-[var(--heading-weight)] tracking-tight text-foreground"
+          />
         </SiteLink>
 
         <nav className="hidden items-center gap-1 md:flex" aria-label={resolvedNavAria}>
@@ -277,6 +252,7 @@ export function SiteHeader({
           {primaryCta && (
             <a
               href={primaryCta.href}
+              data-marketing-cta="primary"
               className="inline-flex h-8 items-center justify-center rounded-[var(--radius-button)] bg-primary px-3.5 text-[13px] font-medium text-primary-foreground shadow-[var(--button-primary-shadow)] transition-opacity hover:opacity-90"
             >
               <span>{primaryCta.label}</span>
@@ -284,7 +260,7 @@ export function SiteHeader({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 md:hidden">
+        <div className="flex shrink-0 items-center gap-1.5 md:hidden">
           {!officialDemo && (
             <button
               type="button"

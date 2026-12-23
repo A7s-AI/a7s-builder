@@ -213,7 +213,19 @@ test('adding marketing protects custom posters in both preview and apply', async
     assert.equal(result.status, 0, result.stderr)
     const summary = JSON.parse(result.stdout)
     assert.deepEqual(summary.modules, ['marketing'])
-    return { count: preview ? summary.wouldWrite : summary.written, warning: result.stderr.trim() }
+    const warning = result.stderr
+      .split('\n')
+      .filter(line => {
+        const trimmed = line.trim()
+        if (!trimmed) return false
+        if (/^(?:预览计划|预计新增|以下已有文件将被改写|已创建项目|已更新项目|已安装模块|接下来运行这 3 条命令|接下来按顺序完成首稿|# 先把 src\/routes\/index\.tsx|-\s+\S|cd\s+|pnpm\s+)/.test(trimmed)) {
+          return false
+        }
+        return true
+      })
+      .join('\n')
+      .trim()
+    return { count: preview ? summary.wouldWrite : summary.written, warning }
   }
 
   await t.test('rejects linked posters before installing any marketing files', async () => {

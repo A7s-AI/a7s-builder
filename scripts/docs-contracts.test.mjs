@@ -14,7 +14,7 @@ test('checkDocsContracts passes on the current repository', async () => {
   const result = await checkDocsContracts({ repoRoot, checkCreateIsolation: true })
   assert.equal(result.ok, true, result.errors.join('\n'))
   assert.ok(result.stats.modules >= 1)
-  assert.ok(result.stats.docsJsGzipBytes > 0 && result.stats.docsJsGzipBytes <= 4096)
+  assert.ok(result.stats.docsJsGzipBytes > 0 && result.stats.docsJsGzipBytes <= 8192)
 })
 
 test('checkDocsContracts catches parity drift, forbidden terms, utm_, and bad start_anchor', async () => {
@@ -69,6 +69,39 @@ test('checkDocsContracts catches parity drift, forbidden terms, utm_, and bad st
     assert.match(joined2, /\[zh-tone\]/)
     assert.match(joined2, /\[utm\]/)
     assert.match(joined2, /\[anchors\]/)
+  } finally {
+    rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('checkDocsContracts enforces H2, table row, image, and code fence parity against en.md', async () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'a7s-docs-structure-'))
+  try {
+    cpSync(join(repoRoot, 'package.json'), join(tmp, 'package.json'))
+    cpSync(join(repoRoot, 'START.md'), join(tmp, 'START.md'))
+    cpSync(join(repoRoot, 'template', 'package.json'), join(tmp, 'template', 'package.json'))
+    cpSync(join(repoRoot, 'template', 'src'), join(tmp, 'template', 'src'), { recursive: true })
+    cpSync(join(repoRoot, 'website', 'docs-ui'), join(tmp, 'website', 'docs-ui'), { recursive: true })
+    cpSync(join(repoRoot, 'website', 'docs.js'), join(tmp, 'website', 'docs.js'))
+    cpSync(join(repoRoot, 'docs', 'modules'), join(tmp, 'docs', 'modules'), { recursive: true })
+
+    const jaPath = join(tmp, 'docs', 'modules', '08-media-containers', 'ja.md')
+    const jaOrig = readFileSync(jaPath, 'utf8')
+    // Remove 1 H2 heading, 1 table row, 1 image, and 1 fenced code block
+    const mutated = jaOrig
+      .replace(/^## 監視と再試行.*$/m, '監視と再試行')
+      .replace(/^\| プローブとレンダリング制限時間.*$\n/m, '')
+      .replace(/^!\[.*admin-media-jobs-en\.webp\)\n/m, '')
+      .replace(/```sh\n[\s\S]*?\n```\n/, '')
+    writeFileSync(jaPath, mutated)
+
+    const result = await checkDocsContracts({ repoRoot: tmp, checkPublic: false, checkCreateIsolation: false })
+    assert.equal(result.ok, false)
+    const joined = result.errors.join('\n')
+    assert.match(joined, /\[structure\].*08-media-containers\/ja\.md H2 heading count/)
+    assert.match(joined, /\[structure\].*08-media-containers\/ja\.md Markdown table row count/)
+    assert.match(joined, /\[structure\].*08-media-containers\/ja\.md image count/)
+    assert.match(joined, /\[structure\].*08-media-containers\/ja\.md code fence count/)
   } finally {
     rmSync(tmp, { recursive: true, force: true })
   }

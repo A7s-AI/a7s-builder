@@ -91,3 +91,8 @@ All font binaries live inside `src/assets/fonts/` with matching license texts in
 
 > [!WARNING]
 > When upgrading fonts across project versions, always copy `.woff2` files byte-for-byte with `cp` or `fs.copyFileSync` alongside `LICENSES/` and `src/styles/fonts.css`. Never run binary fonts through text editors or line-based merges.
+
+## Replace Homepage Images, Logo & Add Languages
+
+- **Homepage images and logo**: On new sites, replacing `public/favicon.svg` updates both the browser tab icon and the default brand mark across pages; legacy sites without `public/favicon.svg` keep their existing mark; if `BRAND_LOGO_URL` is set in `/admin/settings`, that setting takes precedence. Place custom images in `public/`, update `seo.siteName` and `seo.ogImage` in `site.config.json`, and edit `src/routes/index.tsx` or `src/components/ProductHeroVisual.tsx` for hero visuals.
+- **Add or edit languages**: The 8 built-in locales (`en/zh/ja/ko/de/fr/es/pt`) can be edited directly in `src/i18n/<lang>.ts` and module dictionaries. Adding a 9th language requires updating roughly 33 files across routes, dictionaries, legal pages, marketing, and account copy; run `pnpm run typecheck` to find every missing entry.

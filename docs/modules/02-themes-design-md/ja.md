@@ -89,3 +89,8 @@ pnpm run design:compile -- --dry-run
 
 > [!WARNING]
 > フォント更新時は必ず `cp` または `fs.copyFileSync` でバイト単位コピーし、テキストエディタや行単位マージを通さないでください。
+
+## トップ画像・ロゴの変更と多言語の追加
+
+- **トップ画像とロゴ**: 新規サイトでは `public/favicon.svg` を差し替えるとタブアイコンと既定ロゴが同時に更新されます（未配置の既存サイトは元の表示を維持）。`/admin/settings` の `BRAND_LOGO_URL` を設定した場合はそちらが優先されます。独自画像は `public/` に置き、`site.config.json` の `seo.siteName`・`seo.ogImage` や `src/routes/index.tsx` を編集してください。
+- **多言語の編集と追加**: 同梱の 8 言語は `src/i18n/<lang>.ts` などで文言を直接編集できます。9 言語目を追加する場合は約 33 ファイル（辞書・法務・各モジュール等）の補完が必要で、`pnpm run typecheck` で漏れを確認できます。

@@ -322,7 +322,9 @@ for (const [number, lang] of langs.entries()) {
         t.raphael.monthly.replace('{users}', t.raphael.users),
         t.raphael.architecture,
       ])
-      expect(await note.locator('img').evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true)
+      await expect(note.locator('img')).toHaveAttribute('loading', 'lazy')
+      await note.scrollIntoViewIfNeeded()
+      await expect.poll(() => note.locator('img').evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true)
       for (const phrase of await note.locator('span, a').all()) {
         expect(await phrase.evaluate((el) => el.getClientRects().length)).toBe(1)
       }
@@ -472,11 +474,11 @@ for (const [number, lang] of langs.entries()) {
         await expect(summaries).toHaveCount(selector === '.index' ? 16 : 10)
         for (const el of await summaries.all()) await el.click()
       }
-      await expect(page.locator('#stack dt:visible')).toHaveCount(6)
-      await page.locator('#stack summary').click()
       await expect(page.locator('#stack dt:visible')).toHaveCount(0)
       await page.locator('#stack summary').click()
       await expect(page.locator('#stack dt:visible')).toHaveCount(6)
+      await page.locator('#stack summary').click()
+      await expect(page.locator('#stack dt:visible')).toHaveCount(0)
       await assertNoOverflow(page)
 
       for (const [i, after] of t.start.after.entries()) {
@@ -776,6 +778,7 @@ test.describe('Architecture on a 375px touch screen', () => {
     test(lang + ' shows copyable endpoint examples without making them interactive', async ({ page, context, baseURL }) => {
       await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: baseURL })
       await page.goto(homePath(lang))
+      await page.locator('#architecture-details > summary').tap()
       await page.getByRole('radio', { name: 'MakerKit' }).tap()
       await expect(page.locator('#comparison a')).toHaveCount(0)
       await expect(page.locator('#comparison td:visible').filter({ hasText: '/api/mcp' })).toContainText('Void')
@@ -858,7 +861,7 @@ for (const lang of langs) {
   })
 
   test(lang + ' fits the comparison, metrics and index across the breakpoint in both themes', async ({ page }) => {
-    await page.goto(homePath(lang))
+    await page.goto(homePath(lang) + '#source')
     await page.evaluate(() => document.fonts.ready)
     for (const width of [320, 375, 390, 768, 1023, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 })
@@ -919,6 +922,9 @@ test.describe('Static comparison', () => {
         }))).toBe(true)
         await expect(page.locator('#starters td:visible')).toHaveCount(14)
       }
+      await expect(page.locator('#source-details')).not.toHaveAttribute('open', '')
+      await page.locator('#source-details > summary').click()
+      await expect(page.locator('#source-details')).toHaveAttribute('open', '')
       await expect(page.locator('.a7s-checks button')).toBeHidden()
       await expect(page.locator('.a7s-checks code:visible')).toHaveCount(5)
       await page.setViewportSize({ width: 1024, height: 800 })
@@ -954,6 +960,9 @@ for (const width of [320, 1024, 1440]) {
     await expect(current).toHaveCount(0)
     await page.locator('.a7s-nav-links a[href="#architecture"]').press('Enter')
     await expect(current).toHaveAttribute('href', '#architecture')
+    await expect(page.locator('#architecture-details')).toHaveAttribute('open', '')
+    await page.keyboard.press('Tab')
+    await expect(page.locator('#architecture-details > summary')).toBeFocused()
     await page.keyboard.press('Tab')
     const source = page.locator('.a7s-references a').first()
     await expect(source).toBeFocused()
@@ -1049,4 +1058,109 @@ test('all documentation links serve their localized social images on the preview
     const source = readFileSync(new URL('../assets/social/home-' + lang + '.jpg', import.meta.url))
     expect((await response.body()).equals(source), path).toBe(true)
   }
+})
+
+test('zero-CLS post-copy feedback, collapsible sections 04/05/07 with hash auto-open, and 3-tab demo copy CTA', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: baseURL })
+
+  // 1. Visible zero-CLS feedback across all 8 locales at 390px & 1440px, plus 3-step FAQ #2
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+    for (const lang of langs) {
+      const { default: t } = await import(`../content/${lang}.mjs`)
+      await page.goto(homePath(lang))
+      await page.evaluate(() => {
+        window.__postCopyCls = 0
+        new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            if (!entry.hadRecentInput) window.__postCopyCls += entry.value
+          }
+        }).observe({ type: 'layout-shift', buffered: false })
+      })
+      const beforeBarTop = await page.locator('.a7s-casebar').evaluate((el) => el.getBoundingClientRect().top)
+      await page.locator('[data-copy="heroPrompt"]').click()
+      const fb = page.locator('#home .feedback')
+      await expect(fb).toBeVisible()
+      await expect(fb).not.toHaveClass(/\bsr\b/)
+      await expect(fb).toHaveText(t.guide.copiedMsg)
+      const check = await page.evaluate(() => {
+        const fbRect = document.querySelector('#home .feedback').getBoundingClientRect()
+        const barRect = document.querySelector('.a7s-casebar').getBoundingClientRect()
+        return {
+          cls: window.__postCopyCls,
+          barTop: barRect.top,
+          gap: Math.round(barRect.top - fbRect.bottom),
+          overflow: document.documentElement.scrollWidth - window.innerWidth,
+        }
+      })
+      expect(check.cls, `${lang}/${width} CLS`).toBe(0)
+      expect(check.barTop, `${lang}/${width} casebar shift`).toBe(beforeBarTop)
+      expect(check.gap, `${lang}/${width} gap to casebar`).toBeGreaterThanOrEqual(0)
+      expect(check.overflow, `${lang}/${width} overflow`).toBe(0)
+
+      // FAQ #2 mentions Node.js 24, Git, Approve, and Claude Code + Claude Opus 5.6 in 3 numbered steps
+      const faq2 = page.locator('#faq details').nth(1)
+      await faq2.locator('summary').click()
+      const faq2Text = await faq2.locator('p').textContent()
+      expect(faq2Text).toContain('1.')
+      expect(faq2Text).toContain('2.')
+      expect(faq2Text).toContain('3.')
+      expect(faq2Text).toContain('Node.js 24')
+      expect(faq2Text).toContain('Git')
+      expect(faq2Text).toContain('Approve')
+      expect(faq2Text).toContain('Claude Code')
+      expect(faq2Text).toContain('Claude Opus 5.6')
+    }
+  }
+
+  // 2. Post-copy auto-reset timer check with Playwright fake clock (8s)
+  await page.clock.install()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/zh/')
+  await page.locator('[data-copy="heroPrompt"]').click()
+  await expect(page.locator('#home .feedback')).not.toHaveClass(/\bsr\b/)
+  await page.clock.runFor(7500)
+  await expect(page.locator('#home .feedback')).not.toHaveClass(/\bsr\b/)
+  await page.clock.runFor(700)
+  await expect(page.locator('#home .feedback')).toHaveClass(/\bsr\b/)
+  await expect(page.locator('[data-copy="heroPrompt"]')).not.toHaveClass(/\bcopied\b/)
+
+  // 3. WEB-11: sections 04, 05, 07 collapsed by default and auto-open on hash navigation
+  await page.goto('/zh/')
+  await expect(page.locator('#architecture-details')).not.toHaveAttribute('open', '')
+  await expect(page.locator('#source-details')).not.toHaveAttribute('open', '')
+  await expect(page.locator('#stack')).not.toHaveAttribute('open', '')
+  await page.goto('/zh/#architecture')
+  await expect(page.locator('#architecture-details')).toHaveAttribute('open', '')
+  await page.goto('/zh/#source')
+  await expect(page.locator('#source-details')).toHaveAttribute('open', '')
+
+  // 4. WEB-15: 390px hides duplicate left copy button, shows result-card primary copy CTA, and copies 3 distinct case prompts
+  await page.goto('/zh/')
+  await expect(page.locator('.a7s-build > .a7s-outline')).toBeHidden()
+  const copiedPrompts = []
+  for (const [tabId, panelId, downloadId] of [
+    ['#t-film', '#panel-film', '#a7s-save-movie'],
+    ['#t-offer', '#panel-offer', '#a7s-export-offer'],
+    ['#t-books', '#panel-books', '#a7s-save-books'],
+  ]) {
+    await page.locator(tabId).click()
+    const cta = page.locator(`${panelId} .a7s-export .a7s-primary`)
+    const dl = page.locator(downloadId)
+    await expect(cta).toBeVisible()
+    await expect(dl).toBeVisible()
+    await expect(dl).toHaveClass(/a7s-export-link/)
+    await cta.click()
+    const clip = await page.evaluate(() => navigator.clipboard.readText())
+    copiedPrompts.push(clip)
+    await expect(page.locator('#a7s-toast')).toContainText('Claude Code')
+  }
+  expect(new Set(copiedPrompts).size).toBe(3)
+  expect(copiedPrompts[0]).toContain('动画 MV 工作室')
+  expect(copiedPrompts[1]).toContain('视频博主报价助手')
+  expect(copiedPrompts[2]).toContain('电商对账助手')
 })

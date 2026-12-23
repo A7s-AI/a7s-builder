@@ -75,7 +75,8 @@ const COPY: Record<PaymentReminderLocale, PaymentReminderCopy> = {
     neverReceived: '尚未收到',
     recentOrders: '近期新订单',
     merchantScope: '商户范围',
-    configHintNote: '仅作为通知配置线索：近期同渠道已有足够新订单但未收到任何有效通知，不能据此认定任何放弃付款的订单已完成付款。',
+    configHintNote:
+      '最近有新订单，但没有收到对应的支付通知。可能是通知没送到，也可能只是没有人付款，建议到支付平台看一眼发送记录。',
     insufficientSignalNote:
       '最近 {days} 天没有收到通知，新订单不多，暂时无法判断。可以到支付平台查看发送记录',
     orderRemindersTitle: '买家回站满 10 分钟仍未确认到账',
@@ -127,7 +128,7 @@ const COPY: Record<PaymentReminderLocale, PaymentReminderCopy> = {
     recentOrders: 'Recent checkouts',
     merchantScope: 'Merchant scope',
     configHintNote:
-      'Configuration hint only: this channel has enough recent orders with zero valid notices, which does not imply any abandoned checkout was paid.',
+      'Recent checkouts were created without matching payment notifications. Deliveries may not be arriving, or nobody may have completed a payment yet. Check the delivery logs in your payment platform.',
     insufficientSignalNote:
       'No valid notices received in the last {days} days, and recent order volume is too low to tell. Check delivery logs in your payment dashboard.',
     orderRemindersTitle: 'Returned from Checkout 10+ Minutes Ago Without Confirmed Entitlement',
@@ -179,7 +180,7 @@ const COPY: Record<PaymentReminderLocale, PaymentReminderCopy> = {
     recentOrders: '直近の注文',
     merchantScope: '加盟店スコープ',
     configHintNote:
-      '設定確認のヒントです。直近の注文に対して有効な通知が届いていませんが、離脱した注文が決済済みであることを意味するものではありません。',
+      '最近新しい注文がありましたが、対応する決済通知が届いていません。通知が届いていないか、単に支払いが完了していないだけの可能性があります。決済プラットフォームの送信履歴をご確認ください。',
     insufficientSignalNote:
       '直近 {days} 日間、有効な通知を受信しておらず、新規注文も少ないため現時点では判断できません。決済プラットフォームの送信履歴をご確認ください。',
     orderRemindersTitle: '決済完了ページからの帰還後 10 分以上未確認の注文',
@@ -231,7 +232,7 @@ const COPY: Record<PaymentReminderLocale, PaymentReminderCopy> = {
     recentOrders: '최근 주문',
     merchantScope: '가맹점 범위',
     configHintNote:
-      '설정 점검용 단서입니다. 최근 주문이 충분하지만 유효한 알림이 전혀 없어 표시되며, 이탈한 주문이 결제 완료되었음을 뜻하지 않습니다.',
+      '최근 새 주문이 있었지만 해당하는 결제 알림을 받지 못했습니다. 알림이 전달되지 않았거나 단순히 결제를 완료한 사람이 없었을 수 있으니 결제 플랫폼의 전송 기록을 확인해 보세요.',
     insufficientSignalNote:
       '최근 {days}일간 유효한 알림이 없었고 신규 주문도 적어 지금은 판단할 수 없습니다. 결제 플랫폼에서 전송 기록을 확인해 보세요.',
     orderRemindersTitle: '결제 완료 페이지 복귀 후 10분 이상 미확인 주문',
@@ -283,7 +284,7 @@ const COPY: Record<PaymentReminderLocale, PaymentReminderCopy> = {
     recentOrders: 'Aktuelle Bestellungen',
     merchantScope: 'Händlerbereich',
     configHintNote:
-      'Nur ein Konfigurationshinweis: Genug neue Bestellungen ohne gültige Benachrichtigung bedeuten nicht, dass abgebrochene Zahlungen bezahlt wurden.',
+      'Für aktuelle Bestellungen gingen keine passenden Zahlungsbenachrichtigungen ein. Entweder kommen Benachrichtigungen nicht an oder es hat schlicht niemand die Zahlung abgeschlossen – prüfen Sie die Versandprotokolle beim Zahlungsanbieter.',
     insufficientSignalNote:
       'In den letzten {days} Tagen gingen keine gültigen Benachrichtigungen ein und die Bestellzahl ist zu gering für eine Einschätzung. Prüfen Sie die Versandprotokolle beim Zahlungsanbieter.',
     orderRemindersTitle: 'Seit 10+ Minuten nach Rückkehr unbestätigte Bestellungen',
@@ -335,7 +336,7 @@ const COPY: Record<PaymentReminderLocale, PaymentReminderCopy> = {
     recentOrders: 'Commandes récentes',
     merchantScope: 'Périmètre marchand',
     configHintNote:
-      'Indice de configuration uniquement : un volume suffisant de commandes sans notification valide ne signifie pas qu’un paiement abandonné a réussi.',
+      'Des commandes récentes ont été créées sans notification de paiement correspondante. Les notifications peuvent ne pas arriver, ou personne n’a simplement finalisé de paiement : vérifiez les journaux d’envoi sur la plateforme de paiement.',
     insufficientSignalNote:
       'Aucune notification valide reçue depuis {days} jours et trop peu de nouvelles commandes pour conclure. Vérifiez les journaux d’envoi sur la plateforme de paiement.',
     orderRemindersTitle: 'Commandes non confirmées 10+ minutes après retour acheteur',
@@ -387,7 +388,7 @@ const COPY: Record<PaymentReminderLocale, PaymentReminderCopy> = {
     recentOrders: 'Pedidos recientes',
     merchantScope: 'Ámbito comercial',
     configHintNote:
-      'Solo es una pista de configuración: tener suficientes pedidos recientes sin avisos válidos no implica que los pagos abandonados se hayan completado.',
+      'Se registraron pedidos recientes sin notificaciones de pago correspondientes. Puede que los avisos no estén llegando o simplemente que nadie haya completado un pago; revisa los registros de envío en tu plataforma de pago.',
     insufficientSignalNote:
       'No se recibieron avisos válidos en los últimos {days} días y hay pocos pedidos nuevos para determinarlo. Revisa los registros de envío en la plataforma de pago.',
     orderRemindersTitle: 'Pedidos sin confirmar tras 10+ minutos desde el regreso del comprador',
@@ -439,7 +440,7 @@ const COPY: Record<PaymentReminderLocale, PaymentReminderCopy> = {
     recentOrders: 'Pedidos recentes',
     merchantScope: 'Escopo do lojista',
     configHintNote:
-      'Apenas uma pista de configuração: pedidos recentes suficientes sem avisos válidos não significam que pagamentos abandonados foram pagos.',
+      'Foram registrados pedidos recentes sem notificações de pagamento correspondentes. As notificações podem não estar chegando ou simplesmente ninguém concluiu um pagamento; confira os registros de envio na plataforma de pagamento.',
     insufficientSignalNote:
       'Nenhum aviso válido recebido nos últimos {days} dias e poucos pedidos novos para concluir. Verifique os registros de envio na plataforma de pagamento.',
     orderRemindersTitle: 'Pedidos sem confirmação 10+ minutos após o retorno do comprador',

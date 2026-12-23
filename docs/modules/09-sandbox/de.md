@@ -34,16 +34,22 @@ flowchart LR
 
 | Schutz | Standard | Zweck |
 | --- | --- | --- |
-| Nur `argv`-Arrays | Max. `64` Argumente | Keine rohen Shell-Strings |
-| `timeoutMs` | `15,000 ms` (max. `60,000 ms`) | Stoppt mit `proc.kill(9)` |
-| Ausgabe-Limit | `65,536 B` (max. `1,048,576 B`) | UTF-8-sichere Kappung |
-| Secret-Bereinigung | Immer aktiv | Sperrt `*_API_KEY`, `*_SECRET`, `*_TOKEN` |
+| Nur `argv`-Arrays | Max. `64` Argumente / `4096` Zeichen | Rohe Shell-Befehlsstrings sind verboten |
+| `DEFAULT_SANDBOX_TIMEOUT_MS` | `15,000 ms` (max. `60,000 ms`) | Beendet überschrittene Prozesse sauber (`proc.kill(9)`) |
+| `DEFAULT_SANDBOX_MAX_OUTPUT_BYTES` | `65,536 B` (max. `1,048,576 B`) | UTF-8-sichere Kappung ohne Multi-Byte-Zeichen zu trennen |
+| Secret-Bereinigung | Immer aktiv | Sperrt `*_API_KEY`, `*_SECRET`, `*_TOKEN`, `CF_*`, `STRIPE_*`, `DODO_*`, `WAFFO_*`, `BF16_*`, `EVOLINK_*`, `OPENROUTER_*`, `TURNSTILE_*`, `DATABASE_URL` |
 
-Ein direktes Binding auf `docker.io/cloudflare/sandbox:latest` öffnet noch kein `POST /exec`. Definiere `allowedEnvKeys` explizit und prüfe das Modul:
+## Companion DO Runner (`runner-do.example.ts`)
+
+`--add sandbox` liefert bewusst nur den aufrufseitigen Vertrag (`DryRunSandboxExecutor`, `HttpSandboxExecutor` und `CloudflareContainerSandboxExecutor`) sowie die kommentierte Referenz `sandbox/runner-do.example.ts`:
+
+- Ein direktes Binding auf `docker.io/cloudflare/sandbox:latest` stellt **nicht** automatisch ein öffentliches `POST /exec` bereit.
+- In `@cloudflare/sandbox@^1.0.3` verwaltet dein Begleit-`DurableObject` `this.ctx.container`, führt `container.exec(argv, ...)` aus, prüft `SANDBOX_RUNNER_TOKEN` und gibt begrenzte stdout-/stderr-Puffer zurück.
+- Stelle niemals eine unauthentifizierte `/exec`-Route öffentlich im Internet bereit.
 
 ```sh
 pnpm run test:sandbox
 ```
 
 > [!WARNING]
-> Stelle niemals ein unauthentifiziertes öffentliches `/exec` bereit. Der Runner (`sandbox/runner-do.example.ts`) muss `SANDBOX_RUNNER_TOKEN` prüfen.
+> Trenne den aufrufenden Worker und den begleitenden Runner-Worker (`sandbox/runner-do.example.ts`) stets durch authentifizierte Bearer-Prüfung mit `SANDBOX_RUNNER_TOKEN` und explizite `allowedEnvKeys`-Allowlists; stelle niemals ein unauthentifiziertes öffentliches `/exec` bereit.

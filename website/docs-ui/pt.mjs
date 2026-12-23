@@ -57,12 +57,13 @@ export default {
     button: 'Buscar',
     shortcut: '⌘K',
     placeholder: 'Buscar guias, variáveis, rotas, comandos…',
-    empty: 'Nenhum guia ou seção encontrado.',
+    empty: 'Sem resultados para "{q}". Veja https://builder.a7s.ai/start.md ou abra um guia em destaque:',
     count: '{n} resultados',
     hintNavigate: '↑↓ navegar',
     hintSelect: '↵ abrir',
     hintClose: 'Esc fechar',
     dialogAria: 'Buscar na documentação',
+    loading: 'Carregando índice de busca…',
     loadError: 'Não foi possível carregar o índice de busca.',
   },
   callouts: {
@@ -85,6 +86,7 @@ export default {
     themeDarkAria: 'Mudar para modo escuro',
     githubTitle: 'Gratuito e de código aberto sob licença MIT',
     close: 'Fechar',
+    zoomImage: 'Ampliar imagem',
   },
   footer: {
     meta: 'A7s Builder · MIT open source',

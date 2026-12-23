@@ -45,15 +45,20 @@ flowchart LR
 
 ## Atribución de ingresos sin código (`a7s_visitor_id`)
 
-Antes de `POST /api/commerce/checkout`, se lee `window.a7s?.('visitor')` síncronamente y solo valores `/^[a-f0-9]{32}$/` pasan a Waffo Pancake, Dodo Payments y Stripe. Por defecto `analytics.cookieless` vale `true`, devolviendo `undefined` hasta que el propietario desactive el modo sin cookies (nunca bloquea el pago).
+Antes de `POST /api/commerce/checkout`, el navegador lee `window.a7s?.('visitor')` de forma síncrona dentro de un `try/catch`. El servidor valida estrictamente contra `/^[a-f0-9]{32}$/` (descartando en silencio valores no válidos o PII) y reenvía `a7s_visitor_id` a los metadatos de **Waffo Pancake**, **Dodo Payments** y **Stripe** sin cambiar el esquema.
+
+*(Nota: `analytics.cookieless` está en `true` por defecto, por lo que `window.a7s('visitor')` devuelve `undefined` hasta que el propietario desactive el modo sin cookies con consentimiento.)*
 
 ## Pull local D1 anonimizado (`db:pull-local`)
 
 ![Flujo anonimizado db:pull-local mostrando tablas Tier-0 vacías](/docs/assets/docs/analytics-ops/db-pull-local-shadow.webp)
 
-- Descarga vía `cf d1 raw` + `quote(col)` a un shard `0o700` dejando vacías **30 tablas Tier-0** (credenciales, secretos, sesiones, auditoría y View-As).
-- Seudonimiza `payment_ref`, `subscription_ref`, `dispute_ref` y `redeem_codes`, y pasa `starter_environment` a `test`.
-- Rechaza `--no-redact`, `--skip-redact` y `--allow-raw-pii`; tras `integrity_check` y `foreign_key_check`, sustituye atómicamente con `swap-journal.json`.
+`scripts/db-pull-local.mjs` descarga la base D1 remota mediante `cf d1 raw` + paginación por clave con `quote(col)` hacia un shard temporal `0o700`:
+
+- Mantiene completamente vacías **30 tablas Tier-0** de credenciales, secretos, sesiones, auditoría y View-As (sin errores de clave foránea).
+- Seudonimiza de forma coherente `payment_ref`, `subscription_ref`, `dispute_ref` y `redeem_codes`, y reasigna `starter_environment` a `test`.
+- Rechaza banderas de omisión (`--no-redact`, `--skip-redact`, `--allow-raw-pii`).
+- Ejecuta `integrity_check`, `foreign_key_check` y una verificación posterior de anonimización antes de sustituir atómicamente solo el shard destino mediante `swap-journal.json`.
 
 ## Cloudflare Email y `cf deploy`
 

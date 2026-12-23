@@ -39,6 +39,7 @@ flowchart LR
 | `MEDIA_RENDERER` | `4` Slots Standard (max. `32`, `starter-renderer-`) |
 | `MEDIA_BUCKET` | Privates R2 mit `nosniff` |
 | Abrechnung | `held` → `spent` bei Lieferung / `released` bei Fehler |
+| Probe- & Render-Timeouts | `45 s` Probe-Budget, `15 s` Slot-Probe, `90 s` Render-Timeout |
 
 ## KI-Provider (ohne Lock-in)
 
@@ -47,10 +48,14 @@ flowchart LR
 | Text | **BF16.ai** *(Unzensierte LLM-API)* | **OpenRouter** | `BF16_API_KEY` / `OPENROUTER_API_KEY` |
 | Multimodal | **EvoLink** *(Günstigere Multimodal-API)* | Eigener Adapter | `EVOLINK_API_KEY` |
 
+> [!NOTE]
+> `BF16_BASE_URL` ungesetzt lassen oder nur als Origin (`https://api.bf16.ai`, ohne `/v1`) angeben, da `BF16TextProvider` `/v1/chat/completions` automatisch anhängt. Integriertes OpenRouter ist in Owner Studio und `acceptanceOnly` absichtlich gesperrt.
+
+## Überwachung & Wiederholungen (`/admin/media-jobs`)
+
 ![A7s Builder Medien-Job-Monitor mit erfolgreichen, laufenden und fehlgeschlagenen Aufgaben](/docs/assets/docs/media-containers/admin-media-jobs-en.webp)
 
-> [!NOTE]
-> `BF16_BASE_URL` immer ohne `/v1` angeben (`https://api.bf16.ai`). OpenRouter ist nur im regulären Commerce-Live-Modus aktiv und in Owner Studio sowie `acceptanceOnly` gesperrt.
+Betreiber prüfen direkt unter `/admin/media-jobs` Job-Zustände und Millisekunden-Zeitachsen, brechen hängende Aufgaben ab (und geben reservierte Credits frei) und reihen fehlgeschlagene Jobs neu ein.
 
 ```sh
 pnpm run test:media

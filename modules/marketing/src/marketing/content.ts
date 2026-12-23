@@ -34,6 +34,7 @@ export interface ChangelogDocument {
   title: string
   subtitle: string
   html: string
+  isDefault?: boolean
 }
 
 export interface BlogPageSelection {
@@ -154,13 +155,16 @@ function mapD1RowToBlogPost(row: D1BlogRow): BlogPost {
   }
 }
 
-export function loadBlogPosts(): BlogPost[] {
+function loadAllStaticBlogPosts(): BlogPost[] {
   const posts: BlogPost[] = []
   for (const [path, raw] of Object.entries(rawBlogFiles)) {
     const parsed = parseMarkdownDocument(raw, { headingIds: true })
     const fallbackSlug = path.split('/').at(-1)?.replace(/\.md$/i, '') ?? 'post'
     const slug = parsed.frontmatter.slug || fallbackSlug
     const lang = (parsed.frontmatter.lang || 'en').toLowerCase()
+    const isDraft =
+      /^(?:true|1|yes)$/i.test((parsed.frontmatter.draft || '').trim()) ||
+      (parsed.frontmatter.status || '').trim().toLowerCase() === 'draft'
     posts.push({
       slug,
       title: parsed.frontmatter.title || slug,
@@ -177,12 +181,36 @@ export function loadBlogPosts(): BlogPost[] {
       author: parsed.frontmatter.author?.trim() || null,
       toc: parsed.toc,
       source: 'static',
-      status: 'published',
+      status: isDraft ? 'draft' : 'published',
       markdown: parsed.body,
       html: parsed.html,
     })
   }
   return posts.sort((a, b) => b.date.localeCompare(a.date))
+}
+
+export function loadBlogPosts(options?: { includeDrafts?: boolean }): BlogPost[] {
+  const all = loadAllStaticBlogPosts()
+  return options?.includeDrafts ? all : all.filter(post => post.status === 'published')
+}
+
+export function hasStaticPublishedBlogPosts(): boolean {
+  return loadBlogPosts().length > 0
+}
+
+export async function hasAnyPublishedBlogPosts(env?: Record<string, unknown>): Promise<boolean> {
+  if (hasStaticPublishedBlogPosts()) return true
+  const db = (env?.COMMERCE_DB ?? null) as D1Like | null
+  if (!db || typeof db.prepare !== 'function') return false
+  try {
+    const row = await db
+      .prepare(`SELECT 1 AS ok FROM starter_blog_posts WHERE status = 'published' LIMIT 1`)
+      .bind()
+      .first<{ ok: number }>()
+    return Boolean(row)
+  } catch {
+    return false
+  }
 }
 
 export function findBlogPost(slug: string): BlogPost | undefined {
@@ -388,7 +416,7 @@ export async function resolveBlogPageSelection(
 ): Promise<BlogPageSelection> {
   const defaultLocale = options?.defaultLocale ?? 'en'
   const explicitLocale = options?.locale ? normalizeBlogLocale(options.locale) : undefined
-  const staticAll = loadBlogPosts().filter(post => post.slug === slug)
+  const staticAll = loadBlogPosts({ includeDrafts: true }).filter(post => post.slug === slug)
   const d1Rows = (await fetchD1RowsForSlug(slug, env, options?.request)) ?? []
 
   let activeLocale = explicitLocale ?? defaultLocale
@@ -514,11 +542,19 @@ export async function loadPublicBlogSitemapEntries(
   return entries.sort((a, b) => a.path.localeCompare(b.path))
 }
 
+const DEFAULT_CHANGELOG_BODY_FINGERPRINT = '## 2026-12-12 · Initial Release'
+
 export function loadChangelog(): ChangelogDocument {
   const parsed = parseMarkdownDocument(changelogSource)
+  const normalizedBody = parsed.body.trim()
+  const isDefault =
+    normalizedBody.startsWith(DEFAULT_CHANGELOG_BODY_FINGERPRINT) &&
+    normalizedBody.split(/\n##\s+/).length === 1 &&
+    normalizedBody.includes('Launched the core product experience with multi-language support')
   return {
     title: parsed.frontmatter.title || 'Changelog',
     subtitle: parsed.frontmatter.subtitle || '',
     html: parsed.html,
+    isDefault,
   }
 }

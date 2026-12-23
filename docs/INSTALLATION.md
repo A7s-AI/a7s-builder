@@ -56,7 +56,9 @@ pnpm create:starter --target ../my-product --preset launch-assistant
 pnpm create:starter --target ../my-product --modules image,marketing,commerce --plan
 pnpm create:starter --target ../my-product --modules image,marketing,commerce
 
-# Or infer modules automatically from a sanitized natural-language brief
+# Or infer modules from a sanitized natural-language brief (three-state commerce safety:
+# prompts `(y/N)` on TTY when accounts/payments are mentioned, or prints two explicit
+# `--modules` commands without writing on non-TTY; appends one `--add commerce` hint when omitted)
 pnpm create:starter --target ../my-product --brief ../brief.md --plan
 pnpm create:starter --target ../my-product --brief ../brief.md
 ```

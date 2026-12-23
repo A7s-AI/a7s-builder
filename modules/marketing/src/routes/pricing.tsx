@@ -1,21 +1,48 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { PricingBlock } from '../blocks/pricing'
 import { marketingCopy } from '../marketing/i18n'
+import { getNeutralPricingState, shouldRenderPricingOfferCards } from '../marketing/landing-copy'
 import { getLivePricingConfig } from '../marketing/live-pricing.functions'
 import { hasCommerceModule, MarketingLayout, useMarketingLocale } from '../marketing/MarketingLayout'
-import { derivePricingMetaDescription, derivePricingView, publicPricingConfig } from '../marketing/pricing-config'
+import {
+  derivePricingMetaDescription,
+  derivePricingView,
+  publicPricingConfig,
+  type PublicPricingConfig,
+} from '../marketing/pricing-config'
+import { resolveSiteBrandName } from '../page-titles'
+import { isCustomizedProduct, productConfig } from '../product-config'
 import { routeHead } from '../route-head'
-import { officialDemo, siteSeo, testProtection } from '../studio/site'
+import { createdAtLeastV170, officialDemo, siteSeo, testProtection } from '../studio/site'
+
+const FREE_SITE_PRICING_CONFIG: PublicPricingConfig = {
+  catalogConfigured: false,
+  capabilities: { teams: false, agentApi: false },
+  offers: {},
+}
+
+const useFreePricingFallback = !hasCommerceModule && createdAtLeastV170
+const defaultPricingFallback = useFreePricingFallback ? FREE_SITE_PRICING_CONFIG : publicPricingConfig
 
 export const Route = createFileRoute('/pricing')({
-  loader: () => getLivePricingConfig(),
+  loader: () => (hasCommerceModule ? getLivePricingConfig() : Promise.resolve(defaultPricingFallback)),
   head: ({ match, loaderData }) => {
-    const pricing = loaderData ?? publicPricingConfig
+    const pricing = loaderData ?? defaultPricingFallback
+    const brand = resolveSiteBrandName()
+    const showOffers = shouldRenderPricingOfferCards({
+      hasCommerce: hasCommerceModule,
+      catalogConfigured: pricing.catalogConfigured,
+      isCustomized: isCustomizedProduct(productConfig),
+      isOfficialDemo: officialDemo,
+      isLegacySite: !createdAtLeastV170,
+    })
     return routeHead({
       match,
-      title: `Pricing · ${siteSeo.siteName || 'Launch Studio'}`,
-      description: derivePricingMetaDescription(pricing),
-      siteName: siteSeo.siteName,
+      title: `Pricing · ${brand}`,
+      description: showOffers
+        ? derivePricingMetaDescription(pricing)
+        : getNeutralPricingState('en', { hasCommerce: hasCommerceModule }).body,
+      siteName: siteSeo.siteName || brand,
       siteUrl: siteSeo.siteUrl,
       canonicalPath: '/pricing',
       ogImage: siteSeo.ogImage,
@@ -24,8 +51,10 @@ export const Route = createFileRoute('/pricing')({
     }, locale => {
       const copy = marketingCopy(locale)
       return {
-        title: `${copy.nav.pricing} · ${siteSeo.siteName || 'Launch Studio'}`,
-        description: derivePricingView(pricing, copy.pricing, locale).subtitle,
+        title: `${copy.nav.pricing} · ${brand}`,
+        description: showOffers
+          ? derivePricingView(pricing, copy.pricing, locale).subtitle
+          : getNeutralPricingState(locale, { hasCommerce: hasCommerceModule }).body,
       }
     })
   },
@@ -33,7 +62,7 @@ export const Route = createFileRoute('/pricing')({
 })
 
 function PricingPage() {
-  const pricingConfig = Route.useLoaderData() ?? publicPricingConfig
+  const pricingConfig = Route.useLoaderData() ?? defaultPricingFallback
   const { locale, chooseLocale, copy } = useMarketingLocale()
 
   return (

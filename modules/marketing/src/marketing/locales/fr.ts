@@ -13,7 +13,7 @@ export const fr: MarketingCopy = {
   "hero": {
     "eyebrow": "Studio créatif IA de lancement",
     "title": "Transformez une phrase en campagne de lancement prête à publier",
-    "subtitle": "Générez en quelques minutes une affiche, un film narré de 15 secondes, des sous-titres et un kit complet prêt à diffuser.",
+    "subtitle": "Offrez une expérience web rapide et multilingue avec thèmes clair et sombre adaptatifs.",
     "primaryCta": "Ouvrir le studio",
     "secondaryCta": "Voir les tarifs"
   },
@@ -30,7 +30,7 @@ export const fr: MarketingCopy = {
     },
     {
       "title": "Production média unifiée",
-      "description": "Créez affiches, voix off, sous-titres synchronisés et vidéos de 15 secondes depuis un seul brief."
+      "description": "Des parcours épurés qui guident directement vos visiteurs vers l’action essentielle."
     },
     {
       "title": "Confidentialité et transparence",
@@ -48,7 +48,7 @@ export const fr: MarketingCopy = {
     {
       "step": "02",
       "title": "Prévisualisez chaque support",
-      "description": "Vérifiez l’affiche, le film narré de 15 secondes, les sous-titres et le texte de présentation."
+      "description": "Vérifiez chaque détail important côte à côte avant de confirmer la suite."
     },
     {
       "step": "03",
@@ -141,12 +141,18 @@ export const fr: MarketingCopy = {
     "readMore": "Lire l’article",
     "backToList": "Tous les articles",
     "notFound": "Article introuvable.",
+    "emptyNotice": "Aucun article n’a encore été publié.",
     "languageLabel": "Langue de l’article",
     "sampleLanguageHint": "Certains articles sont affichés dans leur langue d’origine."
   },
   "changelog": {
     "title": "Nouveautés",
-    "subtitle": "Mises à jour produit, améliorations et étapes clés."
+    "subtitle": "Mises à jour produit, améliorations et étapes clés.",
+    "defaultEntryHeading": "2026-12-12 · Première version",
+    "defaultEntryItems": [
+      "Lancement de l’expérience principale avec prise en charge multilingue et thèmes clair et sombre.",
+      "Ajout des tarifs transparents, des nouveautés produit et de l’inscription sur liste d’attente."
+    ]
   },
   "waitlist": {
     "title": "Rejoindre la liste d’attente et les actualités",
@@ -167,7 +173,7 @@ export const fr: MarketingCopy = {
     "privacyLink": "Politique de confidentialité"
   },
   "footer": {
-    "tagline": "Une phrase en entrée. Affiche, film narré et kit de lancement en sortie.",
+    "tagline": "Une expérience web claire, rapide et multilingue.",
     "privacy": "Confidentialité",
     "terms": "Conditions",
     "refund": "Remboursement"

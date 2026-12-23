@@ -62,6 +62,7 @@ import { translateRoleCode } from '../../admin/ui/labels'
 import { CommandMenu, type CommandItem } from '../../components/patterns/CommandMenu'
 import { avatarInitials, avatarToneClass } from '../../lib/avatar'
 import { AppShell, type AppShellNavGroup, type AppShellNavItem } from '../../components/shell/AppShell'
+import { BrandMark } from '../../components/site/BrandMark'
 import { Badge } from '../../components/ui/badge'
 import { Button } from '../../components/ui/button'
 import { SidebarSearchTrigger } from '../../components/ui/sidebar'
@@ -70,13 +71,36 @@ import { installed } from '../../features'
 import { normalizeAdminNavGroup, type AdminNavGroup } from '../../kernel/contracts'
 import { collectClientAdminNavItems } from '../../kernel/client-module-registry'
 import { cn } from '../../lib/cn'
+import { buildPageTitle, privateRouteHead, type PageTitleKey } from '../../page-titles'
 import { applyThemeMode, resolveEffectiveColorScheme } from '../../theme'
+
+const ADMIN_ROUTE_TITLE_KEYS: Readonly<Record<string, PageTitleKey>> = {
+  '/admin': 'admin.overview',
+  '/admin/analytics': 'admin.analytics',
+  '/admin/users': 'admin.users',
+  '/admin/roles': 'admin.roles',
+  '/admin/permissions': 'admin.permissions',
+  '/admin/orders': 'admin.orders',
+  '/admin/subscriptions': 'admin.subscriptions',
+  '/admin/credits': 'admin.credits',
+  '/admin/redeem': 'admin.redeem',
+  '/admin/reviews': 'admin.reviews',
+  '/admin/posts': 'admin.posts',
+  '/admin/categories': 'admin.categories',
+  '/admin/waitlist': 'admin.waitlist',
+  '/admin/tickets': 'admin.tickets',
+  '/admin/media-jobs': 'admin.mediaJobs',
+  '/admin/agents': 'admin.agents',
+  '/admin/audit': 'admin.audit',
+  '/admin/settings': 'admin.settings',
+  '/admin/updates': 'admin.updates',
+}
 
 export const Route = createFileRoute('/admin')({
   beforeLoad: ({ preload, location }) => {
     if (!preload && typeof window !== 'undefined') return adminPageGuard.check?.(location.pathname)
   },
-  head: () => ({ meta: [{ name: 'robots', content: 'noindex, nofollow' }] }),
+  head: ({ match }) => privateRouteHead('admin.root', match),
   component: AdminLayoutWrapper,
 })
 
@@ -570,6 +594,15 @@ function AdminLayoutInner({
     }
   }, [])
 
+  useEffect(() => {
+    const cleanPath = pathname.replace(/\/+$/, '') || '/admin'
+    const key: PageTitleKey =
+      cleanPath.startsWith('/admin/users/') && cleanPath.length > '/admin/users/'.length
+        ? 'admin.userDetail'
+        : (ADMIN_ROUTE_TITLE_KEYS[cleanPath] ?? 'admin.root')
+    document.title = buildPageTitle(key, locale, sessionQuery.data?.site?.brandName?.trim() || undefined)
+  }, [locale, pathname, sessionQuery.data?.site?.brandName])
+
   // Debounce live ⌘K user & order search
   useEffect(() => {
     const trimmed = commandQuery.trim()
@@ -759,7 +792,6 @@ function AdminLayoutInner({
   }
 
   const brandName = session.site?.brandName?.trim() || t('adminConsole')
-  const brandInitials = avatarInitials(brandName, 'A7')
   const actorLabel =
     session.principal.displayName?.trim() ||
     (session.principal.isEnvOwner ? (locale === 'zh' ? '站主' : 'Site Owner') : session.principal.roles[0] || 'Admin')
@@ -783,9 +815,12 @@ function AdminLayoutInner({
             onClick={() => void navigate({ to: '/admin' })}
             className="flex min-w-0 items-center gap-2.5 text-left"
           >
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-[var(--radius-button)] bg-primary text-xs font-bold text-primary-foreground shadow-2xs">
-              {brandInitials}
-            </span>
+            <BrandMark
+              name={brandName}
+              logoUrl={session.site?.brandLogoUrl ?? null}
+              size="md"
+              hideLabel
+            />
             <div className="min-w-0">
               <span className="block truncate font-display text-sm font-semibold tracking-tight text-foreground">
                 {brandName}

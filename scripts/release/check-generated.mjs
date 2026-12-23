@@ -22,11 +22,14 @@ export function checkBrowserCoverage(feature, suites, custom = false) {
   const required = new Set(requiredSpecs[feature])
   // Some Launch cases require the complete preset, and the wish composer is opt-in.
   const partial = new Map()
+  const hasStudioFeature = feature === 'image' || feature === 'full'
   if (custom) {
     required.add('admin-dashboard.spec.ts')
-    required.add('entry-links.spec.ts')
+    if (hasStudioFeature) {
+      required.add('entry-links.spec.ts')
+      partial.set('launch.spec.ts', { image: 2, full: 9 }[feature])
+    }
     partial.set('handoff.spec.ts', 1)
-    partial.set('launch.spec.ts', { commerce: 1, marketing: 1, image: 2, full: 9 }[feature])
   }
   const passed = new Map()
   function visit(suite) {

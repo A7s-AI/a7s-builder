@@ -58,6 +58,7 @@ export interface AccountAccess {
   units: number
   features: string[]
   subscriptions: string[]
+  hasCreditHistory?: boolean
   frozenDisputeCredits?: number
   openDisputes?: OpenDisputeSummary[]
 }

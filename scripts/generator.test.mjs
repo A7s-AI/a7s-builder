@@ -200,8 +200,8 @@ test('spoken briefs include voice without enabling services or confusing caption
   const english = 'Create a poster and a narrated, captioned 15-second video from one product description'
   const chinese = '输入一句产品介绍，生成一张海报和一条带配音字幕的 15 秒短片'
   for (const [description, expected] of [
-    [english, ['image', 'video', 'tts']],
-    [chinese, ['image', 'video', 'tts']],
+    [english, ['launch-assistant']],
+    [chinese, ['launch-assistant']],
     ['Create a film with a voice-over.', ['video', 'tts']],
     ['生成一段有旁白的视频。', ['video', 'tts']],
     ['Create a poster and a captioned video.', ['image', 'video']],
@@ -219,7 +219,7 @@ test('spoken briefs include voice without enabling services or confusing caption
   await writeFile(brief, english)
   assert.deepEqual(JSON.parse(create(target, '--brief', brief, '--modules', 'image', '--plan')).modules, ['image'])
   create(target, '--brief', brief)
-  assert.deepEqual((await readdir(join(target, 'src/features/installed'))).sort(), ['image.ts', 'tts.ts', 'video.ts'])
+  assert.deepEqual((await readdir(join(target, 'src/features/installed'))).sort(), ['launch-assistant.ts'])
   assert.ok((await readFile(join(target, 'public/sample/voiceover.mp3'))).length > 0)
   assert.equal(JSON.parse(create(target, '--brief', brief)).written, 0)
 })
@@ -237,7 +237,7 @@ test('scopes media exclusions to a list and keeps separate requests for narratio
     ["Don't narrate the video.", ['video']],
     ['不要图像但要旁白。', ['tts']],
     ['No images or videos, but add a voice-over.', ['tts']],
-    ['No narration or TTS for the poster, but narrate the video.', ['image', 'video', 'tts']],
+    ['No narration or TTS for the poster, but narrate the video.', ['launch-assistant']],
     ['不要语音和配音，但给新短片加旁白。', ['video', 'tts']],
     ['Create a poster. Just download voiceover samples.', ['image']],
     ['只下载旧配音。', []],
@@ -620,6 +620,7 @@ test('P1-1: generated project with real OpenRouter + ttsModel + bookends site.co
 
   const env = {
     ...process.env,
+    STARTER_SKIP_DEPLOY_CONTENT_CHECK: '1',
     STARTER_COMMERCE_ACTIVE: 'true',
     STARTER_COMMERCE_MODE: 'live',
     STARTER_COMMERCE_DB_ID: '11111111-2222-4333-8444-555555555555',

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, statSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
+import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
@@ -10,6 +11,17 @@ import { mediaHttp, liveTools, scopeTag, liveGuide, mediaHook } from '../../src/
 import { configuration } from '../../src/media/config.ts'
 import { MediaService } from '../../src/media/service.ts'
 import { liveMcpResponse } from '../../src/media/rpc.ts'
+
+const projectRoot = fileURLToPath(new URL('../..', import.meta.url))
+const commerceFixtureRoot = process.env.STARTER_COMMERCE_FIXTURE
+  ? resolve(process.env.STARTER_COMMERCE_FIXTURE)
+  : statSync(resolve(projectRoot, 'src/commerce/tasks.ts'), { throwIfNoEntry: false })?.isFile() &&
+      statSync(resolve(projectRoot, 'commerce/migrations'), { throwIfNoEntry: false })?.isDirectory()
+    ? projectRoot
+    : ''
+const commerceFixtureSkip = commerceFixtureRoot
+  ? false
+  : 'Requires Commerce module (install commerce or set STARTER_COMMERCE_FIXTURE)'
 
 const origin = 'https://studio.test'
 const me = { userId: 'person', accountId: 'primary', scopeVersion: 1 }
@@ -286,13 +298,13 @@ test('concurrent terminal callbacks can win the submit response race without run
 })
 
 test('the actual commerce adapter can refund a committed reservation after an interrupted write and revocation', {
-  skip: !process.env.STARTER_COMMERCE_FIXTURE,
+  skip: commerceFixtureSkip,
 }, async t => {
   const { resolve } = await import('node:path')
   const { pathToFileURL } = await import('node:url')
   const { adaptCommerce } = await import('../../src/media/commerce.ts')
   const { digest } = await import('../../src/media/contracts.ts')
-  const root = resolve(process.env.STARTER_COMMERCE_FIXTURE)
+  const root = commerceFixtureRoot
   const ledger = await import(pathToFileURL(resolve(root, 'src/commerce/tasks.ts')).href)
   const database = new DatabaseSync(':memory:')
   t.after(() => database.close())
@@ -372,7 +384,7 @@ const launchEnabled = starter.source === 'template' ||
   (hasFile('src/features/installed/media.ts') && hasFile('src/features/installed/launch-assistant.ts'))
 
 test('launch runs all configured stages and stores the actual private 15-second film and asset bundle', {
-  skip: !launchEnabled,
+  skip: !launchEnabled && 'Requires launch-assistant preset with media installed',
 }, async t => {
   for (const path of [
     'public/sample/launch-film.mp4',
@@ -384,6 +396,8 @@ test('launch runs all configured stages and stores the actual private 15-second 
   ]) {
     assert.ok(hasFile(path), 'Missing Launch fixture: ' + path)
   }
+  const { checkFfmpegAvailable, formatMissingFfmpegMessage } = await import('../../scripts/ffmpeg-check.mjs')
+  assert.ok(checkFfmpegAvailable(), formatMissingFfmpegMessage())
   const { digest } = await import('../../src/media/contracts.ts')
   const rendererDir = fileURLToPath(new URL('../../media', import.meta.url))
   const code = [
@@ -558,13 +572,13 @@ test('self-hosted Seed Audio and default Qwen each use the pinned model and deli
 })
 
 test('NB1 real commerce ledger: lost DB ack after committing settling+files settles once for 10 credits with all 4 R2 deliverables readable', {
-  skip: !process.env.STARTER_COMMERCE_FIXTURE,
+  skip: commerceFixtureSkip,
 }, async t => {
   const { resolve } = await import('node:path')
   const { pathToFileURL } = await import('node:url')
   const { adaptCommerce } = await import('../../src/media/commerce.ts')
   const { digest } = await import('../../src/media/contracts.ts')
-  const root = resolve(process.env.STARTER_COMMERCE_FIXTURE)
+  const root = commerceFixtureRoot
   const ledger = await import(pathToFileURL(resolve(root, 'src/commerce/tasks.ts')).href)
   const database = new DatabaseSync(':memory:')
   t.after(() => database.close())
@@ -669,13 +683,13 @@ test('NB1 real commerce ledger: lost DB ack after committing settling+files sett
 })
 
 test('NB1 round-3 real commerce ledger: spent-ack-lost recovery succeeds after logout or session expiry, preserves 4 deliverables, rejects old session, and serves byte-exact 200 to new session', {
-  skip: !process.env.STARTER_COMMERCE_FIXTURE,
+  skip: commerceFixtureSkip,
 }, async t => {
   const { resolve } = await import('node:path')
   const { pathToFileURL } = await import('node:url')
   const { adaptCommerce } = await import('../../src/media/commerce.ts')
   const { digest } = await import('../../src/media/contracts.ts')
-  const root = resolve(process.env.STARTER_COMMERCE_FIXTURE)
+  const root = commerceFixtureRoot
   const ledger = await import(pathToFileURL(resolve(root, 'src/commerce/tasks.ts')).href)
 
   for (const mode of ['logout', 'expired']) {
@@ -813,13 +827,13 @@ test('NB1 round-3 real commerce ledger: spent-ack-lost recovery succeeds after l
 })
 
 test('I6 round-3 real commerce ledger: deleteSelfAccount racing inside first bucket.head prevents charge, leaves 0 personal objects, and keeps team objects intact', {
-  skip: !process.env.STARTER_COMMERCE_FIXTURE,
+  skip: commerceFixtureSkip,
 }, async t => {
   const { resolve } = await import('node:path')
   const { pathToFileURL } = await import('node:url')
   const { adaptCommerce } = await import('../../src/media/commerce.ts')
   const { digest } = await import('../../src/media/contracts.ts')
-  const root = resolve(process.env.STARTER_COMMERCE_FIXTURE)
+  const root = commerceFixtureRoot
   const ledger = await import(pathToFileURL(resolve(root, 'src/commerce/tasks.ts')).href)
   const accountsMod = await import(pathToFileURL(resolve(root, 'src/commerce/accounts.ts')).href)
 
@@ -953,13 +967,13 @@ test('I6 round-3 real commerce ledger: deleteSelfAccount racing inside first buc
 })
 
 test('NB1 round-4 hardening: needs_review stays stable across 301s+, service.usage matches spent ledger, and truncated manifests fail/review instead of succeeding with 3 assets', {
-  skip: !process.env.STARTER_COMMERCE_FIXTURE,
+  skip: commerceFixtureSkip,
 }, async t => {
   const { resolve } = await import('node:path')
   const { pathToFileURL } = await import('node:url')
   const { adaptCommerce } = await import('../../src/media/commerce.ts')
   const { digest } = await import('../../src/media/contracts.ts')
-  const root = resolve(process.env.STARTER_COMMERCE_FIXTURE)
+  const root = commerceFixtureRoot
   const ledger = await import(pathToFileURL(resolve(root, 'src/commerce/tasks.ts')).href)
 
   const setupRealLedger = async (dropSettleAck, upstream = fetch, settings = {}) => {
@@ -1698,7 +1712,7 @@ test('review cancellation survives an interrupted release and late callbacks wit
 async function teamReviewFixture(t) {
   const { resolve } = await import('node:path')
   const { pathToFileURL } = await import('node:url')
-  const load = file => import(pathToFileURL(resolve(process.env.STARTER_COMMERCE_FIXTURE, file)).href)
+  const load = file => import(pathToFileURL(resolve(commerceFixtureRoot, file)).href)
   const { fixture, seedIdentity, origin } = await load('commerce/tests/fixture.ts')
   const { removeMember, transferTeamOwnership } = await load('src/commerce/accounts.ts')
   const { digest } = await import('../../src/media/contracts.ts')
@@ -1758,7 +1772,7 @@ async function teamReviewFixture(t) {
     job, taskId, cancel, posts, load }
 }
 
-const teamReviewOptions = { skip: !process.env.STARTER_COMMERCE_FIXTURE }
+const teamReviewOptions = { skip: commerceFixtureSkip }
 
 test('team review shows the current owner a held task even after the creator leaves', teamReviewOptions, async t => {
   const f = await teamReviewFixture(t)
@@ -1974,4 +1988,20 @@ test('team review keeps a departed member’s held task discoverable beyond rece
   assert.equal(peer.tasks.length, 30)
   await f.web('owner', f.cancel, 'POST')
   assert.equal((await (await f.web('owner', '')).json()).tasks.length, 30)
+})
+
+test('SV-14: GET /api/media/tasks?include=usage returns createdAt and live usage in one private response while enforcing X-Media-Scope', teamReviewOptions, async t => {
+  const f = await teamReviewFixture(t)
+  const res = await f.web('owner', '?include=usage')
+  assert.equal(res.status, 200)
+  assert.equal(res.headers.get('Cache-Control'), 'private, no-store')
+  const payload = await res.json()
+  assert.equal(payload.tasks.length, 1)
+  assert.equal(typeof payload.tasks[0].createdAt, 'number')
+  assert.equal(payload.tasks[0].createdAt, f.job.createdAt)
+  assert.deepEqual(payload.usage, await f.service.usage(f.owner))
+  const stale = await f.web('owner', '?include=usage', 'GET', { 'X-Media-Scope': 'stale-scope-tag' })
+  assert.equal(stale.status, 409)
+  const plain = await (await f.web('owner', '')).json()
+  assert.equal('usage' in plain, false)
 })

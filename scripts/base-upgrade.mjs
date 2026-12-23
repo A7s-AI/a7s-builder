@@ -65,6 +65,7 @@ export const KNOWN_LEGACY_HASHES = {
     '3acf1a85be64988ca1e520af123967c09a8c3e8cfa73c586d8f8d8d16feebbff',
     'a9838804a8d04b1c29541714c8b8065fdfdd60709247a8105d73015e465fcb0a',
     '5d40293236867b9b462e53c3d65a1fc8be09a3d58d9ce8f09c9c6b26282460e2',
+    '73ef63d61b3a961880d0b67374183a7d49eb4184911f8e4279d583e50dbbb8d0',
   ]),
   // v1.1.0–v1.2.0. Upgrade only the stock router and URL rewriting code.
   'src/router.tsx': new Set([
@@ -99,6 +100,7 @@ export const KNOWN_LEGACY_HASHES = {
     '06e6162e96df391d4813e147c10a43afbaa4c67af4058979be53ce54ab481e72',
     'bbcb4588f1738221ca060ea77c794a4228da54c0f6d1b5b218484a5aaf953077',
     'ca09756edc8d4589f1262d15294a00bccb3bb960c9fed057051f8c9fe21c4ab0',
+    'd394670ce0b6d4691bbc028db4b13db037db2364cd4d456a9c09970cbe9e8a84',
   ]),
 }
 

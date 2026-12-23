@@ -1,3 +1,4 @@
+import { privateRouteHead } from '../../page-titles'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
@@ -11,6 +12,7 @@ import { Badge } from '../../components/ui/badge'
 import { NativeSelect } from '../../components/ui/native-select'
 
 export const Route = createFileRoute('/admin/subscriptions')({
+  head: ({ match }) => privateRouteHead('admin.subscriptions', match),
   component: AdminSubscriptionsPage,
 })
 

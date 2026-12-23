@@ -3,7 +3,10 @@ import { expect } from '@playwright/test'
 import site from '../site.config.json' with { type: 'json' }
 import { translations } from '../src/i18n'
 import { test } from './fixtures'
-import { studioPath } from './studio-entry'
+import { hasExampleStudio, STUDIO_REMOVED_SKIP_REASON, studioPath } from './studio-entry'
+
+test.skip(!hasExampleStudio, STUDIO_REMOVED_SKIP_REASON)
+const activeStudioPath = studioPath ?? '/'
 
 const official = 'officialDemo' in site && site.officialDemo === true
 const role = official ? 'official' : 'product'
@@ -32,7 +35,7 @@ for (const lang of ['zh', 'en'] as const) {
       await page.emulateMedia({ colorScheme: 'dark' })
       await page.route('https://a7s.ai/js/a7s.js', route => route.fulfill({ contentType: 'application/javascript', body: '' }))
       await page.addInitScript(value => localStorage.setItem('starter.language', value), lang === 'zh' ? 'en' : 'zh')
-      await Promise.all([page.waitForResponse('**/api/config'), page.goto(studioPath + '?lang=' + lang)])
+      await Promise.all([page.waitForResponse('**/api/config'), page.goto(activeStudioPath + '?lang=' + lang)])
       await expect(root).toHaveAttribute('lang', lang)
 
       const darkRootColors = await readColors(root)
@@ -40,7 +43,7 @@ for (const lang of ['zh', 'en'] as const) {
       if (official) {
         await expect(root).toHaveCSS('background-color', officialDark)
         await expect(page.locator('.brand')).toHaveText('A7s Builder')
-        await expect(page).toHaveTitle(studioPath === '/' ? 'A7s Builder' : 'Studio · A7s Builder')
+        await expect(page).toHaveTitle(activeStudioPath === '/' ? 'A7s Builder' : 'Studio · A7s Builder')
         await expect(action).toBeEnabled()
         await expect(page.locator('.wish')).toHaveCSS('background-color', officialSurface)
         await expect(action).toHaveCSS('color', officialDark)

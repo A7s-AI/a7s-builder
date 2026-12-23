@@ -91,3 +91,8 @@ pnpm run design:compile -- --dry-run
 
 > [!WARNING]
 > 升级字体时务必用 `cp` 或 `fs.copyFileSync` 按字节原样拷贝 `.woff2`、`LICENSES/` 与 `src/styles/fonts.css`，切勿让文本编辑器或按行合并工具改动二进制字体文件。
+
+## 替换首页图片、Logo 与新增多语言
+
+- **换首页图片与 Logo**：新站替换 `public/favicon.svg` 会同步更新浏览器标签图标与全站默认页面标志；老站若没有 `public/favicon.svg` 则保持原有标志不变；如在 `/admin/settings` 配置了 `BRAND_LOGO_URL`，页面标志优先以后台配置为准。自定义首页图片放进 `public/`，在 `site.config.json` 修改 `seo.siteName` 与分享封面 `seo.ogImage`，首屏版式直接编辑 `src/routes/index.tsx` 或 `src/components/ProductHeroVisual.tsx`。
+- **新增与修改多语言**：内置 8 套语言（`en/zh/ja/ko/de/fr/es/pt`）可直接编辑 `src/i18n/<lang>.ts` 等词典修改文案；如果要新增第 9 种语言，需补齐约 33 个文件（路由、词典、法律页、营销与账户文案等），改完后运行 `pnpm run typecheck` 逐项查缺。

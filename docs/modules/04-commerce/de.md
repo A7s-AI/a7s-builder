@@ -41,13 +41,17 @@ flowchart LR
 | 2 | **Dodo Payments** *(Sponsor)* | Günstige Firmenzahlungen (`3.8% + $0.40`) | Standard Webhooks (`/api/commerce/webhooks/dodo`) |
 | 3 | **Stripe** *(integriert)* | Bestehende Konten | HMAC (`/api/commerce/webhooks/stripe`) |
 
+- **Alipay & WeChat Pay**: **Waffo Pancake** unterstützt Alipay, WeChat Pay und gängige Karten ohne Firma und für AIGC. Alipay und WeChat Pay gelten nur für Einmalzahlungen in CNY oder USD (keine Abos); WeChat Pay begrenzt Einzelzahlungen währungsabhängig auf 3.000 CNY bzw. 420 USD (nur WeChat Pay, nicht Alipay). **Dodo Payments** unterstützt über 40 lokale Methoden (inkl. WeChat Pay) für Unternehmen.
+- **Pflicht-Secrets-Tabelle**: Die vollständige Liste aller Zahlungs-, Webhook- und Auth-Secrets steht in [docs/CONFIGURATION.md](https://github.com/A7s-AI/a7s-builder/blob/main/docs/CONFIGURATION.md#3-runtime-secrets---secrets-file-text-bindings-resource-bindings--custom-extensions).
+
 ## Schema & Invarianten
 
 Laut `SCHEMA_INVENTORY` umfasst `0001..0015` **67 Commerce-Tabellen, 1 View (`starter_batch_balance`) und 39 Trigger**. Alle 20 SQL-Dateien definieren **72 Tabellen und 39 Trigger** (**73 D1-Tabellennamen** inklusive `starter_owner_environment`).
 
-- Kein `db.transaction()` auf D1: Updates laufen über `db.batch()`, SQLite-Trigger und `chunkByD1Params` (`<= 80` Parameter).
-- Doppelte Abos blockiert `409 subscription_already_active`.
-- Einlösecodes (`COMMERCE_REDEEM_ENABLED=true`) auf aktiven Abos liefern `409 redeem_paid_subscription_conflict`.
+- **Kein `db.transaction()` auf D1**: Änderungen laufen in atomaren `db.batch()`-Aufrufen, geschützt durch `BEFORE INSERT/UPDATE/DELETE`-Trigger und `chunkByD1Params` (`<= 80` gebundene Parameter pro Abfrage).
+- **Schutz vor doppelten Abos**: Parallele oder wiederholte Abo-Checkouts in einer aktiven Bezahlgruppe liefern HTTP `409 subscription_already_active`.
+- **Schutz für Einlösecodes**: Aktivierung über `COMMERCE_REDEEM_ENABLED=true`; das Einlösen über ein aktives Bezahlabo liefert `409 redeem_paid_subscription_conflict`, und ein Widerruf verschiebt überlappende Zeiträume sauber.
+- **Unveränderliches `0001..0015`**: Hänge neue Migrationen nach `0015` an, statt bereits veröffentlichte SQL-Dateien zu bearbeiten.
 
 ![A7s Builder Abrechnungsübersicht mit Paketen, Abos und bezahlten Belegen](/docs/assets/docs/commerce/account-billing-en.webp)
 
@@ -59,7 +63,13 @@ Während einer laufenden oder teilweisen Erstattung bleiben Punkte ohne andere E
 
 ![Konfiguration des verifizierten Anmeldebonus mit UTC-Tageslimit und Domain-Sperrliste](/docs/assets/docs/commerce/signup-bonus-anti-abuse.webp)
 
-`SIGNUP_BONUS_ENABLED` startet auf `false`. Aktiviert vergibt die Verifizierung `20` Credits (`30` Tage, maximal `200`/UTC-Tag); Wegwerf-Domains sperren nur Gratis-Boni.
+env_vars: [COMMERCE_CATALOG, COMMERCE_REDEEM_ENABLED, SIGNUP_BONUS_ENABLED, SIGNUP_BONUS_CREDITS, SIGNUP_BONUS_EXPIRY_DAYS, SIGNUP_BONUS_DAILY_CAP]
+
+## Rückerstattung für eine Bestellung durchführen
+
+1. Melde dich als Admin unter `/admin/orders` an und suche die bezahlte Bestellung nach Bestell-ID, Kunden-E-Mail oder Zahlungsanbieter.
+2. Öffne die Bestelldetails, prüfe Betrag und Credit-Charge, gib den Grund ein und klicke auf „Vollständige Rückerstattung bestätigen“ (nur Vollrückerstattung).
+3. Der Server sendet die Rückerstattung an den ursprünglichen Anbieter (Waffo Pancake, Dodo Payments oder Stripe) und korrigiert ungenutzte Credits sowie den Bestellstatus atomar nach Eingang des Webhooks.
 
 ## Zweistufiges E2E-Testing
 
@@ -79,7 +89,7 @@ Während einer laufenden oder teilweisen Erstattung bleiben Punkte ohne andere E
 1. Öffne das Stammverzeichnis des Quellcodes mit Node 24, Git und pnpm.
 2. Führe unter `/admin/updates` **Review and apply safe files** (`--apply-safe`) oder den [Direktbefehl](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#first-command-for-older-sites) aus. Der Plan ist enthalten. Mit separatem `--plan` sind es 4 Befehle.
 3. Kopiere die Zeile nach `Next:` mit `--migrate --remote-config` für die bereitgestellte Website oder `--local` für die gestoppte Vorschau.
-4. Prüfe Datenbank, Origin, Modus und offene Migrationen. Beachte die [Schreibpausen](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#migrate-and-verify-commerce). Stoppe bei `0015` die betroffenen Schreibzugriffe vor der Bestätigung mit `yes`.
+4. Prüfe Datenbank, Origin, Modus und offene Migrationen. Beachte die [Schreibpausen](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#migrate-and-verify-commerce). Stoppe bei `0015` betroffene Schreibzugriffe, halte aber Zahlungs-Webhook-Endpunkte aktiv (Wartungsseite gibt `503` zurück), und bestätige mit `yes`.
 5. Kopiere nach `Next:` den Befehl mit `--verify` für dasselbe Ziel. Erst bei `verified: true` ohne offene Schritte separat bereitstellen.
 
 ### Commerce vor der Migration schreibgeschützt prüfen

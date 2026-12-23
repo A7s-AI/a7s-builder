@@ -421,27 +421,34 @@ function fallbackBrandFromActionUrl(actionUrl: string): string {
   }
 }
 
+declare const __SITE_SUPPORT_EMAIL__: string | undefined
+declare const __SITE_MAIL_BRAND__: string | null | undefined
+
 function sanitizeBrandName(raw: unknown, actionUrl: string): string {
   if (typeof raw === 'string') {
-    const cleaned = raw.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 80)
-    if (cleaned) return cleaned
+    const cleaned = raw.replace(/[\r\n]+/g, ' ').replace(/[\x00-\x1f\x7f]/g, '').trim()
+    const truncated = Array.from(cleaned).slice(0, 80).join('')
+    if (truncated) return truncated
   }
   return fallbackBrandFromActionUrl(actionUrl)
 }
 
 function sanitizeSupportEmail(raw: unknown): string | null {
   if (typeof raw !== 'string') return null
-  const cleaned = raw.trim().slice(0, 254)
+  const cleaned = Array.from(raw.trim()).slice(0, 254).join('')
   return /^[^@\s<>"']+@[^@\s<>"']+\.[^@\s<>"']+$/.test(cleaned) ? cleaned : null
 }
 
 /**
- * Resolves white-label brand metadata from D1 `starter_runtime_config` with Worker env fallback.
+ * Resolves white-label brand metadata from D1 `starter_runtime_config` with Worker env,
+ * build-injected short site name (for >= 1.7.0 sites only), and `site.config.json` `supportEmail` fallback.
  * Never throws if D1 or `starter_runtime_config` is absent.
  */
 export async function resolveMailBrand(
   env: Record<string, unknown>,
   db?: Database | null,
+  fallbackSupportEmail?: string | null,
+  fallbackBrandName?: string | null,
 ): Promise<MailBrandOptions> {
   const result: { brandName?: string; brandLogoUrl?: string; supportEmail?: string } = {}
   const d1: Record<string, string> = {}
@@ -454,24 +461,37 @@ export async function resolveMailBrand(
         .bind()
         .all<{ key: string; value: string }>()
       for (const row of res.results) {
-        const val = typeof row.value === 'string' ? row.value.trim() : ''
-        if (val) d1[row.key] = val
+        if (typeof row.value === 'string' && row.value.trim()) {
+          d1[row.key] = row.value.trim()
+        }
       }
     } catch {
       // Gracefully fall back to env vars on pre-0009 schemas.
     }
   }
   if (d1.BRAND_LOGO_URL) result.brandLogoUrl = d1.BRAND_LOGO_URL
-  if (d1.SUPPORT_EMAIL) result.supportEmail = d1.SUPPORT_EMAIL
+  const siteFallbackEmail =
+    fallbackSupportEmail ??
+    (typeof __SITE_SUPPORT_EMAIL__ !== 'undefined' && typeof __SITE_SUPPORT_EMAIL__ === 'string'
+      ? __SITE_SUPPORT_EMAIL__
+      : null)
+  const validatedSupportEmail =
+    sanitizeSupportEmail(d1.SUPPORT_EMAIL) ??
+    sanitizeSupportEmail(env.SUPPORT_EMAIL) ??
+    sanitizeSupportEmail(siteFallbackEmail)
+  if (validatedSupportEmail) result.supportEmail = validatedSupportEmail
   const envBrand = typeof env.BRAND_NAME === 'string' ? env.BRAND_NAME.trim() : ''
   const envSiteTitle = typeof env.SITE_TITLE === 'string' ? env.SITE_TITLE.trim() : ''
-  const chosenBrand = d1.BRAND_NAME || envBrand || d1.SITE_TITLE || envSiteTitle
+  const siteFallbackBrand =
+    fallbackBrandName !== undefined
+      ? (typeof fallbackBrandName === 'string' ? fallbackBrandName.trim() : '')
+      : (typeof __SITE_MAIL_BRAND__ !== 'undefined' && typeof __SITE_MAIL_BRAND__ === 'string'
+          ? __SITE_MAIL_BRAND__.trim()
+          : '')
+  const chosenBrand = d1.BRAND_NAME || envBrand || d1.SITE_TITLE || envSiteTitle || siteFallbackBrand
   if (chosenBrand) result.brandName = chosenBrand
   if (!result.brandLogoUrl && typeof env.BRAND_LOGO_URL === 'string' && env.BRAND_LOGO_URL.trim()) {
     result.brandLogoUrl = env.BRAND_LOGO_URL.trim()
-  }
-  if (!result.supportEmail && typeof env.SUPPORT_EMAIL === 'string' && env.SUPPORT_EMAIL.trim()) {
-    result.supportEmail = env.SUPPORT_EMAIL.trim()
   }
   return result
 }
@@ -489,7 +509,10 @@ export function renderMailTemplate(
   const supportEmail = sanitizeSupportEmail(params.supportEmail)
   const escapedHref = escapeHtml(href)
   const safeCode = params.code ? escapeHtml(params.code) : undefined
-  const safeActor = params.actorLabel ? escapeHtml(params.actorLabel.trim().slice(0, 80)) : undefined
+  const cleanActor = params.actorLabel
+    ? Array.from(params.actorLabel.replace(/[\r\n]+/g, ' ').trim()).slice(0, 80).join('')
+    : ''
+  const safeActor = cleanActor ? escapeHtml(cleanActor) : undefined
   const footerText = t.footer.replaceAll('{brand}', brand)
 
   // Keep paragraph 2 of login text as the exact URL for backward compatibility with parsers/tests.
@@ -497,8 +520,8 @@ export function renderMailTemplate(
   if (params.code && t.codeLabel) {
     textParts.push(`${t.codeLabel}: ${params.code}`)
   }
-  if (params.actorLabel?.trim()) {
-    textParts.push(`— ${params.actorLabel.trim().slice(0, 80)}`)
+  if (cleanActor) {
+    textParts.push(`— ${cleanActor}`)
   }
   textParts.push(footerText)
   const text = textParts.join('\n\n')

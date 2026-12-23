@@ -63,9 +63,9 @@ export interface MarketingCopy {
     yearly: string
     saveBadge: string
     perMonth: string
-    perWeek: string
-    perQuarter: string
-    perYear: string
+    perWeek?: string
+    perQuarter?: string
+    perYear?: string
     billedYearly: string
     oneTime: string
     creditsLabel: string
@@ -94,12 +94,15 @@ export interface MarketingCopy {
     readMore: string
     backToList: string
     notFound: string
+    emptyNotice?: string
     languageLabel: string
     sampleLanguageHint: string
   }
   changelog: {
     title: string
     subtitle: string
+    defaultEntryHeading?: string
+    defaultEntryItems?: string[]
   }
   waitlist: {
     title: string

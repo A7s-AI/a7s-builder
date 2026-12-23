@@ -41,14 +41,21 @@ flowchart LR
 | `/changelog` | 多言語更新履歴 |
 | `/waitlist` | `WAITLIST_DB` / `COMMERCE_DB` への登録 |
 
-## 決定論的マージと SEO
+## 決定論的ブログ統合（`blog-merge.ts`）
 
-`resolveBestLocaleVariant` は言語一致→`defaultLocale`→固定優先順で選択し、異なる言語のタイトルと本文を混ぜません。公開状態（`published`）のみ `/sitemap.xml` と `/llms.txt` に掲載し、下書きやアーカイブは `404` を返します。
+`resolveBestLocaleVariant` は現在のロケールを最優先に選び、次に `defaultLocale`、最後に固定優先順 `['en', 'zh', 'ja', 'ko', 'de', 'fr', 'es', 'pt']` を参照します（異なる言語のタイトルと本文が混ざることはありません）。
+
+- **下書き・アーカイブの公開規則**: `published` のバリアントのみが `/blog`、`/sitemap.xml`、`/llms.txt` に掲載され、下書きやアーカイブ済み記事は公開側で `404` を返します。
+- **CSV 出力保護**: `/admin/waitlist` のエクスポートは `POST` 書き込み操作として上限 `5,000` 行で実行され、CWE-1236 表計算数式インジェクションを中和します。
 
 ![Commerce カタログに連動した A7s Builder 料金ページ](/docs/assets/docs/marketing-blog/pricing-en.webp)
 
-- **CSV 保護**：`/admin/waitlist` 出力は `POST` 書き込み操作（上限 `5,000` 行・CWE-1236 中和）。
-- **Robots / JSON-LD**：`officialDemo` / `testProtection` 下では `Disallow: /` かつ `/sitemap.xml`・`/llms.txt` は `404`。公開ページは `Organization`・`WebSite`・`Article` JSON-LD を送出します。
+## 8言語 SEO と `/llms.txt`
+
+- **`/sitemap.xml`**: 設定済みページと公開済みデュアルソース記事の全バリアントに対して `<xhtml:link rel="alternate" hreflang="..." />` 群と `x-default` を出力します。
+- **`/robots.txt`**: 全ロケール接頭辞で `/admin`、`/account`、`/api/`、`/starter-owner`、`/owner/directory` を遮断します。`officialDemo` または `testProtection` 有効時は `Disallow: /` を返し、`/sitemap.xml` と `/llms.txt` は `404` になります。
+- **`/llms.txt`**: `text/plain`（`Cache-Control: public, max-age=300`、`X-Content-Type-Options: nosniff`）としてブランド概要、公開ページ、公開記事をネイティブ配信します。
+- **構造化データ**: ホームページは `Organization` と `WebSite` の JSON-LD を送出し、記事ページは `seo.siteUrl` 未設定時でも絶対 HTTPS の正規 URL 付きで `Article` メタデータを出力します。
 
 > [!WARNING]
-> `WAITLIST_DB` は自動バインドされません。本番では `WAITLIST_DB` をバインドするか `COMMERCE_DB` に `marketing/migrations` を適用してください。
+> `WAITLIST_DB` は `template/cloudflare.config.ts` に自動バインドされません。本番登録で `503 waitlist_storage_unconfigured` を防ぐには、`WAITLIST_DB` をバインドして `marketing/migrations` を適用するか、初期化済みの `COMMERCE_DB` に `marketing/migrations` を適用してください。

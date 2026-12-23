@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, extname, join, posix, resolve } from 'node:path'
+import { build as viteBuild } from 'vite'
 import {
   assertBalancedFences,
   parseFrontmatter,
@@ -8,8 +9,11 @@ import {
   renderAgentMarkdown,
 } from '../scripts/lib/gfm-markdown.mjs'
 import { homePath as localeHomePath, locales, repo, root, startDocUrl } from './locales.mjs'
+import { buildSearchLexicon } from './docs-search-lexicon.mjs'
 
 const GROUP_ORDER = ['start', 'core', 'ai_runtime', 'ops']
+const SECTION_PROSE_MAX_BYTES = Object.freeze({ ja: 1260 })
+const DEFAULT_SECTION_PROSE_MAX_BYTES = 1400
 
 const esc = (value) =>
   String(value ?? '')
@@ -19,6 +23,68 @@ const esc = (value) =>
     .replaceAll('"', '&quot;')
 
 const sha16 = (bytes) => createHash('sha256').update(bytes).digest('hex').slice(0, 16)
+
+const LEGACY_SECTION_ANCHORS = Object.freeze({
+  'marketing-blog': {
+    de: 'deterministischer-merge-seo',
+    es: 'fusión-determinista-y-seo',
+    fr: 'fusion-déterministe-et-seo',
+    ja: '決定論的マージと-seo',
+    ko: '결정론적-병합-및-seo',
+    pt: 'mescla-determinística-e-seo',
+  },
+})
+
+function stripSectionProse(markdown, stripLeadingHeading = true, maxBytes = DEFAULT_SECTION_PROSE_MAX_BYTES) {
+  let text = String(markdown ?? '').replace(/\r\n?/g, '\n')
+  if (stripLeadingHeading) text = text.replace(/^\s*#{1,4}\s+[^\n]*(?:\n|$)/, '')
+  text = text
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/~~~[\s\S]*?~~~/g, ' ')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/^>\s*\[!(?:NOTE|TIP|WARNING|CAUTION)\]\s*/gim, '')
+    .replace(/^\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*$/gm, ' ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/^\s*(?:[-*+]|\d+\.)\s+/gm, ' ')
+    .replace(/(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])|[*~>|#]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (Buffer.byteLength(text, 'utf8') <= maxBytes) return text
+  let end = Math.min(text.length, maxBytes)
+  while (end > 0 && Buffer.byteLength(text.slice(0, end), 'utf8') > maxBytes) end -= 40
+  const head = text.slice(0, end).trimEnd()
+  const tailCodes = [...new Set((text.slice(end).match(/\b[a-zA-Z][a-zA-Z0-9]*_[a-zA-Z0-9_]+\b/g) ?? []).filter((c) => !head.includes(c)))]
+  return tailCodes.length ? `${head} ${tailCodes.join(' ')}` : head
+}
+
+function extractIntroProse(body, maxBytes = DEFAULT_SECTION_PROSE_MAX_BYTES) {
+  const normalized = String(body ?? '').replace(/\r\n?/g, '\n')
+  const firstH2 = normalized.search(/^##\s+/m)
+  const introRaw = firstH2 >= 0 ? normalized.slice(0, firstH2) : normalized
+  return stripSectionProse(introRaw, false, maxBytes)
+}
+
+async function minifyDocsJs(entryPath) {
+  const result = await viteBuild({
+    configFile: false,
+    logLevel: 'silent',
+    build: {
+      write: false,
+      minify: true,
+      sourcemap: false,
+      target: 'es2020',
+      rolldownOptions: {
+        input: entryPath,
+        output: { format: 'iife' },
+      },
+    },
+  })
+  const bundle = Array.isArray(result) ? result[0] : result
+  const chunk = bundle.output.find((item) => item.type === 'chunk')
+  if (!chunk || !chunk.code) throw new Error('Vite failed to emit minified docs.js')
+  return Buffer.from(chunk.code, 'utf8')
+}
 
 function writeOut(relPath, content) {
   const dest = join('public', relPath)
@@ -132,6 +198,7 @@ function loadDocModules(repoRoot, allLangs, uiByLang, assetMap) {
         wrapWideTables: true,
         codeCopyButtons: true,
         sectionCopyButtons: true,
+        zoomImages: true,
         foldMermaid: hasDiagram,
         resolveCalloutLabel: (type) => ui.callouts[type] ?? type,
         labels: {
@@ -139,6 +206,7 @@ function loadDocModules(repoRoot, allLangs, uiByLang, assetMap) {
           copyLink: ui.actions.copyLink,
           copySection: ui.actions.copySection,
           mermaidSource: ui.meta.mermaidSource,
+          zoomImage: ui.a11y.zoomImage,
         },
         resolveImageSrc: (src) => {
           if (src.startsWith('/docs/diagrams/') || src.startsWith('/docs/assets/docs/')) {
@@ -248,7 +316,7 @@ function buildLlmsFull(modules) {
   return parts.join('\n') + '\n'
 }
 
-export function buildDocsSite({ fontCSS, brandMark, icon, lastmod, sitemapUrls, uiByLang, coverTags }) {
+export async function buildDocsSite({ fontCSS, brandMark, icon, lastmod, sitemapUrls, uiByLang, coverTags }) {
   const repoRoot = resolve('..')
   const allLangs = Object.keys(locales)
   const assetMap = publishDocsAssets(repoRoot)
@@ -266,7 +334,7 @@ export function buildDocsSite({ fontCSS, brandMark, icon, lastmod, sitemapUrls, 
   const docsCssUrl = `/assets/docs.${sha16(docsCssBytes)}.css`
   writeOut(docsCssUrl.slice(1), docsCssBytes)
 
-  const docsJsBytes = readFileSync('docs.js')
+  const docsJsBytes = await minifyDocsJs(resolve('docs.js'))
   const docsJsUrl = `/assets/docs.${sha16(docsJsBytes)}.js`
   writeOut(docsJsUrl.slice(1), docsJsBytes)
 
@@ -274,6 +342,7 @@ export function buildDocsSite({ fontCSS, brandMark, icon, lastmod, sitemapUrls, 
   for (const lang of allLangs) {
     const ui = uiByLang[lang]
     const home = localeHomePath(lang)
+    const proseMaxBytes = SECTION_PROSE_MAX_BYTES[lang] ?? DEFAULT_SECTION_PROSE_MAX_BYTES
     const entries = modules.map((mod) => {
       const doc = mod.variants[lang]
       const fm = doc.frontmatter
@@ -283,13 +352,15 @@ export function buildDocsSite({ fontCSS, brandMark, icon, lastmod, sitemapUrls, 
         group: mod.group,
         groupLabel: ui.groups[mod.group] ?? mod.group,
         summary: String(fm.summary ?? ''),
+        intro: extractIntroProse(doc.body, proseMaxBytes),
         url: `${home}docs/${mod.slug}/`,
         envVars: Array.isArray(fm.env_vars) ? fm.env_vars : [],
         routes: Array.isArray(fm.routes) ? fm.routes : [],
         commands: Array.isArray(fm.commands) ? fm.commands : [],
-        headings: doc.toc.map((h) => ({ id: h.id, t: h.text })),
+        headings: doc.toc.map((h) => ({ id: h.id, t: h.text, b: stripSectionProse(h.markdown, true, proseMaxBytes) })),
       }
     })
+    if (entries.length) entries[0].lex = buildSearchLexicon(lang)
     const jsonBytes = Buffer.from(JSON.stringify(entries), 'utf8')
     const rel = `docs/search-${lang}.${sha16(jsonBytes)}.json`
     writeOut(rel, jsonBytes)
@@ -358,6 +429,7 @@ export function buildDocsSite({ fontCSS, brandMark, icon, lastmod, sitemapUrls, 
         copiedSection: ui.actions.copiedSection,
         searchEmpty: ui.search.empty,
         searchCount: ui.search.count,
+        searchLoading: ui.search.loading,
         searchError: ui.search.loadError,
       },
     }
@@ -432,18 +504,28 @@ export function buildDocsSite({ fontCSS, brandMark, icon, lastmod, sitemapUrls, 
   <dialog class="a7s-search-dialog" id="docsSearchDialog" aria-label="${esc(ui.search.dialogAria)}">
     <div class="a7s-search-head">
       ${icon('search')}
-      <input type="search" class="a7s-search-input" id="docsSearchInput" placeholder="${esc(ui.search.placeholder)}" autocomplete="off" spellcheck="false" />
+      <input type="search" class="a7s-search-input" id="docsSearchInput" role="combobox" aria-label="${esc(ui.search.dialogAria)}" aria-autocomplete="list" aria-expanded="true" aria-controls="docsSearchResults" placeholder="${esc(ui.search.placeholder)}" autocomplete="off" spellcheck="false" />
+      <button type="button" class="a7s-search-close" id="docsSearchClose" aria-label="${esc(ui.a11y.close)}">×</button>
     </div>
-    <div class="a7s-search-results" id="docsSearchResults" role="region" aria-live="polite"></div>
+    <div class="a7s-search-results" id="docsSearchResults" role="listbox" aria-label="${esc(ui.search.dialogAria)}"></div>
     <div class="a7s-search-foot">
       <div class="a7s-search-hints">
         <span>${esc(ui.search.hintNavigate)}</span>
         <span>${esc(ui.search.hintSelect)}</span>
         <span>${esc(ui.search.hintClose)}</span>
       </div>
-      <span id="docsSearchCount"></span>
+      <span id="docsSearchCount" role="status" aria-live="polite" aria-atomic="true"></span>
     </div>
   </dialog>
+  ${isHub ? '' : `<dialog class="a7s-lightbox" id="docsLightbox" aria-label="${esc(ui.a11y.zoomImage)}">
+    <div class="a7s-lb-bar">
+      <p class="a7s-lb-cap" id="docsLightboxCap"></p>
+      <button type="button" class="a7s-lb-close" id="docsLightboxClose" aria-label="${esc(ui.a11y.close)}">×</button>
+    </div>
+    <div class="a7s-lb-stage">
+      <img id="docsLightboxImg" alt="" />
+    </div>
+  </dialog>`}
   <script type="application/json" id="a7s-docs-data">${JSON.stringify(payload).replaceAll('<', '\\u003c')}</script>
 </body>
 </html>\n`
@@ -537,15 +619,17 @@ export function buildDocsSite({ fontCSS, brandMark, icon, lastmod, sitemapUrls, 
       let figureHtml = ''
       if (diagramAsset) {
         const dims = diagramAsset.width && diagramAsset.height ? ` width="${diagramAsset.width}" height="${diagramAsset.height}"` : ''
-        figureHtml += `<figure class="a7s-doc-figure a7s-doc-diagram"><img src="${esc(diagramAsset.src)}" alt="${esc(fm.hero_alt || ui.meta.diagramLabel)}"${dims} loading="eager" decoding="async"><figcaption>${esc(ui.meta.diagramLabel)}</figcaption></figure>`
+        const diagAlt = fm.hero_alt || ui.meta.diagramLabel
+        figureHtml += `<figure class="a7s-doc-figure a7s-doc-diagram"><a class="a7s-zoom" href="${esc(diagramAsset.src)}" aria-label="${esc(`${ui.a11y.zoomImage}: ${diagAlt}`)}"><img src="${esc(diagramAsset.src)}" alt="${esc(diagAlt)}"${dims} loading="eager" decoding="async"></a><figcaption>${esc(ui.meta.diagramLabel)}</figcaption></figure>`
       }
       if (heroLight) {
         const dims = heroLight.width && heroLight.height ? ` width="${heroLight.width}" height="${heroLight.height}"` : ''
         const heroAlt = diagramAsset ? fm.title : (fm.hero_alt || fm.title)
+        const zoomHeroAria = `${ui.a11y.zoomImage}: ${heroAlt}`
         const darkImg = heroDark
-          ? `<img class="a7s-fig-dark" src="${esc(heroDark.src)}" alt="${esc(heroAlt)}"${heroDark.width && heroDark.height ? ` width="${heroDark.width}" height="${heroDark.height}"` : ''} loading="lazy" decoding="async">`
+          ? `<a class="a7s-zoom a7s-fig-dark" href="${esc(heroDark.src)}" aria-label="${esc(zoomHeroAria)}"><img src="${esc(heroDark.src)}" alt="${esc(heroAlt)}"${heroDark.width && heroDark.height ? ` width="${heroDark.width}" height="${heroDark.height}"` : ''} loading="lazy" decoding="async"></a>`
           : ''
-        figureHtml += `<figure class="a7s-doc-figure${heroDark ? ' has-dark' : ''}"><img class="a7s-fig-light" src="${esc(heroLight.src)}" alt="${esc(heroAlt)}"${dims} loading="lazy" decoding="async">${darkImg}</figure>`
+        figureHtml += `<figure class="a7s-doc-figure${heroDark ? ' has-dark' : ''}"><a class="a7s-zoom a7s-fig-light" href="${esc(heroLight.src)}" aria-label="${esc(zoomHeroAria)}"><img src="${esc(heroLight.src)}" alt="${esc(heroAlt)}"${dims} loading="lazy" decoding="async"></a>${darkImg}</figure>`
       }
 
       const index = orderIndexBySlug.get(mod.slug)
@@ -564,14 +648,38 @@ export function buildDocsSite({ fontCSS, brandMark, icon, lastmod, sitemapUrls, 
             }</nav>`
           : ''
 
-      const tocHtml = doc.toc.length
-        ? `<h2>${esc(ui.toc.title)}</h2><ul>${doc.toc
+      const tocListHtml = doc.toc.length
+        ? `<ul>${doc.toc
             .map(
               (h, i) =>
                 `<li><a href="#${esc(h.id)}"${h.level === 3 ? ' class="is-sub"' : ''}${i === 0 ? ' aria-current="location"' : ''}>${esc(h.text)}</a></li>`,
             )
             .join('')}</ul>`
         : ''
+      const tocHtml = tocListHtml ? `<h2>${esc(ui.toc.title)}</h2>${tocListHtml}` : ''
+      const mobileTocHtml = tocListHtml
+        ? `<details class="a7s-mobile-toc" aria-label="${esc(ui.toc.title)}"><summary><span>${esc(ui.toc.title)}</span>${icon('chevron-down')}</summary><div class="a7s-mobile-toc-body">${tocListHtml}</div></details>`
+        : ''
+
+      const legacyAnchor = LEGACY_SECTION_ANCHORS[mod.slug]?.[lang]
+      let articleHtml = doc.html
+      if (legacyAnchor && doc.toc.length >= 2) {
+        const secondH2 = doc.toc.filter((h) => h.level === 2)[1]
+        if (secondH2) {
+          const marker = `id="${esc(secondH2.id)}"`
+          const pos = articleHtml.indexOf(marker)
+          if (pos >= 0) {
+            const wrapPos = articleHtml.lastIndexOf('<div class="a7s-h-wrap', pos)
+            const insertAt = wrapPos >= 0 ? wrapPos : articleHtml.lastIndexOf('<h2', pos)
+            if (insertAt >= 0) {
+              articleHtml =
+                articleHtml.slice(0, insertAt) +
+                `<span id="${esc(legacyAnchor)}" class="a7s-legacy-anchor" aria-hidden="true"></span>` +
+                articleHtml.slice(insertAt)
+            }
+          }
+        }
+      }
 
       const bodyHtml = `<nav class="a7s-crumb" aria-label="${esc(ui.a11y.breadcrumb)}">
         <a href="${home}docs/">${esc(ui.a11y.docsHome)}</a>
@@ -597,13 +705,14 @@ export function buildDocsSite({ fontCSS, brandMark, icon, lastmod, sitemapUrls, 
           <a class="a7s-back-start" href="${esc(startBackUrl)}" target="_blank" rel="noopener noreferrer">${icon('arrow-up-right')}<span>${esc(ui.actions.backToStart)}</span></a>
         </div>
       </header>
+      ${mobileTocHtml}
       <dl class="a7s-doc-meta">
         <div class="a7s-doc-meta-row"><dt>${esc(ui.meta.appliesTo)}</dt><dd>A7s Builder ${esc(fm.since ?? 'v1.0.0')} (${esc(ui.meta.updated.replace('{v}', String(fm.updated ?? fm.since ?? 'v1.3.0')))})</dd></div>
         <div class="a7s-doc-meta-row"><dt>${esc(ui.meta.install)}</dt><dd><code tabindex="0">${esc(fm.install)}</code></dd></div>
         <div class="a7s-doc-meta-row"><dt>${esc(ui.meta.verify)}</dt><dd><code tabindex="0">${esc(fm.verify)}</code></dd></div>
       </dl>
       ${figureHtml}
-      <article class="a7s-prose">${doc.html}</article>
+      <article class="a7s-prose">${articleHtml}</article>
       ${pagerHtml}`
 
       const fullTitle = `${fm.title} · A7s Builder ${ui.brandSuffix}`

@@ -141,9 +141,9 @@ export function cadenceSuffix(
   copy: Pick<MarketingCopy['pricing'], 'perMonth' | 'perWeek' | 'perQuarter' | 'perYear'>,
 ): string {
   switch (cadence) {
-    case 'weekly': return copy.perWeek
-    case 'quarterly': return copy.perQuarter
-    case 'yearly': return copy.perYear
+    case 'weekly': return copy.perWeek?.trim() || '/ wk'
+    case 'quarterly': return copy.perQuarter?.trim() || '/ qtr'
+    case 'yearly': return copy.perYear?.trim() || '/ yr'
     default: return copy.perMonth
   }
 }

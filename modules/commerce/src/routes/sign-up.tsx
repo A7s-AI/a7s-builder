@@ -1,11 +1,13 @@
+import { privateRouteHead } from '../page-titles'
 import { createFileRoute } from '@tanstack/react-router'
 import { AlertCircle, Check, Loader2 } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { announceChange } from '../commerce/account-events.ts'
+import { announceChange, reconcileSignedInAccount } from '../commerce/account-events.ts'
 import { getAuthCopy, isStrongPassword, passwordRuleState } from '../commerce/auth/auth-copy.ts'
 import { resolveAuthErrorMessage } from '../commerce/auth/auth-errors.ts'
 import { AuthShell, persistAuthLocale, resolveInitialAuthLocale } from '../commerce/auth/AuthShell.tsx'
 import { commerceApi, type CommerceStatusResponse } from '../commerce/auth/client.ts'
+import { resolveSetupLocalNotice } from '../commerce/auth/setup-local-notice.ts'
 import { type locale, messages } from '../commerce/messages.ts'
 import { destination, destinationWithLocale } from '../commerce/return.ts'
 import { settingsCopy } from '../commerce/settings-copy.ts'
@@ -14,8 +16,9 @@ import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { initialLocale } from '../studio/locale'
 import { officialDemo } from '../studio/site'
+import { isCustomizedProduct, productConfig } from '../product-config'
 
-export const Route = createFileRoute('/sign-up')({ head: () => ({ meta: [{ name: 'robots', content: 'noindex, nofollow' }] }), component: SignUpPage })
+export const Route = createFileRoute('/sign-up')({ head: ({ match }) => privateRouteHead('auth.signUp', match), component: SignUpPage })
 
 type Language = ReturnType<typeof locale>
 
@@ -141,7 +144,8 @@ function SignUpPage() {
         signal,
       })
 
-      announceChange()
+      announceChange('sign-in')
+      await reconcileSignedInAccount(signal)
       try {
         window.localStorage.setItem('starter.language', language)
       } catch {
@@ -177,13 +181,15 @@ function SignUpPage() {
   }
 
   const returnQuery = returnTo !== '/account' ? `&returnTo=${encodeURIComponent(returnTo)}` : ''
+  const customProductSubtitle =
+    !officialDemo && isCustomizedProduct(productConfig) ? productConfig.tagline : undefined
 
   return (
     <AuthShell
       language={language}
       onLanguageChange={handleLanguageChange}
       title={ui.signUpTitle}
-      subtitle={ui.signUpSubtitle}
+      subtitle={customProductSubtitle || ui.signUpSubtitle}
       footer={
         <span>
           {ui.alreadyHaveAccount}{' '}
@@ -203,14 +209,22 @@ function SignUpPage() {
         </div>
       ) : !service || service.status === 'protected_demo' ? (
         <p className="py-4 text-center text-sm text-muted-foreground">{copy.unavailable}</p>
-      ) : service.status === 'setup' ? (
-        <div className="space-y-3 text-center text-sm">
-          <p className="text-muted-foreground">{copy.setupLocal}</p>
-          <a href={`/account/setup?lang=${language}`} className="font-medium text-primary-ink hover:underline">
-            {copy.setup} →
-          </a>
-        </div>
-      ) : !service.canPassword && !service.canGoogle ? (
+      ) : service.status === 'setup' ? (() => {
+        const setupNotice = resolveSetupLocalNotice(language)
+        return (
+          <div className="space-y-3 text-center text-sm">
+            <p className="text-muted-foreground">{setupNotice.message}</p>
+            {setupNotice.command && (
+              <pre className="rounded-[var(--radius-sm)] border border-border bg-muted/50 px-3.5 py-2.5 text-left font-mono text-xs leading-relaxed text-foreground select-all">
+                {setupNotice.command}
+              </pre>
+            )}
+            <a href={`/account/setup?lang=${language}`} className="font-medium text-primary-ink hover:underline">
+              {copy.setup} →
+            </a>
+          </div>
+        )
+      })() : !service.canPassword && !service.canGoogle ? (
         <div className="space-y-4 text-center text-sm">
           <p className="text-muted-foreground">{ui.passwordDisabledNotice}</p>
           <Button

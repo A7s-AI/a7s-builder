@@ -1,3 +1,4 @@
+import { privateRouteHead } from '../../page-titles'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Check, Copy, Download, Plus, RotateCcw, Ban, CheckCircle2 } from 'lucide-react'
@@ -19,6 +20,7 @@ import { NativeSelect } from '../../components/ui/native-select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs'
 
 export const Route = createFileRoute('/admin/redeem')({
+  head: ({ match }) => privateRouteHead('admin.redeem', match),
   validateSearch: (search: Record<string, unknown>): {
     tab?: 'batches' | 'codes' | 'records'
     search?: string

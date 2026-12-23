@@ -37,23 +37,25 @@ flowchart LR
 | --- | --- | --- | --- |
 | Kunden-MCP | `POST /mcp` | Kunden-Key (`/account/apikeys`) | Streamable HTTP `2025-11-25` |
 | Kunden-REST | `/api/v1/media/tasks` | Kunden-Key | Doku unter `/agent.md` |
-| Admin-MCP | `POST /api/owner/agent/mcp` | `Bearer a7s_adm_*` | JSON-RPC, Notifikationen `202` |
-| Katalog/Aufruf | `/api/owner/agent/operations`, `/execute` | `a7s_adm_*` | Gleiche Policy-Engine |
-| Spezifikation | `/api/owner/agent/openapi`, `/skill` | `a7s_adm_*` | OpenAPI & Skill-Manifest |
+| Admin-MCP | `POST /api/owner/agent/mcp` | `Authorization: Bearer a7s_adm_*` | Einzel-/Batch-JSON-RPC; `202` für Notifikationen |
+| Katalog | `GET /api/owner/agent/operations` | `a7s_adm_*` | Nach Berechtigungen gefilterte Operationen |
+| REST-Ausführung | `POST /api/owner/agent/execute` | `a7s_adm_*` | Gleiche Policy-Engine wie MCP |
+| Spezifikation & Skill | `/api/owner/agent/openapi`, `/skill` | `a7s_adm_*` | OpenAPI-Schema und Skill-Manifest |
 
 ## Hashing, Obergrenze & Soft-Disable
 
-- `a7s_adm_*`-Keys entstehen unter `/admin/agents`; das Klartext-Secret erscheint einmal und wird als SHA-256-Hash gespeichert.
-- Konten und Keys werden nie hart gelöscht (`revoked_at`/`status`); offene Freigaben widerrufener Keys scheitern mit `409 key_revoked`.
-- Effektive Rechte sind stets `min(callerGrant, ceiling)`. RBAC, Freigaben, `admin.users.view_as` und `AGENT_FORBIDDEN_SETTING_KEYS` bleiben rein menschlich.
+- **Einmalig angezeigte gehashte Keys**: `a7s_adm_*`-Keys (43-Zeichen-base64url-Suffix) werden über eine menschliche Browser-Sitzung unter `/admin/agents` erzeugt; das Klartext-Secret erscheint einmalig und wird ausschließlich als SHA-256-Hash gespeichert.
+- **Kein hartes Löschen**: Servicekonten und Keys werden per `revoked_at` / `status` deaktiviert statt endgültig gelöscht. Widerrufene Keys liefern `401`, und offene Freigaben für einen widerrufenen Key schlagen sicher mit `409 key_revoked` fehl.
+- **Effektive Scope-Obergrenze**: Immer `min(callerGrant, ceiling)` (`src/admin/control-plane/ceiling.ts`). Im `readOnlyMode` verschwinden Schreibwerkzeuge aus `tools/list`. Rein menschliche Aktionen (`admin.users.view_as`, RBAC-Zuweisungen, Freigabeentscheidungen) sowie `AGENT_FORBIDDEN_SETTING_KEYS` sind für Agenten gesperrt.
 
 ## Idempotency-Key & Freigaben
 
-Schreibvorgänge erfordern `Idempotency-Key` (`/^[A-Za-z0-9_.:-]{8,128}$/`). Doppelte Aufrufe liefern `409`, riskante Änderungen `202 approval_required`; Secret-Updates eskalieren zu `human_only`.
+Jeder schreibende Aufruf erfordert einen `Idempotency-Key`-Header nach `/^[A-Za-z0-9_.:-]{8,128}$/`:
 
-![A7s Builder Seite für kundenbezogene API-Keys im Konto](/docs/assets/docs/agent-mcp/account-apikeys-en.webp)
-
-Für lokale Terminals stehen `scripts/admin-client.mjs` (`0600`-Vault `~/.a7s-builder/admin-sites.json`) und `scripts/mcp-stdio-bridge.mjs <site-slug>` bereit.
+- Parallele Duplikate liefern `409 execution_in_progress_or_unknown`.
+- Keys binden sich an Operationsname und kanonischen Eingabe-Hash, sodass ausgetauschte Payloads abgelehnt werden.
+- Riskante Schreibvorgänge eskalieren zu `202 approval_required` samt `approvalId` und Prüf-URL unter `/admin/agents`.
+- Secret-Updates eskalieren dynamisch zu `human_only` und speichern niemals Klartext in `starter_admin_approvals`.
 
 ```sh
 curl -X POST https://app.example.com/api/owner/agent/mcp \
@@ -63,6 +65,12 @@ curl -X POST https://app.example.com/api/owner/agent/mcp \
   -H "Content-Type: application/json" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
+
+## Externe Benutzer-API-Keys (`/account/apikeys`)
+
+![A7s Builder Seite für kundenbezogene API-Keys im Konto](/docs/assets/docs/agent-mcp/account-apikeys-en.webp)
+
+Kunden erstellen unter `/account/apikeys` eingeschränkte API-Keys, um `/api/v1/media/*` und `POST /mcp` über das eigene Workspace-Guthaben anzusteuern. Für Betreiber-Workflows im Terminal speichert `scripts/admin-client.mjs` Zugangsdaten mit `0600`-Rechten in `~/.a7s-builder/admin-sites.json`, und `scripts/mcp-stdio-bridge.mjs <site-slug>` bindet stdio-MCP-Clients sauber an.
 
 > [!TIP]
 > Sende bei `POST /mcp` immer `Accept: application/json, text/event-stream` (sonst `406 unsupported_accept`).

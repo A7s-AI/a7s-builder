@@ -13,7 +13,7 @@ export const es: MarketingCopy = {
   "hero": {
     "eyebrow": "Estudio creativo de lanzamiento con IA",
     "title": "Convierte una frase en una campaña de lanzamiento lista para publicar",
-    "subtitle": "Genera en minutos un cartel, un vídeo narrado de 15 segundos, subtítulos y un kit completo listo para compartir en cualquier canal.",
+    "subtitle": "Ofrece una experiencia web ágil y multilingüe con tema claro y oscuro adaptativo.",
     "primaryCta": "Abrir estudio",
     "secondaryCta": "Ver precios"
   },
@@ -30,7 +30,7 @@ export const es: MarketingCopy = {
     },
     {
       "title": "Producción multimedia cohesiva",
-      "description": "Crea carteles, locuciones, subtítulos sincronizados y vídeos de 15 segundos a partir de una sola descripción."
+      "description": "Flujos limpios y directos pensados alrededor de la acción principal de tus usuarios."
     },
     {
       "title": "Privado y transparente",
@@ -48,7 +48,7 @@ export const es: MarketingCopy = {
     {
       "step": "02",
       "title": "Revisa cada pieza",
-      "description": "Comprueba el cartel, el vídeo narrado de 15 segundos, los subtítulos y el texto de anuncio."
+      "description": "Revisa todos los detalles clave de un vistazo antes de confirmar el siguiente paso."
     },
     {
       "step": "03",
@@ -141,12 +141,18 @@ export const es: MarketingCopy = {
     "readMore": "Leer artículo",
     "backToList": "Todos los artículos",
     "notFound": "Artículo no encontrado.",
+    "emptyNotice": "Todavía no hay artículos publicados.",
     "languageLabel": "Idioma del artículo",
     "sampleLanguageHint": "Algunos artículos se muestran en su idioma original."
   },
   "changelog": {
     "title": "Registro de cambios",
-    "subtitle": "Actualizaciones de producto, mejoras e hitos de lanzamiento."
+    "subtitle": "Actualizaciones de producto, mejoras e hitos de lanzamiento.",
+    "defaultEntryHeading": "2026-12-12 · Lanzamiento inicial",
+    "defaultEntryItems": [
+      "Se lanzó la experiencia principal con soporte multilingüe y temas claro y oscuro.",
+      "Se añadieron precios claros, novedades del producto y registro en la lista de espera."
+    ]
   },
   "waitlist": {
     "title": "Únete a la lista de espera y novedades",
@@ -167,7 +173,7 @@ export const es: MarketingCopy = {
     "privacyLink": "Política de privacidad"
   },
   "footer": {
-    "tagline": "Una frase de entrada. Cartel, vídeo narrado de 15 segundos y kit de lanzamiento de salida.",
+    "tagline": "Experiencia web clara, rápida y lista para varios idiomas.",
     "privacy": "Privacidad",
     "terms": "Términos",
     "refund": "Reembolsos"

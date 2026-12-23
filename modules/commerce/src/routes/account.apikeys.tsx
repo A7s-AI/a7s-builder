@@ -1,3 +1,4 @@
+import { privateRouteHead } from '../page-titles'
 import { createFileRoute } from '@tanstack/react-router'
 import { useAccountWorkspace } from '../commerce/account-context.tsx'
 import { AccountSlot, hasKeys } from '../commerce/account-slot.tsx'
@@ -6,7 +7,7 @@ import { messages } from '../commerce/messages.ts'
 import { settingsCopy } from '../commerce/settings-copy.ts'
 import { Card, CardContent } from '../components/ui/card'
 
-export const Route = createFileRoute('/account/apikeys')({ component: AccountApiKeysPage })
+export const Route = createFileRoute('/account/apikeys')({ head: ({ match }) => privateRouteHead('account.apikeys', match), component: AccountApiKeysPage })
 
 function AccountApiKeysPage() {
   const { language, dashboard, scope, readOnlyViewAs, refresh } = useAccountWorkspace()
@@ -19,7 +20,7 @@ function AccountApiKeysPage() {
     return (
       <Card>
         <CardContent className="py-8 text-center text-sm text-muted-foreground">
-          {copy.unavailable}
+          {copy.featureDisabled}
         </CardContent>
       </Card>
     )

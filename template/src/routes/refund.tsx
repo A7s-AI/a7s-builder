@@ -1,23 +1,49 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, notFound } from '@tanstack/react-router'
+import { readHydratedPublicSiteConfig } from '../kernel/public-config'
 import { LegalPage } from '../legal/LegalPage'
-import { routeHead } from '../route-head'
+import { invokeLegalDocument } from '../legal/config'
 import { getLegalDocument } from '../legal/content'
-import { officialDemo, siteSeo, testProtection } from '../studio/site'
+import { resolveSiteBrandName } from '../page-titles'
+import { routeHead } from '../route-head'
+import { createdAtLeastV170, isRefundRouteEnabled, officialDemo, siteLegal, siteSeo, testProtection } from '../studio/site'
+
+const hasCommerce = Object.keys(import.meta.glob('../commerce/navigation.tsx')).length > 0
+const refundEnabled = isRefundRouteEnabled(hasCommerce)
 
 export const Route = createFileRoute('/refund')({
-  head: ({ match }) => routeHead({
-    match,
-    title: `Refund Policy · ${siteSeo.siteName || 'Launch Studio'}`,
-    description: 'Refund policy for subscriptions, credit packs, and one-time purchases.',
-    siteName: siteSeo.siteName,
-    siteUrl: siteSeo.siteUrl,
-    canonicalPath: '/refund',
-    ogImage: siteSeo.ogImage,
-    twitterCard: siteSeo.twitterCard,
-    robots: { officialDemo, testProtection },
-  }, locale => {
-    const doc = getLegalDocument(locale, 'refund')
-    return { title: doc.title + ' · ' + (siteSeo.siteName || 'Launch Studio'), description: doc.subtitle }
-  }),
+  beforeLoad: () => {
+    if (!refundEnabled) throw notFound()
+  },
+  head: ({ match }) => {
+    if (!refundEnabled) {
+      return { meta: [{ name: 'robots', content: 'noindex, nofollow' }] }
+    }
+    const site = readHydratedPublicSiteConfig()
+    const brand = resolveSiteBrandName()
+    const hasCreditsOrSubscriptions = !officialDemo && site.hasCreditsOrSubscriptions === true
+    return routeHead({
+      match,
+      title: `Refund Policy · ${brand}`,
+      description: 'Refund and cancellation policy for services, orders, and deliverables.',
+      siteName: siteSeo.siteName || brand,
+      siteUrl: siteSeo.siteUrl,
+      canonicalPath: '/refund',
+      ogImage: siteSeo.ogImage,
+      twitterCard: siteSeo.twitterCard,
+      robots: { officialDemo, testProtection },
+    }, locale => {
+      const doc = createdAtLeastV170
+        ? invokeLegalDocument(getLegalDocument, locale, 'refund', {
+            brandName: officialDemo ? 'A7s Builder' : (site.brandName || brand),
+            supportEmail: officialDemo ? null : (site.supportEmail ?? null),
+            legal: officialDemo ? undefined : (site.legal ?? siteLegal),
+            hasCommerce,
+            hasCreditsOrSubscriptions,
+          })
+        : invokeLegalDocument(getLegalDocument, locale, 'refund')
+      return { title: `${doc.title} · ${brand}`, description: doc.subtitle }
+    })
+  },
+  headers: () => ({ Vary: 'Accept-Language' }),
   component: () => <LegalPage kind="refund" />,
 })

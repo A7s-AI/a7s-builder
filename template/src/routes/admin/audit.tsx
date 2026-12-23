@@ -1,3 +1,4 @@
+import { privateRouteHead } from '../../page-titles'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { createFileRoute, useNavigate, useRouterState } from '@tanstack/react-router'
 import { ArrowUpRight } from 'lucide-react'
@@ -12,6 +13,7 @@ import { Button } from '../../components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '../../components/ui/sheet'
 
 export const Route = createFileRoute('/admin/audit')({
+  head: ({ match }) => privateRouteHead('admin.audit', match),
   component: AdminAuditPage,
 })
 

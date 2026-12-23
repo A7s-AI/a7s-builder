@@ -1,3 +1,4 @@
+import { privateRouteHead } from '../../page-titles'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { ArrowLeft, Ban, Coins, Eye, Gift, KeyRound, Shield, ShieldAlert, UserCheck } from 'lucide-react'
@@ -37,6 +38,7 @@ import { collectClientAdminUserDetailSections } from '../../kernel/client-module
 import { cn } from '../../lib/cn'
 
 export const Route = createFileRoute('/admin/users_/$id')({
+  head: ({ match }) => privateRouteHead('admin.userDetail', match),
   component: AdminUserDetailPage,
 })
 

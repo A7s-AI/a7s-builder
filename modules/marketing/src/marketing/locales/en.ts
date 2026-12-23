@@ -11,49 +11,49 @@ export const en: MarketingCopy = {
     "account": "Account"
   },
   "hero": {
-    "eyebrow": "AI Creative Launch Studio",
-    "title": "Turn one product sentence into a launch-ready campaign",
-    "subtitle": "Generate a studio poster, narrated 15-second film, captions, and launch kit in minutes — ready to publish across every channel.",
-    "primaryCta": "Open Studio",
+    "eyebrow": "Modern Web Product",
+    "title": "Build, preview, and launch your product with clarity",
+    "subtitle": "Deliver a fast, multilingual web experience with adaptive themes, clear workflows, and transparent policies.",
+    "primaryCta": "Get Started",
     "secondaryCta": "View Pricing"
   },
   "featuresTitle": "Crafted for clarity, speed, and consistent output",
-  "featuresSubtitle": "Everything you need to go from a rough product idea to polished visual and audio assets.",
+  "featuresSubtitle": "Everything you need to guide visitors from first visit to their primary action.",
   "features": [
     {
       "title": "Global Ready in 8 Languages",
       "description": "Switch seamlessly across eight languages so your product story lands naturally with international audiences."
     },
     {
-      "title": "Flexible Plans & Credits",
-      "description": "Start with pay-as-you-go credit packs, upgrade to recurring monthly credits, or unlock watermark-free exports forever."
+      "title": "Flexible Plans & Access",
+      "description": "Configure subscriptions, pay-as-you-go options, or one-time access whenever you are ready to charge."
     },
     {
-      "title": "Studio-Grade Media Pipeline",
-      "description": "Produce cohesive posters, voiceovers, timed captions, and short product films from a single concise brief."
+      "title": "Focused Core Workflow",
+      "description": "Clean, responsive layouts designed around your main user flow without unnecessary clutter."
     },
     {
       "title": "Private by Design",
-      "description": "Your briefs, generated assets, and workspace files stay scoped to your account with transparent billing and instant downloads."
+      "description": "Your inputs, settings, and account records stay scoped cleanly with transparent policies."
     }
   ],
-  "workflowTitle": "From brief to launch kit in three steps",
-  "workflowSubtitle": "Stay focused on your product story while the studio handles layout, narration, and export.",
+  "workflowTitle": "From first visit to result in three steps",
+  "workflowSubtitle": "Keep the experience focused while clear guidance moves visitors forward.",
   "workflow": [
     {
       "step": "01",
-      "title": "Describe your product",
-      "description": "Write one clear sentence about what you are launching, or import a short product brief."
+      "title": "Share what you need",
+      "description": "Choose an option or enter your details to get started in seconds."
     },
     {
       "step": "02",
-      "title": "Preview every asset",
-      "description": "Inspect your poster, narrated 15-second film, captions, and announcement copy side by side."
+      "title": "Review every detail",
+      "description": "Check all key information side by side before confirming your next step."
     },
     {
       "step": "03",
-      "title": "Download & publish",
-      "description": "Export individual media files or grab the complete launch kit archive in one click."
+      "title": "Complete & move forward",
+      "description": "Finish your workflow cleanly and return anytime to review your history."
     }
   ],
   "faqTitle": "Frequently asked questions",
@@ -137,16 +137,22 @@ export const en: MarketingCopy = {
   },
   "blog": {
     "title": "Blog",
-    "subtitle": "Notes on shipping AI products, edge architecture, and sustainable monetization.",
+    "subtitle": "Notes on product updates, customer stories, and practical guides.",
     "readMore": "Read article",
     "backToList": "All articles",
     "notFound": "Article not found.",
+    "emptyNotice": "No articles have been published yet.",
     "languageLabel": "Article language",
     "sampleLanguageHint": "Some articles are shown in their original language."
   },
   "changelog": {
     "title": "Changelog",
-    "subtitle": "Product updates, improvements, and release milestones."
+    "subtitle": "Product updates, improvements, and release milestones.",
+    "defaultEntryHeading": "2026-12-12 · Initial Release",
+    "defaultEntryItems": [
+      "Launched the core product experience with multi-language support and adaptive light and dark themes.",
+      "Added transparent pricing, product updates, and waitlist sign-up for early updates."
+    ]
   },
   "waitlist": {
     "title": "Join the waitlist & product updates",
@@ -167,7 +173,7 @@ export const en: MarketingCopy = {
     "privacyLink": "Privacy Policy"
   },
   "footer": {
-    "tagline": "One sentence in. Studio poster, narrated short film, and launch kit out.",
+    "tagline": "Clear, fast, multilingual web product experience built for everyday reliability.",
     "privacy": "Privacy",
     "terms": "Terms",
     "refund": "Refunds"

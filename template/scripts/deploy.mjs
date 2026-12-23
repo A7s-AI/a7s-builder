@@ -8,6 +8,7 @@ import { inspectBuild, json, output, readSecrets, targetOrigin, validateSecrets 
 import { createDatabase, findDatabase, histories, migrate, ensureMedia, mediaStatus, registryImage } from './resources.mjs'
 import { checkRuntime } from './runtime.ts'
 import { assertBundleBudgets, SERVER_GZIP_BUDGET_BYTES } from './bundle-budget.mjs'
+import { assertDeployReadiness } from './first-draft-check.mjs'
 
 const flag = { type: 'boolean' }
 // pnpm forwards the optional separator after the script's own --dry-run flag.
@@ -63,6 +64,9 @@ async function deploy() {
   }
   const site = await json('site.config.json')
   checkRuntime(site)
+  if (site.officialDemo !== true && site.media?.ownerMode !== true && process.env.STARTER_SKIP_DEPLOY_CONTENT_CHECK !== '1') {
+    assertDeployReadiness(process.cwd())
+  }
   const commerce = process.env.STARTER_COMMERCE_ACTIVE === 'true'
   const owner = site.media?.ownerMode === true
   const database = owner || commerce

@@ -39,6 +39,7 @@ flowchart LR
 | `MEDIA_RENDERER` | 기본 `4` 슬롯(최대 `32`, `starter-renderer-`) |
 | `MEDIA_BUCKET` | 비공개 R2(`nosniff` 적용) |
 | 정산 | `held` → 전달 시 `spent` / 실패 시 `released` |
+| 프로브 및 렌더 제한 시간 | 프로브 예산 `45 s`, 슬롯 프로브 `15 s`, 렌더링 타임아웃 `90 s` |
 
 ## AI 제공자(종속 없음)
 
@@ -47,10 +48,14 @@ flowchart LR
 | 텍스트 | **BF16.ai**(무검열 LLM API) | **OpenRouter** | `BF16_API_KEY` / `OPENROUTER_API_KEY` |
 | 멀티모달 | **EvoLink**(저비용 멀티모달 API) | 커스텀 어댑터 | `EVOLINK_API_KEY` |
 
+> [!NOTE]
+> `BF16_BASE_URL`은 `/v1` 없이 `https://api.bf16.ai` 오리진만 지정하세요(`BF16TextProvider`가 `/v1/chat/completions`를 자동 결합합니다). 내장 OpenRouter는 표준 Commerce 라이브 전용이며 Owner Studio와 `acceptanceOnly`에서는 의도적으로 차단됩니다.
+
+## 모니터링 및 재시도(`/admin/media-jobs`)
+
 ![성공·처리 중·실패 상태를 모니터링하는 A7s Builder 미디어 작업 화면](/docs/assets/docs/media-containers/admin-media-jobs-en.webp)
 
-> [!NOTE]
-> `BF16_BASE_URL`은 `/v1` 없이 `https://api.bf16.ai` 오리진만 지정하세요. 내장 OpenRouter는 표준 Commerce 라이브 전용이며 Owner Studio와 `acceptanceOnly`에서는 차단됩니다.
+운영자는 `/admin/media-jobs`에서 작업 상태와 밀리초 단위 타임라인을 확인하고, 멈춘 작업을 취소(보류된 크레딧 반환)하거나 실패한 작업을 바로 다시 큐에 넣을 수 있습니다.
 
 ```sh
 pnpm run test:media

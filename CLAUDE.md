@@ -1,3 +1,5 @@
+@AGENTS.md
+
 # CLAUDE.md
 
 Read and follow [AGENTS.md](AGENTS.md) for repository architecture invariants, Cloudflare `cf` CLI rules (never `wrangler`), canonical `START.md` link constraints, and quality gates.

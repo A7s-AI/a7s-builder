@@ -39,6 +39,7 @@ flowchart LR
 | `MEDIA_RENDERER` | `4` slots padrão (máx. `32`, `starter-renderer-`) |
 | `MEDIA_BUCKET` | R2 privado com `nosniff` |
 | Liquidação | `held` → `spent` na entrega / `released` na falha |
+| Limites de sonda e render | Orçamento de sonda `45 s`, sonda de slot `15 s`, limite de render `90 s` |
 
 ## Provedores de IA (sem lock-in)
 
@@ -47,10 +48,14 @@ flowchart LR
 | Texto | **BF16.ai** *(API LLM sem censura)* | **OpenRouter** | `BF16_API_KEY` / `OPENROUTER_API_KEY` |
 | Multimodal | **EvoLink** *(API multimodal acessível)* | Adaptador próprio | `EVOLINK_API_KEY` |
 
+> [!NOTE]
+> Deixe `BF16_BASE_URL` vazio ou apenas com a origem `https://api.bf16.ai` (sem sufixo `/v1`), pois `BF16TextProvider` adiciona `/v1/chat/completions` automaticamente. O OpenRouter integrado é bloqueado intencionalmente no Owner Studio e em `acceptanceOnly`.
+
+## Monitoramento e novas tentativas (`/admin/media-jobs`)
+
 ![Monitor de tarefas de mídia do A7s Builder exibindo sucessos, em processamento e falhas](/docs/assets/docs/media-containers/admin-media-jobs-en.webp)
 
-> [!NOTE]
-> Defina `BF16_BASE_URL` apenas com a origem `https://api.bf16.ai` (sem `/v1`). O OpenRouter integrado é bloqueado no Owner Studio e em `acceptanceOnly`.
+Os operadores acompanham estados e linhas do tempo em milissegundos, cancelam tarefas travadas (liberando créditos retidos) e reenfileiram jobs com falha diretamente em `/admin/media-jobs`.
 
 ```sh
 pnpm run test:media

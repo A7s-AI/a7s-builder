@@ -41,14 +41,21 @@ flowchart LR
 | `/changelog` | Historial multilingüe |
 | `/waitlist` | Registro en `WAITLIST_DB` / `COMMERCE_DB` |
 
-## Fusión determinista y SEO
+## Fusión determinista del blog (`blog-merge.ts`)
 
-`resolveBestLocaleVariant` elige idioma exacto, luego `defaultLocale`, sin mezclar título y cuerpo de idiomas distintos. Solo las variantes `published` entran en `/sitemap.xml` y `/llms.txt`.
+`resolveBestLocaleVariant` elige primero el idioma exacto, luego `defaultLocale` y después la prioridad fija `['en', 'zh', 'ja', 'ko', 'de', 'fr', 'es', 'pt']` (nunca mezcla un título de un idioma con el cuerpo de otro).
+
+- **Reglas de borrador y archivo**: solo las variantes `published` aparecen en `/blog`, `/sitemap.xml` y `/llms.txt`; los borradores y registros archivados devuelven `404` públicamente.
+- **Seguridad CSV**: `/admin/waitlist` exporta mediante una operación de escritura `POST` limitada a `5,000` filas con neutralización de fórmulas CWE-1236.
 
 ![Página de precios de A7s Builder con ciclos de facturación reales](/docs/assets/docs/marketing-blog/pricing-en.webp)
 
-- **Seguridad CSV**: `/admin/waitlist` exporta mediante `POST` (`5,000` filas máx., neutralización CWE-1236).
-- **Robots / JSON-LD**: En `officialDemo` / `testProtection` emite `Disallow: /` (`404` en `/sitemap.xml` y `/llms.txt`); en producción incluye JSON-LD `Organization`, `WebSite` y `Article`.
+## SEO en 8 idiomas y `/llms.txt`
+
+- **`/sitemap.xml`**: emite grupos `<xhtml:link rel="alternate" hreflang="..." />` junto con `x-default` para todas las páginas configuradas y variantes publicadas del blog de doble fuente.
+- **`/robots.txt`**: bloquea `/admin`, `/account`, `/api/`, `/starter-owner` y `/owner/directory` en todos los prefijos de idioma; bajo `officialDemo` o `testProtection`, sirve `Disallow: /` y devuelve `404` en `/sitemap.xml` y `/llms.txt`.
+- **`/llms.txt`**: se sirve de forma nativa como `text/plain` (`Cache-Control: public, max-age=300`, `X-Content-Type-Options: nosniff`) indexando el contexto de marca, páginas públicas y artículos publicados.
+- **Datos estructurados**: la portada emite JSON-LD de `Organization` y `WebSite`; los artículos emiten metadatos `Article` con URL canónicas HTTPS absolutas incluso si `seo.siteUrl` no está definido.
 
 > [!WARNING]
-> `WAITLIST_DB` no se vincula automáticamente. Añade el binding o aplica `marketing/migrations` sobre `COMMERCE_DB` para evitar `503 waitlist_storage_unconfigured`.
+> `WAITLIST_DB` no se vincula automáticamente en `template/cloudflare.config.ts`. Vincula `WAITLIST_DB` y aplica `marketing/migrations`, o bien aplica `marketing/migrations` sobre una `COMMERCE_DB` ya inicializada para evitar `503 waitlist_storage_unconfigured` en producción.

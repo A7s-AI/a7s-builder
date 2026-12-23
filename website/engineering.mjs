@@ -71,42 +71,52 @@ export function renderEngineering(t, kicker) {
   <section class="sheet section a7s-engineering" id="architecture" aria-labelledby="architecture-title" tabindex="-1">
     ${kicker(4, t.nav)}<h2 id="architecture-title">${t.title}</h2>
     <p class="a7s-deck">${t.subtitle}</p>
-    <div class="a7s-case-head" aria-hidden="true"><span>${t.scenario}</span><span>${t.risk}</span><span>${t.guard}</span></div>
-    ${t.cases.map(([name, risk, guard], i) => `<article class="a7s-case-study">
-      <h3><i aria-hidden="true">${String(i + 1).padStart(2, '0')}</i>${name}</h3>
-      <div><small>${t.risk}</small><p>${risk}</p></div>
-      <div><small>${t.guard}</small><p>${safeguards(guard)}</p>
-        <div class="a7s-references">${references[i][1].map(label => `<span class="a7s-token">${label}</span>`).join('')}
-          <a href="${source(references[i][0])}" target="_blank" rel="noopener noreferrer" aria-label="${t.code} · ${name}">${t.code} ↗</a>
-        </div>
+    <details class="a7s-fold" id="architecture-details">
+      <summary>${t.expandArch}</summary>
+      <div class="a7s-fold-body">
+        <div class="a7s-case-head" aria-hidden="true"><span>${t.scenario}</span><span>${t.risk}</span><span>${t.guard}</span></div>
+        ${t.cases.map(([name, risk, guard], i) => `<article class="a7s-case-study">
+          <h3><i aria-hidden="true">${String(i + 1).padStart(2, '0')}</i>${name}</h3>
+          <div><small>${t.risk}</small><p>${risk}</p></div>
+          <div><small>${t.guard}</small><p>${safeguards(guard)}</p>
+            <div class="a7s-references">${references[i][1].map(label => `<span class="a7s-token">${label}</span>`).join('')}
+              <a href="${source(references[i][0])}" target="_blank" rel="noopener noreferrer" aria-label="${t.code} · ${name}">${t.code} ↗</a>
+            </div>
+          </div>
+        </article>`).join('')}
       </div>
-    </article>`).join('')}
+    </details>
   </section>
   <section class="sheet section a7s-engineering" id="source" tabindex="-1" aria-labelledby="source-title">
     ${kicker(5, t.source)}<h2 id="source-title">${t.sourceTitle}</h2>
     <dl class="a7s-metrics">${[`${SCHEMA_INVENTORY.commerceTables} / ${SCHEMA_INVENTORY.triggers}`, '50+', '4', '$0'].map((number,i) =>
       `<div><dt>${t.metrics[i]}</dt><dd>${number}</dd></div>`).join('')}</dl>
     <p class="a7s-inventory">${t.inventory}</p>
-    <div class="split">
-      <div><h3>${t.modules}</h3>
-        <dl class="a7s-files">${folders.map((path,i) => `<div><dt>${link(repo + '/tree/main/' + path, path)}</dt><dd>${t.folders[i]}</dd></div>`).join('')}</dl>
-        <p>${t.add}</p>
-        <h3>${t.interfaces}</h3>
-        <dl class="a7s-files">${seams.map(([name,path],i) => `<div><dt>${link(source(path), name)}</dt><dd>${t.adapters[i]}</dd></div>`).join('')}</dl>
+    <details class="a7s-fold" id="source-details">
+      <summary>${t.expandSource}</summary>
+      <div class="a7s-fold-body">
+        <div class="split">
+          <div><h3>${t.modules}</h3>
+            <dl class="a7s-files">${folders.map((path,i) => `<div><dt>${link(repo + '/tree/main/' + path, path)}</dt><dd>${t.folders[i]}</dd></div>`).join('')}</dl>
+            <p>${t.add}</p>
+            <h3>${t.interfaces}</h3>
+            <dl class="a7s-files">${seams.map(([name,path],i) => `<div><dt>${link(source(path), name)}</dt><dd>${t.adapters[i]}</dd></div>`).join('')}</dl>
+          </div>
+          <div><h3>${t.rules}</h3>
+            <p>${['START.md', 'template/AGENTS.md', 'template/CLAUDE.md'].map(path => link(source(path), path.split('/').pop())).join(' · ')}</p>
+            <p>${t.instructions}</p>
+            <div class="a7s-checks">
+              <div class="a7s-check-head"><h3>${t.gates}</h3><button type="button" hidden>${t.copyAll}</button></div>
+              <p class="a7s-warning">${t.warning}</p>
+              <p role="status"></p>
+              <pre tabindex="0" hidden></pre>
+              <ol>${commands.map((command,i) =>
+                `<li><i aria-hidden="true">✓</i><code>pnpm run ${command}</code><span>${t.steps[i]}</span></li>`).join('')}</ol></div>
+            <p>${t.boundary}</p>
+          </div>
+        </div>
       </div>
-      <div><h3>${t.rules}</h3>
-        <p>${['START.md', 'template/AGENTS.md', 'template/CLAUDE.md'].map(path => link(source(path), path.split('/').pop())).join(' · ')}</p>
-        <p>${t.instructions}</p>
-        <div class="a7s-checks">
-          <div class="a7s-check-head"><h3>${t.gates}</h3><button type="button" hidden>${t.copyAll}</button></div>
-          <p class="a7s-warning">${t.warning}</p>
-          <p role="status"></p>
-          <pre tabindex="0" hidden></pre>
-          <ol>${commands.map((command,i) =>
-            `<li><i aria-hidden="true">✓</i><code>pnpm run ${command}</code><span>${t.steps[i]}</span></li>`).join('')}</ol></div>
-        <p>${t.boundary}</p>
-      </div>
-    </div>
+    </details>
   </section>
   <section class="sheet section a7s-engineering" id="comparison" tabindex="-1" aria-labelledby="compare-title">
     ${kicker(6, t.compare)}<h2 id="compare-title">${t.compareTitle}</h2>

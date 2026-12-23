@@ -1,3 +1,4 @@
+import { privateRouteHead } from '../page-titles'
 import { createFileRoute } from '@tanstack/react-router'
 import { AlertCircle, Check, CheckCircle2, Loader2 } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -12,7 +13,7 @@ import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { initialLocale } from '../studio/locale'
 
-export const Route = createFileRoute('/reset-password')({ head: () => ({ meta: [{ name: 'robots', content: 'noindex, nofollow' }] }), component: ResetPasswordPage })
+export const Route = createFileRoute('/reset-password')({ head: ({ match }) => privateRouteHead('auth.resetPassword', match), component: ResetPasswordPage })
 
 type Language = ReturnType<typeof locale>
 

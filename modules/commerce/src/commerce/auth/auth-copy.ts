@@ -116,6 +116,7 @@ export interface AuthAndAccountCopy {
   actionHold: string
   actionRelease: string
   actionReclaim: string
+  actionAdminAdjust: string
   // Billing
   billingSubtitle: string
   ownerOnlyBilling: string
@@ -146,7 +147,7 @@ export interface AuthAndAccountCopy {
 export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
   en: {
     signInTitle: 'Welcome back',
-    signInSubtitle: 'Sign in to manage your workspace, credits, and billing.',
+    signInSubtitle: 'Sign in to manage your account, orders, and profile.',
     signUpTitle: 'Create your account',
     signUpSubtitle: 'Start with a verified email and strong password.',
     forgotTitle: 'Reset your password',
@@ -252,6 +253,7 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
     actionHold: 'Reserved',
     actionRelease: 'Released',
     actionReclaim: 'Reclaimed',
+    actionAdminAdjust: 'Admin adjustment',
     billingSubtitle: 'Manage plans, top up credits, and access official payment receipts.',
     ownerOnlyBilling: 'Only workspace owners can manage billing and orders for this team.',
     teamSubtitle: 'Create team workspaces, invite collaborators, and manage roles.',
@@ -277,7 +279,7 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
   },
   zh: {
     signInTitle: '欢迎回来',
-    signInSubtitle: '登录以管理你的工作空间、积分余额与账单。',
+    signInSubtitle: '登录你的账户以管理订单与个人资料。',
     signUpTitle: '创建账户',
     signUpSubtitle: '使用常用邮箱与强密码注册，几秒即可开始。',
     forgotTitle: '找回密码',
@@ -383,6 +385,7 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
     actionHold: '预留',
     actionRelease: '释放',
     actionReclaim: '撤回',
+    actionAdminAdjust: '站长调整',
     billingSubtitle: '选购订阅套餐或积分包，查看订单详情与正式收据链接。',
     ownerOnlyBilling: '仅团队所有者可管理该工作空间的账单、订单与购买操作。',
     teamSubtitle: '创建共享团队空间、邀请成员协作并管理所有权。',
@@ -408,7 +411,7 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
   },
   ja: {
     signInTitle: 'おかえりなさい',
-    signInSubtitle: 'ワークスペース、クレジット、請求を管理するためにログインしてください。',
+    signInSubtitle: 'アカウントにログインして注文やプロフィールを管理しましょう。',
     signUpTitle: 'アカウント作成',
     signUpSubtitle: 'メールアドレスと安全なパスワードで始めましょう。',
     forgotTitle: 'パスワードをリセット',
@@ -514,6 +517,7 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
     actionHold: '保留',
     actionRelease: '解放',
     actionReclaim: '回収',
+    actionAdminAdjust: '管理者調整',
     billingSubtitle: 'プラン購入、クレジット追加、領収書の確認ができます。',
     ownerOnlyBilling: 'チームの請求と注文は所有者のみ管理できます。',
     teamSubtitle: 'チームの作成、メンバー招待、権限管理を行います。',
@@ -539,7 +543,7 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
   },
   ko: {
     signInTitle: '다시 오신 것을 환영합니다',
-    signInSubtitle: '워크스페이스, 크레딧 및 결제를 관리하려면 로그인하세요.',
+    signInSubtitle: '계정에 로그인하여 주문 및 프로필을 관리하세요.',
     signUpTitle: '계정 만들기',
     signUpSubtitle: '이메일과 안전한 비밀번호로 빠르게 시작하세요.',
     forgotTitle: '비밀번호 재설정',
@@ -645,6 +649,7 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
     actionHold: '예약',
     actionRelease: '해제',
     actionReclaim: '회수',
+    actionAdminAdjust: '관리자 조정',
     billingSubtitle: '플랜을 관리하고 크레딧을 충전하며 공식 영수증을 확인하세요.',
     ownerOnlyBilling: '팀 소유자만 이 워크스페이스의 결제와 주문을 관리할 수 있습니다.',
     teamSubtitle: '팀 워크스페이스를 만들고 멤버를 초대하며 권한을 관리하세요.',
@@ -670,7 +675,7 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
   },
   de: {
     signInTitle: 'Willkommen zurück',
-    signInSubtitle: 'Melde dich an, um Workspace, Credits und Abrechnung zu verwalten.',
+    signInSubtitle: 'Melde dich an, um Konto, Bestellungen und Profil zu verwalten.',
     signUpTitle: 'Konto erstellen',
     signUpSubtitle: 'Starte mit deiner E-Mail-Adresse und einem starken Passwort.',
     forgotTitle: 'Passwort zurücksetzen',
@@ -776,6 +781,7 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
     actionHold: 'Reserviert',
     actionRelease: 'Freigegeben',
     actionReclaim: 'Zurückgefordert',
+    actionAdminAdjust: 'Admin-Anpassung',
     billingSubtitle: 'Pläne verwalten, Credits kaufen und offizielle Belege öffnen.',
     ownerOnlyBilling: 'Nur Team-Eigentümer können Abrechnung und Bestellungen verwalten.',
     teamSubtitle: 'Teams erstellen, Mitglieder einladen und Rollen steuern.',
@@ -801,7 +807,7 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
   },
   fr: {
     signInTitle: 'Bon retour',
-    signInSubtitle: 'Connectez-vous pour gérer votre espace, vos crédits et votre facturation.',
+    signInSubtitle: 'Connectez-vous pour gérer votre compte, vos commandes et votre profil.',
     signUpTitle: 'Créer un compte',
     signUpSubtitle: 'Commencez avec votre e-mail et un mot de passe robuste.',
     forgotTitle: 'Réinitialiser le mot de passe',
@@ -907,6 +913,7 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
     actionHold: 'Réservé',
     actionRelease: 'Libéré',
     actionReclaim: 'Repris',
+    actionAdminAdjust: 'Ajustement admin',
     billingSubtitle: 'Gérez vos offres, achetez des crédits et ouvrez vos reçus.',
     ownerOnlyBilling: 'Seuls les propriétaires peuvent gérer la facturation de cette équipe.',
     teamSubtitle: 'Créez des espaces d’équipe, invitez des membres et gérez les rôles.',
@@ -932,7 +939,7 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
   },
   es: {
     signInTitle: 'Te damos la bienvenida',
-    signInSubtitle: 'Inicia sesión para gestionar tu espacio, créditos y facturación.',
+    signInSubtitle: 'Inicia sesión para gestionar tu cuenta, pedidos y perfil.',
     signUpTitle: 'Crea tu cuenta',
     signUpSubtitle: 'Comienza con tu correo electrónico y una contraseña segura.',
     forgotTitle: 'Restablecer contraseña',
@@ -1038,6 +1045,7 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
     actionHold: 'Reservado',
     actionRelease: 'Liberado',
     actionReclaim: 'Reclamado',
+    actionAdminAdjust: 'Ajuste del administrador',
     billingSubtitle: 'Gestiona planes, compra créditos y consulta recibos oficiales.',
     ownerOnlyBilling: 'Solo los propietarios pueden gestionar la facturación de este equipo.',
     teamSubtitle: 'Crea espacios de equipo, invita colaboradores y gestiona roles.',
@@ -1063,7 +1071,7 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
   },
   pt: {
     signInTitle: 'Boas-vindas de volta',
-    signInSubtitle: 'Entre para gerenciar seu espaço, créditos e cobrança.',
+    signInSubtitle: 'Entre para gerenciar sua conta, pedidos e perfil.',
     signUpTitle: 'Crie sua conta',
     signUpSubtitle: 'Comece com seu e-mail e uma senha forte.',
     forgotTitle: 'Redefinir senha',
@@ -1169,6 +1177,7 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
     actionHold: 'Reservado',
     actionRelease: 'Liberado',
     actionReclaim: 'Estornado',
+    actionAdminAdjust: 'Ajuste do administrador',
     billingSubtitle: 'Gerencie planos, compre créditos e acesse recibos oficiais.',
     ownerOnlyBilling: 'Apenas proprietários podem gerenciar a cobrança desta equipe.',
     teamSubtitle: 'Crie espaços de equipe, convide membros e gerencie funções.',
@@ -1192,6 +1201,21 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
     redeemDisabled: 'Códigos de resgate não estão habilitados aqui.',
     redeemAccountScopeNote: 'Os códigos aplicam-se ao espaço selecionado acima (Pessoal ou Equipe).',
   },
+}
+
+const LEGACY_SIGN_IN_SUBTITLE: Record<CommerceLocale, string> = {
+  en: 'Sign in to manage your workspace, credits, and billing.',
+  zh: '登录以管理你的工作空间、积分余额与账单。',
+  ja: 'ワークスペース、クレジット、請求を管理するためにログインしてください。',
+  ko: '워크스페이스, 크레딧 및 결제를 관리하려면 로그인하세요.',
+  de: 'Melde dich an, um Workspace, Credits und Abrechnung zu verwalten.',
+  fr: 'Connectez-vous pour gérer votre espace, vos crédits et votre facturation.',
+  es: 'Inicia sesión para gestionar tu espacio, créditos y facturación.',
+  pt: 'Entre para gerenciar seu espaço, créditos e cobrança.',
+}
+
+export function getLegacySignInSubtitle(lang: CommerceLocale): string {
+  return LEGACY_SIGN_IN_SUBTITLE[lang] ?? LEGACY_SIGN_IN_SUBTITLE.en
 }
 
 export function getAuthCopy(lang: CommerceLocale): AuthAndAccountCopy {

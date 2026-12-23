@@ -1,3 +1,4 @@
+import { privateRouteHead } from '../../page-titles'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { Check, LayoutGrid, List, Minus, Pencil, Plus, Search, ShieldAlert, Trash2 } from 'lucide-react'
@@ -26,6 +27,7 @@ import { Skeleton } from '../../components/ui/skeleton'
 import { cn } from '../../lib/cn'
 
 export const Route = createFileRoute('/admin/permissions')({
+  head: ({ match }) => privateRouteHead('admin.permissions', match),
   component: AdminPermissionsPage,
 })
 

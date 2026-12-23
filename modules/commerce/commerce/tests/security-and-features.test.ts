@@ -10,7 +10,13 @@ import { hashPassword, PBKDF2_ITERATIONS, verifyPassword } from '../../src/comme
 import { enforceRateLimit } from '../../src/commerce/rate-limit.ts'
 import { reserveTask, settleTask } from '../../src/commerce/tasks.ts'
 import { commerce } from '../../src/commerce/worker.ts'
-import { assertLocalSimulationSafe, buildLocalGrantSimulation, buildLocalRefundSimulation } from '../local.mjs'
+import {
+  assertLocalSimulationSafe,
+  buildLocalGrantSimulation,
+  buildLocalRefundReadbackQuery,
+  buildLocalRefundSimulation,
+  isLocalRefundReadbackValid,
+} from '../local.mjs'
 import { fixture, origin, request, seedIdentity } from './fixture.ts'
 
 test('sliding-window rate limiter enforces IP + subject limits with 429 Retry-After and recovers after window elapses', async () => {
@@ -280,9 +286,55 @@ test('local payment simulation switch executes grant -> spend -> full refund loc
   for (const stmt of refundSim.statements) {
     sqlite.prepare(stmt.sql).run(...stmt.params)
   }
+  const packReadback = buildLocalRefundReadbackQuery({
+    chargeId: grantSim.chargeId,
+    refundRef: refundSim.refundRef,
+    orderId: grantSim.orderId,
+  })
+  const packRowObj = sqlite.prepare(packReadback.sql).get(...packReadback.params) as Record<string, unknown>
+  const packRow = Object.values(packRowObj)
+  assert.equal(isLocalRefundReadbackValid(packRow), true)
   assert.equal((await entitlements(db, ctx)).units, 0)
   assert.equal(sqlite.prepare("SELECT units FROM starter_credit_ledger WHERE action = 'reclaim'").get()?.units, 60)
   assert.equal(sqlite.prepare('SELECT status FROM starter_orders WHERE id = ?').get(grantSim.orderId)?.status, 'refunded')
+
+  // 3) One-time feature unlock refund: LEFT JOIN succeeds with no credit batch and revokes the entitlement
+  const featOrderId = 'local-ord-feature-001'
+  const featChargeId = 'local-chg-feature-001'
+  const featPayRef = 'local-pay-feature-001'
+  const tNow = Math.floor(Date.now() / 1000)
+  sqlite.prepare(
+    `INSERT INTO starter_orders(id, account_id, buyer_id, request_key, provider, environment, sku,
+      product_ref, kind, units, minor_amount, currency, status, created)
+      VALUES (?, ?, ?, ?, 'preview', 'test', 'course-full', 'course-full', 'feature', 0, 19900, 'USD', 'paid', ?)`,
+  ).run(featOrderId, user.accountId, user.userId, 'local-req-feature-001', tNow)
+  sqlite.prepare(
+    `INSERT INTO starter_charges(id, order_id, provider, environment, payment_ref, cycle_ref,
+      minor_amount, currency, units, feature)
+      VALUES (?, ?, 'preview', 'test', ?, 'one', 19900, 'USD', 0, 'course')`,
+  ).run(featChargeId, featOrderId, featPayRef)
+  assert.deepEqual((await entitlements(db, ctx)).features, ['course'])
+
+  const featRefundSim = buildLocalRefundSimulation({ orderId: featOrderId })
+  for (const stmt of featRefundSim.statements) {
+    sqlite.prepare(stmt.sql).run(...stmt.params)
+  }
+  const featReadback = buildLocalRefundReadbackQuery({
+    chargeId: featChargeId,
+    refundRef: featRefundSim.refundRef,
+    orderId: featOrderId,
+  })
+  const featRowObj = sqlite.prepare(featReadback.sql).get(...featReadback.params) as Record<string, unknown> | undefined
+  assert.ok(featRowObj, 'LEFT JOIN readback must return a row for one-time feature orders without credit batches')
+  const featRow = Object.values(featRowObj)
+  assert.equal(featRow[0], 'refunded')
+  assert.equal(featRow[1], null)
+  assert.equal(featRow[3], 'applied')
+  assert.equal(featRow[5], 'feature')
+  assert.equal(isLocalRefundReadbackValid(featRow), true)
+  assert.equal(isLocalRefundReadbackValid(['paid', null, 0, 'applied', 0, 'feature']), false)
+  assert.equal(isLocalRefundReadbackValid(['refunded', 0, 0, 'applied', 0, 'pack']), false)
+  assert.deepEqual((await entitlements(db, ctx)).features, [])
 })
 
 test('commerceBindings symmetrically enables Cloudflare Email when STARTER_COMMERCE_MAIL_PROVIDER=cloudflare or STARTER_COMMERCE_EMAIL=true', async () => {

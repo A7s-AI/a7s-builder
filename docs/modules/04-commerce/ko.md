@@ -41,13 +41,17 @@ flowchart LR
 | 2 | **Dodo Payments**(스폰서) | 해외 법인 · 최저 수수료(`3.8% + $0.40`) | Standard Webhooks(`/api/commerce/webhooks/dodo`) |
 | 3 | **Stripe**(내장) | 기존 가맹점 계정 | HMAC(`/api/commerce/webhooks/stripe`) |
 
+- **Alipay 및 WeChat Pay**: 기본 채널인 **Waffo Pancake**는 개인·AIGC 서비스도 법인 없이 Alipay, WeChat Pay, 주요 카드를 지원합니다. Alipay와 WeChat Pay는 CNY 또는 USD 일회성 결제만 지원하며(구독 불가), WeChat Pay 1회 한도는 통화별로 CNY 3,000 또는 USD 420입니다(WeChat Pay 전용, Alipay 미적용). **Dodo Payments**는 법인 대상으로 WeChat Pay 포함 40+ 현지 수단을 지원합니다.
+- **필수 시크릿 목록**: 결제·웹훅·인증에 필요한 전체 시크릿 표는 [docs/CONFIGURATION.md](https://github.com/A7s-AI/a7s-builder/blob/main/docs/CONFIGURATION.md#3-runtime-secrets---secrets-file-text-bindings-resource-bindings--custom-extensions)에서 확인하세요.
+
 ## 스키마 및 원장 불변식
 
 `SCHEMA_INVENTORY` 기준 `0001..0015`는 **67개 테이블, 1개 뷰(`starter_batch_balance`), 39개 트리거**로 구성됩니다. 전체 20개 SQL 파일은 **72개 테이블과 39개 트리거**이며, 런타임 `starter_owner_environment`를 포함하면 총 **73개 D1 테이블명**입니다.
 
-- D1에서는 `db.transaction()` 대신 `db.batch()`, SQLite 트리거, `chunkByD1Params`(`<= 80` 파라미터)를 사용합니다.
-- 중복 구독 결제는 `409 subscription_already_active`로 차단합니다.
-- 리딤 코드(`COMMERCE_REDEEM_ENABLED=true`)가 활성 유료 구독과 겹치면 `409 redeem_paid_subscription_conflict`를 반환합니다.
+- **D1에서 `db.transaction()` 사용 금지**: 모든 변경은 `BEFORE INSERT/UPDATE/DELETE` 트리거와 `chunkByD1Params`(`<= 80` 바인드 파라미터)가 보호하는 원자적 `db.batch()` 호출로 실행됩니다.
+- **중복 구독 방지**: 활성 유료 그룹에 대한 병렬 또는 반복 구독 결제는 HTTP `409 subscription_already_active`를 반환합니다.
+- **리딤 코드 보호**: `COMMERCE_REDEEM_ENABLED=true`로 활성화하며 활성 유료 구독과 겹치면 `409 redeem_paid_subscription_conflict`를 반환하고, 회수 시 겹치는 기간을 깔끔하게 재조정합니다.
+- **불변 `0001..0015`**: 배포된 SQL 파일을 수정하지 말고 `0015` 이후 번호로 새 마이그레이션을 추가하세요.
 
 ![크레딧 팩과 구독 결제 내역이 표시된 A7s Builder 청구 화면](/docs/assets/docs/commerce/account-billing-en.webp)
 
@@ -59,7 +63,13 @@ flowchart LR
 
 ![일일 UTC 한도와 일회용 도메인 차단을 표시하는 가입 보너스 설정 화면](/docs/assets/docs/commerce/signup-bonus-anti-abuse.webp)
 
-이메일 인증 후 1회 보너스(`SIGNUP_BONUS_ENABLED`)는 기본 `false`입니다. 활성화 시 `20` 크레딧(`30`일 만료, UTC 일일 `200`건 한도)을 지급하며 일회용 도메인은 무료 보너스만 차단합니다.
+env_vars: [COMMERCE_CATALOG, COMMERCE_REDEEM_ENABLED, SIGNUP_BONUS_ENABLED, SIGNUP_BONUS_CREDITS, SIGNUP_BONUS_EXPIRY_DAYS, SIGNUP_BONUS_DAILY_CAP]
+
+## 고객 주문 환불 방법
+
+1. 관리자로 `/admin/orders`에 접속해 주문 번호, 고객 이메일 또는 결제 채널로 대상 결제 주문을 찾습니다.
+2. 주문 상세에서 금액과 연결된 크레딧 배치를 확인한 뒤 환불 사유를 입력하고 「전액 환불 확인」을 클릭합니다(전액 환불만 지원).
+3. 서버가 원래 결제 게이트웨이(Waffo Pancake, Dodo Payments, Stripe)로 환불을 요청하며, 환불 웹훅 수신 시 미사용 크레딧과 주문 상태가 원자적으로 롤백됩니다.
 
 ## 2계층 결제 E2E
 
@@ -79,7 +89,7 @@ flowchart LR
 1. Node 24, Git, pnpm을 준비하고 사이트 소스 루트에서 터미널을 엽니다.
 2. `/admin/updates`의 **Review and apply safe files**(`--apply-safe`) 또는 [기존 사이트용 명령](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#first-command-for-older-sites)을 실행합니다. 계획도 표시됩니다. `--plan`을 먼저 실행하면 총 4개입니다.
 3. `Next:` 뒤의 명령 전체를 복사합니다. 배포된 사이트는 `--migrate --remote-config`, 중지된 로컬 미리보기는 `--local`을 사용합니다.
-4. DB, 출처, 모드, 대기 항목과 [쓰기 중지 안내](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#migrate-and-verify-commerce)를 확인합니다. `0015`가 있으면 관련 쓰기를 중지한 뒤 `yes`로 승인합니다.
+4. DB, 출처, 모드, 대기 항목과 [쓰기 중지 안내](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#migrate-and-verify-commerce)를 확인합니다. `0015` 적용 시 관련 쓰기를 중지하되 결제 웹훅 엔드포인트는 활성 상태로 유지하고(점검 페이지는 `503` 응답) `yes`로 승인합니다.
 5. `Next:`의 `--verify` 명령으로 같은 대상을 읽기 전용으로 확인합니다. `verified: true`이고 대기 항목이 없으면 별도로 배포합니다.
 
 ### Commerce 마이그레이션 전 읽기 전용 검사

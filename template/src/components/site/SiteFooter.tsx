@@ -3,6 +3,7 @@ import type { Locale } from '../../i18n'
 import { usePublicSiteConfig } from '../../kernel/public-config-context'
 import { publicHref } from '../../locale-paths'
 import { officialDemo } from '../../studio/site'
+import { BrandMark } from './BrandMark'
 import { type RenderSiteLink, SiteLink } from './SiteLink'
 
 export interface SiteFooterLink {
@@ -15,10 +16,11 @@ export interface SiteFooterProps {
   readonly locale: Locale
   readonly tagline: string
   readonly productLinks?: readonly SiteFooterLink[]
+  readonly showRefund?: boolean
   readonly legalLabels: {
     readonly privacy: string
     readonly terms: string
-    readonly refund: string
+    readonly refund?: string
   }
 }
 
@@ -33,7 +35,7 @@ const COLUMN_TITLES: Record<Locale, { product: string; legal: string }> = {
   pt: { product: 'Produto', legal: 'Legal' },
 }
 
-export function SiteFooter({ locale, tagline, productLinks = [], legalLabels }: SiteFooterProps) {
+export function SiteFooter({ locale, tagline, productLinks = [], showRefund = true, legalLabels }: SiteFooterProps) {
   const site = usePublicSiteConfig()
   const brandName = officialDemo ? 'A7s Builder' : site.brandName
   const titles = COLUMN_TITLES[locale] ?? COLUMN_TITLES.en
@@ -43,14 +45,16 @@ export function SiteFooter({ locale, tagline, productLinks = [], legalLabels }: 
     <footer className="mt-auto border-t border-border/80 bg-card/30">
       <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
         <div className="grid gap-10 md:grid-cols-[minmax(0,1.6fr)_repeat(2,minmax(0,1fr))]">
-          <div className="space-y-3">
+          <div className="min-w-0 space-y-3">
             <div className="flex items-center gap-2.5">
-              {!officialDemo && site.brandLogoUrl ? (
-                <img src={site.brandLogoUrl} alt="" className="h-5 w-auto max-w-24 object-contain" />
-              ) : null}
-              <span className="font-display text-sm font-[var(--heading-weight)] tracking-tight text-foreground">
-                {brandName}
-              </span>
+              <BrandMark
+                name={brandName}
+                logoUrl={officialDemo ? null : site.brandLogoUrl}
+                official={officialDemo}
+                hideFallback
+                size="sm"
+                labelClassName="font-display text-sm font-[var(--heading-weight)] tracking-tight text-foreground"
+              />
             </div>
             <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">{tagline}</p>
             {!officialDemo && site.supportEmail && (
@@ -107,14 +111,16 @@ export function SiteFooter({ locale, tagline, productLinks = [], legalLabels }: 
                     {legalLabels.terms}
                   </a>
                 </li>
-                <li>
-                  <a
-                    href={publicHref('/refund', locale)}
-                    className="text-muted-foreground transition-colors hover:text-foreground"
-                  >
-                    {legalLabels.refund}
-                  </a>
-                </li>
+                {showRefund && legalLabels.refund ? (
+                  <li>
+                    <a
+                      href={publicHref('/refund', locale)}
+                      className="text-muted-foreground transition-colors hover:text-foreground"
+                    >
+                      {legalLabels.refund}
+                    </a>
+                  </li>
+                ) : null}
               </ul>
             </nav>
           </div>

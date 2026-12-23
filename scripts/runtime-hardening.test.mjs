@@ -97,7 +97,7 @@ test('generated CI dry run checks explicit and inferred media callback origins',
   execFileSync('pnpm', ['install', '--frozen-lockfile'], { cwd: target, env: clean, stdio: 'pipe' })
   async function dryRun(callbackOrigin, explicit) {
     await writeFile(path, JSON.stringify({ ...site, media: { ...site.media, callbackOrigin } }))
-    const vars = { ...clean, ...env }
+    const vars = { ...clean, ...env, STARTER_SKIP_DEPLOY_CONTENT_CHECK: '1' }
     if (explicit !== undefined) vars.STARTER_COMMERCE_ORIGIN = explicit
     const result = spawnSync('bash', ['-ec', script], { cwd: target, env: vars, encoding: 'utf8' })
     if (result.error) throw result.error

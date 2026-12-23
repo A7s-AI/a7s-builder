@@ -57,12 +57,13 @@ export default {
     button: '검색',
     shortcut: '⌘K',
     placeholder: '가이드, 환경 변수, 라우트, 명령 검색…',
-    empty: '일치하는 가이드나 섹션이 없습니다.',
+    empty: '"{q}"에 일치하는 항목이 없습니다. https://builder.a7s.ai/start.md 를 확인하거나 인기 가이드를 열어보세요:',
     count: '{n}개 결과',
     hintNavigate: '↑↓ 이동',
     hintSelect: '↵ 열기',
     hintClose: 'Esc 닫기',
     dialogAria: '문서 검색',
+    loading: '검색 인덱스를 불러오는 중…',
     loadError: '검색 인덱스를 불러오지 못했습니다.',
   },
   callouts: {
@@ -85,6 +86,7 @@ export default {
     themeDarkAria: '다크 모드로 전환',
     githubTitle: 'MIT 라이선스 무료 오픈소스',
     close: '닫기',
+    zoomImage: '이미지 확대',
   },
   footer: {
     meta: 'A7s Builder · MIT 오픈소스',

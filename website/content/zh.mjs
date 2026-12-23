@@ -44,6 +44,7 @@ export default {
     kickerLabel: '你做的产品',
     pricingLabel: '定价示例',
     copyBuildBtn: '复制这段话发给 Agent',
+    buildOneBtn: '做一个这样的产品',
     inspectPrompt: '查看完整提示词',
     promptTemplate:
       '请先读 {url} ，用 A7s Builder 帮我做一款对外收费的「{product}」网站。用户各自注册登录，只能看自己的任务和结果。{task}。价格在站主后台调，先{billing}。先用假数据在我本地跑通注册、下单、出结果和扣费，我看完再部署。',
@@ -307,6 +308,8 @@ export default {
     ],
     title: "为什么不让 Agent 从零写基础设施",
     subtitle: "许愿式编程最怕的不是跑不起来，而是上线收钱后在边界条件里静默出错。",
+    expandArch: "展开 6 个生产场景与源码依据",
+    expandSource: "展开模块目录、扩展接口与上线门禁",
     scenario: "生产场景",
     code: "源码",
     risk: "纯 Prompt 常见隐患",
@@ -480,7 +483,7 @@ export default {
       ],
       [
         '没写过代码，从哪儿下手？',
-        '把上面的提示词贴给 Codex、Orca 或 Claude Code，告诉它你的产品给谁用、想干什么，让它在你电脑上跑起来，你自己当一回用户先试。',
+        '1. 先在电脑上装好 Node.js 24 和 Git，再装一个编程 Agent（首推 Claude Code 搭配 Claude Opus 5.6，也可以用 Codex 或 Orca）并用自己的账号登录。2. 新建一个空文件夹，在里面打开它。3. 粘贴上面那句话，用大白话回答它的问题；Agent 问能不能运行命令时，点同意（Approve）。本地预览不需要 Docker、API Key 或收款账号；编程 Agent 自己的订阅费另算。',
       ],
       [
         '还没有 API Key 和收款账号，能先试吗？',
@@ -531,7 +534,7 @@ export default {
   guide: {
     copyBtn: '复制指令',
     copiedBtn: '已复制',
-    copiedMsg: '已复制完整指令，直接粘贴给你的编程 Agent。',
+    copiedMsg: '已复制。在空文件夹打开 Claude Code（推荐 Claude Opus 5.6）、Codex 或 Orca，粘贴发送即可本地预览。',
     fallbackMsg: '已选中完整指令，请按 ⌘C 或 Ctrl+C，手机上长按复制。',
   },
   sponsors: {

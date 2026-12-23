@@ -7,12 +7,15 @@ import { DEFAULT_PUBLIC_SITE_CONFIG } from '../src/kernel/public-config'
 import { translations } from '../src/i18n'
 import { words } from '../src/studio/words'
 import { test } from './fixtures'
-import { studioPath } from './studio-entry'
+import { hasExampleStudio, STUDIO_REMOVED_SKIP_REASON, studioPath } from './studio-entry'
 import site from '../site.config.json' with { type: 'json' }
 import starter from '../starter.json' with { type: 'json' }
 
+test.skip(!hasExampleStudio, STUDIO_REMOVED_SKIP_REASON)
+
+const activeStudioPath = studioPath ?? '/'
 const official = 'officialDemo' in site && site.officialDemo === true
-const home = official ? studioPath + '#studio' : studioPath
+const home = official ? activeStudioPath + '#studio' : activeStudioPath
 
 const code = process.env.STUDIO_TEST_CODE!
 const versionToken = process.env.STUDIO_TEST_VERSION_TOKEN!
@@ -65,15 +68,16 @@ test('starts the generated project with the selected modules', async ({ page }) 
       await main.locator('summary').filter({ hasText: /Sandbox/ }).press('Enter')
       await expect(main.getByText('pnpm run test:sandbox')).toBeVisible()
     }
+    await expect(main.locator('[data-starter-building-page="true"]')).toBeVisible()
     await page.context().grantPermissions(['clipboard-write', 'clipboard-read'])
-    const actions = main.getByRole('listitem')
-    await expect(actions).toHaveCount(3)
-    for (const action of await actions.all()) {
-      await action.getByRole('button').press('Enter')
-      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(await action.locator('p').innerText())
-    }
+    const manualDetails = main.locator('details').last()
+    await manualDetails.locator('summary').press('Enter')
+    const promptText = await manualDetails.locator('p').first().innerText()
+    const copyBtn = manualDetails.getByRole('button')
+    await copyBtn.press('Enter')
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(promptText)
     await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }))
-    await actions.first().getByRole('button').press('Space')
+    await copyBtn.press('Space')
     await expect(main.getByRole('status')).toContainText('copy it manually')
     return
   }
@@ -121,12 +125,16 @@ test.describe('full launch preset', () => {
     expect(await version.json()).toMatchObject({ starter: starter.version, build: expect.any(String) })
 
     const baseline = await request.get('/api/config')
+    const expectedSiteBase = official
+      ? { ...DEFAULT_PUBLIC_SITE_CONFIG, brandName: 'A7s Builder', siteTitle: 'A7s Builder' }
+      : DEFAULT_PUBLIC_SITE_CONFIG
+    const expectedSite = existsSync('src/features/installed/marketing.ts')
+      ? { ...expectedSiteBase, hasPublishedBlog: expect.any(Boolean) }
+      : expectedSiteBase
     expect(await baseline.json()).toEqual({
       mode: 'demo', signedIn: false, access: 'code', protected: true, ownerSetup: true, agentGuidePublic: true,
       analytics: { siteKey: 's_browser_fixture', cookieless: true },
-      site: official
-        ? { ...DEFAULT_PUBLIC_SITE_CONFIG, brandName: 'A7s Builder', siteTitle: 'A7s Builder' }
-        : DEFAULT_PUBLIC_SITE_CONFIG,
+      site: expectedSite,
     })
     expect((await request.get('/api/assets/bundle')).status()).toBe(401)
     for (const filename of ['poster.jpg', 'launch-film.mp4', 'captions.vtt', 'launch-kit.zip']) {

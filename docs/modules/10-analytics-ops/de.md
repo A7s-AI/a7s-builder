@@ -45,15 +45,20 @@ flowchart LR
 
 ## Zero-Code-Umsatz-Attribution (`a7s_visitor_id`)
 
-Vor `POST /api/commerce/checkout` liest der Browser `window.a7s?.('visitor')` synchron. Nur gültige `/^[a-f0-9]{32}$/`-Werte gehen an Waffo Pancake, Dodo Payments und Stripe. Standardmäßig ist `analytics.cookieless` `true`, sodass bis zur Einwilligung `undefined` zurückgegeben wird (der Checkout bleibt ungestört).
+Vor `POST /api/commerce/checkout` liest der Browser `window.a7s?.('visitor')` synchron in einem `try/catch`-Block aus. Der Server prüft strikt gegen `/^[a-f0-9]{32}$/` (ungültige Werte oder PII werden still entfernt) und reicht `a7s_visitor_id` ohne Schemaänderung in die Metadaten von **Waffo Pancake**, **Dodo Payments** und **Stripe** durch.
+
+*(Hinweis: `analytics.cookieless` steht standardmäßig auf `true`, sodass `window.a7s('visitor')` `undefined` liefert, bis der Betreiber den Cookieless-Modus mit Einwilligung deaktiviert.)*
 
 ## Anonymisierter Schattenabzug `db:pull-local`
 
 ![Anonymisierter db:pull-local Schattenabzug mit leeren Tier-0-Tabellen](/docs/assets/docs/analytics-ops/db-pull-local-shadow.webp)
 
-- Lädt per `cf d1 raw` + `quote(col)` in ein `0o700`-Staging und lässt **30 Tier-0**-Tabellen (Credentials, Secrets, Sessions, Audit, View-As) leer.
+`scripts/db-pull-local.mjs` lädt Remote-D1-Daten per `cf d1 raw` + `quote(col)`-Keyset-Paginierung in ein `0o700`-Staging-Shard:
+
+- Hält **30 Tier-0**-Tabellen für Zugangsdaten, Secrets, Sitzungen, Audit und View-As vollständig leer (ohne FK-Verletzungen).
 - Pseudonymisiert `payment_ref`, `subscription_ref`, `dispute_ref` und `redeem_codes` konsistent und setzt `starter_environment` auf `test`.
-- Blockiert `--no-redact`, `--skip-redact` und `--allow-raw-pii`; tauscht nach `integrity_check`, `foreign_key_check` und Nachscan atomar per `swap-journal.json`.
+- Lehnt Umgehungs-Flags (`--no-redact`, `--skip-redact`, `--allow-raw-pii`) ab.
+- Führt `integrity_check`, `foreign_key_check` und einen abschließenden Anonymisierungs-Scan aus, bevor ausschließlich das Ziel-Shard atomar über `swap-journal.json` getauscht wird.
 
 ## Cloudflare Email & `cf deploy`
 

@@ -56,7 +56,7 @@ node commerce/local.mjs --simulate-refund latest
 
 ## 顾客登录和账户设置
 
-顾客登录只用于自建产品，按需启用。升级时沿用原身份密钥、数据库、环境标记和站点来源。预检发现重复团队 Owner、重叠未退款订阅或五列 `starter_payment_events` 时，先停止迁移，人工核实归属、账务或表结构，处理后重查。按工具核实的 `d1_migrations` 历史只应用待办。`0012` 之后依次为 `0013_read_path_indexes.sql`、`0014_account_scoped_balance_view.sql` 和 `0015_payment_settlement.sql`。含 `0015` 时先暂停相关写入并验证恢复点。旧写入程序全部退场且已核实归属后，才考虑开启历史争议逐案确认；站长处理过历史争议之后，如果退回 v1.5.x 的代码，这笔争议再来通知会被拒绝，支付平台会反复重发。复查通过且无待迁移项后再切换配套运行时代码。
+顾客登录只用于自建产品，按需启用。升级时沿用原身份密钥、数据库、环境标记和站点来源。预检发现重复团队 Owner、重叠未退款订阅或五列 `starter_payment_events` 时，先停止迁移，人工核实归属、账务或表结构，处理后重查。按工具核实的 `d1_migrations` 历史只应用待办。`0012` 之后依次为 `0013_read_path_indexes.sql`、`0014_account_scoped_balance_view.sql` 和 `0015_payment_settlement.sql`。含 `0015` 时先暂停相关写入并验证恢复点，维护期间保持 Stripe、Dodo Payments、Waffo Pancake 的支付通知地址开启（不要停用或删除，维护页对通知须返回 `503` 而非 `200`）。旧写入程序全部退场且已核实归属后，才考虑开启历史争议逐案确认；站长处理过历史争议之后，如果退回 v1.6.0 以前的版本，这笔争议再来通知会被拒绝，支付平台会反复重发。复查通过且无待迁移项后再切换配套运行时代码。
 
 - **多通道邮件服务**：支持 Cloudflare Email Service（`STARTER_COMMERCE_EMAIL=true`）、Resend HTTP API（`STARTER_COMMERCE_RESEND=true`）与通用 HTTPS SMTP Relay 桥接（`STARTER_COMMERCE_SMTP_RELAY=true`），所有通知（登录、密码重置、邮箱验证、团队邀请）均提供八语响应式 HTML + 纯文本双格式模板并严格转义防注入。团队生成邀请时若已配置邮件通道会自动发送邀请邮件，并保留邀请码降级方案。
 - **魔法链接与可选邮箱密码登录（持久邮箱验证）**：魔法链接 15 分钟有效、单次消费，确认登录自动将邮箱标记为已验证（`email_verified = 1`）。启用 `STARTER_COMMERCE_PASSWORD=true` 后可与魔法链接并存，密码注册默认处于待验证态（`email_verified = 0`），完成一次性验证链接（`#verify-email=` / `POST /api/commerce/auth/verify-email`）、魔法链接或密码重置前，不得绑定 Google、接受团队邀请或获得站主/复核权限。底层采用 Web Crypto `PBKDF2-SHA256`（100,000 次迭代 + 随机 16B salt + 恒定时间比对），并受原子条件滑动窗口限流保护。

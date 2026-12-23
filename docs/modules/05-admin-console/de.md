@@ -41,21 +41,45 @@ flowchart LR
 | Content (5) | `/admin/posts`, `/admin/categories`, `/admin/waitlist`, `/admin/tickets`, `/admin/media-jobs` | Blog, Warteliste, Tickets, Queue |
 | System (4) | `/admin/agents`, `/admin/audit`, `/admin/settings`, `/admin/updates` | Agent-Keys, Audit, Settings, Updates |
 
-Sprachpriorität: `?lang=` → `a7s_admin_locale` → `defaultLocale` → `Accept-Language` → `en`; Suche nutzt `escapeSqlLike` mit `ESCAPE '\'`.
+Die Sprachauflösung folgt `?lang=` → `a7s_admin_locale`-Cookie → `defaultLocale` der Website → `Accept-Language` → `en`.
 
 ## RBAC-Obergrenze & Last-Owner-Schutz
 
 ![Englische RBAC-Rollen- und Berechtigungsmatrix in der einklappbaren A7s Builder Seitenleiste](/docs/assets/docs/admin-console/admin-roles-en.webp)
 
-**38 Berechtigungscodes** (inkl. `*`, `admin.redeem.export` und `admin.users.view_as`) steuern den Zugriff. Rollenänderungen, Freigaben und View-As lehnen Agent-Keys ab und fordern `X-Owner-Confirm-Token`. Den letzten aktiven Owner schützen HTTP `409` sowie 5 Trigger aus `0009` und `0012`.
+Die integrierte Matrix umfasst **38 Berechtigungscodes** (darunter Wildcard `*`, das sensible `admin.redeem.export` und das rein menschliche `admin.users.view_as`).
+
+- **Nur-Mensch-Durchsetzung**: RBAC-Zuweisungen, Freigabeentscheidungen und View-As-Sitzungen lehnen Agent-Bearer-Keys ab und verlangen bei Schreibvorgängen `X-Owner-Confirm-Token` (fail-closed bei Fehlen).
+- **Last-Owner-Invarianten**: Das Entfernen, Deaktivieren oder Herabstufen des letzten aktiven Owners liefert HTTP `409`, durchgesetzt im Service-Code und über SQLite-Trigger aus `0009` und `0012` (5 Trigger für Benutzerstatus, Rollenstatus sowie Löschungen/Updates von Berechtigungen).
+- **Gehärtete SQL-Suche**: Die unscharfe Suche maskiert `\`, `%` und `_` über `escapeSqlLike` mit `ESCAPE '\'`.
 
 ## 10 verschlüsselte Konfigurationsgruppen (20s TTL)
 
-`starter_runtime_config` wird über `resolveEffectiveRuntimeEnv` (20s TTL) eingeblendet (`general`, `appearance`, `analytics`, `auth`, `payments`, `mail`, `storage_ai`, `support_widget`, `ops_notify`, `custom_kv`). Geschützte Secrets und D1/R2/Queue/DO-Bindings lassen sich nie überschreiben.
+`/admin/settings` speichert verschlüsselte Nicht-Secret-Overrides in `starter_runtime_config` und führt sie pro Anfrage über `resolveEffectiveRuntimeEnv` zusammen (`20`-Sekunden-TTL im `WeakMap`-Cache, auf dem schreibenden Isolate sofort invalidiert):
+
+| Gruppen-ID | Steuerung |
+| --- | --- |
+| `general` | `BRAND_NAME`, `SUPPORT_EMAIL`, Standardsprache |
+| `appearance` | `THEME_PRESET`, Farbmodus, Standard der Seitenleiste |
+| `analytics` | **A7s Analytics** Site-Key & Tracking-Optionen |
+| `auth` | Turnstile Site-Key, Alias-Normalisierung, Anmeldebonus |
+| `payments` | Anbieter-Schalter & Katalog-Metadaten |
+| `mail` | Cloudflare Email (Binding / REST), Resend, SMTP-Relay |
+| `storage_ai` | R2 & nicht geschützte KI-Anbieter-Endpunkte |
+| `support_widget` | Crisp- / Tawk-Widget-Konfiguration |
+| `ops_notify` | Telegram, Feishu, WeCom, Discord, signierter Webhook |
+| `custom_kv` | Produkt-Feature-Flags und eigene Einträge |
+
+Geschützte Secrets und Cloudflare-Ressourcen-Bindings (D1, R2, Queue, DO) können niemals überdeckt werden. Beschädigte Chiffretext-Zeilen fallen auf `rawEnv` zurück und erscheinen in `corruptedKeys`, ohne die Website ausfallen zu lassen.
 
 ## 15 Min. Nur-Lese-Ansicht (4-Stufen-Sperre)
 
-Inhaber mit `admin.users.view_as` prüfen `/account/*` für **900 Sekunden** mit vier Sperren: HMAC-Cookie plus D1-Eintrag, Bindung an `admin_session_hash`, Echtzeit-Rechteprüfung sowie HTTP `403 view_as_read_only` inklusive Unterdrückung der Support-Widget-HMACs.
+Berechtigte Inhaber mit `admin.users.view_as` können den `/account/*`-Zustand eines Kunden für **900 Sekunden (15 Minuten)** unter vier unabhängigen Sperren prüfen:
+
+1. **HMAC-Cookie + D1-Zeile**: `starter_admin_view_as_sessions` protokolliert widerrufbare Sitzungen zusammen mit einem HMAC-signierten `HttpOnly`-Cookie.
+2. **Aktive Admin-Sitzungsbindung**: Gebunden an `admin_session_hash`; Abmeldung, Sperre oder Herabstufung des Admins beendet View-As sofort.
+3. **Echtzeit-Rechteprüfung**: Jede Anfrage prüft `admin.users.view_as` erneut gegen aktive RBAC-Zeilen.
+4. **Harte Schreibsperre + Widget-Unterdrückung**: Jede Änderung liefert HTTP `403 view_as_read_only` (einmal pro 30 s als `view_as_write_blocked` protokolliert) und unterdrückt HMAC-Identitätsheader von `CRISP_IDENTITY_SECRET` / `TAWK_API_KEY`.
 
 > [!WARNING]
 > `/admin` sendet `X-Frame-Options: DENY` und `robots: noindex, nofollow`. Niemals in ein `iframe` einbetten.

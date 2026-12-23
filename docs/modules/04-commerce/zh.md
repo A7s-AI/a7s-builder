@@ -43,6 +43,9 @@ flowchart LR
 
 发起结账时，前端非阻塞读取 `window.a7s?.('visitor')`，仅将符合 `/^[a-f0-9]{32}$/` 的 `a7s_visitor_id` 写入三家渠道 metadata，不影响支付主流程。
 
+- **支付宝与微信支付**：默认首推的 **Waffo Pancake** 支持支付宝（Alipay）、微信支付（WeChat Pay）与主流银行卡，个人无需注册公司且对 AIGC 友好；其中支付宝与微信支付仅支持以 CNY 或 USD 标价的一次性付款、不支持订阅，微信支付单笔上限按币种区分（人民币 3,000 元、美元 420 美元，仅限微信支付，不适用于支付宝）；海外公司主体接入 **Dodo Payments** 也支持 40+ 本地支付方式（含微信支付）。
+- **必填密钥配置表**：各支付渠道、Webhook 验签与认证所需密钥清单，详见 [docs/CONFIGURATION.zh-CN.md](https://github.com/A7s-AI/a7s-builder/blob/main/docs/CONFIGURATION.zh-CN.md#3-运行期-secrets--secrets-file文本绑定资源绑定与扩展变量分表)。
+
 ## 表结构与原子账本不变量
 
 按 `SCHEMA_INVENTORY` 权威口径，`commerce` 迁移 `0001..0015` 共包含 **67 张表、1 个视图（`starter_batch_balance`）与 39 个触发器**。叠加可选模块后，全仓 **20 个 SQL 文件共定义 72 张表与 39 个触发器**；算上运行期创建的 `starter_owner_environment`，共 **73 个 D1 表名**。
@@ -68,6 +71,12 @@ flowchart LR
 
 验邮后单次体验积分（`SIGNUP_BONUS_ENABLED`）**默认关闭**。开启后默认发放 **`20` 积分**（**`30` 天**过期），UTC 每日上限 **`200` 份**（`SIGNUP_BONUS_DAILY_CAP`）。一次性邮箱域名只拦截免费体验积分，不阻断付费购买。
 
+## 给客户办理退款的步骤
+
+1. 以管理员身份登录并打开 `/admin/orders`，按订单号、客户邮箱或支付渠道找到目标已支付订单。
+2. 点开订单详情核对金额与对应积分批次，点击退款并填写原因，再点「确认全额退款」（后台目前仅支持全额退款）。
+3. 后端向原支付渠道（Waffo Pancake、Dodo Payments 或 Stripe）发起退款，渠道 Webhook 回传后原子账本自动扣回未消耗积分并更新订单状态。
+
 ## 双层支付 E2E 验收
 
 ![双层支付 E2E 报告，区分 Tier 1 签名契约测试与 Tier 2 真实沙箱套件](/docs/assets/docs/commerce/payment-sandbox-e2e.webp)
@@ -86,7 +95,7 @@ flowchart LR
 1. 在站点源码根目录打开终端，准备好 Node 24、Git 和 pnpm。
 2. 运行 `/admin/updates` 的「查看并应用安全文件」命令（`--apply-safe`）或[旧站统一入口](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#first-command-for-older-sites)。这一步已显示计划。另跑 `--plan` 共 4 条。
 3. 复制 `Next:` 后的整条命令。线上用 `--migrate --remote-config`，已停写的本地预览才用 `--local`。
-4. 核对库、站点来源、模式和待办，按[工具结论](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#migrate-and-verify-commerce)安排切换。含 `0015` 时先暂停相关写入，再输入 `yes` 确认。
+4. 核对库、站点来源、模式和待办，按[工具结论](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#migrate-and-verify-commerce)安排切换。含 `0015` 时先暂停相关写入，维护期间保持支付通知地址开启（维护页返回 `503` 而非 `200`），再输入 `yes` 确认。
 5. 复制 `Next:` 给出的 `--verify` 命令，只读复查同一目标。确认 `verified: true` 且无待办后，另行部署。
 
 ### Commerce 迁移前的只读预检

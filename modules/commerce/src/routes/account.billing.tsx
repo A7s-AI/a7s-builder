@@ -1,3 +1,4 @@
+import { privateRouteHead } from '../page-titles'
 import { createFileRoute } from '@tanstack/react-router'
 import { AlertCircle, CheckCircle2, Loader2, Lock, Sparkles } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -5,6 +6,7 @@ import { useAccountWorkspace } from '../commerce/account-context.tsx'
 import { accountCustomization } from '../commerce/account-custom.tsx'
 import { getAuthCopy } from '../commerce/auth/auth-copy.ts'
 import { resolveAuthErrorMessage } from '../commerce/auth/auth-errors.ts'
+import { getNeutralAccountCopy, resolveAccountBillingSurface } from '../commerce/billing/surface-mode.ts'
 import { messages } from '../commerce/messages.ts'
 import { resolveRequestedSku } from '../commerce/offer-selection.ts'
 import { formatMoney, OrderCard } from '../commerce/order-card.tsx'
@@ -14,7 +16,7 @@ import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card'
 
-export const Route = createFileRoute('/account/billing')({ component: AccountBillingPage })
+export const Route = createFileRoute('/account/billing')({ head: ({ match }) => privateRouteHead('account.billing', match), component: AccountBillingPage })
 
 function AccountBillingPage() {
   const workspace = useAccountWorkspace()
@@ -34,7 +36,17 @@ function AccountBillingPage() {
   const copy = messages[language]
   const words = settingsCopy[language]
   const ui = getAuthCopy(language)
+  const neutral = getNeutralAccountCopy(language)
   const { space, access, billing } = dashboard
+  const surface = resolveAccountBillingSurface({
+    products: billing.products,
+    orders: billing.orders,
+    units: access.units,
+    subscriptions: access.subscriptions,
+    frozenDisputeCredits: access.frozenDisputeCredits,
+    hasCreditHistory: access.hasCreditHistory,
+  })
+  const hasPlansOrCredits = surface.showCredits || surface.showSubscriptions
 
   const [busySku, setBusySku] = useState('')
   const [busyPortal, setBusyPortal] = useState(false)
@@ -86,9 +98,11 @@ function AccountBillingPage() {
     <div className="space-y-6">
       <div className="space-y-1">
         <h1 className="font-display text-2xl font-[var(--heading-weight)] tracking-[var(--heading-tracking)] text-foreground">
-          {ui.navBilling}
+          {hasPlansOrCredits ? ui.navBilling : neutral.navOrders}
         </h1>
-        <p className="text-sm text-muted-foreground">{ui.billingSubtitle}</p>
+        <p className="text-sm text-muted-foreground">
+          {hasPlansOrCredits ? ui.billingSubtitle : neutral.billingSubtitle}
+        </p>
       </div>
 
       {!isOwner ? (
@@ -120,7 +134,7 @@ function AccountBillingPage() {
           {products.length > 0 && (
             <Card>
               <CardHeader>
-                <CardTitle>{copy.topUp}</CardTitle>
+                <CardTitle>{surface.showCredits ? copy.topUp : neutral.availableOptions}</CardTitle>
                 {skuResolution.status === 'matched' && (
                   <CardDescription className="flex items-center gap-1.5 text-primary-ink">
                     <CheckCircle2 className="size-3.5" aria-hidden="true" />
@@ -154,7 +168,7 @@ function AccountBillingPage() {
                             {selected && (
                               <Badge variant="default" className="text-[10px]">
                                 <Sparkles className="size-3" aria-hidden="true" />
-                                <span>{words.active}</span>
+                                <span>{words.selected}</span>
                               </Badge>
                             )}
                           </div>

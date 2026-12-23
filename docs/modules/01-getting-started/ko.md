@@ -23,7 +23,7 @@ hero_alt: "로컬 /studio 미리보기의 제품 설명 입력란과 예시."
 
 **A7s Builder**는 클라우드 리소스나 API 키, 결제 계정을 연결하기 전에 먼저 Docker 없는 무료 로컬 프리뷰로 핵심 흐름을 검증합니다.
 
-## 전체 흐름
+## 전체 흐름 및 비용
 
 ```mermaid
 flowchart LR
@@ -40,6 +40,8 @@ flowchart LR
 | 프리뷰 | `pnpm dev` | $0 | `DEMO_MODE='true'` 샘플 데이터로 Vite + 로컬 Worker 실행 |
 | 확장 | `pnpm create:starter --target ../my-product --add marketing,commerce --plan` | $0 | 수정한 `src/routes/index.tsx`를 유지한 채 모듈 추가 |
 | 사전 점검 | `pnpm run deploy:check --profile default` | $0 | `cf build`, 바인딩 이름, 필수 시크릿 이름을 오프라인 검증 |
+
+정식 배포 후 Cloudflare Workers Paid는 월 5달러부터 시작하며(기본 사용량 포함), AI 모델 API 사용량과 포함 한도를 초과한 사용분은 별도 과금됩니다.
 
 > [!TIP]
 > 파일을 생성하기 전에는 항상 `--plan`을 먼저 실행하고 JSON 결과에 `conflicts`가 없는지 확인하세요.
@@ -82,7 +84,7 @@ pnpm dev
   "project": "my-product-aaed0f92e8c9",
   "source": "5a730e5a1f97175a0a49532f26df26dd74dfa660",
   "modules": ["launch-assistant", "image", "video", "tts", "agent-api", "media", "a7s"],
-  "wouldWrite": 365,
+  "wouldWrite": 388,
   "kept": 0
 }
 ```
@@ -141,3 +143,46 @@ pnpm run deploy:check --profile default
 - **멀티모달**: EvoLink(스폰서, 저비용 멀티모달 API) 또는 `ProviderRegistry` 커스텀 어댑터.
 - **결제**(권장 순서): **Waffo Pancake**(스폰서, 개인 가능 · AIGC 친화) → **Dodo Payments**(스폰서, 해외 법인 · 최저 수수료) → **Stripe**.
 - **행동 분석**: 전환 퍼널과 AI 크롤러, 매출 귀속이 필요할 때 **A7s Analytics**로 사용자 행동을 분석하세요.
+
+## 내 Cloudflare 계정에 배포하기
+
+로컬 미리보기와 품질 게이트를 통과했다면 단일 계정에 연결된 공식 `cf` CLI 프로필(`cf@1.0.0`)로 로그인하고, 읽기 전용 원격 점검으로 리소스와 비용을 확인한 뒤 실제 배포를 진행합니다.
+
+```sh
+pnpm exec cf auth login --profile default
+pnpm exec cf auth whoami --profile default --json
+node scripts/deploy.mjs --profile default --discover-url
+pnpm run deploy --profile default --remote-check --url "$ORIGIN" --secrets-file "$SECRET_FILE"
+pnpm run deploy --profile default --url "$ORIGIN" --secrets-file "$SECRET_FILE"
+```
+
+런타임 시크릿은 프로젝트 외부의 `0600` 권한 JSON 파일에 보관하고, 첫 DB·미디어 리소스 생성이 승인된 경우에만 `--create-missing --apply-migrations`를 추가합니다. 배포 후 `GET /api/version`으로 실행 상태를 확인하며, 전체 절차는 [template/cloudflare.md](https://github.com/A7s-AI/a7s-builder/blob/main/template/cloudflare.md)와 [docs/INSTALLATION.md](https://github.com/A7s-AI/a7s-builder/blob/main/docs/INSTALLATION.md)에 정리되어 있습니다.
+
+## 내 도메인 연결하기
+
+Worker 배포가 끝났고 도메인이 같은 Cloudflare 계정의 활성 존(Cloudflare DNS 관리)에 연결되어 있다면 [Cloudflare Dashboard](https://dash.cloudflare.com/)에서 수동 DNS 레코드 없이 커스텀 도메인을 연결할 수 있습니다.
+
+1. **Workers & Pages**에서 배포된 Worker를 열고 **Settings** → **Domains & Routes**로 이동합니다.
+2. **+ Add**를 눌러 **Custom Domain**을 선택한 뒤 전체 호스트명(예: `app.example.com`)을 입력하고 **Add Custom Domain**으로 저장합니다. 해당 호스트명에 기존 `CNAME` 레코드가 있으면 추가할 수 없으므로, 기존 사이트 이전 전에 전환 시점과 기존 레코드 용도를 확인한 뒤 충돌하는 `CNAME`을 제거하세요.
+3. Cloudflare가 DNS 레코드 생성과 SSL/TLS 인증서 발급을 자동으로 처리하며, 인증서 발급에는 약간의 시간이 걸린 뒤 HTTPS 트래픽이 활성화됩니다([Cloudflare Workers Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)).
+4. Commerce 결제나 라이브 미디어 콜백을 사용 중이라면 `STARTER_COMMERCE_ORIGIN`과 `seo.siteUrl`을 새 `https://` 도메인으로 맞추고 `GET /api/version`을 다시 확인하세요.
+
+## 배포 오류 및 사이트 접속 불가 점검
+
+설치 실패, 배포 오류 또는 배포 후 사이트가 열리지 않을 때는 아래 순서로 확인합니다.
+
+- **설치 또는 로컬 빌드 오류(`pnpm install`, `cf build`)**: `node -v`가 Node.js 24+이고 `pnpm -v`가 `10.34.5`인지 확인한 뒤 `pnpm run deploy:check --profile default`로 누락된 바인딩이나 환경 변수명을 확인합니다.
+- **배포 실패 또는 Cloudflare 로그인 문제**: `pnpm exec cf auth whoami --profile default --json`으로 계정을 확인하고 `--remote-check`를 다시 실행한 뒤 터미널 오류와 Cloudflare Dashboard의 **Workers & Pages → Logs**를 살펴봅니다.
+- **배포 후 사이트 접속 불가**: 먼저 `GET /api/version` 응답을 확인하고 **Domains & Routes**의 인증서 상태, 충돌하는 `CNAME`, `STARTER_COMMERCE_ORIGIN`과 필수 시크릿 설정을 점검합니다.
+- **포트 충돌(`EADDRINUSE`) 및 테이블 없음(`no such table`)**: 프리뷰 포트가 사용 중이면 `pnpm dev -- --port <빈포트>`로 실행하세요(9229 디버그 포트 충돌은 로컬 DB를 유지한 채 디버그 포트만 자동 변경). `no such table`은 마이그레이션 적용 여부를 확인하세요(`commerce`는 `pnpm dev` 자동 적용, `APP_DB`를 쓰는 기본 앱은 `CI=true pnpm exec cf d1 migrations apply 00000000-0000-4000-8000-000000000000 --local --dir app-migrations --table app_migrations` 수동 실행, 배포 시 `--apply-migrations`).
+- **운영 Workers 로그 확인**: 실시간 로그는 설정 변경 없이 **Workers & Pages → Worker 선택 → Logs → Live**에서 바로 볼 수 있습니다. 과거 로그를 저장하고 검색하려면 `cloudflare.config.ts`의 `observability`를 `enabled: true`로 바꾸고 다시 배포하세요.
+
+## 기존 프로젝트 업그레이드하기
+
+이미 생성한 **A7s Builder** 프로젝트에 새 버전 변경 사항을 안전하게 반영하려면(직접 작업하거나 Claude Opus 5.6 기반 Claude Code, Codex, Orca에 맡길 때 모두) Node 24, Git, pnpm이 준비된 프로젝트 루트에서 [UPGRADING.md](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#upgrade-an-existing-site)의 3단계 업그레이드 명령을 실행하세요(계획을 먼저 표시하고 백업 후 안전한 파일만 반영합니다).
+
+```sh
+pnpm upgrade:starter --target /path/to/project-copy --apply-safe
+```
+
+읽기 전용 미리보기만 보려면 `--plan`을 사용합니다. 이어서 출력되는 `Next:` 명령을 순서대로 실행하고, Commerce가 있다면 `0001..0015`를 수정하지 않은 채 [Commerce 마이그레이션 프리플라이트](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#commerce-migration-preflight)를 확인한 뒤 배포 사이트는 `--migrate --remote-config`(중지된 로컬 미리보기만 `--local`), 마지막으로 `--verify`로 `verified: true`를 확인한 후 배포합니다. `userOwned` 파일은 덮어쓰지 않으며 `src/routeTree.gen.ts`는 `pnpm run typecheck`로 재생성됩니다.

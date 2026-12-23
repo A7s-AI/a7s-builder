@@ -240,18 +240,26 @@ test('R3 Blocker 2 + R4 Items 1, 2, 5, 7: clean clone --verify exits 3 (not_chec
   const rev114 = findReleaseCommitByTree(REV_114_TREE)
   if (!rev114) return t.skip('Release 1.1.4 tree unavailable')
 
-  // R4 Item 7: version guidance distinguishes databaseMigrated=false vs true
+  // R4 Item 7 + v1.3.0 boundary: >= v1.3.0 files-only restore is sufficient; < v1.3.0 (v1.1.4 / untested v1.2.x) requires DB restore
   const gNoDb = formatRestoreVersionGuidance('1.3.0', { databaseMigrated: false })
   assert.equal(gNoDb?.databaseRestoreRequired, false)
   assert.match(gNoDb?.zh ?? '', /尚未执行数据库迁移.*只需恢复文件/)
   const g15 = formatRestoreVersionGuidance('1.5.1', { databaseMigrated: true })
   assert.equal(g15?.databaseRestoreRequired, false)
   assert.match(g15?.zh ?? '', /只需恢复文件/)
+  assert.match(g15?.zh ?? '', /正常的付款、退款和争议没有差异/)
   assert.match(g15?.zh ?? '', /丢掉升级后新产生的订单和积分/)
   const g13 = formatRestoreVersionGuidance('1.3.0', { databaseMigrated: true })
-  assert.equal(g13?.databaseRestoreRequired, true)
-  assert.match(g13?.zh ?? '', /数据库也需要一并恢复/)
-  assert.match(g13?.zh ?? '', /丢掉升级后新产生的订单和积分/)
+  assert.equal(g13?.databaseRestoreRequired, false)
+  assert.match(g13?.zh ?? '', /只需恢复文件/)
+  assert.match(g13?.zh ?? '', /正常的付款、退款和争议没有差异/)
+  const g12 = formatRestoreVersionGuidance('1.2.1', { databaseMigrated: true })
+  assert.equal(g12?.databaseRestoreRequired, true)
+  assert.match(g12?.zh ?? '', /数据库也需要一并恢复/)
+  assert.match(g12?.zh ?? '', /丢掉升级后新产生的订单和积分/)
+  const g114 = formatRestoreVersionGuidance('1.1.4', { databaseMigrated: true })
+  assert.equal(g114?.databaseRestoreRequired, true)
+  assert.match(g114?.zh ?? '', /数据库也需要一并恢复/)
 
   // Same-batch Item 7: 20s timeout constant + timeout fallback + stderr announcement
   assert.equal(LOCKFILE_REFRESH_TIMEOUT_MS, 20_000)

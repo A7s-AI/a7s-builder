@@ -59,6 +59,17 @@ registerHooks({
       for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.md'))) {
         entries[path.join(dir, f)] = fs.readFileSync(path.join(dir, f), 'utf8')
       }
+      entries[path.join(dir, '99-published-fixture.md')] = [
+        '---',
+        'slug: fixture-published-static',
+        'title: Published Fixture Article',
+        'date: 2026-12-12',
+        'lang: en',
+        'summary: Fixture published static article for D1 override tests.',
+        '---',
+        '',
+        'Fixture body.',
+      ].join('\n')
       let src = String(res.source).replace(
         /import\.meta\.glob\('\.\/content\/blog\/\*\.md',\s*\{[\s\S]*?\}\)/,
         JSON.stringify(entries),

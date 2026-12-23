@@ -41,5 +41,10 @@ if (commerce) runScript('test:commerce')
 if (media) runScript('test:media')
 if (marketing) runScript('test:marketing')
 if (sandbox) runScript('test:sandbox')
-if (render) run('python3', ['tests/media/render_test.py'])
+if (render) {
+  // Check ffmpeg only right before actual video rendering (never block non-rendering tests or test:media).
+  const { requireFfmpeg } = await import('./ffmpeg-check.mjs')
+  if (!requireFfmpeg({ env })) process.exit(1)
+  run('python3', ['tests/media/render_test.py'])
+}
 runScript('test:e2e')

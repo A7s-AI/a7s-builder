@@ -34,9 +34,11 @@
   min-height: 38px; border-radius: var(--a7s-corner); text-decoration: none; font-size: 14px; font-weight: 500;
   transition: opacity .15s ease, transform .15s ease, background-color .15s ease, border-color .15s ease;
 }
-.brand { font: 600 22px/1 var(--a7s-serif); letter-spacing: -.03em; white-space: nowrap; }
+.brand { font: 600 22px/1 var(--a7s-serif); letter-spacing: -.03em; white-space: nowrap; min-width: 0; max-width: 100%; overflow: hidden; }
+.brand-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .homebar { max-width: 1080px; min-height: 60px; padding: 10px 24px; margin: auto; }
 .homebar .brand, .tools .attach + button:not(.primary) { margin-right: auto; }
+.homebar .brand, .topbar .brand { max-width: calc(100vw - 9.5rem); }
 .language { padding: 0 8px; gap: 4px; position: relative; color: var(--a7s-ink-muted); }
 .language select { appearance: none; background: transparent; border: none; padding: 0 3px; min-height: 38px; color: var(--a7s-ink); }
 .text-button, .icon-btn { color: var(--a7s-ink-muted); padding: 0 8px; }
@@ -210,6 +212,7 @@
 .main-content { padding-top: clamp(46px, 12vh, 152px); }
 .main-content.has-result { padding-top: 32px; }
 .hero { text-align: center; margin-bottom: 28px; }
+.hero h1, .main-content h1 { overflow-wrap: anywhere; word-break: break-word; }
 .sample-notice {
   font-size: 13px; margin: 14px auto 24px; text-align: center; color: var(--a7s-ink-muted);
 }

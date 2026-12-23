@@ -5,7 +5,7 @@
  */
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { lstatSync, readFileSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync } from 'node:fs'
 import { lstat, readdir, readFile } from 'node:fs/promises'
 import { join, posix, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -58,13 +58,42 @@ const HIGH_CONFIDENCE_SECRET_PATTERNS = [
   { id: 'a7s-admin-agent-key', regex: /\ba7s_adm_[A-Za-z0-9_-]{32,}\b/, message: 'Admin Agent bearer key (a7s_adm_*) detected in repository file.' },
 ]
 
+function isProtectedByRootGitignore(rootDir, relPath) {
+  const ignorePath = join(rootDir, '.gitignore')
+  if (!existsSync(ignorePath)) return false
+  try {
+    const lines = readFileSync(ignorePath, 'utf8').split(/\r?\n/)
+    let ignored = false
+    for (const raw of lines) {
+      const line = raw.trim()
+      if (!line || line.startsWith('#')) continue
+      const negated = line.startsWith('!')
+      const pattern = (negated ? line.slice(1) : line).replace(/^\//, '')
+      if (!pattern) continue
+      const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replaceAll('*', '[^/]*')
+      const re = new RegExp(`^${escaped}$`)
+      if (re.test(relPath)) {
+        ignored = !negated
+      }
+    }
+    return ignored
+  } catch {
+    return false
+  }
+}
+
 function probeGitContext(rootDir) {
+  const nonGitFallback = {
+    isGit: false,
+    tracked: new Set(),
+    isIgnored: relPath => isProtectedByRootGitignore(rootDir, relPath),
+  }
   try {
     const inside = execFileSync('git', ['-C', rootDir, 'rev-parse', '--is-inside-work-tree'], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
     }).trim()
-    if (inside !== 'true') return { isGit: false, tracked: new Set(), isIgnored: () => false }
+    if (inside !== 'true') return nonGitFallback
     const trackedOut = execFileSync('git', ['-C', rootDir, 'ls-files'], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
@@ -85,7 +114,7 @@ function probeGitContext(rootDir) {
       },
     }
   } catch {
-    return { isGit: false, tracked: new Set(), isIgnored: () => false }
+    return nonGitFallback
   }
 }
 
@@ -126,7 +155,7 @@ function checkForbiddenFiles(files, gitCtx, findings) {
       })
     }
     if (base === '.dev.vars' || (base.startsWith('.dev.vars.') && base !== '.dev.vars.example')) {
-      const safelyIgnoredLocal = gitCtx.isGit && !gitCtx.tracked.has(rel) && gitCtx.isIgnored(rel)
+      const safelyIgnoredLocal = !gitCtx.tracked.has(rel) && gitCtx.isIgnored(rel)
       findings.push({
         severity: safelyIgnoredLocal ? 'INFO' : 'HIGH',
         rule: 'secret-file-present',
@@ -137,7 +166,7 @@ function checkForbiddenFiles(files, gitCtx, findings) {
       })
     }
     if (base === '.env' || (base.startsWith('.env.') && !base.endsWith('.example'))) {
-      const safelyIgnoredLocal = gitCtx.isGit && !gitCtx.tracked.has(rel) && gitCtx.isIgnored(rel)
+      const safelyIgnoredLocal = !gitCtx.tracked.has(rel) && gitCtx.isIgnored(rel)
       findings.push({
         severity: safelyIgnoredLocal ? 'INFO' : 'HIGH',
         rule: 'secret-file-present',

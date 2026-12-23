@@ -1,110 +1,42 @@
 # Launch Studio
 
+> Turn a short product description into a poster, narrated 15-second film, and shareable launch kit.
+
 [简体中文](README.zh-CN.md)
 
-This project was generated with A7s Builder. Run these commands here with Node 24 LTS+ (`>=24.0.0`, compatible with Node 26 LTS) and pnpm 10.34.5.
+## What you have right now
+
+- Interactive preview workspace and modular routes built with A7s Builder
+- Single-source product config (`product.config.json`), automatic `public/favicon.svg`, and `pnpm run first-draft:check`
+- 8-language UI shell, light/dark themes, and built-in quality checks (`pnpm test`)
+
+## How to open it locally
+
+Requires Node 24 LTS+ (`>=24.0.0`, compatible with Node 26 LTS) and pnpm 10.34.5. Run:
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open the local URL. In the full launch assistant, choose **Use an example** → **Preview sample**. Play the 15-second film with English captions, then download the poster, VTT or ZIP. Smaller projects show only the installed tools. Every sample uses prebuilt files and needs no provider keys.
+Open the local URL printed in your terminal. No API keys, merchant accounts, or Docker are needed to preview.
 
-## Generate your own film
+## What to tell your Agent next
 
-On a separate self-hosted full preset, run `pnpm media:owner --dry-run` for a local project check. Follow the [owner studio guide](media/owner-setup.md) to deploy with an authorized Cloudflare profile and your BF16.ai and EvoLink keys. Keep the two keys in a private JSON file outside the repository with permissions `0600`. Never paste them into chat or a web form.
+Copy any of these prompts into your coding agent to customize your product:
 
-Approve cloud costs before deployment. Open the returned `studio` URL with the one-time code from the local `credential` file. Approve model charges for each task. No customer login or credits needed. Official demos stay on prebuilt samples.
+1. **Build your real core UI**: "Customize `src/routes/index.tsx` into my real product workflow, and replace or delete the sample `src/routes/studio.tsx` if I do not need it."
+2. **Tune visual style & examples**: "Switch the theme preset to `apple` or `claude` (or dark mode) and update `product.config.json` with my brand name, tagline, and three examples."
+3. **Add landing & pricing pages**: "Add the `marketing` module to get an 8-language landing page, pricing page, changelog, and waitlist."
+4. **Run pre-launch checks**: "Run `pnpm run first-draft:check`, `pnpm test`, and `pnpm run deploy:check --profile default` before we approve deployment."
 
-## Accounts and credits
+---
 
-For a separate customer product with `commerce` or `credit-packs`, run `node commerce/local.mjs` and open `/account` for a local preview with checkout disabled. See `commerce/setup.md` and `commerce/resources.md` for sign-in, balances, files and Agent keys. [Customer media](media/setup.md) uses the site’s credit prices. Samples remain free.
+## Advanced configuration & deployment reference
 
-## Cloudflare
-
-Run `pnpm typecheck` and `pnpm run deploy:check --profile default` locally. Review the Worker name, bindings and [deployment checklist](cloudflare.md) before authorizing any upload. Use a separate Worker per environment. Keep its name, profile and local resource receipt when resuming. After deployment, compare the source commit, version and tag at `GET /api/version`.
-
-## Set up A7s Analytics after preview
-
-With `a7s` installed, open **Behavior analytics sample** at `/analytics-preview?lang=en` in local preview or after Demo sign-in. It uses sample data. Copying a setup task grants no access. Real reports at `/admin` require separate owner authorization and a read-only key stored on the Worker. The owner
-can skip collection or configure an approved registration by setting
-`analytics.enabled`, `analytics.domain`, `analytics.siteKey` and the matching
-`analytics.cookieless` in `site.config.json`. Set the exact hostname and a
-different site key for each environment. Set `enabled` to `false` to turn it off.
-
-The primary funnel is the landing page, `demo_sample_ready`, then
-`asset_download_success`. Sample readiness records `mode=demo` and an
-allowlisted `feature` after a pre-made result is ready. Export records
-`mode=demo` and `asset` after receiving the complete bytes and handing them
-to the browser, once per asset in a preview. The save dialog and final save
-location are outside the browser's observation. Live generation requires its
-own confirmed completion event.
-
-See the [A7s Analytics setup guide](https://a7s.ai/agent.md), the
-[MIT license](LICENSE) and the [sample media credits](https://github.com/A7s-AI/a7s-builder/blob/main/template/public/sample/MEDIA-LICENSE.txt).
-
-## Verification and resuming
-
-Install the local Chromium binary once with `pnpm exec playwright install chromium`.
-Run `pnpm test` after installing project dependencies. It builds the Worker,
-checks types, runs the applicable Commerce and media tests, and runs browser
-E2E. The full media preset also needs Python 3, FFmpeg with libass, and ffprobe
-for the offline renderer assertions. All suites use local fixtures.
-
-Use `pnpm test:e2e` for browser checks on their own. Each run gets an
-independent loopback port and disposable sign-in credentials. Screenshots are
-written to `test-results/`.
-
-For interrupted deployments, follow [Cloudflare recovery](cloudflare.md). Verify the live version and any queue consumers and rendering containers before treating an upload as complete.
-
-Record the following in the authorized test site's analytics:
-
-| Action | What to check |
-| --- | --- |
-| Generate | The pre-made preview opens and `demo_sample_ready` records a sample occurrence. |
-| Export | The complete ZIP downloads and `asset_download_success` increases by one. Re-export it from the same preview and verify the count stays the same. |
-
-For read-only evidence, compare the event total in the site's A7s Analytics Events view
-before and after. You can also query
-`GET /api/sites/{site_id}/stats/timeseries?period=today&metric=events&filter=event:is:asset_download_success`
-on A7s Analytics with an authorized read credential. The metric counts occurrences in
-the returned human and AI buckets. An automated browser can instead appear
-in event-filtered other-bot visits under `ai-readers`. A zero in the event
-series alone cannot establish installation status. Use the same time range
-for both readbacks and share only sanitized counts and the Worker version.
-Wait at least 30 seconds between identical Stats API queries and allow time
-for collection to appear in the dashboard.
-Localhost is for tests with the analytics stub.
-
-## Protected test Worker
-
-Sample media is public by default. For a protected test Worker set `testProtection: true` in `site.config.json`. Official demos also set `officialDemo: true`. Store independent random `DEMO_ACCESS_CODE` (24+ characters) and `SESSION_SECRET` (32+ characters) as Worker secrets.
-Add a random `VERSION_READ_TOKEN` (32+ characters) to its secret bindings
-alongside the two demo secrets. Log in before previewing or exporting assets.
-`GET /api/version` accepts the signed session or the version-only bearer token.
-For protected version checks, set `STARTER_VERSION_READ_TOKEN` in the local
-environment so the CLI can read the active version before and after upload.
-
-The sign-in UI and its required frontend assets stay accessible.
-`publicAgentGuide` controls anonymous availability of `/agent.md`. Agents can
-send `Accept: text/markdown`. The Agent API example also offers an in-page
-guide and a clipboard action. The Agent API module exposes Demo REST and
-Streamable HTTP MCP at `/mcp`, using the same signed session and sample provider.
-
-## Optional public language paths
-
-Keep the existing `?lang=` and browser preference behavior by default. To opt in, set the production HTTPS origin and add `localePaths` inside the existing `seo` object in `site.config.json`. Only list languages with translated content.
-
-```json
-{
-  "siteUrl": "https://product.example",
-  "localePaths": { "/": ["zh"], "/pricing": ["zh", "ja"], "/privacy": ["zh"] }
-}
-```
-
-Check that the requested routes are installed and `seo.siteUrl` is valid before enabling redirects. A missing origin still allows permanent redirects but prevents canonical and alternate links from being emitted. In custom routes, call `routeHead({ match, ...input }, copy)` from `src/route-head.ts` in the route’s `head` callback to keep titles and canonical URLs in sync with browser history. Existing calls to `publicHead(input, copy)` still work.
-
-Rebuild and preview before publishing permanent redirects. Unprefixed pages in this map are English. Check that `/zh` and `/zh/pricing` render Chinese, the head and sitemap use the same URLs, and `/pricing?lang=zh&plan=pro` redirects to `/zh/pricing?plan=pro` with HTTP 301. Changing languages on a configured page loads the matching document.
-
-Supported pages are the home page, `/privacy`, `/terms`, `/refund` and, with marketing installed, `/landing`, `/pricing` and `/waitlist`. Some legal copy falls back to English. Other languages retain query links without alternate annotations. Single-language articles, Studio, accounts, payment callbacks and APIs keep their existing paths. Use `publicHref` for links on custom home pages. Adding marketing updates `src/router.tsx` and `src/locale-paths.ts` only when they exactly match a known stock version. If you customized these files, review repeated query parameter handling manually.
+- **Check for sample residue**: Run `pnpm run first-draft:check` to confirm no placeholder names or copy remain.
+- **Run full verification**: Install Chromium once with `pnpm exec playwright install chromium`, then run `pnpm test`.
+- **Cloudflare deployment preflight**: Run `pnpm typecheck` and `pnpm run deploy:check --profile default`. See the [deployment checklist](cloudflare.md).
+- **Owner studio & live media**: See [owner studio guide](media/owner-setup.md) and [customer media guide](media/setup.md). Keep provider keys in a `0600` file outside the repository.
+- **A7s Analytics**: Preview locally at `/analytics-preview?lang=en`; see the [A7s Analytics setup guide](https://a7s.ai/agent.md) when connecting a live domain.
+- **License & media credits**: Generated with A7s Builder under the [MIT license](LICENSE) and [sample media credits](https://github.com/A7s-AI/a7s-builder/blob/main/template/public/sample/MEDIA-LICENSE.txt).

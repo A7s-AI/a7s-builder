@@ -4,16 +4,26 @@ import { initAnalytics } from '../analytics'
 import { SiteFooter } from '../components/site/SiteFooter'
 import { SiteHeader } from '../components/site/SiteHeader'
 import type { Locale } from '../i18n'
+import { usePublicSiteConfig } from '../kernel/public-config-context'
 import { publicHref, publicLocale, switchPublicLocale } from '../locale-paths'
+import { isCustomizedProduct, productConfig } from '../product-config'
 import { routeLanguage } from '../route-head'
 import { initialLocale, supportedLanguage } from '../studio/locale'
+import { createdAtLeastV170, isRefundRouteEnabled, officialDemo } from '../studio/site'
 import { marketingCopy, type MarketingCopy } from './i18n'
 import { Link, marketingLinkProps } from './links'
 import './marketing.css'
 
+declare const __HAS_STATIC_PUBLISHED_BLOG__: boolean | undefined
+
 const commerceModules = import.meta.glob('../commerce/navigation.tsx', { eager: true })
+const studioRouteModules = import.meta.glob('../routes/studio.tsx')
+const staticBlogPublished =
+  typeof __HAS_STATIC_PUBLISHED_BLOG__ === 'boolean' ? __HAS_STATIC_PUBLISHED_BLOG__ : false
+
 export const hasCommerceModule = Object.keys(commerceModules).length > 0
-export const defaultStudioPath = '/studio'
+export const hasStudioRoute = Object.keys(studioRouteModules).length > 0
+export const defaultStudioPath = hasStudioRoute ? '/studio' : '/'
 
 export function normalizeStudioPath(path?: string): string {
   if (!path) return defaultStudioPath
@@ -74,8 +84,15 @@ export function MarketingLayout({
   studioPath?: string
   children: ReactNode
 }) {
+  const site = usePublicSiteConfig()
+  const customProduct = !officialDemo && isCustomizedProduct(productConfig)
+  const formalProduct =
+    customProduct &&
+    !productConfig.briefDerived &&
+    (!productConfig.brief || productConfig.tagline.trim() !== productConfig.brief.trim())
   const suffix = `?lang=${locale}`
   const studioHref = normalizeStudioPath(studioPath) + suffix
+  const showBlogNav = !createdAtLeastV170 || (site.hasPublishedBlog ?? staticBlogPublished)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -83,7 +100,10 @@ export function MarketingLayout({
     return () => controller.abort()
   }, [])
 
-  const navItems = (['landing', 'pricing', 'blog', 'changelog', 'waitlist'] as const).map(id => {
+  const visibleNavIds = (['landing', 'pricing', 'blog', 'changelog', 'waitlist'] as const).filter(
+    id => id !== 'blog' || showBlogNav,
+  )
+  const navItems = visibleNavIds.map(id => {
     const to = `/${id}` as const
     return {
       id, label: copy.nav[id], href: publicHref(to, locale), active: active === id,
@@ -91,7 +111,7 @@ export function MarketingLayout({
         <Link to={to} {...marketingLinkProps(locale)} {...props} />,
     }
   })
-  const brand = { brandHref: navItems[0].href, renderBrandLink: navItems[0].renderLink }
+  const brand = { brandHref: navItems[0]!.href, renderBrandLink: navItems[0]!.renderLink }
 
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
@@ -100,7 +120,7 @@ export function MarketingLayout({
         onLocaleChange={chooseLocale}
         {...brand}
         navItems={navItems}
-        primaryCta={{ label: copy.nav.studio, href: studioHref }}
+        primaryCta={{ label: formalProduct ? productConfig.primaryAction : copy.nav.studio, href: studioHref }}
         hasCommerce={hasCommerceModule}
         accountLabel={copy.nav.account}
       />
@@ -109,12 +129,13 @@ export function MarketingLayout({
 
       <SiteFooter
         locale={locale}
-        tagline={copy.footer.tagline}
+        tagline={formalProduct ? productConfig.tagline : copy.footer.tagline}
         productLinks={navItems}
+        showRefund={isRefundRouteEnabled(hasCommerceModule)}
         legalLabels={{
           privacy: copy.footer.privacy,
           terms: copy.footer.terms,
-          refund: copy.footer.refund,
+          ...(isRefundRouteEnabled(hasCommerceModule) ? { refund: copy.footer.refund } : {}),
         }}
       />
     </div>

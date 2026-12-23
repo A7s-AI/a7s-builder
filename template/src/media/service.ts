@@ -184,6 +184,8 @@ export class MediaService {
     })) : []
     return { taskId: job.taskId, taskKey: job.taskKey, mode: 'live', kind: job.details.input.kind,
       status: job.status, completedSteps: job.details.step, totalSteps: job.details.total, units: job.units,
+      createdAt: job.createdAt,
+      ...(typeof job.details.completedAt === 'number' ? { completedAt: job.details.completedAt } : {}),
       assets, issue: job.details.issue, creditState: job.details.compensation ? 'spent' : job.details.creditState }
   }
 
@@ -822,6 +824,7 @@ export class MediaService {
       source: {},
       audit: details.audit,
       issue,
+      completedAt: this.now(),
       ...(keepPending.length ? { pendingKeys: keepPending } : {}),
     }
   }

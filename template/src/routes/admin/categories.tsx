@@ -1,3 +1,4 @@
+import { privateRouteHead } from '../../page-titles'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { FolderTree, Pencil, Plus, Trash2 } from 'lucide-react'
@@ -22,6 +23,7 @@ import { Input } from '../../components/ui/input'
 import { Skeleton } from '../../components/ui/skeleton'
 
 export const Route = createFileRoute('/admin/categories')({
+  head: ({ match }) => privateRouteHead('admin.categories', match),
   component: AdminCategoriesPage,
 })
 

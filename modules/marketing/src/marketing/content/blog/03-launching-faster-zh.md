@@ -3,6 +3,7 @@ slug: launching-faster-on-cloudflare-workers-zh
 title: 在 Cloudflare Workers 上更快发布你的 AI 产品
 date: 2026-12-11
 lang: zh
+draft: true
 summary: 如何从本地可交互预览起步，逐步按需叠加营销外壳、积分账本与边缘渲染能力，而无需引入沉重的后端基础设施。
 readingTime: 4 分钟阅读
 tags: 架构, cloudflare

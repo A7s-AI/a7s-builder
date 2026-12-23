@@ -1,4 +1,4 @@
-import { hasAccountSessionCookie, isOwner, type AdminEnv } from './auth.ts'
+import { hasAccountSessionCookie, isOwner, originsMatchForAdminEnvironment, type AdminEnv } from './auth.ts'
 import { readReport } from './report.ts'
 import { labels, languages } from './copy.ts'
 
@@ -21,7 +21,7 @@ export function recoverAdminNavigation(request: Request, env: AdminEnv): Respons
       headers.has('Authorization') || headers.has('Cf-Access-Jwt-Assertion') ||
       env.A7S_ADMIN_AUTH !== 'account' || env.DEMO_MODE !== 'false' || env.MEDIA_OWNER_MODE === 'true' ||
       env.COMMERCE_LOCAL_PREVIEW === 'true' || env.TEST_PROTECTION === 'true' ||
-      !env.COMMERCE_DB || env.COMMERCE_ORIGIN !== new URL(request.url).origin ||
+      !env.COMMERCE_DB || !originsMatchForAdminEnvironment(env.COMMERCE_ORIGIN, new URL(request.url).origin, env.COMMERCE_MODE) ||
       hasAccountSessionCookie(request, env)) return
 
   return new Response('<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0">', {

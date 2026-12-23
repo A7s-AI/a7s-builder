@@ -15,6 +15,14 @@
     "ogImage": "/sample/poster.jpg",
     "twitterCard": "summary_large_image"
   },
+  "supportEmail": "",
+  "legal": {
+    "legalEntity": "",
+    "effectiveDate": "",
+    "jurisdiction": "",
+    "refundDays": null,
+    "refundProcessingDays": null
+  },
   "analytics": {
     "enabled": false,
     "domain": "",

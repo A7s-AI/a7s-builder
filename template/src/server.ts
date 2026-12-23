@@ -19,7 +19,7 @@ import {
   shouldNoIndex,
   type SitemapEntry,
 } from './seo'
-import { officialDemo, siteSeo, siteTheme, testProtection } from './studio/site'
+import { createdAtLeastV170, isRefundRouteEnabled, officialDemo, siteLegal, siteSeo, siteSupportEmail, siteTheme, testProtection } from './studio/site'
 import { resolveAdminPrincipal, type AdminEnv } from './admin/auth'
 import { installAdminAgentAuthenticator } from './admin/control-plane/auth'
 import type { AdminOperationRegistry } from './admin/control-plane/registry'
@@ -102,6 +102,7 @@ const marketingSitemap = Object.values(import.meta.glob('./marketing/sitemap.ts'
 } | undefined
 const marketingContent = Object.values(import.meta.glob('./marketing/content.ts', { eager: true }))[0] as {
   findBlogPost?: (slug: string) => unknown
+  hasAnyPublishedBlogPosts?: (env?: Record<string, unknown>) => Promise<boolean>
   resolveBlogPageSelection?: (
     slug: string,
     env?: Record<string, unknown>,
@@ -112,6 +113,8 @@ const marketingContent = Object.values(import.meta.glob('./marketing/content.ts'
     options?: { locale?: string; defaultLocale?: string },
   ) => Promise<Array<{ slug: string; title?: string; summary?: string; lang?: string; status?: string }>>
 } | undefined
+const hasStudioRoute = Object.keys(import.meta.glob('./routes/studio.tsx')).length > 0
+void hasStudioRoute
 const commerceAdminMod = Object.values(import.meta.glob('./commerce/admin-operations.ts', { eager: true }))[0] as {
   commerceAdminOperations?: readonly ErasedAdminOperationSpec[]
   registerTimelineProvider?: (provider: AdminTimelineProvider) => () => void
@@ -151,12 +154,41 @@ function hasAdminSurface(env: Env): boolean {
   return installed('a7s') || hasCommerceInstalled(env) || installed('marketing') || installed('media')
 }
 
-function resolveRequestPublicSiteConfig(env: Env, isDemoLocked: boolean) {
-  return resolvePublicSiteConfig(env as unknown as Record<string, unknown>, {
+async function resolveRequestPublicSiteConfig(env: Env, isDemoLocked: boolean) {
+  const base = await resolvePublicSiteConfig(env as unknown as Record<string, unknown>, {
     officialDemo: isDemoLocked,
-    fallbackTitle: siteSeo.title,
+    fallbackTitle: createdAtLeastV170 ? (siteSeo.siteName || siteSeo.title) : (siteSeo.title || siteSeo.siteName),
     fallbackSubtitle: siteSeo.description,
+    fallbackSupportEmail: siteSupportEmail || null,
+    legal: siteLegal,
   })
+  if (installed('marketing') && marketingContent?.hasAnyPublishedBlogPosts) {
+    const hasPublishedBlog = await marketingContent
+      .hasAnyPublishedBlogPosts(env as unknown as Record<string, unknown>)
+      .catch(() => false)
+    return { ...base, hasPublishedBlog }
+  }
+  return base
+}
+
+function escapeHtmlAttr(value: string): string {
+  return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+}
+
+function injectCustomFaviconIntoHtml(html: string, brandLogoUrl: string | null | undefined): string {
+  if (!brandLogoUrl) return html
+  const safeHref = escapeHtmlAttr(brandLogoUrl)
+  const typeAttr = brandLogoUrl.toLowerCase().endsWith('.svg') ? ' type="image/svg+xml"' : ''
+  const replacement = `<link rel="icon"${typeAttr} href="${safeHref}"/>`
+  const faviconRe = /<link\b[^>]*rel="icon"[^>]*href="\/favicon\.svg"[^>]*\/?>/i
+  if (faviconRe.test(html)) {
+    return html.replace(faviconRe, replacement)
+  }
+  if (/<link\b[^>]*rel="(?:shortcut\s+)?icon"[^>]*>/i.test(html)) {
+    return html
+  }
+  const headCloseIdx = html.search(/<\/head>/i)
+  return headCloseIdx >= 0 ? `${html.slice(0, headCloseIdx)}${replacement}${html.slice(headCloseIdx)}` : html
 }
 
 function listInstalledModuleNames(env: Env): string[] {
@@ -351,7 +383,10 @@ const baseWorker = {
       ctx && typeof ctx === 'object' && 'waitUntil' in ctx && typeof (ctx as { waitUntil?: unknown }).waitUntil === 'function'
         ? (promise: Promise<unknown>) => (ctx as { waitUntil: (p: Promise<unknown>) => void }).waitUntil(promise)
         : undefined
-    if (request.method === 'GET' || request.method === 'HEAD') {
+    const barePath = url.pathname.replace(/^\/(?:en|zh|ja|ko|de|fr|es|pt)(?=\/|$)/, '') || '/'
+    const refundEnabled = isRefundRouteEnabled(hasCommerceInstalled(reqEnv))
+    const isDisabledRefundRoute = (barePath === '/refund' || barePath === '/refund/') && !refundEnabled
+    if (!isDisabledRefundRoute && (request.method === 'GET' || request.method === 'HEAD')) {
       const location = localeRedirect(url)
       if (location) return new Response(null, { status: 301, headers: { Location: location } })
     }
@@ -403,8 +438,13 @@ const baseWorker = {
           resolveRequestPublicSiteConfig(reqEnv, false),
           resolveRuntimeThemeOverrides(reqEnv as unknown as Record<string, unknown>),
         ])
-        return adminDenied(request, site, overrides,
-          reqEnv.A7S_ADMIN_AUTH === 'account' ? commerceReturn?.signInHref : undefined)
+        return adminDenied(
+          request,
+          site,
+          overrides,
+          reqEnv.A7S_ADMIN_AUTH === 'account' ? commerceReturn?.signInHref : undefined,
+          { localPreview: reqEnv.COMMERCE_LOCAL_PREVIEW === 'true' },
+        )
       }
       if (principal.kind === 'admin_agent') {
         return Response.json({ error: 'forbidden' }, { status: 403, headers: ADMIN_PRIVATE_HEADERS })
@@ -438,6 +478,9 @@ const baseWorker = {
           let html = await ssrResponse.text()
           if (overrides.preset || overrides.mode) {
             html = injectRuntimeThemeIntoHtml(html, overrides, siteTheme, false)
+          }
+          if (publicSiteConfig.brandLogoUrl) {
+            html = injectCustomFaviconIntoHtml(html, publicSiteConfig.brandLogoUrl)
           }
           html = injectPublicSiteConfigIntoHtml(html, publicSiteConfig)
           html = injectAdminLocaleIntoHtml(html, adminLocale)
@@ -523,10 +566,10 @@ const baseWorker = {
         : (marketingSitemap?.marketingSitemapEntries?.() ?? [])
       const entries: SitemapEntry[] = [
         { path: '/', changefreq: 'weekly', priority: '1.0' },
-        { path: '/studio', changefreq: 'weekly', priority: '0.9' },
+        ...(!createdAtLeastV170 ? [{ path: '/studio', changefreq: 'weekly' as const, priority: '0.9' }] : []),
         { path: '/privacy', changefreq: 'yearly', priority: '0.3' },
         { path: '/terms', changefreq: 'yearly', priority: '0.3' },
-        { path: '/refund', changefreq: 'yearly', priority: '0.3' },
+        ...(isRefundRouteEnabled(hasCommerceInstalled(reqEnv)) ? [{ path: '/refund', changefreq: 'yearly' as const, priority: '0.3' }] : []),
         ...marketingEntries,
       ]
       const expanded: SitemapEntry[] = []
@@ -576,16 +619,8 @@ const baseWorker = {
       const brandName = reqEnv.BRAND_NAME?.trim() || reqEnv.SITE_TITLE?.trim() || siteSeo.siteName || siteSeo.title || starter.name
       const pages: Array<{ title: string; path: string; description?: string }> = [
         { title: 'Home', path: '/', description: siteSeo.description },
-        { title: 'Studio', path: '/studio', description: 'Launch creative studio' },
+        ...(!createdAtLeastV170 ? [{ title: 'Studio', path: '/studio', description: 'Launch creative studio' }] : []),
       ]
-      if (installed('marketing')) {
-        pages.push(
-          { title: 'Overview', path: '/landing' },
-          { title: 'Pricing', path: '/pricing' },
-          { title: 'Blog', path: '/blog' },
-          { title: 'Changelog', path: '/changelog' },
-        )
-      }
       let posts: Array<{ slug: string; title: string; summary?: string; lang?: string }> = []
       if (marketingContent?.loadMergedBlogPosts) {
         try {
@@ -596,6 +631,14 @@ const baseWorker = {
         } catch {
           // Blog index failure must never take down the site directory.
         }
+      }
+      if (installed('marketing')) {
+        pages.push(
+          { title: 'Overview', path: '/landing' },
+          { title: 'Pricing', path: '/pricing' },
+          ...(!createdAtLeastV170 || posts.length > 0 ? [{ title: 'Blog', path: '/blog' }] : []),
+          { title: 'Changelog', path: '/changelog' },
+        )
       }
       const body = renderLlmsTxt({ origin, brandName, description: siteSeo.description, pages, posts })
       return new Response(request.method === 'HEAD' ? null : body, {
@@ -623,8 +666,8 @@ const baseWorker = {
 
     if (reqEnv.TEST_PROTECTION === 'true' && ['GET', 'HEAD'].includes(request.method)) {
       // Worker-first routing gates sample files. The app shell's hashed files
-      // are safe to serve before sign-in.
-      if (/^\/assets\/[a-z0-9_.-]+\.[a-z0-9]+$/i.test(url.pathname)) {
+      // and favicon are safe to serve before sign-in.
+      if (url.pathname === '/favicon.svg' || /^\/assets\/[a-z0-9_.-]+\.[a-z0-9]+$/i.test(url.pathname)) {
         const assetResponse = await reqEnv.ASSETS.fetch(request)
         if (assetResponse.status === 404) {
           return new Response(null, {
@@ -713,6 +756,9 @@ const baseWorker = {
       if (!isDemoLocked && (overrides.preset || overrides.mode)) {
         html = injectRuntimeThemeIntoHtml(html, overrides, siteTheme, false)
       }
+      if (!isDemoLocked && resolvedPublicSiteConfig.brandLogoUrl) {
+        html = injectCustomFaviconIntoHtml(html, resolvedPublicSiteConfig.brandLogoUrl)
+      }
       html = injectPublicSiteConfigIntoHtml(html, resolvedPublicSiteConfig)
       html = injectViewAsBannerIntoHtml(html, viewAsBanner)
       const headers = new Headers(response.headers)
@@ -722,9 +768,23 @@ const baseWorker = {
         headers.set('Vary', 'Cookie')
         headers.set('X-Robots-Tag', 'noindex, nofollow')
       }
+      if (isDisabledRefundRoute) {
+        headers.set('Cache-Control', 'no-store')
+        headers.set('X-Robots-Tag', 'noindex, nofollow')
+      }
       return new Response(html, {
-        status: response.status,
-        statusText: response.statusText,
+        status: isDisabledRefundRoute ? 404 : response.status,
+        statusText: isDisabledRefundRoute ? 'Not Found' : response.statusText,
+        headers,
+      })
+    }
+    if (isDisabledRefundRoute) {
+      const headers = new Headers(response.headers)
+      headers.set('Cache-Control', 'no-store')
+      headers.set('X-Robots-Tag', 'noindex, nofollow')
+      return new Response(request.method === 'HEAD' ? null : response.body, {
+        status: 404,
+        statusText: 'Not Found',
         headers,
       })
     }

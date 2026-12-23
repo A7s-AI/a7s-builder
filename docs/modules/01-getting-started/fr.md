@@ -23,7 +23,7 @@ hero_alt: "Aperçu local de /studio avec le champ de description du produit et d
 
 Chaque projet **A7s Builder** commence par un aperçu local gratuit sans Docker, avant de provisionner des ressources cloud ou des moyens de paiement.
 
-## Vue d’ensemble
+## Vue d’ensemble et tarifs
 
 ```mermaid
 flowchart LR
@@ -40,6 +40,8 @@ flowchart LR
 | Aperçu | `pnpm dev` | $0 | Lance Vite + Worker local en mode `DEMO_MODE='true'` |
 | Extension | `pnpm create:starter --target ../my-product --add marketing,commerce --plan` | $0 | Ajoute des modules en préservant `src/routes/index.tsx` |
 | Contrôle | `pnpm run deploy:check --profile default` | $0 | Vérifie `cf build`, les bindings et les noms de secrets hors ligne |
+
+En production, Cloudflare Workers Paid démarre à 5 $/mois (quota de base inclus) ; la consommation d’API de modèles IA et tout dépassement sont facturés séparément.
 
 > [!TIP]
 > Lancez toujours `--plan` avant d’écrire des fichiers et vérifiez l’absence du champ `conflicts` dans la sortie JSON.
@@ -82,7 +84,7 @@ Le nombre de fichiers varie selon la version. Exemple de réponse `--plan` :
   "project": "my-product-aaed0f92e8c9",
   "source": "5a730e5a1f97175a0a49532f26df26dd74dfa660",
   "modules": ["launch-assistant", "image", "video", "tts", "agent-api", "media", "a7s"],
-  "wouldWrite": 365,
+  "wouldWrite": 388,
   "kept": 0
 }
 ```
@@ -141,3 +143,46 @@ pnpm run deploy:check --profile default
 - **Multimodal** : EvoLink (sponsor, API multimodale abordable) ou un adaptateur personnalisé dans `ProviderRegistry`.
 - **Paiements** (ordre recommandé) : **Waffo Pancake** (sponsor, sans société et pro-AIGC) → **Dodo Payments** (sponsor, paiements société à bas frais) → **Stripe**.
 - **Analytique** : une fois en ligne, analysez le comportement avec **A7s Analytics** pour suivre vos tunnels, crawlers IA et revenus.
+
+## Mettre en ligne sur votre compte Cloudflare
+
+Une fois l’aperçu local et les contrôles validés, connectez-vous avec un profil `cf` CLI (`cf@1.0.0`) dédié à un seul compte, lancez la vérification distante en lecture seule, puis déployez après avoir validé les ressources et les coûts :
+
+```sh
+pnpm exec cf auth login --profile default
+pnpm exec cf auth whoami --profile default --json
+node scripts/deploy.mjs --profile default --discover-url
+pnpm run deploy --profile default --remote-check --url "$ORIGIN" --secrets-file "$SECRET_FILE"
+pnpm run deploy --profile default --url "$ORIGIN" --secrets-file "$SECRET_FILE"
+```
+
+Stockez les secrets d’exécution dans un fichier JSON `0600` hors du projet, n’ajoutez `--create-missing --apply-migrations` que lors d’une première mise en place approuvée de la base ou des médias réels, puis vérifiez `GET /api/version`. Les guides complets se trouvent dans [template/cloudflare.md](https://github.com/A7s-AI/a7s-builder/blob/main/template/cloudflare.md) et [docs/INSTALLATION.md](https://github.com/A7s-AI/a7s-builder/blob/main/docs/INSTALLATION.md).
+
+## Connecter votre propre domaine
+
+Lorsque votre Worker est en ligne et que votre domaine est actif dans le même compte Cloudflare (DNS géré par Cloudflare), associez votre nom d’hôte depuis le [Cloudflare Dashboard](https://dash.cloudflare.com/) sans créer d’enregistrement DNS à la main :
+
+1. Ouvrez **Workers & Pages**, sélectionnez votre Worker déployé puis allez dans **Settings** → **Domains & Routes**.
+2. Cliquez sur **+ Add**, choisissez **Custom Domain**, saisissez le nom d’hôte complet (par exemple `app.example.com`) et validez avec **Add Custom Domain**. Si ce nom d’hôte possède déjà un enregistrement `CNAME`, le domaine personnalisé ne peut pas être ajouté ; avant de migrer un site existant, vérifiez le moment de la bascule et le rôle de l’ancien enregistrement avant de supprimer le `CNAME` en conflit.
+3. Cloudflare crée automatiquement l’enregistrement DNS et émet le certificat SSL/TLS ; l’émission du certificat prend un peu de temps avant que l’accès HTTPS ne devienne actif (voir [Cloudflare Workers Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)).
+4. Si Commerce ou les callbacks média sont activés, mettez à jour `STARTER_COMMERCE_ORIGIN` et `seo.siteUrl` vers le nouveau domaine `https://` et contrôlez `GET /api/version`.
+
+## Erreurs de déploiement et site inaccessible
+
+En cas d’échec d’installation, de déploiement ou si le site ne s’ouvre pas après mise en ligne, vérifiez dans cet ordre :
+
+- **Échec d’installation ou de build local (`pnpm install`, `cf build`)** : vérifiez Node.js 24+ (`node -v`) et pnpm `10.34.5` (`pnpm -v`), puis lancez `pnpm run deploy:check --profile default` pour lister les bindings ou secrets manquants.
+- **Échec de déploiement ou connexion Cloudflare impossible** : vérifiez le compte via `pnpm exec cf auth whoami --profile default --json`, relancez `--remote-check` et consultez l’erreur du terminal ainsi que **Workers & Pages → Logs** dans Cloudflare Dashboard.
+- **Site inaccessible après mise en ligne** : testez `GET /api/version`, vérifiez le statut du certificat ou un éventuel `CNAME` en conflit dans **Domains & Routes**, puis contrôlez `STARTER_COMMERCE_ORIGIN` et les secrets requis.
+- **Port occupé (`EADDRINUSE`) et table absente (`no such table`)** : lancez `pnpm dev -- --port <port>` si le port local est pris (les conflits sur 9229 changent uniquement le port inspecteur sans changer la BD locale). En cas de `no such table`, vérifiez que les migrations ont tourné (automatiques avec `commerce` via `pnpm dev` ; pour une app de base avec `APP_DB`, exécutez `CI=true pnpm exec cf d1 migrations apply 00000000-0000-4000-8000-000000000000 --local --dir app-migrations --table app_migrations` ; `--apply-migrations` en production).
+- **Consulter les logs Workers** : pour suivre les logs en direct, ouvrez **Workers & Pages → votre Worker → Logs → Live** sans modifier la configuration. Pour conserver et rechercher les logs historiques, passez `observability` dans `cloudflare.config.ts` à `enabled: true` et redéployez.
+
+## Mettre à niveau un projet existant
+
+Pour intégrer en toute sécurité une nouvelle version d’**A7s Builder** dans un projet déjà généré (manuellement ou avec Claude Code sur Claude Opus 5.6, Codex ou Orca), placez-vous à la racine du site avec Node 24, Git et pnpm puis lancez le flux en trois commandes décrit dans [UPGRADING.md](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#upgrade-an-existing-site) (affiche d’abord le plan, crée une sauvegarde et n’écrit que les fichiers sûrs) :
+
+```sh
+pnpm upgrade:starter --target /path/to/project-copy --apply-safe
+```
+
+Un aperçu optionnel en lecture seule utilise `--plan`. Suivez ensuite chaque commande `Next:` imprimée : vérifiez le [contrôle préalable Commerce](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#commerce-migration-preflight) sans modifier `0001..0015`, exécutez `--migrate --remote-config` pour un site déployé (`--local` uniquement pour un aperçu local arrêté), puis validez avec `--verify` jusqu’à `verified: true` avant de déployer. Les fichiers `userOwned` ne sont jamais écrasés et `src/routeTree.gen.ts` est régénéré via `pnpm run typecheck`.

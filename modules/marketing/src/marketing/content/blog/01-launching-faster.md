@@ -3,6 +3,7 @@ slug: launching-faster-on-cloudflare-workers
 title: Launching an AI Product on Cloudflare Workers
 date: 2026-12-01
 lang: en
+draft: true
 summary: How to go from a local preview to a globally distributed, credit-safe AI application without heavyweight backend infrastructure.
 readingTime: 4 min read
 tags: architecture, cloudflare

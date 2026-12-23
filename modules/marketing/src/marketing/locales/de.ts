@@ -13,7 +13,7 @@ export const de: MarketingCopy = {
   "hero": {
     "eyebrow": "KI-Launch-Kreativstudio",
     "title": "Aus einem Satz wird eine veröffentlichungsreife Launch-Kampagne",
-    "subtitle": "Erstelle in wenigen Minuten ein Produktposter, einen vertonten 15-Sekunden-Film, Untertitel und ein komplettes Launch-Paket.",
+    "subtitle": "Biete ein schnelles, mehrsprachiges Weberlebnis mit adaptivem Hell- und Dunkelmodus.",
     "primaryCta": "Studio öffnen",
     "secondaryCta": "Preise ansehen"
   },
@@ -30,7 +30,7 @@ export const de: MarketingCopy = {
     },
     {
       "title": "Abgestimmte Medien-Erstellung",
-      "description": "Erzeuge Poster, Sprecherstimme, präzise Untertitel und 15-Sekunden-Clips aus einer kurzen Beschreibung."
+      "description": "Aufgeräumte Abläufe führen Besucher ohne Umwege direkt zum gewünschten Ergebnis."
     },
     {
       "title": "Privat & transparent",
@@ -48,7 +48,7 @@ export const de: MarketingCopy = {
     {
       "step": "02",
       "title": "Alle Dateien prüfen",
-      "description": "Sieh dir Poster, 15-Sekunden-Film, Untertitel und Launch-Text direkt in der Vorschau an."
+      "description": "Prüfe alle wichtigen Angaben übersichtlich auf einen Blick, bevor du bestätigst."
     },
     {
       "step": "03",
@@ -141,12 +141,18 @@ export const de: MarketingCopy = {
     "readMore": "Artikel lesen",
     "backToList": "Alle Artikel",
     "notFound": "Artikel nicht gefunden.",
+    "emptyNotice": "Derzeit sind noch keine Artikel veröffentlicht.",
     "languageLabel": "Artikelsprache",
     "sampleLanguageHint": "Einige Artikel werden in ihrer Originalsprache angezeigt."
   },
   "changelog": {
     "title": "Changelog",
-    "subtitle": "Produkt-Updates, Verbesserungen und wichtige Meilensteine."
+    "subtitle": "Produkt-Updates, Verbesserungen und wichtige Meilensteine.",
+    "defaultEntryHeading": "2026-12-12 · Erste Veröffentlichung",
+    "defaultEntryItems": [
+      "Das Kernprodukt wurde mit Mehrsprachigkeit sowie hellem und dunklem Modus gestartet.",
+      "Übersichtliche Preise, Produkt-Updates und die Anmeldung zur Warteliste wurden ergänzt."
+    ]
   },
   "waitlist": {
     "title": "Warteliste & Produkt-Updates",
@@ -167,7 +173,7 @@ export const de: MarketingCopy = {
     "privacyLink": "Datenschutzerklärung"
   },
   "footer": {
-    "tagline": "Ein Satz genügt: Produktposter, vertonter Kurzfilm und Launch-Paket.",
+    "tagline": "Klares, schnelles und mehrsprachiges Weberlebnis.",
     "privacy": "Datenschutz",
     "terms": "AGB",
     "refund": "Rückerstattung"

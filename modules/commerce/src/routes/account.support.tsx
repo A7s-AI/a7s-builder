@@ -1,3 +1,4 @@
+import { privateRouteHead } from '../page-titles'
 import { createFileRoute } from '@tanstack/react-router'
 import { AlertCircle, ArrowLeft, ChevronRight, Loader2, Lock, MessageSquare, Plus } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
@@ -14,7 +15,7 @@ import { NativeSelect } from '../components/ui/native-select'
 import { Textarea } from '../components/ui/textarea'
 import { usePublicSiteConfig } from '../kernel/public-config-context'
 
-export const Route = createFileRoute('/account/support')({ component: AccountSupportPage })
+export const Route = createFileRoute('/account/support')({ head: ({ match }) => privateRouteHead('account.support', match), component: AccountSupportPage })
 
 type TicketStatus = 'open' | 'pending' | 'resolved' | 'closed'
 type TicketCategory = 'billing' | 'technical' | 'account' | 'other'

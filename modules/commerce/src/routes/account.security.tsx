@@ -1,3 +1,4 @@
+import { privateRouteHead } from '../page-titles'
 import { createFileRoute } from '@tanstack/react-router'
 import {
   AlertCircle,
@@ -23,7 +24,7 @@ import { Button } from '../components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card'
 import { Input } from '../components/ui/input'
 
-export const Route = createFileRoute('/account/security')({ component: AccountSecurityPage })
+export const Route = createFileRoute('/account/security')({ head: ({ match }) => privateRouteHead('account.security', match), component: AccountSecurityPage })
 
 function AccountSecurityPage() {
   const workspace = useAccountWorkspace()

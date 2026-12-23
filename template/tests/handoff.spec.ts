@@ -1,7 +1,13 @@
 import { expect, type Page } from '@playwright/test'
 import site from '../site.config.json' with { type: 'json' }
 import { test } from './fixtures'
-import { studioPath } from './studio-entry'
+import {
+  hasCustomStudioRoute,
+  hasExampleStudio,
+  homeHasStudio,
+  STUDIO_REMOVED_SKIP_REASON,
+  studioPath,
+} from './studio-entry'
 
 const official = 'officialDemo' in site && site.officialDemo === true
 
@@ -32,46 +38,20 @@ async function deferClient(page: Page) {
   return { scripts, config, requested, hydrated }
 }
 
-async function checkCustomHome(page: Page, origin: string) {
-  const file = 'src/routes/index.tsx'
+async function checkCustomRoute(page: Page, origin: string, routePath: string, file: string) {
+  const label = routePath === '/' ? 'homepage' : `route ${routePath}`
+  const pageErrors: string[] = []
+  const onPageError = (err: Error) => pageErrors.push(err.message)
+  page.on('pageerror', onPageError)
   // Owner services are unavailable in the isolated fixture. Judge the rendered
   // document even when one of those requests fails, while still blocking cross-origin requests.
   await page.route(url => url.origin !== origin, route => route.abort())
-  const response = await page.goto('/').catch(cause => {
-    const detail = cause instanceof Error ? cause.message : String(cause)
-    if (/ERR_TOO_MANY_REDIRECTS/i.test(detail)) {
-      throw new Error(`${file}: homepage redirect loop`, { cause })
-    }
-    throw new Error(`${file}: could not open the homepage`, { cause })
-  })
-  if (!response) throw new Error(`${file}: could not open the homepage`)
-
-  // Allow same-origin redirects (for example /landing, /studio, or a custom app route),
-  // while rejecting cross-origin jumps, redirect loops, or failing landing pages.
-  const seenUrls = new Set<string>()
-  let hops = 0
-  for (let req: ReturnType<typeof response.request> | null = response.request(); req; req = req.redirectedFrom()) {
-    const reqUrl = req.url()
-    if (new URL(reqUrl).origin !== origin) {
-      throw new Error(`${file}: homepage redirected outside this site (${reqUrl})`)
-    }
-    if (seenUrls.has(reqUrl) || ++hops > 10) {
-      throw new Error(`${file}: homepage redirect loop`)
-    }
-    seenUrls.add(reqUrl)
-  }
-  if (!response.ok()) throw new Error(`${file}: homepage returned HTTP ${response.status()}`)
-  const finalUrl = page.url()
-  if (finalUrl && new URL(finalUrl).origin !== origin) {
-    throw new Error(`${file}: homepage redirected outside this site (${finalUrl})`)
-  }
-
-  await expect.poll(async () => {
-    const currentUrl = page.url()
-    if (currentUrl && new URL(currentUrl).origin !== origin) {
-      throw new Error(`${file}: homepage redirected outside this site (${currentUrl})`)
-    }
-    const state = await page.evaluate(() => {
+  const inspectVisibleState = () =>
+    page.evaluate(() => {
+      const bodyText = document.body?.textContent ?? ''
+      if (/\bSomething went wrong!\b/.test(bodyText) && document.querySelector('button')) {
+        return 'error'
+      }
       let content = false
       for (const el of document.querySelectorAll('body, body *')) {
         if (el.closest('[aria-label="Live theme preview dock"], .starter-commerce-nav, [data-sonner-toaster]')) continue
@@ -101,13 +81,86 @@ async function checkCustomHome(page: Page, origin: string) {
       }
       return content ? 'visible' : 'empty'
     })
-    if (state === 'error') throw new Error(`${file}: homepage rendered the default error boundary`)
-    return state
-  }, { message: `${file}: homepage has no visible content`, timeout: 15_000 }).toBe('visible')
+  try {
+    const response = await page.goto(routePath, { waitUntil: 'load' }).catch(cause => {
+      const detail = cause instanceof Error ? cause.message : String(cause)
+      if (/ERR_TOO_MANY_REDIRECTS/i.test(detail)) {
+        throw new Error(`${file}: ${label} redirect loop`, { cause })
+      }
+      throw new Error(`${file}: could not open ${label}`, { cause })
+    })
+    if (!response) throw new Error(`${file}: could not open ${label}`)
+
+    // Allow same-origin redirects (for example /landing, /studio, or a custom app route),
+    // while rejecting cross-origin jumps, redirect loops, or failing landing pages.
+    const seenUrls = new Set<string>()
+    let hops = 0
+    for (let req: ReturnType<typeof response.request> | null = response.request(); req; req = req.redirectedFrom()) {
+      const reqUrl = req.url()
+      if (new URL(reqUrl).origin !== origin) {
+        throw new Error(`${file}: ${label} redirected outside this site (${reqUrl})`)
+      }
+      if (seenUrls.has(reqUrl) || ++hops > 10) {
+        throw new Error(`${file}: ${label} redirect loop`)
+      }
+      seenUrls.add(reqUrl)
+    }
+    if (!response.ok()) throw new Error(`${file}: ${label} returned HTTP ${response.status()}`)
+    const finalUrl = page.url()
+    if (finalUrl && new URL(finalUrl).origin !== origin) {
+      throw new Error(`${file}: ${label} redirected outside this site (${finalUrl})`)
+    }
+
+    await expect.poll(async () => {
+      if (pageErrors.length > 0) {
+        throw new Error(`${file}: ${label} threw uncaught runtime error: ${pageErrors[0]}`)
+      }
+      const currentUrl = page.url()
+      if (currentUrl && new URL(currentUrl).origin !== origin) {
+        throw new Error(`${file}: ${label} redirected outside this site (${currentUrl})`)
+      }
+      const state = await inspectVisibleState()
+      if (state === 'error') throw new Error(`${file}: ${label} rendered the default error boundary`)
+      return state
+    }, { message: `${file}: ${label} has no visible content`, timeout: 15_000 }).toBe('visible')
+
+    // Wait for client hydration and initial useEffect hooks to settle before declaring the custom route healthy.
+    // Prevents false greens when SSR markup renders fine but client mount / useEffect throws.
+    await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => {})
+    await page.evaluate(
+      () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 350)))),
+    )
+    if (pageErrors.length > 0) {
+      throw new Error(`${file}: ${label} threw uncaught client error after hydration: ${pageErrors[0]}`)
+    }
+    const postHydrationState = await inspectVisibleState()
+    if (postHydrationState === 'error') {
+      throw new Error(`${file}: ${label} rendered the error boundary after hydration`)
+    }
+    if (postHydrationState !== 'visible') {
+      throw new Error(`${file}: ${label} became empty after client hydration`)
+    }
+  } finally {
+    page.off('pageerror', onPageError)
+  }
 }
 
 test('negotiates each home document independently and honors explicit locale', async ({ request, page, baseURL }) => {
-  if (studioPath !== '/') await checkCustomHome(page, baseURL!)
+  if (!homeHasStudio) await checkCustomRoute(page, baseURL!, '/', 'src/routes/index.tsx')
+  if (hasCustomStudioRoute) await checkCustomRoute(page, baseURL!, '/studio', 'src/routes/studio.tsx')
+  if (!studioPath) {
+    console.log(`[studio-entry] ${STUDIO_REMOVED_SKIP_REASON}`)
+    // Example studio removed: verify core SSR document negotiation remains healthy on a built-in route.
+    for (const [path, header, expected] of [
+      ['', 'en;q=0.3, zh-CN;q=0.9', 'zh'],
+      ['?lang=ja', 'zh-CN', 'ja'],
+    ]) {
+      const response = await request.get('/privacy' + path, { headers: { 'Accept-Language': header } })
+      expect(response.ok()).toBe(true)
+      expect(await response.text()).toContain('<html lang="' + expected + '"')
+    }
+    return
+  }
   for (const [path, header, expected] of [
     ['', 'en;q=0.3, zh-CN;q=0.9', 'zh'],
     ['', 'fr;q=0, en-US', 'en'],
@@ -124,6 +177,7 @@ test('negotiates each home document independently and honors explicit locale', a
 
 test.describe('first input on a slow connection', () => {
   test.skip(!official, 'The wish composer is opt-in.')
+  test.skip(!hasExampleStudio, STUDIO_REMOVED_SKIP_REASON)
   test.use({ locale: 'zh-CN' })
 
   for (const method of ['typing', 'paste', 'composition', 'clear']) {
@@ -142,7 +196,7 @@ test.describe('first input on a slow connection', () => {
       const input = '  设计一本旅行手账\n保留原文 🌙  '
       const session = await context.newCDPSession(page)
       try {
-        await page.goto(studioPath, { waitUntil: 'commit' })
+        await page.goto(studioPath!, { waitUntil: 'commit' })
         await requested.waiting
         await expect(field).toBeEditable()
         await expect(copy).toBeDisabled()

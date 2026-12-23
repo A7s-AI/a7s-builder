@@ -17,7 +17,8 @@ pre{padding:18px 20px;border:1px solid var(--border);background:var(--surface);b
 code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;background:var(--surface);padding:2px 6px;border-radius:5px}
 </style><main><a href="/account?lang=${language}">← ${copy.navigation}</a><h1>${copy.setup}</h1>
 <p>${copy.setupLocal}</p><pre>pnpm install
-node commerce/local.mjs</pre>
+pnpm dev
+# or: node commerce/local.mjs</pre>
 <p>${copy.localPayments}</p><p>${copy.setupMail}</p><p>${copy.setupPayment}</p>
 <code>commerce/setup${language === 'zh' ? '.zh-CN' : ''}.md</code><p style="margin-top:1.5rem"><a href="/">${copy.back}</a></p></main></html>`, {
     headers: { 'Cache-Control': 'no-store', 'Content-Type': 'text/html; charset=utf-8',

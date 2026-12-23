@@ -66,6 +66,36 @@ function isLocalLoopback(url?: URL | null): boolean {
   return url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
 }
 
+/**
+ * Matches configured `COMMERCE_ORIGIN` against incoming request origin using the
+ * exact same strict local loopback rule as Commerce (`originsMatchForEnvironment`):
+ * ONLY when `environment === 'test'` and BOTH origins are `http://` on the exact same
+ * port with hostnames in `['127.0.0.1', 'localhost']`. Production domains, `live` mode,
+ * HTTPS, cross-port, and cross-site requests always require exact string equality.
+ */
+export function originsMatchForAdminEnvironment(
+  configuredOrigin: string | undefined,
+  requestOrigin: string,
+  environment: string | undefined | null,
+): boolean {
+  if (!configuredOrigin) return false
+  if (configuredOrigin === requestOrigin) return true
+  if (environment !== 'test') return false
+  try {
+    const configured = new URL(configuredOrigin)
+    const incoming = new URL(requestOrigin)
+    return (
+      configured.protocol === 'http:' &&
+      incoming.protocol === 'http:' &&
+      configured.port === incoming.port &&
+      ['127.0.0.1', 'localhost'].includes(configured.hostname) &&
+      ['127.0.0.1', 'localhost'].includes(incoming.hostname)
+    )
+  } catch {
+    return false
+  }
+}
+
 function activeStarterProjectName(): string {
   const globalName = (globalThis as { __A7S_STARTER_NAME__?: unknown }).__A7S_STARTER_NAME__
   return typeof globalName === 'string' && globalName.trim() ? globalName.trim() : DEFAULT_STARTER_NAME
@@ -189,7 +219,8 @@ async function resolveVerifiedPersonalSession(
 ): Promise<{ userId: string; context: Awaited<ReturnType<Accounts['resolveAccount']>> } | null> {
   if (env.DEMO_MODE !== 'false' || !accounts || request.headers.has('Authorization') || !env.COMMERCE_DB ||
       !hasAccountSessionCookie(request, env) ||
-      env.COMMERCE_ORIGIN !== new URL(request.url).origin || !['test', 'live'].includes(env.COMMERCE_MODE ?? '') ||
+      !originsMatchForAdminEnvironment(env.COMMERCE_ORIGIN, new URL(request.url).origin, env.COMMERCE_MODE) ||
+      !['test', 'live'].includes(env.COMMERCE_MODE ?? '') ||
       (env.COMMERCE_AUTH_SECRET?.length ?? 0) < 32) return null
   try {
     const db = env.COMMERCE_DB as OwnerDb

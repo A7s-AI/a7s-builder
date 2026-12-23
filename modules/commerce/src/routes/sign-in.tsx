@@ -1,11 +1,13 @@
+import { privateRouteHead } from '../page-titles'
 import { createFileRoute } from '@tanstack/react-router'
 import { AlertCircle, CheckCircle2, KeyRound, Loader2, Mail, ShieldCheck, Sparkles } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { announceChange, onOtherTabChange } from '../commerce/account-events.ts'
-import { getAuthCopy } from '../commerce/auth/auth-copy.ts'
+import { announceChange, onOtherTabChange, reconcileSignedInAccount } from '../commerce/account-events.ts'
+import { getAuthCopy, getLegacySignInSubtitle } from '../commerce/auth/auth-copy.ts'
 import { resolveAuthErrorMessage } from '../commerce/auth/auth-errors.ts'
 import { AuthShell, persistAuthLocale, resolveInitialAuthLocale } from '../commerce/auth/AuthShell.tsx'
 import { commerceApi, CommerceClientError, type CommerceStatusResponse } from '../commerce/auth/client.ts'
+import { resolveSetupLocalNotice } from '../commerce/auth/setup-local-notice.ts'
 import { GoogleOneTap } from '../commerce/google-one-tap.tsx'
 import { type locale, messages } from '../commerce/messages.ts'
 import { destination, destinationWithLocale } from '../commerce/return.ts'
@@ -15,9 +17,10 @@ import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs'
 import { initialLocale } from '../studio/locale'
-import { officialDemo } from '../studio/site'
+import { createdAtLeastV170, officialDemo } from '../studio/site'
+import { isCustomizedProduct, productConfig } from '../product-config'
 
-export const Route = createFileRoute('/sign-in')({ head: () => ({ meta: [{ name: 'robots', content: 'noindex, nofollow' }] }), component: SignInPage })
+export const Route = createFileRoute('/sign-in')({ head: ({ match }) => privateRouteHead('auth.signIn', match), component: SignInPage })
 
 type Language = ReturnType<typeof locale>
 
@@ -101,13 +104,15 @@ function SignInPage() {
   }
 
   function finishAndRedirect(targetPath: string) {
-    announceChange()
+    announceChange('sign-in')
     try {
       window.localStorage.setItem('starter.language', language)
     } catch {
       // Optional storage.
     }
-    window.location.replace(mapLegacyReturnPath(targetPath, language))
+    void reconcileSignedInAccount(controllerRef.current?.signal).finally(() => {
+      window.location.replace(mapLegacyReturnPath(targetPath, language))
+    })
   }
 
   useEffect(() => {
@@ -140,12 +145,14 @@ function SignInPage() {
         const nextStatus = await commerceApi<CommerceStatusResponse>('status?session=1', { signal })
         if (signal.aborted) return
         if (nextStatus.signedIn === true) {
-          window.location.replace(mapLegacyReturnPath(dest, lang))
+          await reconcileSignedInAccount(signal)
+          if (!signal.aborted) window.location.replace(mapLegacyReturnPath(dest, lang))
           return
         }
         if (nextStatus.signedIn === false) return
         // Compatibility fallback only when an external mock omits `signedIn`.
         await commerceApi('account', { signal })
+        await reconcileSignedInAccount(signal)
         if (!signal.aborted) {
           window.location.replace(mapLegacyReturnPath(dest, lang))
         }
@@ -170,12 +177,16 @@ function SignInPage() {
         // If already authenticated in this browser, jump straight to destination without causing guest 401 noise.
         if (status.signedIn === true) {
           redirecting = true
-          window.location.replace(mapLegacyReturnPath(target, initialLang))
+          await reconcileSignedInAccount(controller.signal)
+          if (!controller.signal.aborted) {
+            window.location.replace(mapLegacyReturnPath(target, initialLang))
+          }
           return
         }
         if (status.signedIn === false) return
         try {
           await commerceApi('account', { signal: controller.signal })
+          await reconcileSignedInAccount(controller.signal)
           if (!controller.signal.aborted) {
             redirecting = true
             window.location.replace(mapLegacyReturnPath(target, initialLang))
@@ -234,15 +245,19 @@ function SignInPage() {
         .then(nextStatus => {
           if (signal.aborted) return
           if (nextStatus.signedIn === true) {
-            window.location.replace(mapLegacyReturnPath(returnTo, language))
+            void reconcileSignedInAccount(signal).finally(() => {
+              if (!signal.aborted) window.location.replace(mapLegacyReturnPath(returnTo, language))
+            })
             return
           }
           if (nextStatus.signedIn === false) return
-          return commerceApi('account', { signal }).then(() => {
-            if (!signal.aborted) {
-              window.location.replace(mapLegacyReturnPath(returnTo, language))
-            }
-          })
+          return commerceApi('account', { signal })
+            .then(() => reconcileSignedInAccount(signal))
+            .then(() => {
+              if (!signal.aborted) {
+                window.location.replace(mapLegacyReturnPath(returnTo, language))
+              }
+            })
         })
         .catch(() => {})
     }
@@ -471,12 +486,16 @@ function SignInPage() {
     </form>
   )
 
+  const customProductSubtitle =
+    createdAtLeastV170 && !officialDemo && isCustomizedProduct(productConfig) ? productConfig.tagline : undefined
+  const defaultSignInSubtitle = createdAtLeastV170 ? ui.signInSubtitle : getLegacySignInSubtitle(language)
+
   return (
     <AuthShell
       language={language}
       onLanguageChange={handleLanguageChange}
       title={loginToken ? ui.confirmMagicTitle : ui.signInTitle}
-      subtitle={loginToken ? ui.confirmMagicHint : ui.signInSubtitle}
+      subtitle={loginToken ? ui.confirmMagicHint : (customProductSubtitle || defaultSignInSubtitle)}
       footer={
         service && (service.status === 'ready' || service.status === 'local') && service.canPassword ? (
           <span>
@@ -498,17 +517,25 @@ function SignInPage() {
         </div>
       ) : !service || service.status === 'protected_demo' ? (
         <p className="py-4 text-center text-sm text-muted-foreground">{copy.unavailable}</p>
-      ) : service.status === 'setup' ? (
-        <div className="space-y-3 text-center text-sm">
-          <p className="text-muted-foreground">{copy.setupLocal}</p>
-          <a
-            href={`/account/setup?lang=${language}`}
-            className="inline-flex font-medium text-primary-ink underline-offset-4 hover:underline"
-          >
-            {copy.setup} →
-          </a>
-        </div>
-      ) : loginToken ? (
+      ) : service.status === 'setup' ? (() => {
+        const setupNotice = resolveSetupLocalNotice(language)
+        return (
+          <div className="space-y-3 text-center text-sm">
+            <p className="text-muted-foreground">{setupNotice.message}</p>
+            {setupNotice.command && (
+              <pre className="rounded-[var(--radius-sm)] border border-border bg-muted/50 px-3.5 py-2.5 text-left font-mono text-xs leading-relaxed text-foreground select-all">
+                {setupNotice.command}
+              </pre>
+            )}
+            <a
+              href={`/account/setup?lang=${language}`}
+              className="inline-flex font-medium text-primary-ink underline-offset-4 hover:underline"
+            >
+              {copy.setup} →
+            </a>
+          </div>
+        )
+      })() : loginToken ? (
         <div className="space-y-4">
           {errorMsg && (
             <div role="alert" className="flex items-start gap-2 rounded-[var(--radius-sm)] border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-destructive-ink">

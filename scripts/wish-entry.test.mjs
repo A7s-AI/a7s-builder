@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import { readdir, readFile } from 'node:fs/promises'
 import test from 'node:test'
+import {
+  extractFastPathSection,
+  validateAgentsSafetyContracts,
+  validateClaudeEntrypoint,
+  validateFastPathCreateOrder,
+  validateFastPathFlags,
+  validateStartMdSlices,
+} from './lib/onboarding-doc-contracts.mjs'
 
 const root = new URL('../', import.meta.url)
 const read = path => readFile(new URL(path, root), 'utf8')
@@ -115,36 +123,49 @@ for (const file of ['START.md', 'docs/INSTALLATION.md', 'docs/INSTALLATION.zh-CN
   })
 }
 
-test('the interactive tool recipe keeps Studio available after customization', async () => {
+test('the interactive tool recipe lets owners replace or delete /studio freely', async () => {
   const doc = await read('START.md')
   const recipe = doc.split('#### Recipe 1 ·')[1]?.split('#### Recipe 2 ·')[0]
   assert.match(recipe, /`src\/routes\/index\.tsx` or (?:at )?a new (?:path|route)/)
-  assert.match(recipe, /Keep `\/studio`/i)
+  assert.match(recipe, /Replace or delete `src\/routes\/studio\.tsx` freely/i)
 })
 
 test('canonical START.md enforces agent rules, preview-first flow, owner deployment, and analytics access', async () => {
   const doc = await read('START.md')
-  assert.ok(doc.split('\n').length >= 1200, `START.md must be encyclopedic (>=1200 lines), got ${doc.split('\n').length}`)
+  const lines = doc.split('\n')
+  const fastPathLine = lines.findIndex(line => line.startsWith('## 0. First Preview Fast Path')) + 1
+  const firstCreateLine = lines.findIndex(line => line.includes('pnpm create:starter')) + 1
+  assert.ok(fastPathLine > 0 && fastPathLine <= 100, `Fast Path must start within first 100 lines, got ${fastPathLine}`)
+  assert.ok(firstCreateLine > 0 && firstCreateLine <= 100, `First create:starter command must appear within first 100 lines, got ${firstCreateLine}`)
+  for (let section = 1; section <= 15; section++) {
+    assert.ok(
+      lines.some(line => line.startsWith(`## ${section}. `)),
+      `START.md missing required reference section ## ${section}.`,
+    )
+  }
   assert.doesNotMatch(doc, /\bCursor\b|AI Gateway/i)
   assert.doesNotMatch(doc, /"demoMode"\s*:\s*(?:true|false)/)
   const blocks = [...doc.matchAll(/^[ \t]*```sh\n([\s\S]*?)\n[ \t]*```$/gm)]
-  assert.ok(blocks.length >= 3, 'expected preview, existing-site plan, and owner deployment shell blocks')
+  assert.ok(blocks.length >= 3, 'expected fast-path preview, existing-site plan, and owner deployment shell blocks')
 
-  const previewSteps = blocks[0][1].split('\n')
-  assert.doesNotMatch(blocks[0][1], /media:owner|deploy|--secrets-file/)
-  assert.deepEqual(previewSteps.slice(0, 3), [
+  const previewBlock = blocks[0][1]
+  assert.doesNotMatch(previewBlock, /media:owner|deploy|--secrets-file/)
+  for (const requiredCmd of [
     'git clone --depth 1 --branch main ' + repository + '.git a7s-builder',
     'cd a7s-builder',
     'git rev-parse HEAD',
-  ])
-  const create = 'pnpm create:starter --target ../my-product --preset launch-assistant'
-  assert.deepEqual(previewSteps.slice(-5), [
-    create + ' --plan',
-    create,
+    '../product.json',
+    '--product-config ../product.json',
+    '--plan',
     'cd ../my-product',
     'pnpm install --frozen-lockfile',
     'pnpm dev',
-  ])
+  ]) {
+    assert.ok(previewBlock.includes(requiredCmd), `Fast Path sh block missing command: ${requiredCmd}`)
+  }
+  validateFastPathCreateOrder(previewBlock)
+  validateFastPathFlags(extractFastPathSection(doc).text)
+  validateStartMdSlices(doc)
 
   const ownerCmd = 'pnpm media:owner --secrets-file /absolute/private/keys.json'
   const ownerBlock = blocks.find(block => block[1].trim() === ownerCmd)
@@ -231,9 +252,13 @@ test('canonical START.md enforces agent rules, preview-first flow, owner deploym
     assert.ok(doc.includes('](' + repoBlob + guide), `START.md missing repo link: ${guide}`)
   }
   const agents = await read('template/AGENTS.md')
+  validateAgentsSafetyContracts(agents)
+  validateClaudeEntrypoint(await read('template/CLAUDE.md'), 'template/CLAUDE.md')
+  validateClaudeEntrypoint(await read('CLAUDE.md'), 'CLAUDE.md')
+  const commerceSkill = await read('template/.agents/skills/commerce-billing/SKILL.md')
   for (const suffix of ['.md', '.zh-CN.md']) {
     const guide = 'google-one-tap' + suffix
-    assert.ok(agents.includes('commerce/' + guide))
+    assert.ok(commerceSkill.includes('commerce/' + guide))
     const setup = await read('modules/commerce/commerce/setup' + suffix)
     assert.ok(setup.includes('](' + guide + ')'))
   }

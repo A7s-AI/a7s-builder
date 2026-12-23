@@ -41,14 +41,21 @@ flowchart LR
 | `/changelog` | 다국어 변경 이력 |
 | `/waitlist` | `WAITLIST_DB` / `COMMERCE_DB` 대기자 등록 |
 
-## 결정론적 병합 및 SEO
+## 결정론적 블로그 병합(`blog-merge.ts`)
 
-`resolveBestLocaleVariant`는 활성 언어→`defaultLocale`→고정 우선순위로 선택해 다른 언어의 제목과 본문이 섞이지 않도록 보장합니다. `published` 상태만 `/sitemap.xml`과 `/llms.txt`에 노출되며 초안·보관 글은 `404`를 반환합니다.
+`resolveBestLocaleVariant`는 정확한 로케일을 먼저 고른 뒤 `defaultLocale`, 고정 우선순위 `['en', 'zh', 'ja', 'ko', 'de', 'fr', 'es', 'pt']` 순으로 선택하며 서로 다른 언어의 제목과 본문을 절대 섞지 않습니다.
+
+- **초안 및 보관 규칙**: `published` 상태의 변형만 `/blog`, `/sitemap.xml`, `/llms.txt`에 노출되며 초안과 보관 항목은 공개 경로에서 `404`를 반환합니다.
+- **CSV 안전성**: `/admin/waitlist` 내보내기는 최대 `5,000`행으로 제한된 `POST` 쓰기 작업으로 실행되며 CWE-1236 스프레드시트 수식 중화를 적용합니다.
 
 ![Commerce 카탈로그에서 결제 주기를 불러오는 A7s Builder 요금 페이지](/docs/assets/docs/marketing-blog/pricing-en.webp)
 
-- **CSV 보호**: `/admin/waitlist` 내보내기는 `POST` 쓰기 작업(`5,000`행 한도, CWE-1236 수식 중화)으로 실행됩니다.
-- **Robots / JSON-LD**: `officialDemo` / `testProtection`에서는 `Disallow: /` 및 `/sitemap.xml`·`/llms.txt` `404`를 반환하며 `Organization`, `WebSite`, `Article` JSON-LD를 출력합니다.
+## 8개 언어 SEO 및 `/llms.txt`
+
+- **`/sitemap.xml`**: 설정된 모든 페이지와 공개된 이중 소스 블로그 변형에 대해 `<xhtml:link rel="alternate" hreflang="..." />` 묶음과 `x-default`를 생성합니다.
+- **`/robots.txt`**: 모든 로케일 접두사에서 `/admin`, `/account`, `/api/`, `/starter-owner`, `/owner/directory`를 차단합니다. `officialDemo` 또는 `testProtection`에서는 `Disallow: /`를 제공하고 `/sitemap.xml`과 `/llms.txt`는 `404`를 반환합니다.
+- **`/llms.txt`**: 브랜드 컨텍스트, 공개 페이지, 게시된 글을 인덱싱해 `text/plain`(`Cache-Control: public, max-age=300`, `X-Content-Type-Options: nosniff`)으로 기본 제공합니다.
+- **구조화 데이터**: 홈페이지는 `Organization`과 `WebSite` JSON-LD를 출력하며, 게시글은 `seo.siteUrl`이 비어 있어도 절대 HTTPS 정식 URL이 포함된 `Article` 메타데이터를 출력합니다.
 
 > [!WARNING]
-> `WAITLIST_DB`는 기본 바인딩되지 않습니다. 운영 배포 전 `WAITLIST_DB`를 연결하거나 `COMMERCE_DB`에 `marketing/migrations`를 적용하세요.
+> `WAITLIST_DB`는 `template/cloudflare.config.ts`에 자동으로 바인딩되지 않습니다. 운영 환경 가입 시 `503 waitlist_storage_unconfigured` 오류를 방지하려면 `WAITLIST_DB`를 바인딩하고 `marketing/migrations`를 적용하거나, 초기화된 `COMMERCE_DB`에 `marketing/migrations`를 적용하세요.

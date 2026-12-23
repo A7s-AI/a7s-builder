@@ -277,7 +277,7 @@ for (const lang of allLangs) {
   writePage('404.html', `404 · A7s Builder`, t.missingBody, missingHtml)
 }
 
-const docsStats = buildDocsSite({ fontCSS, brandMark, icon, lastmod, sitemapUrls, uiByLang, coverTags })
+const docsStats = await buildDocsSite({ fontCSS, brandMark, icon, lastmod, sitemapUrls, uiByLang, coverTags })
 
 write('robots.txt', `User-agent: *\nAllow: /\nSitemap: ${root}/sitemap.xml\n`)
 write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${sitemapUrls.map(url => `  <url><loc>${url}</loc><lastmod>${lastmod}</lastmod></url>`).join('\n')}\n</urlset>\n`)

@@ -46,3 +46,10 @@ node .agents/skills/a7s-site-admin/scripts/admin-client.mjs call <site-slug> use
 # Start local stdio MCP bridge (handles concurrent in-flight requests; stdout stays pure JSON-RPC)
 node .agents/skills/a7s-site-admin/scripts/mcp-stdio-bridge.mjs <site-slug>
 ```
+
+## 4. Admin Console Architecture & Runtime Config (`src/routes/admin/`, `src/admin/`)
+
+- Full-stack RBAC-protected bilingual (`en` / `zh` via `a7s_admin_locale` cookie and `?lang=`) `/admin/*` console covering overview, analytics, users 360 (ban duration `expiresAt`, role/pageSize filters), roles, permissions, orders, subscriptions, credits, redeem codes, billing reviews, D1 blog CMS, categories, waitlist, support tickets, media jobs, AI agent control plane & approvals, immutable audit log, 11-group encrypted runtime settings, and GitHub Releases updates check.
+- External Admin Agents connect via Streamable HTTP MCP at `POST /api/owner/agent/mcp` (and REST `/api/owner/agent/{execute,operations,openapi}`) with `Authorization: Bearer a7s_adm_*` keys issued in `/admin/agents`. Service accounts are soft-revoked only; writes require idempotency keys and emit immutable audit rows; `human_only` capabilities and `AGENT_FORBIDDEN_SETTING_KEYS` stay browser-only.
+- Runtime settings persist encrypted in D1 (`starter_runtime_config`) and overlay onto request-scoped `effectiveEnv` via `resolveEffectiveRuntimeEnv` (`src/admin/runtime-env.ts`) without overriding `OFFICIAL_DEMO`, non-string bindings, or protected infrastructure keys.
+- Private React Query caches must call `cancelQueries()` before `removeQueries()` on principal or account space switches and cross-tab logout, scoped by `actorId` / `viewKey(space)`.

@@ -57,12 +57,13 @@ export default {
     button: '検索',
     shortcut: '⌘K',
     placeholder: 'ガイド、環境変数、ルート、コマンドを検索…',
-    empty: '該当するガイドや見出しがありません。',
+    empty: '「{q}」に一致する項目がありません。https://builder.a7s.ai/start.md を確認するか、人気のガイドを開いてください：',
     count: '{n} 件',
     hintNavigate: '↑↓ 移動',
     hintSelect: '↵ 開く',
     hintClose: 'Esc 閉じる',
     dialogAria: 'ドキュメント検索',
+    loading: '検索インデックスを読み込み中…',
     loadError: '検索インデックスを読み込めませんでした。',
   },
   callouts: {
@@ -85,6 +86,7 @@ export default {
     themeDarkAria: 'ダークモードに切り替え',
     githubTitle: 'MIT ライセンスで無料公開',
     close: '閉じる',
+    zoomImage: '画像を拡大',
   },
   footer: {
     meta: 'A7s Builder · MIT オープンソース',

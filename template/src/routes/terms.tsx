@@ -1,23 +1,40 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { readHydratedPublicSiteConfig } from '../kernel/public-config'
 import { LegalPage } from '../legal/LegalPage'
-import { routeHead } from '../route-head'
+import { invokeLegalDocument } from '../legal/config'
 import { getLegalDocument } from '../legal/content'
-import { officialDemo, siteSeo, testProtection } from '../studio/site'
+import { resolveSiteBrandName } from '../page-titles'
+import { routeHead } from '../route-head'
+import { createdAtLeastV170, officialDemo, siteLegal, siteSeo, testProtection } from '../studio/site'
+
+const hasCommerce = Object.keys(import.meta.glob('../commerce/navigation.tsx')).length > 0
 
 export const Route = createFileRoute('/terms')({
-  head: ({ match }) => routeHead({
-    match,
-    title: `Terms of Service · ${siteSeo.siteName || 'Launch Studio'}`,
-    description: 'Terms of Service and acceptable use.',
-    siteName: siteSeo.siteName,
-    siteUrl: siteSeo.siteUrl,
-    canonicalPath: '/terms',
-    ogImage: siteSeo.ogImage,
-    twitterCard: siteSeo.twitterCard,
-    robots: { officialDemo, testProtection },
-  }, locale => {
-    const doc = getLegalDocument(locale, 'terms')
-    return { title: doc.title + ' · ' + (siteSeo.siteName || 'Launch Studio'), description: doc.subtitle }
-  }),
+  head: ({ match }) => {
+    const site = readHydratedPublicSiteConfig()
+    const brand = resolveSiteBrandName()
+    return routeHead({
+      match,
+      title: `Terms of Service · ${brand}`,
+      description: 'Terms of Service and acceptable use.',
+      siteName: siteSeo.siteName || brand,
+      siteUrl: siteSeo.siteUrl,
+      canonicalPath: '/terms',
+      ogImage: siteSeo.ogImage,
+      twitterCard: siteSeo.twitterCard,
+      robots: { officialDemo, testProtection },
+    }, locale => {
+      const doc = createdAtLeastV170
+        ? invokeLegalDocument(getLegalDocument, locale, 'terms', {
+            brandName: officialDemo ? 'A7s Builder' : (site.brandName || brand),
+            supportEmail: officialDemo ? null : (site.supportEmail ?? null),
+            legal: officialDemo ? undefined : (site.legal ?? siteLegal),
+            hasCommerce,
+          })
+        : invokeLegalDocument(getLegalDocument, locale, 'terms')
+      return { title: `${doc.title} · ${brand}`, description: doc.subtitle }
+    })
+  },
+  headers: () => ({ Vary: 'Accept-Language' }),
   component: () => <LegalPage kind="terms" />,
 })

@@ -1,0 +1,28 @@
+{
+  "name": "Launch Studio",
+  "tagline": "Turn a short product description into a poster, narrated 15-second film, and shareable launch kit.",
+  "audience": "Indie makers and product teams",
+  "primaryAction": "Preview sample",
+  "layout": "studio",
+  "examples": [
+    {
+      "tag": "Focus App",
+      "title": "Focal Arc Timer",
+      "prompt": "Focal Arc is a quiet focus timer that helps you make space for deep work."
+    },
+    {
+      "tag": "Hardware",
+      "title": "Luma Desk Lamp",
+      "prompt": "Luma is a minimal desk lamp that gently mirrors natural daylight throughout your workday."
+    },
+    {
+      "tag": "SaaS Tool",
+      "title": "Pulse Weekly Digest",
+      "prompt": "Pulse turns scattered commits and meeting notes into a crisp two-minute weekly team brief."
+    }
+  ],
+  "theme": {
+    "preset": "vercel",
+    "colorMode": "system"
+  }
+}

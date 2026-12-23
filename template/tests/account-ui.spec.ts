@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures'
+import { hasStudioRouteFile } from './studio-entry'
 import { languageNames } from '../src/i18n'
 import site from '../site.config.json' with { type: 'json' }
 
@@ -8,13 +9,14 @@ test.skip(('officialDemo' in site && site.officialDemo === true) || !existsSync(
 
 // Literal labels keep this base-shipped spec type-safe in projects without Commerce installed.
 const COPY = {
-  en: { retry: 'Refresh', navOverview: 'Overview', workspaceSwitchLabel: 'Active workspace', backToWorkspace: 'Workspace' },
+  en: { retry: 'Refresh', navOverview: 'Overview', workspaceSwitchLabel: 'Active workspace', backToWorkspace: 'Workspace', backToHome: 'Home' },
   zh: {
     retry: '刷新',
     navBilling: '套餐与订单',
     ownerOnlyBilling: '仅团队所有者可管理该工作空间的账单、订单与购买操作。',
     workspaceSwitchLabel: '当前工作空间',
     backToWorkspace: '返回工作台',
+    backToHome: '返回首页',
   },
 }
 
@@ -124,8 +126,8 @@ test('standalone account shell isolates scoped balances, retries failed reads, a
   await expect.poll(() => new URL(page.url()).pathname).toBe('/account/billing')
   await expect(page.locator('[data-slot="sidebar-inset"] main')).toContainText(COPY.zh.ownerOnlyBilling)
 
-  // Workspace back link preserves active language.
-  const backLink = page.getByRole('link', { name: COPY.zh.backToWorkspace })
-  await expect(backLink).toHaveAttribute('href', `/studio?lang=zh`)
+  // Workspace back link preserves active language and adapts if /studio was removed.
+  const backLink = page.getByRole('link', { name: hasStudioRouteFile ? COPY.zh.backToWorkspace : COPY.zh.backToHome })
+  await expect(backLink).toHaveAttribute('href', hasStudioRouteFile ? '/studio?lang=zh' : '/?lang=zh')
   expect(writes).toEqual(['switch'])
 })

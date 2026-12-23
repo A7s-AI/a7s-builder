@@ -1,5 +1,6 @@
 import { ArrowLeft, ChevronDown, Globe } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
+import { BrandMark } from '../../components/site/BrandMark'
 import { languageNames, type Locale } from '../../i18n'
 import { usePublicSiteConfig } from '../../kernel/public-config-context'
 import { officialDemo } from '../../studio/site'
@@ -96,27 +97,13 @@ export function AuthShell({
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 pb-16 pt-4 sm:px-6">
         <div className="mb-6 flex flex-col items-center text-center">
           <a href={`/?lang=${language}`} className="mb-5 inline-flex items-center gap-2.5">
-            {!officialDemo && site.brandLogoUrl ? (
-              <img src={site.brandLogoUrl} alt="" className="h-7 w-auto max-w-32 object-contain" />
-            ) : (
-              <span
-                aria-hidden="true"
-                className="inline-flex size-8 items-center justify-center rounded-[var(--radius-sm)] bg-primary text-primary-foreground shadow-xs"
-              >
-                {officialDemo ? (
-                  <svg aria-hidden="true" viewBox="0 0 20 20" width="15" height="15" fill="currentColor">
-                    <path d="M10 2.5 18 9.2l-2.6 2.1L10 6.8 4.6 11.3 2 9.2 10 2.5Zm0 6.2 8 6.7-2.6 2.1L10 13l-5.4 4.5L2 15.4l8-6.7Z" />
-                  </svg>
-                ) : (
-                  <span className="text-sm font-semibold">
-                    {Array.from(brandName.trim())[0]?.toUpperCase() || 'A'}
-                  </span>
-                )}
-              </span>
-            )}
-            <span className="font-display text-base font-[var(--heading-weight)] tracking-tight text-foreground">
-              {brandName}
-            </span>
+            <BrandMark
+              name={brandName}
+              logoUrl={officialDemo ? null : site.brandLogoUrl}
+              official={officialDemo}
+              size="lg"
+              labelClassName="font-display text-base font-[var(--heading-weight)] tracking-tight text-foreground"
+            />
           </a>
 
           <h1 className="font-display text-2xl font-[var(--heading-weight)] tracking-[var(--heading-tracking)] text-foreground sm:text-3xl">

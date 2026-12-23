@@ -11,49 +11,49 @@ export const zh: MarketingCopy = {
     "account": "账户与账务"
   },
   "hero": {
-    "eyebrow": "AI 产品发布创意工作台",
-    "title": "一句话，生成一整套可直接发布的产品素材",
-    "subtitle": "只需输入一句产品介绍，几分钟内自动产出主视觉海报、15 秒配音短片、多语字幕与完整宣发素材包。",
-    "primaryCta": "打开工作台",
+    "eyebrow": "清晰克制的现代产品体验",
+    "title": "把核心服务打磨到简单、清晰、开箱即用",
+    "subtitle": "原生支持 8 种语言与浅色/深色主题自适应，让每一位访客顺畅完成核心操作。",
+    "primaryCta": "立即开始",
     "secondaryCta": "查看定价"
   },
-  "featuresTitle": "克制、高效、开箱即用的创作体验",
-  "featuresSubtitle": "告别繁琐剪辑与多工具来回切换，让每一次产品上新都保持统一的高水准表达。",
+  "featuresTitle": "克制、高效、开箱即用的产品体验",
+  "featuresSubtitle": "围绕真实用户需求打磨每一步细节，去掉冗余与干扰。",
   "features": [
     {
       "title": "原生支持 8 种语言",
-      "description": "界面与作品表达顺滑切换 8 门主流语言，轻松面向全球用户讲述你的产品故事。"
+      "description": "界面与产品表达顺滑切换 8 门主流语言，轻松面向全球用户讲述你的产品故事。"
     },
     {
-      "title": "灵活透明的计费方式",
-      "description": "自由选择按月积分订阅、永不过期的按需积分包，或单次买断纯净无水印导出。"
+      "title": "灵活透明的方案选择",
+      "description": "按产品实际需要自由配置免费开放、按次付费、周期订阅或一次性解锁方案。"
     },
     {
-      "title": "一站式多模态出片",
-      "description": "一份简短产品介绍即可同步生成高清海报、播音配音、时间轴字幕与 15 秒产品短片。"
+      "title": "聚焦核心使用流程",
+      "description": "简洁明快的多端界面设计，帮助访客快速理解价值并顺畅完成核心操作。"
     },
     {
-      "title": "账户安全与隐私守护",
-      "description": "你的创意输入与导出文件严格隔离在个人或团队空间内，每笔账单与积分流水清晰可查。"
+      "title": "安全与隐私守护",
+      "description": "用户数据与操作记录清晰隔离，配套透明的多语言隐私与服务条款。"
     }
   ],
-  "workflowTitle": "三步完成从灵感到发布素材包",
-  "workflowSubtitle": "把精力留给产品本身，排版、配音、字幕与打包交给工作台自动完成。",
+  "workflowTitle": "三步轻松完成核心体验",
+  "workflowSubtitle": "流程透明直观，把精力留给真正重要的事。",
   "workflow": [
     {
       "step": "01",
-      "title": "写下产品一句话介绍",
-      "description": "用自然语言描述你的产品亮点，也可以直接导入简短文本或从精选示例开始。"
+      "title": "明确你的需求",
+      "description": "选择适合的选项或填写简短信息，几秒即可开始。"
     },
     {
       "step": "02",
-      "title": "实时预览全套作品",
-      "description": "同屏检查主视觉海报、15 秒配音短片、字幕与宣发文案，确认细节满意。"
+      "title": "核对关键细节",
+      "description": "在同一屏幕清晰确认各项信息与预期结果，一目了然。"
     },
     {
       "step": "03",
-      "title": "一键导出并发布",
-      "description": "按需下载单个素材文件，或一键打包下载完整发布素材包，即刻上线宣发。"
+      "title": "顺利完成并随时回看",
+      "description": "一键完成操作，并可随时回到页面查看最新状态与历史记录。"
     }
   ],
   "faqTitle": "常见问题",
@@ -137,16 +137,22 @@ export const zh: MarketingCopy = {
   },
   "blog": {
     "title": "博客文章",
-    "subtitle": "分享 AI 产品实践、边缘架构经验与商业化设计思考。",
+    "subtitle": "分享产品动态、使用指南与客户实践。",
     "readMore": "阅读全文",
     "backToList": "返回文章列表",
     "notFound": "未找到对应文章。",
+    "emptyNotice": "暂无已发布的文章。",
     "languageLabel": "文章语言",
     "sampleLanguageHint": "部分文章以其原始语言呈现。"
   },
   "changelog": {
     "title": "更新日志",
-    "subtitle": "记录产品迭代、架构升级与关键里程碑。"
+    "subtitle": "记录产品迭代、体验优化与重要里程碑。",
+    "defaultEntryHeading": "2026-12-12 · 首个公开版本",
+    "defaultEntryItems": [
+      "上线核心产品体验，支持多语言切换以及浅色与深色主题自适应。",
+      "开放清晰透明的方案说明、产品更新日志与候补名单订阅。"
+    ]
   },
   "waitlist": {
     "title": "加入候补名单与产品通讯",
@@ -167,7 +173,7 @@ export const zh: MarketingCopy = {
     "privacyLink": "隐私政策"
   },
   "footer": {
-    "tagline": "一句话输入，即刻收获海报、15 秒配音短片与完整发布素材包。",
+    "tagline": "清晰、克制、多语言自适应的现代产品体验。",
     "privacy": "隐私政策",
     "terms": "服务条款",
     "refund": "退款政策"

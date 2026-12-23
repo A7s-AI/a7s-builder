@@ -1,3 +1,4 @@
+import { privateRouteHead } from '../page-titles'
 import { createFileRoute } from '@tanstack/react-router'
 import { useAccountWorkspace } from '../commerce/account-context.tsx'
 import { AccountSlot, hasFiles } from '../commerce/account-slot.tsx'
@@ -6,7 +7,7 @@ import { messages } from '../commerce/messages.ts'
 import { settingsCopy } from '../commerce/settings-copy.ts'
 import { Card, CardContent } from '../components/ui/card'
 
-export const Route = createFileRoute('/account/files')({ component: AccountFilesPage })
+export const Route = createFileRoute('/account/files')({ head: ({ match }) => privateRouteHead('account.files', match), component: AccountFilesPage })
 
 function AccountFilesPage() {
   const { language, dashboard, scope, readOnlyViewAs, refresh } = useAccountWorkspace()
@@ -19,7 +20,7 @@ function AccountFilesPage() {
     return (
       <Card>
         <CardContent className="py-8 text-center text-sm text-muted-foreground">
-          {copy.unavailable}
+          {copy.featureDisabled}
         </CardContent>
       </Card>
     )

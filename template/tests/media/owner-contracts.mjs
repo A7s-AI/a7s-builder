@@ -524,7 +524,7 @@ test('failed rotation preserves active and pending private files, removes tempor
   assert.ok(reused.credential.startsWith(join(root, '.a7s-starter-owner') + (process.platform === 'win32' ? '\\' : '/')))
 })
 
-test('owner setup refuses unsafe modes without changing existing files or directories', { skip: process.platform === 'win32' }, async t => {
+test('owner setup refuses unsafe modes without changing existing files or directories', { skip: process.platform === 'win32' && 'POSIX chmod file-mode check is skipped on Windows' }, async t => {
   const { path, run } = await privateFixture(t)
   await chmod(path, 0o644)
   await assert.rejects(run(), /0600/)
@@ -537,7 +537,7 @@ test('owner setup refuses unsafe modes without changing existing files or direct
 })
 
 test('Windows validates protected ACLs and rejects shared input, pending, active, legacy and directory access', {
-  skip: process.platform !== 'win32',
+  skip: process.platform !== 'win32' && 'Windows icacls ACL test runs only on Windows',
 }, async t => {
   const { path, run, root } = await privateFixture(t)
   const icacls = join(process.env.SystemRoot, 'System32/icacls.exe')

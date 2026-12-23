@@ -16,7 +16,7 @@ type Words = {
   resendVerification: string; verificationSent: string; mailNotConfiguredVerify: string
   linkMismatch: string; linkConflict: string; linkEmailUnverified: string; linkSuccess: string
   deleteActiveSubs: string; dissolveTeam: string; transferOwnership: string; deleteTeamFirst: string
-  selectedOffer: string; requestedSkuUnavailable: string
+  selected: string; selectedOffer: string; requestedSkuUnavailable: string
   frozenCreditsHeld: string; frozenCreditsAction: string; welcomeBonusBadge: string; viewAsReadOnlyTooltip: string
 }
 
@@ -56,6 +56,7 @@ export const settingsCopy: Record<Language, Words> = {
     deleteActiveSubs: 'Cancel and wait for confirmation that these personal subscriptions have ended before deleting your account:',
     dissolveTeam: 'Dissolve empty team', transferOwnership: 'Transfer ownership',
     deleteTeamFirst: 'Leave or dissolve all team workspaces before deleting your account.',
+    selected: 'Selected',
     selectedOffer: 'Selected offer highlighted below — review price and details before checkout.',
     requestedSkuUnavailable: 'The requested plan is not currently available for checkout on this site.',
     frozenCreditsHeld: '{amount} credits temporarily held pending payment dispute review.',
@@ -98,6 +99,7 @@ export const settingsCopy: Record<Language, Words> = {
     deleteActiveSubs: '检测到以下尚未终止的个人订阅，请先前往账单门户取消并确认终止后再注销账户：',
     dissolveTeam: '解散空团队', transferOwnership: '移交所有者',
     deleteTeamFirst: '请先退出或解散所有团队空间后再注销账户。',
+    selected: '已选',
     selectedOffer: '已为你定位到所选方案，请核对下方价格与权益后确认结账。',
     requestedSkuUnavailable: '你选择的方案当前未开启销售或不在本站点商品目录中。',
     frozenCreditsHeld: '另有 {amount} 积分因支付争议审核暂时冻结，结案后将自动处理。',
@@ -140,6 +142,7 @@ export const settingsCopy: Record<Language, Words> = {
     deleteActiveSubs: 'アカウントを削除する前に、次の個人サブスクリプションを解約して終了を確認してください：',
     dissolveTeam: '空のチームを解散', transferOwnership: '所有権を移譲',
     deleteTeamFirst: 'アカウントを削除する前に、すべてのチームを退出または解散してください。',
+    selected: '選択中',
     selectedOffer: '選択したプランを下に強調表示しました。価格と内容をご確認のうえ購入へお進みください。',
     requestedSkuUnavailable: '選択したプランは現在このサイトでは購入できません。',
     frozenCreditsHeld: '支払い異議申し立ての確認中のため、{amount} クレジットを一時保留しています。',
@@ -182,6 +185,7 @@ export const settingsCopy: Record<Language, Words> = {
     deleteActiveSubs: '계정을 삭제하기 전에 아래 개인 구독을 취소하고 종료 확인을 완료하세요:',
     dissolveTeam: '빈 팀 해산', transferOwnership: '소유권 이전',
     deleteTeamFirst: '계정을 삭제하기 전에 모든 팀에서 나가거나 해산하세요.',
+    selected: '선택됨',
     selectedOffer: '선택한 상품이 아래에 강조 표시되었습니다. 가격과 구성을 확인한 뒤 결제를 진행하세요.',
     requestedSkuUnavailable: '요청한 상품은 현재 이 사이트에서 결제할 수 없습니다.',
     frozenCreditsHeld: '결제 이의 제기 검토를 위해 {amount} 크레딧이 일시 보류되어 있습니다.',
@@ -224,6 +228,7 @@ export const settingsCopy: Record<Language, Words> = {
     deleteActiveSubs: 'Kündige diese persönlichen Abonnements und warte auf deren Beendigung, bevor du dein Konto löschst:',
     dissolveTeam: 'Leeres Team auflösen', transferOwnership: 'Inhaberschaft übertragen',
     deleteTeamFirst: 'Verlasse oder löse zuerst alle Teams auf, bevor du dein Konto löschst.',
+    selected: 'Ausgewählt',
     selectedOffer: 'Das gewählte Angebot ist unten hervorgehoben – prüfe Preis und Details vor dem Kauf.',
     requestedSkuUnavailable: 'Das angeforderte Angebot ist auf dieser Website derzeit nicht verfügbar.',
     frozenCreditsHeld: '{amount} Credits sind vorübergehend wegen einer laufenden Zahlungsprüfung zurückgehalten.',
@@ -266,6 +271,7 @@ export const settingsCopy: Record<Language, Words> = {
     deleteActiveSubs: 'Annulez et attendez la confirmation de fin de ces abonnements personnels avant de supprimer votre compte :',
     dissolveTeam: 'Dissoudre l’équipe vide', transferOwnership: 'Transférer la propriété',
     deleteTeamFirst: 'Quittez ou dissolvez toutes vos équipes avant de supprimer votre compte.',
+    selected: 'Sélectionné',
     selectedOffer: 'L’offre sélectionnée est mise en évidence ci-dessous — vérifiez le prix avant de payer.',
     requestedSkuUnavailable: 'L’offre demandée n’est pas disponible à l’achat sur ce site pour le moment.',
     frozenCreditsHeld: '{amount} crédits sont temporairement retenus pendant l’examen d’un litige de paiement.',
@@ -308,6 +314,7 @@ export const settingsCopy: Record<Language, Words> = {
     deleteActiveSubs: 'Cancela y espera la confirmación de finalización de estas suscripciones personales antes de eliminar tu cuenta:',
     dissolveTeam: 'Disolver equipo vacío', transferOwnership: 'Transferir propiedad',
     deleteTeamFirst: 'Sal o disuelve todos los equipos antes de eliminar tu cuenta.',
+    selected: 'Seleccionado',
     selectedOffer: 'Hemos resaltado la oferta seleccionada abajo; revisa el precio y los detalles antes de pagar.',
     requestedSkuUnavailable: 'La oferta solicitada no está disponible para compra en este sitio en este momento.',
     frozenCreditsHeld: '{amount} créditos están retenidos temporalmente mientras se revisa una disputa de pago.',
@@ -350,6 +357,7 @@ export const settingsCopy: Record<Language, Words> = {
     deleteActiveSubs: 'Cancele e aguarde a confirmação de encerramento destas assinaturas pessoais antes de excluir sua conta:',
     dissolveTeam: 'Dissolver equipe vazia', transferOwnership: 'Transferir propriedade',
     deleteTeamFirst: 'Saia ou dissolva todas as equipes antes de excluir sua conta.',
+    selected: 'Selecionado',
     selectedOffer: 'A oferta selecionada está destacada abaixo — confira preço e detalhes antes do pagamento.',
     requestedSkuUnavailable: 'A oferta solicitada não está disponível para compra neste site no momento.',
     frozenCreditsHeld: '{amount} créditos estão temporariamente retidos aguardando análise de disputa de pagamento.',

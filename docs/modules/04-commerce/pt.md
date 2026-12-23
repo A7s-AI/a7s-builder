@@ -41,13 +41,17 @@ flowchart LR
 | 2 | **Dodo Payments** *(patrocinador)* | Pagamentos empresa · menor taxa (`3.8% + $0.40`) | Standard Webhooks (`/api/commerce/webhooks/dodo`) |
 | 3 | **Stripe** *(nativo)* | Contas já ativas | HMAC (`/api/commerce/webhooks/stripe`) |
 
+- **Alipay e WeChat Pay**: **Waffo Pancake** aceita Alipay, WeChat Pay e cartões principais sem exigir empresa e atende projetos AIGC. Alipay e WeChat Pay aceitam apenas pagamentos avulsos em CNY ou USD (sem assinaturas); o WeChat Pay limita cada transação por moeda a 3.000 CNY ou 420 USD (apenas WeChat Pay, não Alipay). **Dodo Payments** oferece mais de 40 métodos locais (incluindo WeChat Pay) para empresas.
+- **Tabela de segredos obrigatórios**: veja a lista completa de chaves de pagamento, webhook e autenticação em [docs/CONFIGURATION.md](https://github.com/A7s-AI/a7s-builder/blob/main/docs/CONFIGURATION.md#3-runtime-secrets---secrets-file-text-bindings-resource-bindings--custom-extensions).
+
 ## Esquema e invariantes
 
 Pelo `SCHEMA_INVENTORY`, `0001..0015` soma **67 tabelas, 1 view (`starter_batch_balance`) e 39 triggers**. Os 20 arquivos SQL totalizam **72 tabelas e 39 triggers** (**73 nomes de tabela D1** com `starter_owner_environment`).
 
-- Nunca use `db.transaction()` no D1: opere com `db.batch()`, triggers e `chunkByD1Params` (`<= 80` parâmetros).
-- Assinaturas duplicadas retornam `409 subscription_already_active`.
-- Códigos de resgate (`COMMERCE_REDEEM_ENABLED=true`) retornam `409 redeem_paid_subscription_conflict` em assinaturas pagas ativas.
+- **Nunca use `db.transaction()` no D1**: as gravações rodam em chamadas atômicas `db.batch()` protegidas por triggers `BEFORE INSERT/UPDATE/DELETE` e por `chunkByD1Params` (`<= 80` parâmetros vinculados por consulta).
+- **Proteção contra assinaturas duplicadas**: checkouts paralelos ou repetidos em um grupo pago ativo retornam HTTP `409 subscription_already_active`.
+- **Proteção para códigos de resgate**: habilite com `COMMERCE_REDEEM_ENABLED=true`; resgatar sobre uma assinatura paga ativa retorna `409 redeem_paid_subscription_conflict`, e revogar realinha com segurança as janelas sobrepostas.
+- **Migrações `0001..0015` imutáveis**: adicione novas migrações após `0015` em vez de editar arquivos SQL já publicados.
 
 ![Histórico de cobrança do A7s Builder com pacotes, assinaturas e recibos pagos](/docs/assets/docs/commerce/account-billing-en.webp)
 
@@ -59,7 +63,13 @@ Os créditos continuam disponíveis durante um reembolso pendente ou parcial, sa
 
 ![Configuração do bônus único após verificação com teto diário UTC e lista de domínios](/docs/assets/docs/commerce/signup-bonus-anti-abuse.webp)
 
-`SIGNUP_BONUS_ENABLED` começa em `false`. Ativado, concede `20` créditos (`30` dias, limite diário UTC de `200`); domínios descartáveis bloqueiam apenas o bônus gratuito.
+env_vars: [COMMERCE_CATALOG, COMMERCE_REDEEM_ENABLED, SIGNUP_BONUS_ENABLED, SIGNUP_BONUS_CREDITS, SIGNUP_BONUS_EXPIRY_DAYS, SIGNUP_BONUS_DAILY_CAP]
+
+## Como reembolsar um pedido de cliente
+
+1. Entre como administrador, abra `/admin/orders` e localize o pedido pago pelo ID, e-mail do cliente ou gateway.
+2. Abra os detalhes para conferir o valor e o lote de créditos vinculado, informe o motivo e clique em «Confirmar reembolso total» (somente reembolso total).
+3. O servidor envia o reembolso ao gateway original (Waffo Pancake, Dodo Payments ou Stripe) e estorna atomicamente os créditos não usados assim que o webhook retorna.
 
 ## E2E em dois níveis
 
@@ -79,7 +89,7 @@ Os créditos continuam disponíveis durante um reembolso pendente ou parcial, sa
 1. Abra o terminal na raiz do código do site com Node 24, Git e pnpm.
 2. Em `/admin/updates`, execute **Review and apply safe files** (`--apply-safe`) ou o [comando direto](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#first-command-for-older-sites). O plano está incluído. Com `--plan` à parte, são 4 comandos.
 3. Copie o comando após `Next:` com `--migrate --remote-config` para o site publicado ou `--local` para uma prévia local parada.
-4. Confira o banco, a origem, o modo e as migrações pendentes. Siga as [orientações de manutenção](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#migrate-and-verify-commerce). Para `0015`, pause as gravações afetadas antes de confirmar com `yes`.
+4. Confira o banco, a origem, o modo e as migrações pendentes. Siga as [orientações de manutenção](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#migrate-and-verify-commerce). Para `0015`, pause as gravações afetadas, mantenha os webhooks de pagamento ativos (retorne `503` na manutenção) e confirme com `yes`.
 5. Copie o comando com `--verify` após `Next:` para o mesmo destino. Exija `verified: true` e nenhuma pendência. Faça a implantação separadamente.
 
 ### Verificação somente leitura antes de migrar o Commerce

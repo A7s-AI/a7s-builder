@@ -11,7 +11,11 @@ import { previewPort, startPreview } from '../modules/marketing/tests/marketing/
 test('a generated marketing site only advertises configured translations and preserves legacy URLs', async t => {
   const cwd = await mkdtemp(join(tmpdir(), 'locale-paths-'))
   t.after(() => rm(cwd, { recursive: true, force: true }))
-  execFileSync(process.execPath, [fileURLToPath(new URL('create.mjs', import.meta.url)), '--target', cwd, '--modules', 'marketing'])
+  execFileSync(process.execPath, [fileURLToPath(new URL('create.mjs', import.meta.url)), '--target', cwd, '--modules', 'image,marketing'])
+  const starterPath = join(cwd, 'starter.json')
+  const starterMeta = JSON.parse(await readFile(starterPath, 'utf8'))
+  starterMeta.createdVersion = '1.7.0'
+  await writeFile(starterPath, JSON.stringify(starterMeta, null, 2) + '\n')
   const config = join(cwd, 'site.config.json')
   const site = JSON.parse(await readFile(config, 'utf8'))
   site.seo.siteUrl = 'https://product.example'
@@ -62,7 +66,8 @@ test('a generated marketing site only advertises configured translations and pre
       })
       if (lang === 'zh') {
         assert.match(html, /<title>定价方案/)
-        assert.ok(html.includes('href="/zh/waitlist?plan=pro-monthly"'))
+        assert.ok(html.includes('href="/zh"'))
+        assert.doesNotMatch(html, /\$9/)
       }
     }
   }

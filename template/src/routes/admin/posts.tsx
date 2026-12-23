@@ -1,3 +1,4 @@
+import { privateRouteHead } from '../../page-titles'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { Copy, Edit3, Eye, ExternalLink, Plus, Trash2 } from 'lucide-react'
@@ -25,6 +26,7 @@ import { Textarea } from '../../components/ui/textarea'
 import { resolveEffectiveColorScheme } from '../../theme'
 
 export const Route = createFileRoute('/admin/posts')({
+  head: ({ match }) => privateRouteHead('admin.posts', match),
   component: AdminPostsPage,
 })
 

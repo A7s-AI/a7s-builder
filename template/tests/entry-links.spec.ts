@@ -2,7 +2,10 @@ import { existsSync } from 'node:fs'
 import { expect } from '@playwright/test'
 import site from '../site.config.json' with { type: 'json' }
 import { test } from './fixtures'
-import { studioPath } from './studio-entry'
+import { hasExampleStudio, STUDIO_REMOVED_SKIP_REASON, studioPath } from './studio-entry'
+
+test.skip(!hasExampleStudio, STUDIO_REMOVED_SKIP_REASON)
+const activeStudioPath = studioPath ?? '/'
 
 const official = 'officialDemo' in site && site.officialDemo === true
 const enabled = official && 'officialLaunchLink' in site && site.officialLaunchLink === true
@@ -12,7 +15,7 @@ test('only the official opt-in exposes the fixed independent demo and local grow
   await page.route('https://a7s.ai/js/a7s.js', route => route.fulfill({ contentType: 'application/javascript', body: '' }))
   await page.setViewportSize({ width: 390, height: 844 })
   const [config, entry] = await Promise.all([
-    page.waitForResponse('**/api/config'), page.goto(studioPath + '?lang=zh'),
+    page.waitForResponse('**/api/config'), page.goto(activeStudioPath + '?lang=zh'),
   ])
   expect(entry?.ok()).toBe(true)
   expect(config.ok()).toBe(true)
@@ -46,7 +49,7 @@ test('only the official opt-in exposes the fixed independent demo and local grow
   await expect(page.locator('#identity')).not.toBeEmpty()
   expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe('/analytics-preview?lang=zh')
   await expect(page.locator('a[href^="/admin"]')).toHaveCount(0)
-  await page.goto(studioPath + '?lang=en')
+  await page.goto(activeStudioPath + '?lang=en')
   await expect(page.locator('.wish .primary')).toBeEnabled()
   await growth.click()
   await expect(page).toHaveURL(/\/analytics-preview\?lang=en$/)

@@ -44,6 +44,7 @@ export default {
     kickerLabel: 'El producto que creas',
     pricingLabel: 'Ejemplo de precio',
     copyBuildBtn: 'Copiar prompt de este producto',
+    buildOneBtn: 'Crear uno parecido',
     inspectPrompt: 'Ver prompt completo',
     promptTemplate:
       'Lee primero {url} y usa A7s Builder para crear un sitio de pago «{product}». Cada cliente crea su propia cuenta y solo ve sus tareas y resultados. {task}. Yo fijo los precios en el panel de administración, empezando con {billing}. Prueba registro, tareas, resultados y cobro en local con datos simulados primero.',
@@ -313,6 +314,8 @@ export default {
     ],
     title: "Los casos que un agente puede pasar por alto",
     subtitle: "Una demo puede ocultar los efectos de las solicitudes simultáneas, los reintentos, los reembolsos y los cambios de permisos.",
+    expandArch: "Ver los 6 casos de producción y el código",
+    expandSource: "Ver módulos, interfaces y controles de salida",
     scenario: "Caso en producción",
     code: "Código",
     risk: "Riesgos de usar solo prompts",
@@ -531,7 +534,7 @@ export default {
       ],
       [
         'Nunca he programado. ¿Por dónde empiezo?',
-        'Pega el prompt de arriba en Codex, Orca o Claude Code, describe para quién es tu producto, ejecútalo en local y pruébalo como primer usuario.',
+        '1. Instala primero Node.js 24 y Git, y luego un agente de programación en tu equipo — recomendamos Claude Code con Claude Opus 5.6 (también sirven Codex u Orca) — e inicia sesión con tu cuenta. 2. Crea una carpeta vacía y abre el agente dentro. 3. Pega la frase de arriba, responde sus preguntas en lenguaje llano y pulsa Aprobar (Approve) cuando pida permiso para ejecutar comandos. La vista previa local no necesita Docker, claves API ni cuenta de cobro; la suscripción del agente va aparte.',
       ],
       [
         '¿Puedo probar sin API Keys ni cuenta de cobro?',
@@ -582,7 +585,7 @@ export default {
   guide: {
     copyBtn: 'Copiar prompt',
     copiedBtn: 'Copiado',
-    copiedMsg: 'Copiado. Pégalo directamente en tu agente de programación.',
+    copiedMsg: 'Copiado. Abre Claude Code (Claude Opus 5.6), Codex u Orca en una carpeta vacía y pega.',
     fallbackMsg: 'Prompt seleccionado. Pulsa ⌘C / Ctrl+C o mantén pulsado en móvil.',
   },
   sponsors: {

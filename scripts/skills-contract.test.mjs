@@ -23,11 +23,13 @@ const createScript = join(repoRoot, 'scripts', 'create.mjs')
 const EXPECTED_SKILLS = [
   'a7s-site-admin',
   'add-feature',
+  'commerce-billing',
   'deploy-cf',
   'design-theme',
   'generate-asset',
   'growth-loop',
   'launch-audit',
+  'media-providers',
   'security-scan',
   'upgrade-a7s',
 ]
@@ -128,6 +130,12 @@ test('template .agents/skills and .claude/skills maintain exact 1:1 parity with 
   try {
     const gen = spawnSync(process.execPath, [createScript, '--target', tmp], { encoding: 'utf8' })
     assert.equal(gen.status, 0, gen.stderr)
+    const generatedClaude = await readFile(join(tmp, 'CLAUDE.md'), 'utf8')
+    assert.equal(
+      generatedClaude.split(/\r?\n/, 1)[0],
+      '@AGENTS.md',
+      'Generated project CLAUDE.md line 1 must be strictly "@AGENTS.md"',
+    )
     for (const skillName of EXPECTED_SKILLS) {
       assert.ok((await lstat(join(tmp, '.agents', 'skills', skillName, 'SKILL.md'))).isFile())
       assert.ok((await lstat(join(tmp, '.claude', 'skills', skillName, 'SKILL.md'))).isFile())

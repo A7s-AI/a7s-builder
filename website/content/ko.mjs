@@ -44,6 +44,7 @@ export default {
     kickerLabel: '당신이 만들 제품',
     pricingLabel: '가격 예시',
     copyBuildBtn: '이 제품 제작 지시문 복사',
+    buildOneBtn: '이런 제품 만들기',
     inspectPrompt: '전체 지시문 보기',
     promptTemplate:
       '먼저 {url} 문서를 읽고 A7s Builder로 유료 "{product}" 웹사이트를 만들어 주세요. 고객은 각자 가입해 자기 작업과 결과만 볼 수 있습니다. {task}. 운영자 화면에서 가격을 정하고 먼저 {billing} 방식으로 구성해 주세요. 가상 데이터로 가입, 주문, 결과, 과금까지 로컬에서 먼저 실행해 보여 주세요.',
@@ -308,6 +309,8 @@ export default {
     ],
     title: "코딩 에이전트가 놓치기 쉬운 예외 상황에 대비합니다",
     subtitle: "데모에서는 멀쩡해도 결제가 시작되면 동시 요청과 재전송, 환불, 권한 변경에서 오류가 드러납니다.",
+    expandArch: "6가지 운영 안전장치와 소스 근거 보기",
+    expandSource: "모듈 구조·확장 인터페이스·배포 게이트 보기",
     scenario: "운영 환경",
     code: "소스",
     risk: "프롬프트만 사용할 때의 위험",
@@ -496,7 +499,7 @@ export default {
       ],
       [
         '코딩이 처음인데 어떻게 시작해요?',
-        '위 프롬프트를 Codex, Orca 또는 Claude Code에 붙여넣고 누구를 위한 어떤 제품인지 설명하세요. 내 컴퓨터에서 먼저 돌려 보며 첫 사용자가 되어 보세요.',
+        '1. 먼저 컴퓨터에 Node.js 24와 Git을 설치한 뒤 코딩 에이전트를 설치하고 본인 계정으로 로그인하세요(Claude Code + Claude Opus 5.6 최우선 권장, Codex·Orca도 가능). 2. 빈 폴더를 만들고 그 안에서 에이전트를 엽니다. 3. 위 문장을 붙여넣고 일상 언어로 질문에 답하며, 명령 실행 권한을 물으면 승인(Approve)을 누르세요. 로컬 미리보기에는 Docker·API 키·결제 계정이 필요 없으며, 에이전트 자체 구독료만 별도입니다.',
       ],
       [
         'API Key나 가맹점 계정 없이도 먼저 써 볼 수 있나요?',
@@ -547,7 +550,7 @@ export default {
   guide: {
     copyBtn: '지시문 복사',
     copiedBtn: '복사됨',
-    copiedMsg: '복사되었습니다. 코딩 에이전트에 바로 붙여넣으세요.',
+    copiedMsg: '복사됨. 빈 폴더에서 Claude Code(Claude Opus 5.6 권장), Codex 또는 Orca를 열어 붙여넣으세요.',
     fallbackMsg: '지시문이 선택되었습니다. ⌘C / Ctrl+C 또는 길게 눌러 복사하세요.',
   },
   sponsors: {

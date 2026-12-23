@@ -45,15 +45,20 @@ flowchart LR
 
 ## Atribuição de receita sem código (`a7s_visitor_id`)
 
-Antes de `POST /api/commerce/checkout`, `window.a7s?.('visitor')` é lido de forma síncrona e apenas valores `/^[a-f0-9]{32}$/` seguem para Waffo Pancake, Dodo Payments e Stripe. Por padrão `analytics.cookieless` é `true`, retornando `undefined` até consentimento (sem bloquear o pagamento).
+Antes de `POST /api/commerce/checkout`, o navegador lê `window.a7s?.('visitor')` de forma síncrona dentro de um `try/catch`. O servidor valida estritamente contra `/^[a-f0-9]{32}$/` (descartando silenciosamente valores inválidos ou PII) e encaminha `a7s_visitor_id` nos metadados de **Waffo Pancake**, **Dodo Payments** e **Stripe** sem alterações de esquema.
+
+*(Observação: `analytics.cookieless` começa em `true`, portanto `window.a7s('visitor')` retorna `undefined` até que o consentimento do proprietário desative o modo sem cookies.)*
 
 ## Pull local D1 anonimizado (`db:pull-local`)
 
 ![Fluxo anonimizado db:pull-local com tabelas Tier-0 vazias](/docs/assets/docs/analytics-ops/db-pull-local-shadow.webp)
 
-- Puxa via `cf d1 raw` + `quote(col)` para staging `0o700` mantendo **30 tabelas Tier-0** vazias (credenciais, segredos, sessões, auditoria, View-As).
-- Pseudonimiza `payment_ref`, `subscription_ref`, `dispute_ref` e `redeem_codes`, e altera `starter_environment` para `test`.
-- Recusa `--no-redact`, `--skip-redact` e `--allow-raw-pii`; roda `integrity_check` e `foreign_key_check` antes da troca atômica via `swap-journal.json`.
+`scripts/db-pull-local.mjs` baixa a base D1 remota via `cf d1 raw` + paginação por chave com `quote(col)` para um shard de staging `0o700`:
+
+- Mantém completamente vazias **30 tabelas Tier-0** de credenciais, segredos, sessões, auditoria e View-As (sem violações de chave estrangeira).
+- Pseudonimiza de forma consistente `payment_ref`, `subscription_ref`, `dispute_ref` e `redeem_codes`, e remapeia `starter_environment` para `test`.
+- Recusa flags de contorno (`--no-redact`, `--skip-redact`, `--allow-raw-pii`).
+- Executa `integrity_check`, `foreign_key_check` e verificação pós-anonimização antes de trocar atomicamente apenas o shard alvo via `swap-journal.json`.
 
 ## Cloudflare Email e `cf deploy`
 

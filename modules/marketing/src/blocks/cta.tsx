@@ -44,6 +44,7 @@ export function CtaBlock({
               </Link>
               <a
                 href={studioHref}
+                data-marketing-cta="primary"
                 className="inline-flex h-11 items-center justify-center rounded-[var(--radius-button)] border border-border bg-background/90 px-6 text-sm font-medium text-foreground transition-colors hover:bg-accent"
               >
                 {copy.secondary}

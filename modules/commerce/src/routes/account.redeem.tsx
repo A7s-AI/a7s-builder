@@ -1,3 +1,4 @@
+import { privateRouteHead } from '../page-titles'
 import { createFileRoute } from '@tanstack/react-router'
 import { AlertCircle, CheckCircle2, Loader2, Lock, Ticket } from 'lucide-react'
 import { toast } from 'sonner'
@@ -5,6 +6,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useAccountWorkspace } from '../commerce/account-context.tsx'
 import { getAuthCopy } from '../commerce/auth/auth-copy.ts'
 import { resolveAuthErrorMessage } from '../commerce/auth/auth-errors.ts'
+import { canAccessRedeemRoute } from '../commerce/billing/surface-mode.ts'
 import { messages } from '../commerce/messages.ts'
 import type { AccountRedeemHistoryItem } from '../commerce/redeem.ts'
 import { settingsCopy } from '../commerce/settings-copy.ts'
@@ -13,7 +15,7 @@ import { Button } from '../components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card'
 import { Input } from '../components/ui/input'
 
-export const Route = createFileRoute('/account/redeem')({ component: AccountRedeemPage })
+export const Route = createFileRoute('/account/redeem')({ head: ({ match }) => privateRouteHead('account.redeem', match), component: AccountRedeemPage })
 
 interface RedeemSubmitResponse {
   recordId: string
@@ -43,7 +45,9 @@ function AccountRedeemPage() {
   const [history, setHistory] = useState<AccountRedeemHistoryItem[]>([])
   const [loadingHistory, setLoadingHistory] = useState(false)
 
-  const enabled = Boolean(service.canRedeem || space.canRedeem)
+  const enabled = canAccessRedeemRoute({
+    canRedeem: Boolean(service.canRedeem || space.canRedeem),
+  })
   const isOwner = space.role === 'owner'
 
   useEffect(() => {

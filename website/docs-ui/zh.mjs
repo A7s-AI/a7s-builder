@@ -57,12 +57,13 @@ export default {
     button: '搜索',
     shortcut: '⌘K',
     placeholder: '搜模块、环境变量、路由、命令…',
-    empty: '没有找到匹配的文档或小节。',
+    empty: '未找到“{q}”相关内容。可查看 https://builder.a7s.ai/start.md 或直接打开热门指南：',
     count: '找到 {n} 条',
     hintNavigate: '↑↓ 选择',
     hintSelect: '↵ 打开',
     hintClose: 'Esc 关闭',
     dialogAria: '搜索文档',
+    loading: '正在加载搜索索引…',
     loadError: '搜索索引加载失败。',
   },
   callouts: {
@@ -85,6 +86,7 @@ export default {
     themeDarkAria: '切到深色',
     githubTitle: '已按 MIT 协议免费开源',
     close: '关闭',
+    zoomImage: '放大查看图片',
   },
   footer: {
     meta: 'A7s Builder · MIT 协议开源',

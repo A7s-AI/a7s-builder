@@ -20,6 +20,7 @@ import { checkReleaseState } from './release/check-changesets.mjs'
 import { compareCoreSemver, compareSemver, isPrerelease, parseSemver } from './release/semver.mjs'
 import { evaluateTagPolicy } from './release/tag-policy.mjs'
 import { RELEASE_BACKUP_DIR, VERSION_FILES } from './release/versions.mjs'
+import { TRUSTED_RELEASE_TREES } from './upgrade-files.mjs'
 
 const repoRoot = fileURLToPath(new URL('../', import.meta.url))
 const scratchRoot = fileURLToPath(new URL('../.scratch/', import.meta.url))
@@ -987,6 +988,38 @@ test('UPGRADING.md keeps v1.5.1 entry and prepareRelease retains no-op version s
   )
   assert.match(v151Body, /v1\.5\.0/, 'v1.5.1 section must keep earlier-version migration pointer to v1.5.0')
 
+  // Guard: every published release >= 1.1.4 (including latest published release in CHANGELOG.md and v1.6.0)
+  // must be registered in scripts/upgrade-files.mjs TRUSTED_RELEASE_TREES so upgrades never fail verification.
+  const realChangelog = await readFile(join(repoRoot, 'CHANGELOG.md'), 'utf8')
+  const publishedVersions = [...realChangelog.matchAll(/^## v(\d+\.\d+\.\d+)\b/gm)].map(m => m[1])
+  assert.ok(publishedVersions.length > 0, 'CHANGELOG.md must list at least one published version')
+  assert.equal(
+    TRUSTED_RELEASE_TREES.get('1.6.0'),
+    '6d68bed8936277c7983f8ac11748700dd2542805',
+    'v1.6.0 release tree must be pinned in scripts/upgrade-files.mjs',
+  )
+  const currentPkg = JSON.parse(await readFile(join(repoRoot, 'package.json'), 'utf8'))
+  const latestPublished = publishedVersions[0]
+  // Any already-published version >= 1.1.4 (and current package version when it is already published without pending changesets) must be registered.
+  for (const ver of publishedVersions) {
+    if (compareCoreSemver(ver, '1.1.4') < 0) continue
+    if (ver === currentPkg.version) {
+      // Allow an in-progress bumped version whose release tag has not been finalized yet only if it is newer than 1.6.0 and untagged locally.
+      const hasTag = spawnSync('git', ['-C', repoRoot, 'rev-parse', '--verify', '--quiet', `refs/tags/v${ver}`], {
+        stdio: 'ignore',
+      }).status === 0
+      if (!hasTag && compareCoreSemver(ver, '1.6.0') > 0) continue
+    }
+    assert.ok(
+      TRUSTED_RELEASE_TREES.has(ver),
+      `Published release v${ver} is missing from scripts/upgrade-files.mjs trusted release tree map`,
+    )
+  }
+  assert.ok(
+    TRUSTED_RELEASE_TREES.has(latestPublished) || compareCoreSemver(latestPublished, '1.6.0') > 0,
+    `Latest published version v${latestPublished} must be present in TRUSTED_RELEASE_TREES`,
+  )
+
   // Check real repo release state whether changesets are pending (pre-release) or already consumed (post-prepareRelease):
   const currentRepoPkg = JSON.parse(await readFile(join(repoRoot, 'package.json'), 'utf8'))
   const pendingCards = await loadChangesets(join(repoRoot, '.changesets'))
@@ -1016,11 +1049,43 @@ test('UPGRADING.md keeps v1.5.1 entry and prepareRelease retains no-op version s
     const posLatest = realUpgrading.indexOf(`## v${currentRepoPkg.version}`)
     if (posLatest !== pos151) {
       assert.ok(posLatest >= 0 && posLatest < pos151, `## v${currentRepoPkg.version} must precede ## v1.5.1`)
-      assert.doesNotMatch(
-        realUpgrading.slice(posLatest, pos151),
-        /No database steps are required when upgrading from/i,
-        `v${currentRepoPkg.version} section with migrations must NOT be mislabeled as no database steps`,
-      )
+      const nextHeadingOffset = realUpgrading.slice(posLatest + 4).search(/^## v\d+\.\d+\.\d+/m)
+      const latestSection =
+        nextHeadingOffset >= 0
+          ? realUpgrading.slice(posLatest, posLatest + 4 + nextHeadingOffset)
+          : realUpgrading.slice(posLatest, pos151)
+      // Check whether this release actually introduced new SQL migrations compared to the previous release.
+      let addedSqlMigrations = false
+      try {
+        const changelog = await readFile(join(repoRoot, 'CHANGELOG.md'), 'utf8')
+        const changelogVersions = [...changelog.matchAll(/^## v(\d+\.\d+\.\d+)\b/gm)].map(m => m[1])
+        const prevVersion = changelogVersions.find(v => v !== currentRepoPkg.version)
+        if (prevVersion) {
+          const prevRef = execFileSync(
+            'git',
+            ['-C', repoRoot, 'rev-parse', '--verify', '--quiet', `refs/tags/v${prevVersion}^{commit}`],
+            { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+          ).trim()
+          if (prevRef) {
+            const addedFiles = execFileSync(
+              'git',
+              ['-C', repoRoot, 'diff', '--name-only', '--diff-filter=A', prevRef, 'HEAD', '--', 'modules/*/migrations/*.sql', 'template/*/migrations/*.sql'],
+              { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+            ).trim()
+            addedSqlMigrations = addedFiles.length > 0
+          }
+        }
+      } catch {
+        // Fallback when tags are unavailable in shallow clones: inspect whether the section lists SQL migrations.
+        addedSqlMigrations = /00\d+_[a-z0-9_]+\.sql/i.test(latestSection)
+      }
+      if (addedSqlMigrations) {
+        assert.doesNotMatch(
+          latestSection,
+          /No database steps are required when upgrading from/i,
+          `v${currentRepoPkg.version} section with new SQL migrations must NOT be mislabeled as no database steps`,
+        )
+      }
     }
   }
 

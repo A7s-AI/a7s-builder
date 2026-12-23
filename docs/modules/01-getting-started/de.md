@@ -23,7 +23,7 @@ hero_alt: "Lokale Vorschau unter /studio mit Eingabefeld für die Produktbeschre
 
 Jedes **A7s Builder**-Projekt beginnt mit einer kostenlosen lokalen Vorschau ohne Docker, bevor Cloud-Ressourcen, API-Schlüssel oder Zahlungskonten eingerichtet werden.
 
-## Ablauf im Überblick
+## Ablauf & Kosten im Überblick
 
 ```mermaid
 flowchart LR
@@ -40,6 +40,8 @@ flowchart LR
 | Vorschau | `pnpm dev` | $0 | Startet Vite + lokalen Worker mit `DEMO_MODE='true'` |
 | Erweitern | `pnpm create:starter --target ../my-product --add marketing,commerce --plan` | $0 | Ergänzt Module und behält deine `src/routes/index.tsx` |
 | Prüfen | `pnpm run deploy:check --profile default` | $0 | Prüft `cf build`, Bindings und Secret-Namen offline |
+
+Für den Produktivbetrieb startet Cloudflare Workers Paid ab 5 $/Monat (inkl. Grundkontingent); KI-Modell-API-Nutzung und Verbrauch darüber hinaus werden separat berechnet.
 
 > [!TIP]
 > Führe vor jedem Schreibvorgang zuerst `--plan` aus und stelle sicher, dass kein Feld `conflicts` zurückgegeben wird.
@@ -82,7 +84,7 @@ Die Dateianzahl variiert je nach Version. Beispielausgabe von `--plan`:
   "project": "my-product-aaed0f92e8c9",
   "source": "5a730e5a1f97175a0a49532f26df26dd74dfa660",
   "modules": ["launch-assistant", "image", "video", "tts", "agent-api", "media", "a7s"],
-  "wouldWrite": 365,
+  "wouldWrite": 388,
   "kept": 0
 }
 ```
@@ -141,3 +143,46 @@ pnpm run deploy:check --profile default
 - **Multimodal**: EvoLink (Sponsor, günstigere Multimodal-API) oder eigener Adapter in `ProviderRegistry`.
 - **Zahlungen** (empfohlene Reihenfolge): **Waffo Pancake** (Sponsor, ohne Firma und AIGC-freundlich) → **Dodo Payments** (Sponsor, günstige Firmenzahlungen) → **Stripe**.
 - **Analyse**: Sobald du Funnels, KI-Crawler und Umsatz beobachten willst, kannst du das Nutzerverhalten mit **A7s Analytics** analysieren.
+
+## Auf deinem Cloudflare-Konto live schalten
+
+Wenn lokale Vorschau und Qualitätsgates grün sind, melde dich mit einem Einzelkonto-Profil der offiziellen `cf` CLI (`cf@1.0.0`) an, prüfe Remote-Voraussetzungen zuerst schreibgeschützt und starte das Deploy erst nach Prüfung von Ressourcen und Kosten:
+
+```sh
+pnpm exec cf auth login --profile default
+pnpm exec cf auth whoami --profile default --json
+node scripts/deploy.mjs --profile default --discover-url
+pnpm run deploy --profile default --remote-check --url "$ORIGIN" --secrets-file "$SECRET_FILE"
+pnpm run deploy --profile default --url "$ORIGIN" --secrets-file "$SECRET_FILE"
+```
+
+Speichere Laufzeit-Secrets außerhalb des Projekts in einer `0600`-JSON-Datei, hänge `--create-missing --apply-migrations` nur bei einer freigegebenen Ersteinrichtung von Datenbank oder Live-Media an und prüfe nach dem Go-Live `GET /api/version`. Die vollständigen Runbooks stehen in [template/cloudflare.md](https://github.com/A7s-AI/a7s-builder/blob/main/template/cloudflare.md) und [docs/INSTALLATION.md](https://github.com/A7s-AI/a7s-builder/blob/main/docs/INSTALLATION.md).
+
+## Eigene Domain verbinden
+
+Sobald dein Worker online ist und deine Domain als aktive Zone im selben Cloudflare-Konto (mit Cloudflare-DNS) liegt, verbindest du deine Domain im [Cloudflare Dashboard](https://dash.cloudflare.com/) ohne manuelle DNS-Einträge:
+
+1. Öffne **Workers & Pages**, wähle deinen bereitgestellten Worker und gehe zu **Settings** → **Domains & Routes**.
+2. Klicke auf **+ Add**, wähle **Custom Domain**, gib den vollständigen Hostnamen ein (zum Beispiel `app.example.com`) und bestätige mit **Add Custom Domain**. Besteht für diesen Hostnamen bereits ein `CNAME`-Eintrag, lässt sich die Custom Domain nicht hinzufügen; prüfe vor dem Umzug einer bestehenden Website zuerst Umstellungszeitpunkt und Zweck des alten Eintrags, bevor du den kollidierenden `CNAME` entfernst.
+3. Cloudflare legt den DNS-Eintrag automatisch an und stellt ein SSL/TLS-Zertifikat aus; die Zertifikatsausstellung benötigt einen Moment, bevor HTTPS-Anfragen aktiv werden (siehe [Cloudflare Workers Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)).
+4. Falls Commerce oder Live-Media-Callbacks aktiv sind, aktualisiere `STARTER_COMMERCE_ORIGIN` und `seo.siteUrl` auf die neue `https://`-Domain und prüfe `GET /api/version` erneut.
+
+## Fehlerbehebung bei Deploy-Fehlern und nicht erreichbarer Website
+
+Wenn Installation, Deployment oder das Öffnen der Website fehlschlägt, prüfe diese drei Ebenen der Reihe nach:
+
+- **Installation oder lokaler Build schlägt fehl (`pnpm install`, `cf build`)**: Prüfe, ob `node -v` Node.js 24+ und `pnpm -v` `10.34.5` ausgibt, und starte `pnpm run deploy:check --profile default`, um fehlende Bindings oder Secret-Namen zu sehen.
+- **Deploy-Fehler oder Cloudflare-Login-Probleme**: Prüfe das aktive Konto per `pnpm exec cf auth whoami --profile default --json`, wiederhole `--remote-check` und lies die Terminal-Ausgabe sowie **Workers & Pages → Logs** im Cloudflare Dashboard.
+- **Website nach dem Deploy nicht erreichbar**: Rufe `GET /api/version` auf, prüfe unter **Domains & Routes** Zertifikatsstatus oder kollidierende `CNAME`-Einträge und gleiche `STARTER_COMMERCE_ORIGIN` sowie erforderliche Laufzeit-Secrets ab.
+- **Port belegt (`EADDRINUSE`) und fehlende Tabelle (`no such table`)**: Nutze `pnpm dev -- --port <Port>` bei belegtem Preview-Port (9229-Konflikte wechseln nur den Inspector-Port und behalten die lokale DB). Bei `no such table` prüfe, ob die Migrationen gelaufen sind (mit `commerce` automatisch bei `pnpm dev`; Basis-Apps mit `APP_DB` führen manuell `CI=true pnpm exec cf d1 migrations apply 00000000-0000-4000-8000-000000000000 --local --dir app-migrations --table app_migrations` aus; im Produktiv-Deploy mit `--apply-migrations`).
+- **Workers-Logs prüfen**: Live-Logs siehst du ohne Konfigurationsänderung unter **Workers & Pages → Worker auswählen → Logs → Live**. Zum Speichern und Durchsuchen früherer Logs stelle `observability` in `cloudflare.config.ts` auf `enabled: true` und deploye erneut.
+
+## Bestehendes Projekt aktualisieren
+
+Um neuere **A7s Builder**-Änderungen sicher in ein bestehendes Projekt zu übernehmen (manuell oder mit Claude Code auf Claude Opus 5.6, Codex oder Orca), starte im Projektstamm mit Node 24, Git und pnpm den sicheren Drei-Befehle-Ablauf aus [UPGRADING.md](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#upgrade-an-existing-site) (zeigt zuerst den Plan, erstellt ein Backup und schreibt nur sichere Dateien):
+
+```sh
+pnpm upgrade:starter --target /path/to/project-copy --apply-safe
+```
+
+Eine optionale schreibgeschützte Vorschau läuft mit `--plan`. Folge danach jedem ausgegebenen `Next:`-Befehl: Führe vor D1-Migrationen den [Commerce-Migrations-Preflight](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#commerce-migration-preflight) aus, ohne `0001..0015` zu ändern, nutze `--migrate --remote-config` für Live-Sites (`--local` nur für eine gestoppte lokale Vorschau) und prüfe abschließend mit `--verify` bis `verified: true`. `userOwned`-Dateien werden nie überschrieben und `src/routeTree.gen.ts` entsteht über `pnpm run typecheck`.

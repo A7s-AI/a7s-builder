@@ -41,13 +41,17 @@ flowchart LR
 | 2 | **Dodo Payments**（スポンサー） | 法人向け・最安手数料（`3.8% + $0.40`） | Standard Webhooks（`/api/commerce/webhooks/dodo`） |
 | 3 | **Stripe**（内蔵） | 既存加盟店アカウント | HMAC（`/api/commerce/webhooks/stripe`） |
 
+- **Alipay・WeChat Pay**: **Waffo Pancake** は法人不要・AIGC 対応で Alipay・WeChat Pay・主要カードに対応します。Alipay/WeChat Pay は CNY・USD 建ての買い切り決済のみ対応（サブスク非対応）で、WeChat Pay の 1 回上限は通貨別に 3,000 CNY / 420 USD です（Alipay には非適用）。法人向け **Dodo Payments** も WeChat Pay 等に対応します。
+- **必須シークレット一覧**: 各決済・Webhook・認証に必要なキー一覧は [docs/CONFIGURATION.md](https://github.com/A7s-AI/a7s-builder/blob/main/docs/CONFIGURATION.md#3-runtime-secrets---secrets-file-text-bindings-resource-bindings--custom-extensions) を参照してください。
+
 ## スキーマと不変条件
 
 `SCHEMA_INVENTORY` 基準で、`0001..0015` は **67テーブル・1ビュー（`starter_batch_balance`）・39トリガー**を構成します。20本の全 SQL ファイルでは **72テーブル・39トリガー**、実行時テーブル `starter_owner_environment` を含め **73 D1 テーブル名**です。
 
-- `db.transaction()` は使わず、`db.batch()`・SQLite トリガー・`chunkByD1Params`（`<= 80` パラメータ）で更新します。
-- 重複サブスクリプション決済は HTTP `409 subscription_already_active` で遮断します。
-- 引き換えコード（`COMMERCE_REDEEM_ENABLED=true`）が有効な有料サブスクと衝突すると `409 redeem_paid_subscription_conflict` を返します。
+- **`db.transaction()` は D1 で使用禁止**: 更新は `BEFORE INSERT/UPDATE/DELETE` トリガーと `chunkByD1Params`（`<= 80` バインドパラメータ）で保護した原子的 `db.batch()` で実行します。
+- **重複サブスクリプション防止**: 有効な有料プランに対する並行・重複決済は HTTP `409 subscription_already_active` を返します。
+- **引き換えコード保護**: `COMMERCE_REDEEM_ENABLED=true` で有効化し、有効な有料サブスクとの衝突時は `409 redeem_paid_subscription_conflict` を返し、取り消し時は重複期間を整合的に再配置します。
+- **不変の `0001..0015`**: 公開済み SQL ファイルを編集せず、`0015` 以降に新しいマイグレーションを追加します。
 
 ![クレジットパックやサブスクの支払い履歴を示す A7s Builder 請求画面](/docs/assets/docs/commerce/account-billing-en.webp)
 
@@ -59,7 +63,13 @@ flowchart LR
 
 ![日次 UTC 上限と使い捨てドメイン制限を備えた初回特典設定画面](/docs/assets/docs/commerce/signup-bonus-anti-abuse.webp)
 
-メール確認後の初回特典（`SIGNUP_BONUS_ENABLED`）は既定で `false` です。有効化時は `20` クレジット・`30` 日期限・UTC 日次上限 `200` 件で付与され、使い捨てドメインは無料特典のみ抑止します。
+env_vars: [COMMERCE_CATALOG, COMMERCE_REDEEM_ENABLED, SIGNUP_BONUS_ENABLED, SIGNUP_BONUS_CREDITS, SIGNUP_BONUS_EXPIRY_DAYS, SIGNUP_BONUS_DAILY_CAP]
+
+## 注文を返金する手順
+
+1. 管理者として `/admin/orders` を開き、注文 ID・顧客メール・決済プロバイダから対象の決済済み注文を探します。
+2. 注文詳細で金額とクレジットロットを確認し、返金理由を入力して「全額返金を確定」をクリックします（全額返金のみ対応）。
+3. 元の決済ゲートウェイ（Waffo Pancake・Dodo Payments・Stripe）へ返金が送信され、Webhook 受信後に未使用クレジットと注文状態が原子的に更新されます。
 
 ## 2層決済 E2E
 
@@ -79,7 +89,7 @@ flowchart LR
 1. Node 24、Git、pnpm を用意し、サイトのソースのルートで端末を開きます。
 2. `/admin/updates` の **Review and apply safe files**（`--apply-safe`）か[旧サイト用コマンド](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#first-command-for-older-sites)を実行します。計画も表示されます。先に `--plan` を実行すると計 4 回です。
 3. `Next:` のコマンドをコピーします。公開サイトでは `--migrate --remote-config`、停止済みのローカルプレビューでは `--local` を使います。
-4. DB、オリジン、モード、未適用分と[書き込み停止の要否](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#migrate-and-verify-commerce)を確認します。`0015` があれば対象の書き込みを止めてから `yes` で承認します。
+4. DB・モード・未適用分と[書き込み停止](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#migrate-and-verify-commerce)を確認します。`0015` 時は書き込みを止めつつ決済 Webhook は有効のまま維持（メンテ時は `503` 応答）して `yes` で承認します。
 5. `Next:` の `--verify` を含むコマンドで同じ対象を再確認します。`verified: true` で未処理がなければ、別途デプロイします。
 
 ### Commerce 移行前の読み取り専用チェック

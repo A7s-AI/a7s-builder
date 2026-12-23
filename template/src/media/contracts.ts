@@ -133,6 +133,12 @@ export type MediaAsset = keyof typeof mediaAssets
 export type MediaStatus = 'reserving' | 'queued' | 'processing' | 'needs_review' |
   'settling' | 'releasing' | 'succeeded' | 'failed' | 'canceled'
 
+export interface MediaUsageSummary {
+  reservedUnits: number
+  settledUnits: number
+  availableUnits?: number
+}
+
 export interface MediaView {
   teamReview?: boolean
   canCancel?: boolean
@@ -145,8 +151,17 @@ export interface MediaView {
   completedSteps: number
   totalSteps: number
   units: number
+  createdAt?: number
+  completedAt?: number
   assets: { asset: MediaAsset; file: string; path: string }[]
   issue?: string
+}
+
+export interface MediaTasksResponse {
+  tasks: MediaView[]
+  scope: string
+  usage?: MediaUsageSummary
+  serverNow?: number
 }
 
 export interface MediaConfig {

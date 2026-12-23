@@ -316,10 +316,10 @@ export function formatRestoreVersionGuidance(fromVersion, options = {}) {
     }
   }
   if (migrationStatus === 'unknown') {
-    const olderThan15 = (() => {
+    const olderThan13 = (() => {
       if (!fromVersion || typeof fromVersion !== 'string') return true
       try {
-        return compareSemver(fromVersion, '1.5.0') < 0
+        return compareSemver(fromVersion, '1.3.0') < 0
       } catch {
         return true
       }
@@ -333,19 +333,19 @@ export function formatRestoreVersionGuidance(fromVersion, options = {}) {
     return {
       databaseMigrated: false,
       databaseMigrationStatus: 'unknown',
-      databaseRestoreRequired: olderThan15,
+      databaseRestoreRequired: olderThan13,
       ...(verifyCommand ? { verifyCommand } : {}),
       en:
         'Cannot confirm whether database migrations have already been applied. Please verify whether database migrations were applied before restoring or restarting the site' +
-        (olderThan15 && fromVersion
-          ? ` (if migrated from v${fromVersion}, earlier than v1.5.0, restore the database backup alongside the files).`
+        (olderThan13 && fromVersion
+          ? ` (if migrated from v${fromVersion}, earlier than v1.3.0, restore the database backup alongside the files; v1.1.4 cannot restore files alone and v1.2.x is untested and treated as requiring database restore).`
           : '.') +
         checkEn +
         ' Warning: restoring the database will lose any new orders and credits created after the upgrade — export any new orders and credits first before restoring the database, then reapply them manually afterward. No database was modified automatically.',
       zh:
         '无法读取目标数据库的迁移记录，请先确认数据库是否迁移过' +
-        (olderThan15 && fromVersion
-          ? `（若已从 v${fromVersion}（早于 v1.5.0）迁移过，需一并恢复数据库备份）`
+        (olderThan13 && fromVersion
+          ? `（若已从 v${fromVersion}（早于 v1.3.0）迁移过，需一并恢复数据库备份；v1.1.4 不能仅恢复文件，v1.2.x 未实测按需一并恢复处理）`
           : '') +
         '。' +
         checkZh +
@@ -362,21 +362,21 @@ export function formatRestoreVersionGuidance(fromVersion, options = {}) {
     }
   }
   try {
-    if (compareSemver(fromVersion, '1.5.0') >= 0) {
+    if (compareSemver(fromVersion, '1.3.0') >= 0) {
       return {
         databaseMigrated: true,
         databaseMigrationStatus: 'migrated',
         databaseRestoreRequired: false,
-        en: 'Database migration has already run. Restoring from v1.5.x only requires restoring files (v1.5.x code works with the upgraded database with zero ledger differences). Note: if you choose to restore the database backup anyway, any new orders and credits created after the upgrade will be lost — export them first before restoring the database, then reapply them manually afterward.',
-        zh: '数据库已完成迁移。从 v1.5.x 升级只需恢复文件即可（旧代码配新数据库经实测账本零差异）。注意：如果恢复数据库备份，将会丢掉升级后新产生的订单和积分（恢复前请先导出升级后产生的新订单和积分，退回后再手工补上）。',
+        en: `Database migration has already run. Restoring from v${fromVersion} (v1.3.0 or later) only requires restoring files (old code works with the upgraded database with no differences for normal payments, refunds, and disputes). Note: if you choose to restore the database backup anyway, any new orders and credits created after the upgrade will be lost — export them first before restoring the database, then reapply them manually afterward.`,
+        zh: `数据库已完成迁移。从 v${fromVersion}（v1.3.0 及以上）升级只需恢复文件即可（旧代码配新数据库对正常的付款、退款和争议没有差异）。注意：如果恢复数据库备份，将会丢掉升级后新产生的订单和积分（恢复前请先导出升级后产生的新订单和积分，退回后再手工补上）。`,
       }
     }
     return {
       databaseMigrated: true,
       databaseMigrationStatus: 'migrated',
       databaseRestoreRequired: true,
-      en: `Database migration has already run. Restoring from v${fromVersion} (earlier than v1.5.0) requires restoring the database backup together with the files. Warning: restoring the database will lose any new orders and credits created after the upgrade — export them first before restoring the database, then reapply them manually afterward.`,
-      zh: `数据库已完成迁移。从 v${fromVersion}（早于 v1.5.0）升级除恢复文件外，数据库也需要一并恢复。注意：恢复数据库会丢掉升级后新产生的订单和积分（恢复前请先导出升级后产生的新订单和积分，退回后再手工补上）。`,
+      en: `Database migration has already run. Restoring from v${fromVersion} (earlier than v1.3.0; v1.1.4 cannot restore files alone and v1.2.x is untested and treated as requiring database restore) requires restoring the database backup together with the files. Warning: restoring the database will lose any new orders and credits created after the upgrade — export them first before restoring the database, then reapply them manually afterward.`,
+      zh: `数据库已完成迁移。从 v${fromVersion}（早于 v1.3.0；v1.1.4 不能只恢复文件，v1.2.x 未实测按需一并恢复处理）升级除恢复文件外，数据库也需要一并恢复。注意：恢复数据库会丢掉升级后新产生的订单和积分（恢复前请先导出升级后产生的新订单和积分，退回后再手工补上）。`,
     }
   } catch {
     return null

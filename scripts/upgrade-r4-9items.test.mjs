@@ -177,16 +177,20 @@ test('R4 Items 5, 6, 7 & 8: exit code 3 for not_checked_yet, partial merge discl
   assert.match(guide, /Only deploy after `--verify` reports complete/i)
   assert.match(skill, /Only deploy after `--verify` reports complete/i)
 
-  // Item 7: DB guidance clearly separates not-yet-migrated vs migrated with order/credit loss warning
-  const notMigrated = formatRestoreVersionGuidance('1.3.0', { databaseMigrated: false })
+  // Item 7 + v1.3.0 boundary: DB guidance clearly separates not-yet-migrated, >= v1.3.0 files-only, and < v1.3.0 DB-restore-required
+  const notMigrated = formatRestoreVersionGuidance('1.2.1', { databaseMigrated: false })
   assert.equal(notMigrated.databaseMigrated, false)
   assert.equal(notMigrated.databaseRestoreRequired, false)
   assert.doesNotMatch(notMigrated.zh, /丢掉升级后新产生的订单和积分/)
-  const migratedOld = formatRestoreVersionGuidance('1.3.0', { databaseMigrated: true })
+  const migratedOld = formatRestoreVersionGuidance('1.2.1', { databaseMigrated: true })
   assert.equal(migratedOld.databaseMigrated, true)
   assert.equal(migratedOld.databaseRestoreRequired, true)
   assert.match(migratedOld.zh, /恢复数据库会丢掉升级后新产生的订单和积分/)
   assert.match(migratedOld.en, /lose any new orders and credits created after the upgrade/i)
+  const migrated13 = formatRestoreVersionGuidance('1.3.0', { databaseMigrated: true })
+  assert.equal(migrated13.databaseMigrated, true)
+  assert.equal(migrated13.databaseRestoreRequired, false)
+  assert.match(migrated13.zh, /正常的付款、退款和争议没有差异/)
   const migrated15 = formatRestoreVersionGuidance('1.5.1', { databaseMigrated: true })
   assert.equal(migrated15.databaseMigrated, true)
   assert.equal(migrated15.databaseRestoreRequired, false)

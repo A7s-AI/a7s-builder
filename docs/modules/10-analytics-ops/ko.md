@@ -45,15 +45,20 @@ flowchart LR
 
 ## 무코드 매출 귀속(`a7s_visitor_id`)
 
-`POST /api/commerce/checkout` 직전에 `window.a7s?.('visitor')`를 동기 조회해 `/^[a-f0-9]{32}$/`만 Waffo Pancake, Dodo Payments, Stripe 메타데이터로 전달합니다. `analytics.cookieless` 기본값은 `true`이므로 소유자 동의로 해제하기 전에는 `undefined`를 반환하며 결제를 막지 않습니다.
+`POST /api/commerce/checkout` 직전에 브라우저가 `try/catch` 안에서 `window.a7s?.('visitor')`를 동기 조회합니다. 서버는 `/^[a-f0-9]{32}$/` 기준으로 엄격 검증(잘못된 값이나 PII는 조용히 제거)한 `a7s_visitor_id`를 스키마 변경 없이 **Waffo Pancake**, **Dodo Payments**, **Stripe** 메타데이터로 전달합니다.
+
+*(참고: `analytics.cookieless` 기본값은 `true`이므로 소유자 동의로 쿠키리스 모드를 끄기 전까지 `window.a7s('visitor')`는 `undefined`를 반환합니다.)*
 
 ## 비식별 섀도 `db:pull-local`
 
 ![Tier-0 공백 테이블과 일관된 가명 처리를 보여주는 db:pull-local 흐름](/docs/assets/docs/analytics-ops/db-pull-local-shadow.webp)
 
-- `cf d1 raw` + `quote(col)`로 `0o700` 임시 샤드에 받아 **30개 Tier-0** 자격 증명·시크릿·세션·감사·View-As 테이블을 비워 둡니다.
-- `payment_ref`, `subscription_ref`, `dispute_ref`, `redeem_codes`를 일관 가명 처리하고 `starter_environment`를 `test`로 전환합니다.
-- `--no-redact`, `--skip-redact`, `--allow-raw-pii`를 거부하고 `integrity_check`, `foreign_key_check`, 재스캔 후 `swap-journal.json`으로 원자 교체합니다.
+`scripts/db-pull-local.mjs`는 `cf d1 raw`와 `quote(col)` 키셋 페이지네이션으로 원격 D1 데이터를 `0o700` 임시 샤드에 가져옵니다.
+
+- **30개 Tier-0** 자격 증명·시크릿·세션·감사·View-As 테이블을 완전히 비워 둡니다(FK 오류 없음).
+- `payment_ref`, `subscription_ref`, `dispute_ref`, `redeem_codes`를 일관 가명 처리하고 `starter_environment`를 `test`로 다시 매핑합니다.
+- 우회 플래그(`--no-redact`, `--skip-redact`, `--allow-raw-pii`)를 거부합니다.
+- `integrity_check`, `foreign_key_check` 및 비식별 사후 스캔을 통과한 뒤 `swap-journal.json`으로 대상 샤드만 원자 교체합니다.
 
 ## Cloudflare Email 이중 모드 & `cf deploy`
 

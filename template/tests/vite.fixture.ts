@@ -1,10 +1,43 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { cloudflare } from '@cloudflare/vite-plugin'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import tailwindcss from '@tailwindcss/vite'
 import { bindings } from 'cf/config'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import { resolveSyncedSiteSeo } from '../src/product-config.ts'
 import site from '../site.config.json' with { type: 'json' }
+
+function loadProductConfig(): Record<string, unknown> {
+  const path = new URL('../product.config.json', import.meta.url)
+  if (!existsSync(path)) return {}
+  try {
+    const parsed = JSON.parse(readFileSync(path, 'utf8'))
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {}
+  } catch {
+    return {}
+  }
+}
+
+function isCreatedAtLeastV170(): boolean {
+  const path = new URL('../starter.json', import.meta.url)
+  if (!existsSync(path)) return false
+  try {
+    const parsed = JSON.parse(readFileSync(path, 'utf8')) as { createdVersion?: unknown }
+    if (typeof parsed?.createdVersion !== 'string') return false
+    const match = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(parsed.createdVersion.trim())
+    if (!match) return false
+    const major = Number(match[1])
+    const minor = Number(match[2])
+    const prerelease = match[4]
+    if (major !== 1) return major > 1
+    if (minor !== 7) return minor > 7
+    return !prerelease
+  } catch {
+    return false
+  }
+}
 
 export default defineConfig(({ command }) => {
   const { STUDIO_TEST_CODE: code, STUDIO_TEST_SESSION: secret, STUDIO_TEST_VERSION_TOKEN: versionToken } = process.env
@@ -12,10 +45,31 @@ export default defineConfig(({ command }) => {
     throw new Error('Start this isolated fixture through pnpm test:e2e.')
   }
   const officialDemo = 'officialDemo' in site && site.officialDemo === true
+  const rawSeo = 'seo' in site && site.seo && typeof site.seo === 'object' ? (site.seo as Record<string, unknown>) : {}
+  const siteSeo = resolveSyncedSiteSeo(rawSeo, loadProductConfig(), officialDemo)
+  const rawLegal = 'legal' in site && site.legal && typeof site.legal === 'object' ? (site.legal as Record<string, unknown>) : {}
+  const rawSupportEmail =
+    'supportEmail' in site && typeof site.supportEmail === 'string' && site.supportEmail.trim()
+      ? site.supportEmail.trim()
+      : typeof rawLegal.supportEmail === 'string' && rawLegal.supportEmail.trim()
+        ? rawLegal.supportEmail.trim()
+        : ''
+  const hasFaviconSvg = existsSync(fileURLToPath(new URL('../public/favicon.svg', import.meta.url)))
+  const createdAtLeastV170 = isCreatedAtLeastV170()
+  const siteMailBrand =
+    !officialDemo && createdAtLeastV170 && typeof siteSeo.siteName === 'string' && siteSeo.siteName.trim()
+      ? siteSeo.siteName.trim()
+      : null
   return {
     define: {
       __OFFICIAL_DEMO__: officialDemo,
       __OFFICIAL_LAUNCH_LINK__: officialDemo && 'officialLaunchLink' in site && site.officialLaunchLink === true,
+      __SITE_LEGAL__: JSON.stringify(officialDemo ? {} : rawLegal),
+      __SITE_SUPPORT_EMAIL__: JSON.stringify(officialDemo ? '' : rawSupportEmail),
+      __SITE_MAIL_BRAND__: JSON.stringify(siteMailBrand),
+      __HAS_FAVICON_SVG__: hasFaviconSvg,
+      __CREATED_AT_LEAST_V170__: createdAtLeastV170,
+      __STUDIO_NOINDEX__: createdAtLeastV170,
     },
     server: {
       // Start appends type declarations that the standalone route generator

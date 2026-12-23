@@ -1,3 +1,8 @@
+import {
+  catalogHasCreditsOrSubscriptions,
+  sanitizePublicLegalConfig,
+  type PublicLegalConfig,
+} from '../legal/config.ts'
 import { safeEmbedSetting } from './embed-ids.ts'
 import type { D1DatabaseLike } from './runtime-config.ts'
 
@@ -13,12 +18,15 @@ export interface PublicSiteConfig {
   readonly siteTitle: string
   readonly siteSubtitle: string
   readonly supportEmail: string | null
+  readonly legal?: PublicLegalConfig
   readonly supportChatProvider: SupportChatProvider
   readonly crispWebsiteId: string | null
   readonly tawkPropertyId: string | null
   readonly tawkWidgetId: string | null
   readonly redeemEnabled: boolean
+  readonly hasCreditsOrSubscriptions?: boolean
   readonly defaultLocale: string
+  readonly hasPublishedBlog?: boolean
 }
 
 export const PUBLIC_CONFIG_SCRIPT_ID = '__a7s_public_config__'
@@ -34,6 +42,7 @@ export const DEFAULT_PUBLIC_SITE_CONFIG: PublicSiteConfig = {
   tawkPropertyId: null,
   tawkWidgetId: null,
   redeemEnabled: false,
+  hasCreditsOrSubscriptions: false,
   defaultLocale: 'en',
 }
 
@@ -48,6 +57,7 @@ const PUBLIC_DB_KEYS = [
   'TAWK_PROPERTY_ID',
   'TAWK_WIDGET_ID',
   'COMMERCE_REDEEM_ENABLED',
+  'COMMERCE_CATALOG',
   'DEFAULT_LOCALE',
 ] as const
 
@@ -85,14 +95,14 @@ function sanitizeSafeLogoUrl(raw: unknown): string | null {
 
 function sanitizeEmail(raw: unknown): string | null {
   if (typeof raw !== 'string') return null
-  const trimmed = raw.trim().slice(0, 254)
+  const trimmed = Array.from(raw.trim()).slice(0, 254).join('')
   return /^[^@\s<>"']+@[^@\s<>"']+\.[^@\s<>"']+$/.test(trimmed) ? trimmed : null
 }
 
 function sanitizeText(raw: unknown, maxLen: number): string | null {
   if (typeof raw !== 'string') return null
-  const cleaned = raw.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, maxLen)
-  return cleaned || null
+  const cleaned = raw.replace(/[\r\n]+/g, ' ').replace(/[\x00-\x1f\x7f]/g, '').trim()
+  return Array.from(cleaned).slice(0, maxLen).join('') || null
 }
 
 async function readDbPublicSnapshot(
@@ -139,12 +149,18 @@ async function readDbPublicSnapshot(
   return inflight
 }
 
+function sanitizeLegalConfig(raw: unknown): PublicLegalConfig | undefined {
+  return sanitizePublicLegalConfig(raw)
+}
+
 export async function resolvePublicSiteConfig(
   env: Record<string, unknown>,
   options: {
     officialDemo?: boolean
     fallbackTitle?: string
     fallbackSubtitle?: string
+    fallbackSupportEmail?: string | null
+    legal?: PublicLegalConfig | null
     ttlMs?: number
     nowMs?: () => number
   } = {},
@@ -176,7 +192,8 @@ export async function resolvePublicSiteConfig(
   const siteTitle = sanitizeText(pick('SITE_TITLE'), 120) ?? brandName
   const siteSubtitle = sanitizeText(pick('SITE_SUBTITLE'), 240) ?? fallbackSubtitle
   const brandLogoUrl = sanitizeSafeLogoUrl(pick('BRAND_LOGO_URL'))
-  const supportEmail = sanitizeEmail(pick('SUPPORT_EMAIL'))
+  const supportEmail = sanitizeEmail(pick('SUPPORT_EMAIL')) ?? sanitizeEmail(options.fallbackSupportEmail)
+  const legal = sanitizeLegalConfig(options.legal)
   const rawProvider = (pick('SUPPORT_CHAT_PROVIDER') ?? 'none').toLowerCase()
   const crispWebsiteId = safeEmbedSetting('crisp', pick('CRISP_WEBSITE_ID'))
   const rawTawkCombined = pick('TAWK_PROPERTY_ID')
@@ -205,6 +222,7 @@ export async function resolvePublicSiteConfig(
 
   const defaultLocale = sanitizeText(pick('DEFAULT_LOCALE'), 8)?.toLowerCase() ?? 'en'
   const redeemEnabled = pick('COMMERCE_REDEEM_ENABLED') === 'true'
+  const hasCreditsOrSubscriptions = catalogHasCreditsOrSubscriptions(pick('COMMERCE_CATALOG'))
 
   return {
     brandName,
@@ -212,11 +230,13 @@ export async function resolvePublicSiteConfig(
     siteTitle,
     siteSubtitle,
     supportEmail,
+    ...(legal ? { legal } : {}),
     supportChatProvider,
     crispWebsiteId,
     tawkPropertyId,
     tawkWidgetId: null,
     redeemEnabled,
+    hasCreditsOrSubscriptions,
     defaultLocale,
   }
 }
@@ -273,10 +293,12 @@ export function readHydratedPublicSiteConfig(fallback: PublicSiteConfig = DEFAUL
       siteSubtitle: sanitizeText(parsed.siteSubtitle, 240) ?? fallback.siteSubtitle,
       brandLogoUrl: sanitizeSafeLogoUrl(parsed.brandLogoUrl),
       supportEmail: sanitizeEmail(parsed.supportEmail),
+      legal: sanitizeLegalConfig(parsed.legal) ?? fallback.legal,
       crispWebsiteId: safeEmbedSetting('crisp', parsed.crispWebsiteId),
       tawkPropertyId: safeEmbedSetting('tawk', parsed.tawkPropertyId),
       tawkWidgetId: null,
       redeemEnabled: Boolean(parsed.redeemEnabled),
+      hasCreditsOrSubscriptions: Boolean(parsed.hasCreditsOrSubscriptions),
     }
   } catch {
     return fallback

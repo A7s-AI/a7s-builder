@@ -427,7 +427,10 @@ test('dynamic SEO directives, robots.txt, sitemap.xml, and 8-locale legal pages 
       const doc = getLegalDocument(locale, kind)
       assert.ok(doc.title.length > 0)
       assert.ok(doc.sections.length >= 4)
-      assert.match(doc.templateNotice, /\[/)
+      assert.equal(doc.templateNotice, '')
+      const fullText = [doc.title, doc.subtitle, doc.effectiveLabel, ...doc.sections.flatMap(s => [s.heading, ...s.paragraphs])].join('\n')
+      assert.doesNotMatch(fullText, /\[[^\]]+\]/, `${locale}/${kind} public legal copy must contain zero bracket placeholders`)
+      assert.doesNotMatch(fullText, /Placeholder template|可自定义模板提示|模板/, `${locale}/${kind} public legal copy must not expose template notices`)
     }
   }
 

@@ -45,15 +45,20 @@ flowchart LR
 
 ## Attribution revenus sans code (`a7s_visitor_id`)
 
-Avant `POST /api/commerce/checkout`, `window.a7s?.('visitor')` est lu de manière synchrone et seules les valeurs `/^[a-f0-9]{32}$/` sont transmises à Waffo Pancake, Dodo Payments et Stripe. Par défaut, `analytics.cookieless` vaut `true` : `window.a7s('visitor')` renvoie `undefined` tant que le consentement n’est pas activé (sans bloquer le paiement).
+Avant `POST /api/commerce/checkout`, le navigateur lit `window.a7s?.('visitor')` de manière synchrone dans un bloc `try/catch`. Le serveur valide strictement selon `/^[a-f0-9]{32}$/` (en écartant silencieusement toute valeur invalide ou donnée personnelle) et transmet `a7s_visitor_id` dans les métadonnées **Waffo Pancake**, **Dodo Payments** et **Stripe** sans modification de schéma.
+
+*(Remarque : `analytics.cookieless` vaut `true` par défaut ; `window.a7s('visitor')` renvoie donc `undefined` tant que le consentement du propriétaire n’a pas désactivé le mode sans cookie.)*
 
 ## Pull local D1 anonymisé (`db:pull-local`)
 
 ![Pipeline anonymisé db:pull-local avec tables Tier-0 vides](/docs/assets/docs/analytics-ops/db-pull-local-shadow.webp)
 
-- Extrait via `cf d1 raw` + `quote(col)` vers un staging `0o700` en laissant **30 tables Tier-0** vides (identifiants, secrets, sessions, audit, View-As).
-- Pseudonymise `payment_ref`, `subscription_ref`, `dispute_ref` et `redeem_codes`, puis bascule `starter_environment` vers `test`.
-- Refuse `--no-redact`, `--skip-redact` et `--allow-raw-pii` ; vérifie `integrity_check` et `foreign_key_check` avant échange atomique via `swap-journal.json`.
+`scripts/db-pull-local.mjs` extrait la base D1 distante via `cf d1 raw` + pagination par clé `quote(col)` vers un shard temporaire `0o700` :
+
+- Garde totalement vides **30 tables Tier-0** d’identifiants, secrets, sessions, audit et View-As (zéro violation de clé étrangère).
+- Pseudonymise de manière cohérente `payment_ref`, `subscription_ref`, `dispute_ref` et `redeem_codes`, puis remappe `starter_environment` sur `test`.
+- Refuse tout drapeau de contournement (`--no-redact`, `--skip-redact`, `--allow-raw-pii`).
+- Exécute `integrity_check`, `foreign_key_check` et une vérification post-anonymisation avant d’échanger atomiquement le seul shard cible via `swap-journal.json`.
 
 ## Cloudflare Email et `cf deploy`
 

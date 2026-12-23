@@ -4,7 +4,7 @@ import { resolveHeadOrigin } from '../seo'
 import { officialDemo, siteSeo, testProtection } from '../studio/site'
 import { StudioApp } from '../studio/StudioApp'
 
-const defaultTitle = officialDemo ? 'A7s Builder' : (siteSeo.title || 'Launch Studio')
+const defaultTitle = officialDemo ? 'A7s Builder' : (siteSeo.title || siteSeo.siteName || 'Launch Studio')
 
 export const Route = createFileRoute('/')({
   head: ({ match }) => {

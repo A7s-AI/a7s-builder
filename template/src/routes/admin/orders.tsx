@@ -1,3 +1,4 @@
+import { privateRouteHead } from '../../page-titles'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { AlertTriangle, RotateCcw } from 'lucide-react'
@@ -25,6 +26,7 @@ import {
 import { Skeleton } from '../../components/ui/skeleton'
 
 export const Route = createFileRoute('/admin/orders')({
+  head: ({ match }) => privateRouteHead('admin.orders', match),
   validateSearch: (search: Record<string, unknown>): { order?: string; search?: string } => ({
     order: typeof search.order === 'string' && search.order ? search.order : undefined,
     search: typeof search.search === 'string' && search.search ? search.search : undefined,

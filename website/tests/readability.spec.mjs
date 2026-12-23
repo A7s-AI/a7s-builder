@@ -32,6 +32,8 @@ for (const [lang, width, theme] of [
     if (width < 500) {
       await page.locator('#testBtn').click()
       await page.locator('#product summary').click()
+      await expect(page.locator('#stack dt:visible')).toHaveCount(0)
+      await page.locator('#stack summary').click()
       await expect(page.locator('#stack dt:visible')).toHaveCount(6)
       await page.locator('#stack summary').click()
       await expect(page.locator('#stack dt:visible')).toHaveCount(0)

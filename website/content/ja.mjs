@@ -44,6 +44,7 @@ export default {
     kickerLabel: 'あなたが作るプロダクト',
     pricingLabel: '料金の例',
     copyBuildBtn: 'このプロダクトの構築指示をコピー',
+    buildOneBtn: '同じような製品を作る',
     inspectPrompt: '指示の全文を見る',
     promptTemplate:
       'まず {url} を読み、A7s Builder で有料の「{product}」サイトを作ってください。利用者は各自アカウント登録し、自分のタスクと結果だけ閲覧できます。{task}。オーナー管理画面から料金を設定し、最初は{billing}で組んでください。ダミーデータで登録・実行・結果確認・課金までローカルで動かして見せてください。',
@@ -309,6 +310,8 @@ export default {
     ],
     title: "エージェントが見落としやすい境界条件に備える",
     subtitle: "デモが動いても、課金を始めると同時実行や再送、返金、権限変更が思わぬ不具合を引き起こします。",
+    expandArch: "6 つの本番対策とソース根拠を開く",
+    expandSource: "モジュール構成・拡張境界・公開ゲートを開く",
     scenario: "本番での処理",
     code: "ソース",
     risk: "プロンプトだけで作る際の落とし穴",
@@ -497,7 +500,7 @@ export default {
       ],
       [
         'コードを書いたことがありません。何から始めれば？',
-        '上のプロンプトを Codex、Orca、Claude Code に貼り付け、誰向けで何をしたいか伝えてローカルで動かし、自分が最初のユーザーになって試してください。',
+        '1. まずパソコンに Node.js 24 と Git を入れ、コーディングエージェントをインストールして自分のアカウントでログインします（最推奨は Claude Code＋Claude Opus 5.6、Codex や Orca も利用可）。2. 空のフォルダを作り、その中で開きます。3. 上の一文を貼り付けて普段の言葉で質問に答え、コマンド実行の許可を求められたら「承認（Approve）」を押してください。ローカル試作に Docker・API キー・決済口座は不要です（エージェント自体の利用料は別途）。',
       ],
       [
         'API Key や決済アカウントなしでも試せる？',
@@ -548,7 +551,7 @@ export default {
   guide: {
     copyBtn: '指示をコピー',
     copiedBtn: 'コピー済み',
-    copiedMsg: 'コピーしました。コーディングエージェントにそのまま貼り付けてください。',
+    copiedMsg: 'コピー済。空フォルダで Claude Code（Claude Opus 5.6）・Codex・Orca に貼って送信。',
     fallbackMsg: '指示文を選択しました。⌘C / Ctrl+C または長押しでコピーしてください。',
   },
   sponsors: {

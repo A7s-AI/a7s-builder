@@ -89,7 +89,7 @@ function compatibility(histories) {
   if (!histories.some(group => group.pending.length)) return 'No pending migrations. Verify the deployed code before switching.'
   if (ledger.applied.length < 8) throw new Error('Cannot infer compatibility for earlier histories. Stop and review the old writers.')
   if (ledger.pending.includes('0015_payment_settlement.sql')) {
-    return 'Pause affected writers and switch promptly at low traffic. Keep historical decisions disabled until all old writers are drained and ownership is verified.'
+    return 'Pause affected writers and switch promptly at low traffic. Keep payment webhook endpoints enabled at Stripe, Dodo Payments, and Waffo Pancake during maintenance (do not disable or delete endpoints; any maintenance page must return HTTP 503 to payment webhooks, never 200). Keep historical decisions disabled until all old writers are drained and ownership is verified.'
   }
   return ledger.applied.length < 12
     ? 'Use a low-traffic window and switch promptly. Older sign-in writers may be incompatible. Pause any incompatible writers.'

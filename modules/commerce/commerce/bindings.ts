@@ -1,5 +1,24 @@
 import { bindings } from 'cf/config'
 
+const NON_DEV_SUBCOMMANDS = new Set(['build', 'deploy', 'preview', 'check', 'publish', 'upload'])
+
+/**
+ * Returns true ONLY when evaluating `cloudflare.config.ts` inside an active local dev server
+ * (`cf dev` / Vite dev). Regular `pnpm build` / `cf build` / `cf deploy` MUST return false
+ * so plaintext local preview secrets are NEVER baked into build output directories.
+ */
+export function isLocalDevServerInvocation(
+  argv: readonly string[] = process.argv,
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  if (env.NODE_ENV === 'production') return false
+  const args = argv.slice(1).map(arg => String(arg).trim().toLowerCase())
+  if (args.some(arg => NON_DEV_SUBCOMMANDS.has(arg))) return false
+  if (args.includes('dev')) return true
+  if (env.STARTER_COMMERCE_LOCAL_DEV_SERVER === 'true') return true
+  return args.some(arg => /(?:^|[\\/])vite(?:\.js|\.mjs|\.cjs)?$/.test(arg))
+}
+
 export function commerceBindings() {
   const vars = process.env
   if (vars.STARTER_COMMERCE_ACTIVE !== 'true') return {}
@@ -26,16 +45,18 @@ export function commerceBindings() {
   const useResend = vars.STARTER_COMMERCE_RESEND === 'true' || mailProvider === 'resend'
   const useSmtpRelay = vars.STARTER_COMMERCE_SMTP_RELAY === 'true' || mailProvider === 'smtp_relay'
   const hasAnyMail = useCloudflareMail || useCloudflareRestMail || useResend || useSmtpRelay
+  const localPreview = mode === 'test' && url.protocol === 'http:' && vars.STARTER_COMMERCE_LOCAL_PREVIEW === 'true'
+  const injectLocalAuthSecret = localPreview && isLocalDevServerInvocation(process.argv, vars) && Boolean(vars.COMMERCE_AUTH_SECRET)
   return {
     DEMO_MODE: bindings.text('false'),
     COMMERCE_MODE: bindings.text(mode),
     ...(vars.STARTER_LEGACY_DISPUTE_CONFIRMATION === 'true' ? { LEGACY_DISPUTE_CONFIRMATION: bindings.text('true') } : {}),
     COMMERCE_ORIGIN: bindings.text(origin),
     COMMERCE_DB: bindings.d1({ id }),
-    COMMERCE_AUTH_SECRET: bindings.secret(),
+    COMMERCE_AUTH_SECRET:
+      injectLocalAuthSecret && vars.COMMERCE_AUTH_SECRET ? bindings.text(vars.COMMERCE_AUTH_SECRET) : bindings.secret(),
     ...(vars.STARTER_RUNTIME_CONFIG_MASTER === 'true' ? { RUNTIME_CONFIG_MASTER_KEY: bindings.secret() } : {}),
-    ...(mode === 'test' && url.protocol === 'http:' && vars.STARTER_COMMERCE_LOCAL_PREVIEW === 'true'
-      ? { COMMERCE_LOCAL_PREVIEW: bindings.text('true') } : {}),
+    ...(localPreview ? { COMMERCE_LOCAL_PREVIEW: bindings.text('true') } : {}),
     COMMERCE_TEAMS: bindings.text(String(vars.STARTER_COMMERCE_TEAMS === 'true')),
     COMMERCE_AGENT: bindings.text(String(vars.STARTER_COMMERCE_AGENT === 'true')),
     ...(vars.STARTER_COMMERCE_REDEEM === 'true' ? { COMMERCE_REDEEM_ENABLED: bindings.text('true') } : {}),

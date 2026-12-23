@@ -39,6 +39,7 @@ flowchart LR
 | `MEDIA_RENDERER` | `4` emplacements (max. `32`, `starter-renderer-`) |
 | `MEDIA_BUCKET` | R2 privé avec `nosniff` |
 | Règlement | `held` → `spent` à la livraison / `released` en échec |
+| Délais sonde & rendu | Budget sonde `45 s`, sonde slot `15 s`, délai de rendu `90 s` |
 
 ## Fournisseurs IA (sans verrouillage)
 
@@ -47,10 +48,14 @@ flowchart LR
 | Texte | **BF16.ai** *(API LLM sans censure)* | **OpenRouter** | `BF16_API_KEY` / `OPENROUTER_API_KEY` |
 | Multimodal | **EvoLink** *(API multimodale abordable)* | Adaptateur dédié | `EVOLINK_API_KEY` |
 
+> [!NOTE]
+> Laissez `BF16_BASE_URL` vide ou indiquez uniquement l’origine `https://api.bf16.ai` (sans suffixe `/v1`), car `BF16TextProvider` ajoute `/v1/chat/completions` automatiquement. OpenRouter intégré est volontairement bloqué dans Owner Studio et `acceptanceOnly`.
+
+## Supervision et relances (`/admin/media-jobs`)
+
 ![Moniteur des tâches média d’A7s Builder affichant succès, en cours et échecs](/docs/assets/docs/media-containers/admin-media-jobs-en.webp)
 
-> [!NOTE]
-> Indiquez uniquement l’origine `https://api.bf16.ai` pour `BF16_BASE_URL` (sans `/v1`). OpenRouter est réservé au mode Commerce standard et bloqué dans Owner Studio et `acceptanceOnly`.
+Les opérateurs consultent l’état des tâches et les chronologies à la milliseconde, annulent les tâches bloquées (en libérant les crédits réservés) et réinjectent les tâches en échec directement depuis `/admin/media-jobs`.
 
 ```sh
 pnpm run test:media

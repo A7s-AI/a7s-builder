@@ -226,9 +226,10 @@ test('P0 read-only local D1 inspection: zero shared db-state files, accurate acr
   const resAfterMigJson = JSON.parse(restoreAfterMig.stdout)
   assert.equal(resAfterMigJson.databaseMigrationStatus, 'migrated')
   assert.equal(resAfterMigJson.databaseMigrated, true)
-  assert.equal(resAfterMigJson.restoreGuidance.databaseRestoreRequired, true)
+  assert.equal(resAfterMigJson.restoreGuidance.databaseRestoreRequired, false)
   assert.doesNotMatch(resAfterMigJson.restoreGuidance.zh, /尚未执行数据库迁移/)
-  assert.match(resAfterMigJson.restoreGuidance.zh, /恢复数据库会丢掉升级后新产生的订单和积分/)
+  assert.match(resAfterMigJson.restoreGuidance.zh, /正常的付款、退款和争议没有差异/)
+  assert.match(resAfterMigJson.restoreGuidance.zh, /丢掉升级后新产生的订单和积分/)
 
   // Step 1c: Owner restores database backup back to v1.3.0, inserts 1 new order, and reruns first command!
   copyFileSync(dbBackupCopy, shardPath)

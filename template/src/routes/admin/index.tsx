@@ -1,3 +1,4 @@
+import { privateRouteHead } from '../../page-titles'
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import {
@@ -25,6 +26,7 @@ import { Skeleton } from '../../components/ui/skeleton'
 import { cn } from '../../lib/cn'
 
 export const Route = createFileRoute('/admin/')({
+  head: ({ match }) => privateRouteHead('admin.overview', match),
   component: AdminOverviewPage,
 })
 

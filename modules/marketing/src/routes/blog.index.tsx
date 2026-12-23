@@ -6,8 +6,9 @@ import { getBlogIndex } from '../marketing/content.functions'
 import { marketingCopy } from '../marketing/i18n'
 import { Link, marketingLinkProps } from '../marketing/links'
 import { MarketingLayout, useMarketingLocale } from '../marketing/MarketingLayout'
+import { resolveSiteBrandName } from '../page-titles'
 import { routeHead } from '../route-head'
-import { officialDemo, siteSeo, testProtection } from '../studio/site'
+import { createdAtLeastV170, officialDemo, siteSeo, testProtection } from '../studio/site'
 
 function languageBadge(lang: string): string {
   return Object.hasOwn(languageNames, lang) ? languageNames[lang as Locale] : lang.toUpperCase()
@@ -20,13 +21,14 @@ export const Route = createFileRoute('/blog/')({
   },
   loaderDeps: ({ search }) => ({ lang: search.lang }),
   loader: ({ deps }) => getBlogIndex({ data: { lang: deps.lang } }),
-  head: ({ match }) =>
-    routeHead(
+  head: ({ match }) => {
+    const brand = resolveSiteBrandName()
+    return routeHead(
       {
         match,
-        title: `Blog · ${siteSeo.siteName || 'Launch Studio'}`,
+        title: `Blog · ${brand}`,
         description: 'Product updates, practical guides, and notes from the team.',
-        siteName: siteSeo.siteName,
+        siteName: siteSeo.siteName || brand,
         siteUrl: siteSeo.siteUrl,
         canonicalPath: '/blog',
         ogImage: siteSeo.ogImage,
@@ -36,11 +38,12 @@ export const Route = createFileRoute('/blog/')({
       locale => {
         const copy = marketingCopy(locale)
         return {
-          title: `${copy.blog.title} · ${siteSeo.siteName || 'Launch Studio'}`,
+          title: `${copy.blog.title} · ${brand}`,
           description: copy.blog.subtitle,
         }
       },
-    ),
+    )
+  },
   component: BlogIndexPage,
 })
 
@@ -69,7 +72,20 @@ function BlogIndexPage() {
             )}
           </div>
 
-          <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {createdAtLeastV170 && orderedPosts.length === 0 ? (
+            <div
+              className="mx-auto mt-12 max-w-xl bg-card px-6 py-12 text-center text-sm text-muted-foreground"
+              style={{
+                borderRadius: 'var(--radius-card)',
+                borderWidth: 'var(--card-border-width)',
+                borderStyle: 'solid',
+                borderColor: 'var(--card-border-color)',
+              }}
+            >
+              {copy.blog.emptyNotice}
+            </div>
+          ) : (
+            <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {orderedPosts.map(post => (
               <article
                 key={post.slug}
@@ -155,7 +171,8 @@ function BlogIndexPage() {
                 </div>
               </article>
             ))}
-          </div>
+            </div>
+          )}
         </div>
       </section>
     </MarketingLayout>

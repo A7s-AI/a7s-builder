@@ -44,6 +44,7 @@ export default {
     kickerLabel: 'Le produit que vous créez',
     pricingLabel: 'Exemple de tarif',
     copyBuildBtn: 'Copier le prompt de ce produit',
+    buildOneBtn: 'Créer un produit similaire',
     inspectPrompt: 'Voir le prompt complet',
     promptTemplate:
       'Lis d’abord {url} et utilise A7s Builder pour créer un site payant « {product} ». Chaque client crée son compte et ne voit que ses propres tâches et résultats. {task}. Je règle les tarifs dans l’administration, en commençant par {billing}. Lance l’inscription, les tâches, les résultats et la facturation en local avec des données simulées pour que je teste d’abord.',
@@ -315,6 +316,8 @@ export default {
     ],
     title: "Les erreurs discrètes qui apparaissent dès les premiers paiements",
     subtitle: "Une démo peut fonctionner sans révéler les conflits entre requêtes, les doublons, les remboursements mal traités ou les droits périmés.",
+    expandArch: "Voir les 6 garanties de production et le code",
+    expandSource: "Voir les modules, interfaces et contrôles",
     scenario: "Cas en production",
     code: "Source",
     risk: "Risques avec un simple prompt",
@@ -530,7 +533,7 @@ export default {
       ],
       [
         'Je n’ai jamais programmé. Par où commencer ?',
-        'Collez le prompt ci-dessus dans Codex, Orca ou Claude Code, expliquez à qui s’adresse votre produit et testez-le localement comme premier utilisateur.',
+        '1. Installez d’abord Node.js 24 et Git, puis un agent de code sur votre ordinateur — nous recommandons Claude Code avec Claude Opus 5.6 (ou Codex / Orca) — et connectez-vous avec votre compte. 2. Créez un dossier vide et ouvrez l’agent dedans. 3. Collez le prompt ci-dessus, répondez simplement à ses questions et cliquez sur Approuver (Approve) lorsqu’il demande à exécuter des commandes. L’aperçu local ne demande ni Docker, ni clé API, ni compte de paiement ; l’abonnement de votre agent est séparé.',
       ],
       [
         'Puis-je essayer sans clé API ni compte marchand ?',
@@ -581,7 +584,7 @@ export default {
   guide: {
     copyBtn: 'Copier le prompt',
     copiedBtn: 'Copié',
-    copiedMsg: 'Copié. Collez directement dans votre agent de code.',
+    copiedMsg: 'Copié. Ouvrez Claude Code (Claude Opus 5.6), Codex ou Orca dans un dossier vide et collez.',
     fallbackMsg: 'Prompt sélectionné. Utilisez ⌘C / Ctrl+C ou un appui long sur mobile.',
   },
   sponsors: {

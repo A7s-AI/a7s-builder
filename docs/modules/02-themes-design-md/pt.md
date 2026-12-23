@@ -89,3 +89,8 @@ Os 10 arquivos WOFF2 ficam em `src/assets/fonts/` com licenças em `src/assets/f
 
 > [!WARNING]
 > Ao atualizar fontes, copie os `.woff2` byte a byte com `cp` ou `fs.copyFileSync` junto de `LICENSES/` e `src/styles/fonts.css`, nunca via editores de texto.
+
+## Trocar imagens da página inicial, logo e adicionar idiomas
+
+- **Imagens da página inicial e logo**: em sites novos, substituir `public/favicon.svg` atualiza o ícone da aba e o logo padrão das páginas (sites legados sem `public/favicon.svg` mantêm a marca anterior); se `BRAND_LOGO_URL` estiver configurado em `/admin/settings`, ele tem prioridade. Salve imagens em `public/`, atualize `seo.siteName` e `seo.ogImage` em `site.config.json` e edite `src/routes/index.tsx` ou `src/components/ProductHeroVisual.tsx`.
+- **Editar ou adicionar idiomas**: os 8 idiomas integrados podem ser editados diretamente em `src/i18n/<lang>.ts` e nos dicionários dos módulos. Adicionar um 9º idioma exige atualizar cerca de 33 arquivos (rotas, dicionários, páginas legais, marketing e conta); execute `pnpm run typecheck` para encontrar o que faltar.

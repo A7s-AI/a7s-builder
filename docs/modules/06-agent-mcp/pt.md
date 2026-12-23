@@ -37,23 +37,25 @@ flowchart LR
 | --- | --- | --- | --- |
 | MCP cliente | `POST /mcp` | Chave (`/account/apikeys`) | Streamable HTTP `2025-11-25` |
 | REST cliente | `/api/v1/media/tasks` | Chave cliente | Descoberta em `/agent.md` |
-| MCP admin | `POST /api/owner/agent/mcp` | `Bearer a7s_adm_*` | JSON-RPC, avisos `202` |
-| Catálogo/Execução | `/api/owner/agent/operations`, `/execute` | `a7s_adm_*` | Mesmo motor de política |
-| Contrato | `/api/owner/agent/openapi`, `/skill` | `a7s_adm_*` | OpenAPI e manifesto |
+| MCP admin | `POST /api/owner/agent/mcp` | `Authorization: Bearer a7s_adm_*` | JSON-RPC único/lote; `202` para avisos |
+| Catálogo | `GET /api/owner/agent/operations` | `a7s_adm_*` | Operações filtradas por capacidade |
+| Execução REST | `POST /api/owner/agent/execute` | `a7s_adm_*` | Mesmo motor de política do MCP |
+| Contrato & Skill | `/api/owner/agent/openapi`, `/skill` | `a7s_adm_*` | Esquema OpenAPI e manifesto de skill |
 
 ## Hash SHA-256, teto e desativação lógica
 
-- Chaves `a7s_adm_*` nascem em `/admin/agents`; o segredo é exibido uma única vez e armazenado como hash SHA-256.
-- Sem exclusão física (`revoked_at`/`status`); aprovações ligadas a chave revogada retornam `409 key_revoked`.
-- O escopo efetivo é `min(callerGrant, ceiling)`. RBAC, aprovações, `admin.users.view_as` e `AGENT_FORBIDDEN_SETTING_KEYS` são exclusivos de humanos.
+- **Chaves com hash exibidas uma única vez**: chaves `a7s_adm_*` (sufixo base64url de 43 caracteres) são criadas por uma sessão humana de navegador em `/admin/agents`; o segredo bruto aparece uma vez e é salvo estritamente como hash SHA-256.
+- **Sem exclusão física**: contas de serviço e chaves são desativadas logicamente (`revoked_at` / `status`), nunca excluídas de vez. Chaves revogadas retornam `401` e aprovações pendentes vinculadas falham com `409 key_revoked`.
+- **Teto efetivo de escopo**: sempre `min(callerGrant, ceiling)` (`src/admin/control-plane/ceiling.ts`). Em `readOnlyMode`, ferramentas de escrita desaparecem de `tools/list`. Ações exclusivas para humanos (`admin.users.view_as`, atribuições RBAC, decisões de aprovação) e `AGENT_FORBIDDEN_SETTING_KEYS` nunca podem ser executadas por agentes.
 
 ## Idempotência e fila de aprovação
 
-Toda escrita exige `Idempotency-Key` (`/^[A-Za-z0-9_.:-]{8,128}$/`). Duplicatas retornam `409`, ações críticas `202 approval_required` e segredos escalam para `human_only`.
+Toda chamada de escrita exige o cabeçalho `Idempotency-Key` no padrão `/^[A-Za-z0-9_.:-]{8,128}$/`:
 
-![Página de chaves API do usuário na central da conta do A7s Builder](/docs/assets/docs/agent-mcp/account-apikeys-en.webp)
-
-No terminal, use `scripts/admin-client.mjs` (`0600` em `~/.a7s-builder/admin-sites.json`) e `scripts/mcp-stdio-bridge.mjs <site-slug>`.
+- Duplicatas simultâneas retornam `409 execution_in_progress_or_unknown`.
+- As chaves se vinculam ao nome da operação e ao hash canônico da entrada para rejeitar trocas de payload.
+- Escritas de risco escalam para `202 approval_required` com um `approvalId` e URL de revisão humana em `/admin/agents`.
+- Atualizações de segredos escalam dinamicamente para `human_only` e nunca guardam texto simples em `starter_admin_approvals`.
 
 ```sh
 curl -X POST https://app.example.com/api/owner/agent/mcp \
@@ -63,6 +65,12 @@ curl -X POST https://app.example.com/api/owner/agent/mcp \
   -H "Content-Type: application/json" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
+
+## Chaves API externas de usuário (`/account/apikeys`)
+
+![Página de chaves API do usuário na central da conta do A7s Builder](/docs/assets/docs/agent-mcp/account-apikeys-en.webp)
+
+Os clientes emitem chaves API com escopo limitado em `/account/apikeys` para acionar `/api/v1/media/*` e `POST /mcp` usando a carteira de créditos do próprio workspace. Para fluxos de operador no terminal, `scripts/admin-client.mjs` grava credenciais com permissão `0600` em `~/.a7s-builder/admin-sites.json` e `scripts/mcp-stdio-bridge.mjs <site-slug>` conecta clientes MCP stdio com segurança.
 
 > [!TIP]
 > Envie sempre `Accept: application/json, text/event-stream` em `POST /mcp` para evitar `406 unsupported_accept`.

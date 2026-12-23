@@ -1,10 +1,13 @@
 import { ArrowRight, Check, Film, Image as ImageIcon, Package, Play } from 'lucide-react'
 import { useRef, useState } from 'react'
+import { ProductHeroVisual } from '../components/ProductHeroVisual'
 import { installed } from '../features'
 import type { Locale } from '../i18n'
 import { cn } from '../lib/cn'
 import { Link, marketingLinkProps } from '../marketing/links'
 import type { MarketingCopy } from '../marketing/types'
+import { isCustomizedProduct, productConfig } from '../product-config'
+import { officialDemo } from '../studio/site'
 
 const STAGE_LABELS: Record<Locale, { poster: string; film: string; kit: string; kitTitle: string; kitItems: readonly string[] }> = {
   en: {
@@ -80,15 +83,20 @@ export function HeroBlock({
   readonly studioHref: string
 }) {
   const stage = STAGE_LABELS[locale] ?? STAGE_LABELS.en
+  const customProduct = !officialDemo && isCustomizedProduct(productConfig)
+  const formalProduct =
+    customProduct &&
+    !productConfig.briefDerived &&
+    (!productConfig.brief || productConfig.tagline.trim() !== productConfig.brief.trim())
   const launch = installed('launch-assistant')
   const previews = ([
     { id: 'poster', label: stage.poster, icon: ImageIcon, available: launch || installed('image') },
     { id: 'film', label: stage.film, icon: Film, available: launch || installed('video') },
     { id: 'kit', label: stage.kit, icon: Package, available: launch },
   ] as const).filter(item => item.available)
-  const tabbed = previews.length > 1
+  const tabbed = !formalProduct && previews.length > 1
   const [stageTab, setStageTab] = useState<'poster' | 'film' | 'kit'>('poster')
-  const singleFilm = !tabbed && previews[0]?.id === 'film'
+  const singleFilm = !formalProduct && !tabbed && previews[0]?.id === 'film'
   const focusFilmOnMount = useRef(false)
   const panel = tabbed ? {
     role: 'tabpanel',
@@ -107,23 +115,24 @@ export function HeroBlock({
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="mx-auto max-w-3xl text-center">
           <div className="mb-5 inline-flex items-center gap-2 rounded-[var(--radius-pill)] border border-border bg-card/80 px-3.5 py-1 text-xs font-medium tracking-wide text-muted-foreground shadow-xs backdrop-blur-xs">
-            <span>{copy.eyebrow}</span>
+            <span>{formalProduct ? productConfig.audience : copy.eyebrow}</span>
           </div>
 
-          <h1 className="hyphens-none font-display text-4xl font-[var(--heading-weight)] tracking-[var(--heading-tracking)] leading-[var(--heading-line-height)] text-foreground sm:text-5xl lg:text-6xl">
-            {nonBreakingHyphens(copy.title)}
+          <h1 className="hyphens-none font-display text-4xl font-[var(--heading-weight)] tracking-[var(--heading-tracking)] leading-[var(--heading-line-height)] text-foreground break-words [overflow-wrap:anywhere] sm:text-5xl lg:text-6xl">
+            {customProduct ? nonBreakingHyphens(productConfig.name) : nonBreakingHyphens(copy.title)}
           </h1>
 
           <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-            {nonBreakingHyphens(copy.subtitle)}
+            {formalProduct ? nonBreakingHyphens(productConfig.tagline) : nonBreakingHyphens(copy.subtitle)}
           </p>
 
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
             <a
               href={studioHref}
+              data-marketing-cta="primary"
               className="inline-flex h-11 items-center justify-center gap-2 rounded-[var(--radius-button)] bg-primary px-6 text-sm font-medium text-primary-foreground shadow-[var(--button-primary-shadow)] transition-opacity hover:opacity-90"
             >
-              <span>{copy.primaryCta}</span>
+              <span>{formalProduct ? productConfig.primaryAction : copy.primaryCta}</span>
               <ArrowRight className="size-4" aria-hidden="true" />
             </a>
             <Link
@@ -136,7 +145,7 @@ export function HeroBlock({
           </div>
         </div>
 
-        {/* Hero Product Stage: interactive 16:9 showcase reusing bundled /sample/* media */}
+        {/* Hero Product Stage: custom products render a live theme-aware vector canvas instead of stock sample artwork */}
         <div className="mx-auto mt-12 max-w-4xl sm:mt-16">
           <div
             className="overflow-hidden bg-card text-card-foreground"
@@ -204,9 +213,11 @@ export function HeroBlock({
 
             <div
               {...panel}
-              className={cn('relative w-full bg-muted/20', stageTab !== 'kit' && 'aspect-video')}
+              className={cn('relative w-full bg-muted/20', stageTab !== 'kit' && !customProduct && 'aspect-video')}
             >
-              {stageTab === 'poster' && (
+              {customProduct ? (
+                <ProductHeroVisual product={productConfig} />
+              ) : stageTab === 'poster' && (
                 <img
                   src="/sample/poster-960.webp"
                   srcSet="/sample/poster-640.webp 640w, /sample/poster-960.webp 960w, /sample/poster-1280.webp 1280w"

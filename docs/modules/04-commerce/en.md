@@ -43,6 +43,9 @@ flowchart LR
 
 Checkout also reads `window.a7s?.('visitor')` synchronously and forwards strictly validated `/^[a-f0-9]{32}$/` `a7s_visitor_id` metadata to all three gateways without blocking payments.
 
+- **Alipay & WeChat Pay**: **Waffo Pancake** supports Alipay, WeChat Pay, and major cards for solo builders and AIGC products without requiring a company. Alipay and WeChat Pay support one-time payments priced in CNY or USD only (no subscriptions); WeChat Pay enforces per-transaction caps by currency of CNY 3,000 or USD 420 (WeChat Pay only, not Alipay). **Dodo Payments** also supports 40+ local methods (including WeChat Pay) for registered companies.
+- **Required secrets table**: See the full required payment, webhook, and auth secrets list in [docs/CONFIGURATION.md](https://github.com/A7s-AI/a7s-builder/blob/main/docs/CONFIGURATION.md#3-runtime-secrets---secrets-file-text-bindings-resource-bindings--custom-extensions).
+
 ## Schema & Atomic Ledger Invariants
 
 Per `SCHEMA_INVENTORY`, Commerce migrations `0001..0015` account for **67 Commerce tables, 1 view (`starter_batch_balance`), and 39 triggers**. Across all 20 SQL files in the repository, optional modules bring the total to **72 SQL tables and 39 triggers** (**73 distinct D1 table names** once runtime `starter_owner_environment` is included).
@@ -68,6 +71,12 @@ Credits remain available while a refund is pending or only part of the payment h
 
 Welcome credits (`SIGNUP_BONUS_ENABLED`) default to **`false`**. When enabled, each verified canonical email receives **`20` credits** expiring in **`30` days**, capped at **`200` grants per UTC day** (`SIGNUP_BONUS_DAILY_CAP`). Disposable email domains suppress free bonus grants only and never block paid checkout.
 
+## How to Refund a Customer Order
+
+1. Sign in as an admin and open `/admin/orders`, then locate the paid order by order ID, customer email, or payment provider.
+2. Open the order details to review the amount and linked credit batch, click **Refund**, enter the reason, and click **Confirm full refund** (full refunds only).
+3. The server submits the refund to the original gateway (Waffo Pancake, Dodo Payments, or Stripe) and automatically rolls back unused credits and updates order status once the refund webhook arrives.
+
 ## Dual-Tier Commerce E2E Verification
 
 ![Dual-tier Commerce Playwright E2E report separating Tier 1 signed contracts from Tier 2 live sandboxes](/docs/assets/docs/commerce/payment-sandbox-e2e.webp)
@@ -86,7 +95,7 @@ Welcome credits (`SIGNUP_BONUS_ENABLED`) default to **`false`**. When enabled, e
 1. Open the site source root with Node 24, Git and pnpm.
 2. Run **Review and apply safe files** (`--apply-safe`) from `/admin/updates` or the [direct command](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#first-command-for-older-sites). It shows the plan. A separate `--plan` makes 4 commands.
 3. Copy `Next:` with `--migrate --remote-config` for the deployed site or `--local` for a stopped preview.
-4. Check the database, origin, mode and pending files. Follow the [write restrictions](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#migrate-and-verify-commerce). Pause affected writers for `0015` before confirming with `yes`.
+4. Check the database, origin, mode and pending files. Follow the [write restrictions](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#migrate-and-verify-commerce). Pause affected writers for `0015` before confirming with `yes`, and keep payment webhook endpoints enabled during maintenance (return `503` on maintenance pages rather than `200`).
 5. Copy `Next:` with `--verify` for the same target. Require `verified: true` and nothing pending. Deploy separately.
 
 ### Read-only check before a Commerce migration

@@ -16,7 +16,10 @@ const releases = new Map([
   ['1.4.3', '2388d098a6c4b7870bdc667b69a77f0a268cc5dd'],
   ['1.5.0', '567abdb17dd4c3cd6659d2239080db5a0779c5b1'],
   ['1.5.1', '1b4eff4b14cbb9380c9c5b0e0ea8cdc845e6cbde'],
+  ['1.6.0', '6d68bed8936277c7983f8ac11748700dd2542805'],
 ])
+
+export const TRUSTED_RELEASE_TREES = new Map(releases)
 
 function git(dir, ...args) {
   return execFileSync('git', ['-C', dir, '--no-replace-objects', '--no-optional-locks', '-c', 'core.fsmonitor=false', ...args], {

@@ -34,16 +34,22 @@ flowchart LR
 
 | Protección | Defecto | Función |
 | --- | --- | --- |
-| Solo arrays `argv` | Máx. `64` args | Prohíbe cadenas shell sin escapar |
-| `timeoutMs` | `15,000 ms` (máx. `60,000 ms`) | Termina con `proc.kill(9)` |
-| Límite de salida | `65,536 B` (máx. `1,048,576 B`) | Recorte seguro UTF-8 |
-| Limpieza de secretos | Obligatoria | Bloquea `*_API_KEY`, `*_SECRET`, `*_TOKEN` |
+| Solo arrays `argv` | Máx. `64` args / `4096` caracteres | Prohíbe cadenas de comandos shell sin escapar |
+| `DEFAULT_SANDBOX_TIMEOUT_MS` | `15,000 ms` (máx. `60,000 ms`) | Detiene procesos vencidos de forma limpia (`proc.kill(9)`) |
+| `DEFAULT_SANDBOX_MAX_OUTPUT_BYTES` | `65,536 B` (máx. `1,048,576 B`) | Recorte seguro UTF-8 sin partir caracteres multibyte |
+| Limpieza de secretos | Obligatoria | Bloquea `*_API_KEY`, `*_SECRET`, `*_TOKEN`, `CF_*`, `STRIPE_*`, `DODO_*`, `WAFFO_*`, `BF16_*`, `EVOLINK_*`, `OPENROUTER_*`, `TURNSTILE_*`, `DATABASE_URL` |
 
-Apuntar directamente a `docker.io/cloudflare/sandbox:latest` no expone `POST /exec`. Declara `allowedEnvKeys` de forma explícita y ejecuta:
+## Runner DO complementario (`runner-do.example.ts`)
+
+`--add sandbox` incluye intencionadamente solo el contrato del lado llamante (`DryRunSandboxExecutor`, `HttpSandboxExecutor` y `CloudflareContainerSandboxExecutor`) junto con la referencia comentada `sandbox/runner-do.example.ts`:
+
+- Apuntar un binding directamente a `docker.io/cloudflare/sandbox:latest` **no** expone automáticamente un `POST /exec` público.
+- En `@cloudflare/sandbox@^1.0.3`, tu `DurableObject` complementario controla `this.ctx.container`, ejecuta `container.exec(argv, ...)`, valida `SANDBOX_RUNNER_TOKEN` y devuelve búferes acotados de stdout/stderr.
+- Nunca expongas una ruta `/exec` sin autenticación a internet público.
 
 ```sh
 pnpm run test:sandbox
 ```
 
 > [!WARNING]
-> Nunca expongas un `/exec` público sin autenticación. El runner (`sandbox/runner-do.example.ts`) debe exigir `SANDBOX_RUNNER_TOKEN`.
+> Mantén siempre separados el Worker llamador y el Runner complementario (`sandbox/runner-do.example.ts`) mediante verificación Bearer de `SANDBOX_RUNNER_TOKEN` y listas explícitas `allowedEnvKeys`; nunca expongas un `/exec` público sin autenticación.

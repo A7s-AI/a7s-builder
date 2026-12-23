@@ -1,12 +1,30 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { reportCompletion } from './completion'
 import { labels, recoveryWords, reviewWords, teamReviewWords } from '../studio/liveWords'
-import { clearDrafts, currentDrafts, rememberDraft, type RetryDraft } from './retry-drafts'
+import { clearDrafts, clearRetryDraftsOnly, currentDrafts, rememberDraft, type RetryDraft } from './retry-drafts'
 import { ImportBrief } from '../studio/ui'
+import {
+  buildStudioSignInHref,
+  buildStudioTopUpHref,
+  draftStorageKey,
+  markDraftsPendingReauth,
+  reconcileSignedInDrafts,
+  useDraft,
+} from '../studio/useDraft'
 import { translations, type Locale } from '../i18n'
 import { ownerCopy } from './owner-copy'
 import './owner.css'
-import type { MediaConfig, MediaKind, MediaView } from './contracts'
+import { createAdaptivePoller, summarizeActiveTasks } from './polling'
+import {
+  computeClockOffsetMs,
+  computeElapsedMs,
+  describeActiveProgress,
+  detectNewlyFinishedTasks,
+  estimateMedianDuration,
+  formatEstimatedDuration,
+  progressCopy,
+} from './progress'
+import type { MediaConfig, MediaKind, MediaTasksResponse, MediaUsageSummary, MediaView } from './contracts'
 
 const base = '/api/media'
 const busyStates = ['reserving', 'queued', 'processing', 'settling', 'releasing']
@@ -25,8 +43,8 @@ const TOP_UP_COPY: Record<string, { title: string; body: string; topUp: string; 
   es: { title: 'Créditos insuficientes', body: 'Recarga tu saldo para iniciar la generación.', topUp: 'Recargar créditos', pricing: 'Ver planes', login: 'Iniciar sesión' },
   pt: { title: 'Créditos insuficientes', body: 'Carrega o saldo para iniciar a geração.', topUp: 'Carregar créditos', pricing: 'Ver planos', login: 'Iniciar sessão' },
 }
-interface History { tasks: MediaView[]; scope: string }
-interface Usage { reservedUnits: number; settledUnits: number; availableUnits?: number }
+type History = { tasks: MediaView[]; scope: string }
+type Usage = MediaUsageSummary
 
 function canCancel(task: MediaView) {
   if (task.teamReview && (task.status !== 'needs_review' || !Number.isSafeInteger(task.units) || task.units <= 0)) return false
@@ -99,6 +117,7 @@ export function MediaStudio({ config, kind, locale, analytics }: {
   config: MediaConfig; kind: MediaKind; locale: Locale; analytics?: string
 }) {
   const words = labels[locale]
+  const pCopy = progressCopy[locale] ?? progressCopy.en
   const recovery = recoveryWords[locale]
   const text = translations[locale]
   const names = { 'launch-assistant': text.workspace, image: text.image, video: text.video, tts: text.voice, 'agent-api': text.agent }
@@ -106,17 +125,32 @@ export function MediaStudio({ config, kind, locale, analytics }: {
   const returnPath = typeof window !== 'undefined' && window.location.pathname.startsWith('/') && !window.location.pathname.startsWith('//')
     ? window.location.pathname + window.location.search
     : '/studio'
-  const loginHref = `/sign-in?lang=${encodeURIComponent(locale)}&returnTo=${encodeURIComponent(returnPath)}`
+  const loginHref = buildStudioSignInHref(returnPath, locale)
+  const topUpHref = buildStudioTopUpHref(returnPath, locale)
   const [load, setLoad] = useState<'loading' | 'login' | 'runError' | null>('loading')
   const activeScope = useRef<string | null>(null)
+  const [activeScopeState, setActiveScopeState] = useState<string | null>(null)
   const owner = config.ownerFirstRun ? ownerCopy(locale) : null
-  const [intro, setIntro] = useState('')
+  const scopedDraftKey = activeScopeState ? draftStorageKey(activeScopeState, kind) : null
+  const {
+    value: intro,
+    setValue: setIntro,
+    clear: clearIntroDraft,
+    flush: flushIntroDraft,
+  } = useDraft(scopedDraftKey, { enabled: Boolean(scopedDraftKey) })
   const [music, setMusic] = useState(false)
   const [history, setHistory] = useState<History | null>(null)
   const [drafts, setDrafts] = useState<RetryDraft[]>([])
   const [usage, setUsage] = useState<Usage | null>(null)
   const [busy, setBusy] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [nowTick, setNowTick] = useState(() => Date.now())
+  const [completionBanner, setCompletionBanner] = useState<string | null>(null)
+  const [notifyOptIn, setNotifyOptIn] = useState(false)
+  const [notifySupported, setNotifySupported] = useState(false)
+  const [notifyDenied, setNotifyDenied] = useState(false)
   const [error, setError] = useState<'runError' | 'unknown' | 'ownerCode' | 'ownerCodeUsed' | 'ownerPending' | 'reviewChanged' | null>(null)
+  const [transientLoadError, setTransientLoadError] = useState(false)
   const [errorStatus, setErrorStatus] = useState<number | null>(null)
   const [copied, setCopied] = useState(false)
   const [ownerCode, setOwnerCode] = useState('')
@@ -129,28 +163,80 @@ export function MediaStudio({ config, kind, locale, analytics }: {
   const reviewCheck = useRef<AbortController | null>(null)
   const balanceChannel = useRef<BroadcastChannel | null>(null)
   const lastRead = useRef<History | null>(null)
+  const firstSeenAt = useRef<Map<string, number>>(new Map())
+  const originalTitleRef = useRef<string | null>(null)
+  const notifyOptInRef = useRef(false)
+  const clockOffsetMsRef = useRef(0)
+  const pollStateRef = useRef<{
+    hasActive: boolean
+    earliestActiveCreatedAt: number | null
+    needsInitialRecovery: boolean
+    paused: boolean
+    retryOnFocusWhenPaused: boolean
+  }>({
+    hasActive: false,
+    earliestActiveCreatedAt: null,
+    needsInitialRecovery: false,
+    paused: false,
+    retryOnFocusWhenPaused: false,
+  })
+  const pollerRef = useRef<ReturnType<typeof createAdaptivePoller> | null>(null)
   const units = config.units[kind]
   const running = Boolean(owner && history?.tasks.some(task => !finalStates.includes(task.status)))
+  const hasBusyTask = Boolean(history?.tasks.some(task => busyStates.includes(task.status)))
+
+  function broadcastBalanceChanged() {
+    // Only invalidate. Each tab reads its own authenticated history and balance.
+    if (balanceChannel.current) balanceChannel.current.postMessage(null)
+    else {
+      try { localStorage.setItem(balanceChanged, crypto.randomUUID()) } catch { /* Polling remains available. */ }
+    }
+  }
 
   function stopReviewCheck() {
     reviewCheck.current?.abort()
     reviewCheck.current = null
   }
 
-  function resetScope(next: string | null) {
-    if (!next || (activeScope.current && activeScope.current !== next)) {
+  function resetScope(next: string | null, options?: { preserveDraftsForSameAccountReauth?: boolean }) {
+    const preserveReauth = Boolean(options?.preserveDraftsForSameAccountReauth && !next)
+    const switchingAccounts = Boolean(activeScope.current && next && activeScope.current !== next)
+    if (preserveReauth) {
+      // Flush freshly typed keystrokes and preserve owner-scoped drafts for same-account re-auth after 401.
+      if (typeof window !== 'undefined') window.dispatchEvent(new Event('starter:studio-expiring'))
+      flushIntroDraft()
+      clearRetryDraftsOnly()
+      const transitionedToExpired = markDraftsPendingReauth()
+      if (transitionedToExpired && typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('starter:studio-expired'))
+      }
+      setDrafts([])
+    } else if (!next || switchingAccounts) {
       clearDrafts()
       setDrafts([])
     }
     if (activeScope.current !== next) {
       stopReviewCheck()
       pending.current = null
-      setIntro('')
+      firstSeenAt.current.clear()
+      setCompletionBanner(null)
+      if (typeof document !== 'undefined' && originalTitleRef.current !== null) {
+        document.title = originalTitleRef.current
+        originalTitleRef.current = null
+      }
+      if (!preserveReauth && (!next || switchingAccounts)) {
+        clearIntroDraft()
+      }
+      if (next) {
+        reconcileSignedInDrafts({ targetScope: next })
+      }
       setMusic(false)
       setApproved(false)
       setError(null)
+      setTransientLoadError(false)
       setErrorStatus(null)
       activeScope.current = next
+      setActiveScopeState(next)
     }
   }
 
@@ -191,42 +277,120 @@ export function MediaStudio({ config, kind, locale, analytics }: {
       requestController.abort()
     }, HISTORY_REFRESH_TIMEOUT_MS)
     try {
-      const list = await Promise.race([stopped, fetch(base + '/tasks', { signal }).then(read<History>)])
+      const response = await Promise.race([
+        stopped,
+        fetch(base + '/tasks?include=usage', { signal }),
+      ])
+      if (!response.ok) throw new Error(String(response.status))
+      const list = await Promise.race([stopped, response.json() as Promise<MediaTasksResponse>])
+      const receivedAt = Date.now()
+      clockOffsetMsRef.current = computeClockOffsetMs(list.serverNow, response.headers.get('Date'), receivedAt)
       if (parentSignal?.aborted || signal.aborted || request !== generation.current) return
       if (activeScope.current !== list.scope) {
         resetScope(list.scope)
         setHistory(null)
         setUsage(null)
       }
-      const totals = await Promise.race([stopped, fetch(base + '/usage', {
+      const totals = list.usage ?? await Promise.race([stopped, fetch(base + '/usage', {
         signal, headers: { 'X-Media-Scope': list.scope },
       }).then(read<Usage>)])
       if (!parentSignal?.aborted && !signal.aborted && request === generation.current) {
         setDrafts(currentDrafts(list.scope, list.tasks))
         setLoad(null)
+        setTransientLoadError(false)
         if ((owner || pending.current?.retryOf) && list.tasks.some(task => task.taskKey === pending.current?.key)) {
           pending.current = null
           setApproved(false)
         }
-        if (analytics && lastRead.current?.scope === list.scope) {
+        if (lastRead.current?.scope === list.scope) {
           const previous = new Map(lastRead.current.tasks.map(task => [task.taskKey, task]))
-          for (const task of list.tasks) reportCompletion(previous.get(task.taskKey), task, analytics)
+          if (analytics) {
+            for (const task of list.tasks) reportCompletion(previous.get(task.taskKey), task, analytics)
+          }
+          const newlyFinished = detectNewlyFinishedTasks(lastRead.current.tasks, list.tasks)
+          const firstFinished = newlyFinished.succeeded[0] ?? newlyFinished.failed[0]
+          if (firstFinished) {
+            const isFailed = firstFinished.status === 'failed'
+            const label = names[firstFinished.kind]
+            const bannerText = isFailed ? pCopy.failedNotice(label) : pCopy.completedNotice(label)
+            const titleText = isFailed ? pCopy.failedTitle(label) : pCopy.completedTitle(label)
+            setCompletionBanner(bannerText)
+            if (typeof document !== 'undefined' && (document.hidden || document.visibilityState === 'hidden')) {
+              if (originalTitleRef.current === null) {
+                originalTitleRef.current = document.title
+              }
+              document.title = titleText
+            }
+            if (
+              notifyOptInRef.current &&
+              typeof Notification !== 'undefined' &&
+              Notification.permission === 'granted'
+            ) {
+              try {
+                new Notification(titleText, { body: bannerText })
+              } catch {
+                // Notification delivery is best-effort.
+              }
+            }
+          }
         }
-        lastRead.current = list
-        setHistory(list)
+        const calibratedNow = receivedAt + clockOffsetMsRef.current
+        for (const task of list.tasks) {
+          if (!firstSeenAt.current.has(task.taskKey)) {
+            firstSeenAt.current.set(task.taskKey, task.createdAt ?? calibratedNow)
+          }
+        }
+        const summary = summarizeActiveTasks(list.tasks)
+        pollStateRef.current = {
+          hasActive: summary.hasActive,
+          earliestActiveCreatedAt: summary.earliestActiveCreatedAt,
+          needsInitialRecovery: false,
+          paused: false,
+          retryOnFocusWhenPaused: false,
+        }
+        const normalizedHistory: History = { tasks: list.tasks, scope: list.scope }
+        lastRead.current = normalizedHistory
+        setHistory(normalizedHistory)
         setUsage(totals)
       }
     } catch (error) {
       if (parentSignal?.aborted || request !== generation.current) return
       if (signal.aborted && !timedOut) return
-      const signedOut = error instanceof Error && error.message === '401'
-      setLoad(signedOut ? 'login' : 'runError')
-      if (signedOut || (error instanceof Error && ['403', '409'].includes(error.message))) resetScope(null)
-      // A later successful retry must not revive a check that lost its list.
-      reviewCheck.current?.abort()
-      lastRead.current = null
-      setHistory(null)
-      setUsage(null)
+      const statusCode = error instanceof Error ? error.message : ''
+      const signedOut = statusCode === '401'
+      const authOrScopeFailure = signedOut || statusCode === '403' || statusCode === '409'
+      if (authOrScopeFailure) {
+        setLoad(signedOut ? 'login' : 'runError')
+        resetScope(null, { preserveDraftsForSameAccountReauth: signedOut })
+        pollStateRef.current = {
+          hasActive: false,
+          earliestActiveCreatedAt: null,
+          needsInitialRecovery: false,
+          paused: true,
+          retryOnFocusWhenPaused: !signedOut,
+        }
+        // A later successful retry must not revive a check that lost its list.
+        reviewCheck.current?.abort()
+        lastRead.current = null
+        setHistory(null)
+        setUsage(null)
+      } else {
+        // Keep previously loaded tasks and usage visible across transient 5xx, network, or timeout errors
+        // and let adaptive polling recover automatically. Abort any pending team-review check so confirmation
+        // never proceeds against a failed refresh.
+        reviewCheck.current?.abort()
+        if (lastRead.current) {
+          setTransientLoadError(true)
+        } else {
+          setLoad('runError')
+        }
+        pollStateRef.current = {
+          ...pollStateRef.current,
+          needsInitialRecovery: true,
+          paused: false,
+          retryOnFocusWhenPaused: false,
+        }
+      }
     } finally {
       window.clearTimeout(timer)
       parentSignal?.removeEventListener('abort', onParentAbort)
@@ -237,46 +401,130 @@ export function MediaStudio({ config, kind, locale, analytics }: {
   useEffect(() => {
     if (!config.accountReady) return
     const controller = new AbortController()
-    void refresh(controller.signal)
+    const poller = createAdaptivePoller({
+      refresh: options => refresh(controller.signal, options),
+      getState: () => ({
+        ...pollStateRef.current,
+        hidden: typeof document !== 'undefined' && (document.hidden || document.visibilityState === 'hidden'),
+      }),
+      now: () => Date.now() + clockOffsetMsRef.current,
+    })
+    pollerRef.current = poller
+    void poller.triggerNow()
     const changed = 'starter:account-changed'
-    const invalidate = () => {
-      resetScope(null)
+    const isSignInEvent = (event?: Event) => {
+      if (typeof MessageEvent !== 'undefined' && event instanceof MessageEvent) return event.data === 'sign-in'
+      if (typeof CustomEvent !== 'undefined' && event instanceof CustomEvent) return event.detail === 'sign-in'
+      if (typeof StorageEvent !== 'undefined' && event instanceof StorageEvent) {
+        return typeof event.newValue === 'string' && event.newValue.startsWith('sign-in:')
+      }
+      return false
+    }
+    const invalidate = (event?: Event) => {
+      const signIn = isSignInEvent(event)
+      // Always clear visible private state immediately to prevent flashing prior drafts before server verification.
+      setLoad('loading')
+      resetScope(null, { preserveDraftsForSameAccountReauth: signIn })
       setHistory(null)
       setUsage(null)
       lastRead.current = null
-      void refresh(controller.signal, { force: true })
+      pollStateRef.current = {
+        hasActive: false,
+        earliestActiveCreatedAt: null,
+        needsInitialRecovery: false,
+        paused: false,
+        retryOnFocusWhenPaused: false,
+      }
+      void poller.triggerNow({ force: true })
     }
     const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(changed)
-    const syncBalance = () => { void refresh(controller.signal) }
+    const syncBalance = () => { void poller.triggerNow() }
     balanceChannel.current = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(balanceChanged)
     balanceChannel.current?.addEventListener('message', syncBalance)
     const storage = (event: StorageEvent) => {
-      if (event.key === changed) invalidate()
+      if (event.key === changed) invalidate(event)
       if (event.key === balanceChanged) syncBalance()
     }
     channel?.addEventListener('message', invalidate)
     window.addEventListener(changed, invalidate)
     window.addEventListener('storage', storage)
-    const resume = () => {
-      if (document.visibilityState !== 'visible') return
-      void refresh(controller.signal)
+    const restoreTitleIfVisible = () => {
+      if (typeof document === 'undefined') return
+      if (!document.hidden && document.visibilityState === 'visible' && originalTitleRef.current !== null) {
+        document.title = originalTitleRef.current
+        originalTitleRef.current = null
+      }
     }
-    document.addEventListener('visibilitychange', resume)
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void refresh(controller.signal)
-    }, 4000)
+    const onVisibility = () => {
+      restoreTitleIfVisible()
+      poller.handleVisibilityChange()
+    }
+    const onFocus = () => {
+      restoreTitleIfVisible()
+      poller.handleFocus()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('focus', onFocus)
     return () => {
       stopReviewCheck()
+      poller.dispose()
+      if (pollerRef.current === poller) pollerRef.current = null
+      if (typeof document !== 'undefined' && originalTitleRef.current !== null) {
+        document.title = originalTitleRef.current
+        originalTitleRef.current = null
+      }
       controller.abort()
       channel?.close()
       balanceChannel.current?.close()
       balanceChannel.current = null
       window.removeEventListener(changed, invalidate)
       window.removeEventListener('storage', storage)
-      window.clearInterval(timer)
-      document.removeEventListener('visibilitychange', resume)
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('focus', onFocus)
     }
   }, [config.accountReady, analytics, locale, config.ownerFirstRun])
+
+  useEffect(() => {
+    if (typeof Notification === 'undefined') return
+    setNotifySupported(true)
+    setNotifyDenied(Notification.permission === 'denied')
+  }, [])
+
+  useEffect(() => {
+    if (!hasBusyTask) return
+    setNowTick(Date.now())
+    const id = window.setInterval(() => setNowTick(Date.now()), 1000)
+    return () => window.clearInterval(id)
+  }, [hasBusyTask])
+
+  async function toggleNotifications() {
+    if (typeof Notification === 'undefined') return
+    if (notifyOptIn) {
+      notifyOptInRef.current = false
+      setNotifyOptIn(false)
+      return
+    }
+    if (Notification.permission === 'granted') {
+      notifyOptInRef.current = true
+      setNotifyOptIn(true)
+      return
+    }
+    if (Notification.permission === 'denied') {
+      setNotifyDenied(true)
+      return
+    }
+    try {
+      const result = await Notification.requestPermission()
+      if (result === 'granted') {
+        notifyOptInRef.current = true
+        setNotifyOptIn(true)
+      } else if (result === 'denied') {
+        setNotifyDenied(true)
+      }
+    } catch {
+      // Permission request cancelled or unsupported.
+    }
+  }
 
   function edit(draft?: RetryDraft) {
     if (busy || submitting.current || pending.current || running) return
@@ -310,6 +558,7 @@ export function MediaStudio({ config, kind, locale, analytics }: {
     pending.current = { key: taskKey, fingerprint, retryOf: draft?.taskKey }
     rememberDraft(scope, taskKey, input)
     setBusy(true)
+    setIsSubmitting(true)
     setError(null)
     try {
       const prior = await fetch(base + '/tasks?taskKey=' + taskKey, { headers: { 'X-Media-Scope': history.scope } })
@@ -331,13 +580,15 @@ export function MediaStudio({ config, kind, locale, analytics }: {
       }
       if (scope !== activeScope.current) return
       pending.current = null
-      if (!draft) setIntro('')
+      if (!draft) clearIntroDraft()
       setApproved(false)
+      broadcastBalanceChanged()
     } catch {
       if (scope === activeScope.current) setError('unknown')
     } finally {
-      await refresh(undefined, { force: true })
+      await (pollerRef.current ? pollerRef.current.triggerNow({ force: true }) : refresh(undefined, { force: true }))
       submitting.current = false
+      setIsSubmitting(false)
       setBusy(false)
     }
   }
@@ -358,7 +609,7 @@ export function MediaStudio({ config, kind, locale, analytics }: {
       if (!signIn) resetScope(null)
       setApproved(false)
       pending.current = null
-      await refresh(undefined, { force: true })
+      await (pollerRef.current ? pollerRef.current.triggerNow({ force: true }) : refresh(undefined, { force: true }))
     } catch { setError('runError') }
     finally { setBusy(false) }
   }
@@ -393,15 +644,11 @@ export function MediaStudio({ config, kind, locale, analytics }: {
       if (!response?.ok) {
         if (history.scope === activeScope.current) setError('runError')
       } else {
-        // Only invalidate. Each tab reads its own authenticated history and balance.
-        if (balanceChannel.current) balanceChannel.current.postMessage(null)
-        else {
-          try { localStorage.setItem(balanceChanged, crypto.randomUUID()) } catch { /* Polling remains available. */ }
-        }
+        broadcastBalanceChanged()
       }
     } finally {
-      if (submitted) await refresh(undefined, { force: true })
-      else if (history.scope === activeScope.current) void refresh()
+      if (submitted) await (pollerRef.current ? pollerRef.current.triggerNow({ force: true }) : refresh(undefined, { force: true }))
+      else if (history.scope === activeScope.current) void (pollerRef.current ? pollerRef.current.triggerNow() : refresh())
       canceling.current = false
       setBusy(false)
     }
@@ -440,7 +687,7 @@ export function MediaStudio({ config, kind, locale, analytics }: {
         value={ownerCode} disabled={busy} onChange={event => setOwnerCode(event.target.value)} />
       <button type="submit" className="primary" disabled={busy || !ownerCode.trim()}>{owner.signIn}</button>
     </form> : <p role="status">{words[load ?? 'loading']}
-      {load === 'runError' && <button type="button" className="text-button" onClick={() => void refresh(undefined, { force: true })}>{words.retry}</button>}</p> : running ? <p role="status">{owner?.busy}</p> : <form onSubmit={generate}>
+      {load === 'runError' && <button type="button" className="text-button" onClick={() => void (pollerRef.current ? pollerRef.current.triggerNow({ force: true }) : refresh(undefined, { force: true }))}>{words.retry}</button>}</p> : running ? <p role="status">{owner?.busy}</p> : <form onSubmit={generate}>
       <label htmlFor="media-brief">{owner?.brief ?? words.brief}</label>
       <textarea id="media-brief" value={intro} required maxLength={500} rows={3} disabled={busy}
         onChange={event => setIntro(event.target.value)} />
@@ -453,7 +700,7 @@ export function MediaStudio({ config, kind, locale, analytics }: {
       <div className="tools">
         <ImportBrief locale={locale} limit={500} change={setIntro} disabled={busy} />
         <button type="submit" className="primary" aria-busy={busy} disabled={busy || !intro.trim() || Boolean(owner && !approved)}>
-        {owner?.run ?? <>{words.generate} · {units} {words.credits}</>}</button>
+        {isSubmitting ? pCopy.submitting : (owner?.run ?? <>{words.generate} · {units} {words.credits}</>)}</button>
       </div>
     </form>}
     {errorStatus === 402 && !owner ? (
@@ -461,17 +708,47 @@ export function MediaStudio({ config, kind, locale, analytics }: {
         <p className="font-medium text-foreground">{topUpLabels.title}</p>
         <p className="text-xs text-muted-foreground">{topUpLabels.body}</p>
         <div className="flex flex-wrap items-center gap-2.5">
-          <a className="primary inline-flex items-center justify-center rounded-[var(--radius-button)] px-4 py-2.5 text-sm font-medium" href={`/account/billing?lang=${encodeURIComponent(locale)}`}>{topUpLabels.topUp}</a>
+          <a className="primary inline-flex items-center justify-center rounded-[var(--radius-button)] px-4 py-2.5 text-sm font-medium" href={topUpHref}>{topUpLabels.topUp}</a>
           <a className="inline-flex items-center rounded-[var(--radius-button)] border border-border px-4 py-2 text-xs font-medium text-foreground" href={`/pricing?lang=${encodeURIComponent(locale)}`}>{topUpLabels.pricing}</a>
         </div>
       </div>
     ) : error ? <p className="error" role="alert">{error === 'reviewChanged' ? teamReviewWords[locale].changed :
       error === 'ownerCode' ? owner?.wrongCode : error === 'ownerCodeUsed' ? owner?.usedCode :
-      error === 'ownerPending' ? owner?.busy : error === 'unknown' ? owner?.unknown ?? words.unknown : owner?.error ?? words.runError}</p> : null}
+      error === 'ownerPending' ? owner?.busy : error === 'unknown' ? owner?.unknown ?? words.unknown : owner?.error ?? words.runError}</p>
+      : transientLoadError ? <p className="error" role="alert">{owner?.error ?? words.runError}</p> : null}
+    {completionBanner && (
+      <div
+        role="status"
+        data-media-completion-banner="true"
+        className="flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-border bg-card px-4 py-2.5 text-sm text-foreground shadow-xs"
+      >
+        <span>{completionBanner}</span>
+        <button
+          type="button"
+          className="text-button text-[12px]"
+          onClick={() => setCompletionBanner(null)}
+        >
+          {pCopy.dismiss}
+        </button>
+      </div>
+    )}
     {usage && !owner && <p aria-live="polite">{words.reserved} {usage.reservedUnits} · {words.settled} {usage.settledUnits}
       {usage.availableUnits !== undefined && <> · {words.available} {usage.availableUnits}</>}</p>}
     {history && <section>
-      <h3>{owner?.results ?? words.current}</h3>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3>{owner?.results ?? words.current}</h3>
+        {hasBusyTask && notifySupported && !notifyDenied && (
+          <button
+            type="button"
+            data-media-notify-toggle="true"
+            aria-pressed={notifyOptIn}
+            className="text-button text-[12px]"
+            onClick={() => void toggleNotifications()}
+          >
+            {notifyOptIn ? pCopy.notifyEnabled : pCopy.notifyEnable}
+          </button>
+        )}
+      </div>
       {!history.tasks.length && <p>{words.empty}</p>}
       {history.tasks.map(task => {
         const draft = task.teamReview ? undefined : drafts.find(item =>
@@ -484,12 +761,45 @@ export function MediaStudio({ config, kind, locale, analytics }: {
         const image = task.assets.find(file => file.asset === 'image')
         const voice = task.assets.find(file => file.asset === 'voice')
         const captions = task.assets.find(file => file.asset === 'captions')
+        const isBusyTask = busyStates.includes(task.status)
+        const fallbackStartedAt = firstSeenAt.current.get(task.taskKey) ?? (nowTick + clockOffsetMsRef.current)
+        const elapsedMs = computeElapsedMs(task.createdAt, fallbackStartedAt, nowTick, clockOffsetMsRef.current)
+        const progress = isBusyTask ? describeActiveProgress(task, elapsedMs, locale) : null
+        const typicalDuration = isBusyTask
+          ? formatEstimatedDuration(estimateMedianDuration(history.tasks, task.kind), locale)
+          : null
         const status = owner ? ({ succeeded: owner.ready, failed: owner.failed, canceled: owner.canceled,
           needs_review: owner.reconcile } as Partial<Record<MediaView['status'], string>>)[task.status] ?? owner.pending
           : words.states[task.status]
         return <article className="media-task" key={task.taskKey}>
           <div>{owner ? status : <><strong>{names[task.kind]}</strong> · {status}</>}
-            {busyStates.includes(task.status) && <> · {task.completedSteps}/{task.totalSteps}</>}</div>
+            {isBusyTask && task.totalSteps > 1 && <> · {task.completedSteps}/{task.totalSteps}</>}</div>
+          {progress && (
+            <div className="mt-2 space-y-1.5" data-media-progress="true" data-media-single-step={progress.isSingleStep ? 'true' : 'false'}>
+              <div
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                {...(progress.percent !== null ? { 'aria-valuenow': progress.percent } : {})}
+                aria-label={progress.stepLabel}
+                className="h-1 w-full overflow-hidden rounded-full bg-muted"
+              >
+                <div
+                  className={progress.isSingleStep
+                    ? 'h-full rounded-full bg-primary a7s-progress-indeterminate'
+                    : 'h-full rounded-full bg-primary transition-[width] duration-500 ease-out'}
+                  style={progress.percent !== null ? { width: `${progress.percent}%` } : undefined}
+                />
+              </div>
+              <p className="text-[12px] leading-relaxed text-foreground/85 tabular-nums">
+                {progress.summaryLine}
+                {typicalDuration ? ` · ${typicalDuration}` : ''}
+              </p>
+              <p className="text-[12px] leading-relaxed text-muted-foreground">
+                {pCopy.canLeave}
+              </p>
+            </div>
+          )}
           {preview && <div className="media-preview">{preview.slice(0, 60).join('')}{preview.length > 60 && '…'}</div>}
           {task.teamReview && <div className="media-preview">{teamReviewWords[locale].task} · <bdi>{task.taskId}</bdi></div>}
           {message && <div className="media-reason">{message}</div>}

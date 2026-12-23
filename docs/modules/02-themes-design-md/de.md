@@ -89,3 +89,8 @@ Alle 10 WOFF2-Dateien liegen in `src/assets/fonts/` samt Lizenztexten in `src/as
 
 > [!WARNING]
 > Kopiere `.woff2`-Dateien bei Upgrades immer bytegenau per `cp` oder `fs.copyFileSync` zusammen mit `LICENSES/` und `src/styles/fonts.css`, niemals über Texteditoren oder Zeilen-Merges.
+
+## Startseiten-Bilder, Logo und weitere Sprachen anpassen
+
+- **Startseiten-Bilder und Logo**: Bei neuen Websites aktualisiert das Ersetzen von `public/favicon.svg` sowohl das Tab-Icon als auch das Standard-Logo (ältere Websites ohne `public/favicon.svg` behalten ihre bisherige Anzeige); ist `BRAND_LOGO_URL` unter `/admin/settings` gesetzt, hat diese Einstellung Vorrang. Eigene Bilder gehören in `public/`, `seo.siteName` und `seo.ogImage` in `site.config.json`, Hero-Bereiche in `src/routes/index.tsx` oder `src/components/ProductHeroVisual.tsx`.
+- **Sprachen bearbeiten oder ergänzen**: Die 8 integrierten Sprachen lassen sich direkt in `src/i18n/<lang>.ts` und den Modulwörterbüchern anpassen. Eine 9. Sprache erfordert Ergänzungen in rund 33 Dateien (Routen, Wörterbücher, Rechtstexte, Marketing, Konto); `pnpm run typecheck` zeigt fehlende Einträge an.

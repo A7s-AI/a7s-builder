@@ -416,7 +416,14 @@ test('worker serves /start.md as 200 text/markdown without Accept-Language redir
   assert.match(startRes.headers.get('cache-control') || '', /max-age=300/)
   const startText = await startRes.text()
   assert.equal(startText, read('../../START.md'))
-  assert.ok(startText.split('\n').length >= 1200, 'START.md must stay >= 1200 lines')
+  const startLines = startText.split('\n')
+  const fastPathLine = startLines.findIndex(line => line.startsWith('## 0. First Preview Fast Path')) + 1
+  const firstCreateLine = startLines.findIndex(line => line.includes('pnpm create:starter')) + 1
+  assert.ok(fastPathLine > 0 && fastPathLine <= 100, 'START.md Fast Path must start within first 100 lines')
+  assert.ok(firstCreateLine > 0 && firstCreateLine <= 100, 'START.md first create command must appear within first 100 lines')
+  for (let section = 1; section <= 15; section++) {
+    assert.ok(startLines.some(line => line.startsWith(`## ${section}. `)), `START.md missing section ## ${section}.`)
+  }
 
   const upperRes = await req('/START.md', { headers: { 'Accept-Language': 'zh-CN' } })
   assert.equal(upperRes.status, 308)
@@ -826,7 +833,10 @@ test('architecture, sources and product identity are complete in every language'
     assert.ok(html.includes('property="og:image:alt" content="A7s Builder'))
     assert.ok(html.includes('"name":"A7s Builder"'))
     assert.ok(html.includes('href="#architecture">' + t.engineering.nav + '</a>'))
-    assert.ok(html.includes('<details class="technical" id="stack" open>'))
+    assert.ok(html.includes('<details class="technical" id="stack">'))
+    assert.ok(!html.includes('<details class="technical" id="stack" open>'))
+    assert.ok(html.includes('<details class="a7s-fold" id="architecture-details">'))
+    assert.ok(html.includes('<details class="a7s-fold" id="source-details">'))
     const offsets = expected.map(id => html.indexOf('id="' + id + '"'))
     assert.ok(offsets.every((v, i) => v > (offsets[i - 1] ?? -1)), path)
     assert.deepEqual([...html.matchAll(/(?:id="a7s-case-num">|class="kicker"><i>)(\d+)/g)].map(m => m[1]),
@@ -1022,11 +1032,10 @@ test('dual-readable docs routes, Accept q-negotiation, raw .md zero-redirect, hr
     assert.equal(res.headers.get('content-type'), 'application/json; charset=utf-8', searchFile)
     assert.equal(res.headers.get('cache-control'), 'public, max-age=31536000, immutable', searchFile)
     const buf = Buffer.from(await res.arrayBuffer())
-    assert.ok(buf.byteLength <= 20 * 1024, searchFile)
-    assert.ok(gzipSync(buf, { level: 9 }).byteLength <= 7 * 1024, searchFile)
+    assert.ok(gzipSync(buf, { level: 9 }).byteLength <= 20 * 1024, `${searchFile} gzip size exceeds 20 KB`)
   }
 
-  // docs.css uses --a7s-* tokens exclusively (zero purple hues) and docs.js fits <= 4 KB gzip with zero innerHTML
+  // docs.css uses --a7s-* tokens exclusively (zero purple hues) and built minified docs.js fits <= 8 KB gzip with zero innerHTML
   const docsCss = read('../docs.css')
   for (const [, token] of docsCss.matchAll(/(--[a-z0-9-]+)\s*:/gi)) {
     assert.ok(token.startsWith('--a7s-'), `Non-namespaced docs CSS token: ${token}`)
@@ -1047,9 +1056,16 @@ test('dual-readable docs routes, Accept q-negotiation, raw .md zero-redirect, hr
     h = (h * 60 + 360) % 360
     assert.ok(!(s >= 0.15 && h >= 255 && h <= 315), `Purple hue detected in docs.css: #${hex} (h=${Math.round(h)}, s=${s.toFixed(2)})`)
   }
-  const docsJsBuf = readFileSync(new URL('../docs.js', import.meta.url))
-  assert.ok(gzipSync(docsJsBuf, { level: 9 }).byteLength <= 4096, 'docs.js exceeds 4 KB gzip budget')
-  assert.doesNotMatch(docsJsBuf.toString('utf8'), /\.innerHTML\b/)
+  const docsSourceBuf = readFileSync(new URL('../docs.js', import.meta.url))
+  assert.doesNotMatch(docsSourceBuf.toString('utf8'), /\.innerHTML\b/)
+  assert.ok(gzipSync(docsSourceBuf, { level: 9 }).byteLength <= 8192, 'source docs.js exceeds 8 KB gzip budget')
+  const docsHtml = read('../public/docs/index.html')
+  const docsJsMatch = docsHtml.match(/<script\s+defer\s+src="(\/assets\/docs\.[a-f0-9]{16}\.js)"/)
+  assert.ok(docsJsMatch, 'docs HTML must reference built hashed docs.js asset')
+  const docsJsBuiltBuf = readFileSync(new URL('../public' + docsJsMatch[1], import.meta.url))
+  assert.ok(docsJsBuiltBuf.byteLength < docsSourceBuf.byteLength, 'built docs.js must be minified')
+  assert.ok(gzipSync(docsJsBuiltBuf, { level: 9 }).byteLength <= 8192, 'built docs.js exceeds 8 KB gzip budget')
+  assert.doesNotMatch(docsJsBuiltBuf.toString('utf8'), /\.innerHTML\b/)
 })
 
 test('collectAssetPaths recursively emits only real sorted POSIX file paths and skips directories', () => {

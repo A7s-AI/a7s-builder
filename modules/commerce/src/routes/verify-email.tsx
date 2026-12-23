@@ -1,7 +1,8 @@
+import { privateRouteHead } from '../page-titles'
 import { createFileRoute } from '@tanstack/react-router'
 import { AlertCircle, CheckCircle2, Loader2, MailCheck, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { announceChange, onOtherTabChange } from '../commerce/account-events.ts'
+import { announceChange, onOtherTabChange, reconcileAccountDrafts } from '../commerce/account-events.ts'
 import { getAuthCopy } from '../commerce/auth/auth-copy.ts'
 import { resolveAuthErrorMessage } from '../commerce/auth/auth-errors.ts'
 import { AuthShell, persistAuthLocale, resolveInitialAuthLocale } from '../commerce/auth/AuthShell.tsx'
@@ -14,7 +15,7 @@ import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { initialLocale } from '../studio/locale'
 
-export const Route = createFileRoute('/verify-email')({ head: () => ({ meta: [{ name: 'robots', content: 'noindex, nofollow' }] }), component: VerifyEmailPage })
+export const Route = createFileRoute('/verify-email')({ head: ({ match }) => privateRouteHead('auth.verifyEmail', match), component: VerifyEmailPage })
 
 type Language = ReturnType<typeof locale>
 
@@ -125,6 +126,7 @@ function VerifyEmailPage() {
         setAccount(probe)
         setNeedsSignIn(false)
         if (probe.accountId) {
+          reconcileAccountDrafts(`${probe.accountId}:${probe.scopeVersion}`)
           migrateLegacyCooldown(probe.accountId)
           setCooldownScope(probe.accountId)
           setCooldown(readCooldownSeconds(probe.accountId))
@@ -140,7 +142,7 @@ function VerifyEmailPage() {
           }
           setVerified(true)
           setErrorMsg('')
-          announceChange()
+          announceChange('sign-in')
           window.setTimeout(() => {
             if (!signal.aborted) window.location.replace(targetDestination(lang))
           }, 900)
@@ -167,7 +169,7 @@ function VerifyEmailPage() {
             }
             setVerified(true)
             setErrorMsg('')
-            announceChange()
+            announceChange('sign-in')
             window.setTimeout(() => {
               if (!signal.aborted) window.location.replace(targetDestination(lang))
             }, 900)
@@ -306,7 +308,7 @@ function VerifyEmailPage() {
       })
       if (res.alreadyVerified) {
         setVerified(true)
-        announceChange()
+        announceChange('sign-in')
         window.setTimeout(() => window.location.replace(targetDestination(language)), 600)
         return
       }

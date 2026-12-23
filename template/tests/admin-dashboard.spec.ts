@@ -4,6 +4,8 @@ import { host, registration, statsDouble } from './admin-stats'
 import { switchTabs, test, withRealTabs } from './fixtures'
 import { studioPath } from './studio-entry'
 
+const bootstrapPath = studioPath ?? '/privacy'
+
 // Exercise the client routes with local doubles. The demo Worker denies direct admin requests.
 async function visit(page: Page, path: string) {
   await page.evaluate(next => {
@@ -24,9 +26,13 @@ test.beforeEach(async ({ page, baseURL }) => {
     }
     return route.fulfill({ json: { items: [], total: 0, steps: [], facets: {} } })
   })
-  const config = page.waitForResponse('**/api/config')
-  await page.goto(baseURL! + studioPath)
-  await config
+  if (studioPath) {
+    const config = page.waitForResponse('**/api/config')
+    await page.goto(baseURL! + studioPath)
+    await config
+  } else {
+    await page.goto(baseURL! + bootstrapPath)
+  }
 })
 
 test('the three analytics badges use report totals, not the date range', async ({ page }) => {
@@ -603,6 +609,7 @@ const tabTest = test.extend({
 })
 
 tabTest('changing admins drops rows, typed filters and a late page response before the next session loads', async ({ page }) => {
+  tabTest.setTimeout(120_000)
   let actor = 'first'
   function gate() {
     let resolve!: () => void
@@ -666,6 +673,7 @@ tabTest('changing admins drops rows, typed filters and a late page response befo
 })
 
 tabTest('session revalidation respects permission loss and re-entry inside the cache lifetime', async ({ page }) => {
+  tabTest.setTimeout(120_000)
   let allowed = true
   await page.route('**/api/admin/session', route => allowed
     ? route.fulfill({ json: {
@@ -686,7 +694,7 @@ tabTest('session revalidation respects permission loss and re-entry inside the c
   await other.goto(new URL('/api/config', page.url()).href)
   await other.evaluate(() => localStorage.setItem('starter:account-changed', crypto.randomUUID()))
   await expect(page.locator('body')).toContainText('private-order')
-  await visit(page, studioPath)
+  await visit(page, bootstrapPath)
   await expect(page.locator('body')).not.toContainText('private-order')
   allowed = false
   await visit(page, '/admin/orders')
@@ -1415,6 +1423,7 @@ for (const cached of [true, false]) {
       await expect(page.getByRole('dialog')).toBeVisible()
     }
     await visit(page, '/admin/subscriptions')
+    await expect(page.getByRole('heading', { name: 'Subscriptions' })).toBeVisible()
     await expect(page.locator('[data-slot=data-table]')).toBeVisible()
     let release!: () => void
     const pending = new Promise<void>(resolve => { release = resolve })

@@ -1,3 +1,4 @@
+import { privateRouteHead } from '../../page-titles'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import {
   Bot,
@@ -24,6 +25,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../..
 import { Skeleton } from '../../components/ui/skeleton'
 
 export const Route = createFileRoute('/admin/analytics')({
+  head: ({ match }) => privateRouteHead('admin.analytics', match),
   component: AdminAnalyticsPage,
 })
 

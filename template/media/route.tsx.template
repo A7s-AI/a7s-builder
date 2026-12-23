@@ -5,22 +5,33 @@ import { installed } from '../features'
 import { languageNames, translations, type Locale } from '../i18n'
 import { MediaStudio } from '../media/MediaStudio'
 import { mediaKinds, type MediaConfig, type MediaKind } from '../media/contracts'
-import { buildHeadMeta } from '../seo'
+import { buildPageTitle, resolveSiteBrandName } from '../page-titles'
+import { routeHead } from '../route-head'
 import { labels } from '../studio/liveWords'
 import { officialDemo, siteSeo, testProtection } from '../studio/site'
 import { Brand, Language } from '../studio/ui'
 
 export const Route = createFileRoute('/media')({
-  head: () => buildHeadMeta({
-    title: `Media Studio · ${siteSeo.siteName || 'Launch Studio'}`,
-    description: siteSeo.description,
-    siteName: siteSeo.siteName,
-    siteUrl: siteSeo.siteUrl,
-    canonicalPath: '/media',
-    ogImage: siteSeo.ogImage,
-    twitterCard: siteSeo.twitterCard,
-    robots: { officialDemo, testProtection },
-  }),
+  head: ({ match }) => {
+    const brand = resolveSiteBrandName()
+    return routeHead(
+      {
+        match,
+        title: `Media Studio · ${brand}`,
+        description: siteSeo.description,
+        siteName: siteSeo.siteName || brand,
+        siteUrl: siteSeo.siteUrl,
+        canonicalPath: '/media',
+        ogImage: siteSeo.ogImage,
+        twitterCard: siteSeo.twitterCard,
+        robots: { officialDemo, testProtection },
+      },
+      locale => ({
+        title: buildPageTitle('media', locale, brand),
+        description: siteSeo.description ?? '',
+      }),
+    )
+  },
   component: LiveMedia,
 })
 

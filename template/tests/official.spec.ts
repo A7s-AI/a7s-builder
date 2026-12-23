@@ -5,17 +5,19 @@ import site from '../site.config.json' with { type: 'json' }
 import { languageNames, translations } from '../src/i18n'
 import { words } from '../src/studio/words'
 import { test } from './fixtures'
-import { studioPath } from './studio-entry'
+import { hasExampleStudio, STUDIO_REMOVED_SKIP_REASON, studioPath } from './studio-entry'
 
 const has = (name: string) => existsSync('src/features/installed/' + name + '.ts')
 test.skip(!('officialDemo' in site && site.officialDemo === true), 'Only applicable to the official demo.')
+test.skip(!hasExampleStudio, STUDIO_REMOVED_SKIP_REASON)
+const activeStudioPath = studioPath ?? '/'
 
 async function visit(page: Page) {
   await page.route('**/api/config', async route => {
     const response = await route.fetch()
     await route.fulfill({ response, json: { ...await response.json(), analytics: null } })
   })
-  await Promise.all([page.waitForResponse('**/api/config'), page.goto(studioPath)])
+  await Promise.all([page.waitForResponse('**/api/config'), page.goto(activeStudioPath)])
   await expect(page.locator('.wish')).toBeVisible()
 }
 
@@ -196,7 +198,7 @@ test('keeps the wish available while access is pending and refuses a live config
       mode: 'demo', access: 'code', signedIn: true, protected: true, analytics: null, media: { requested: true },
     } })
   })
-  await page.goto(studioPath, { waitUntil: 'domcontentloaded' })
+  await page.goto(activeStudioPath, { waitUntil: 'domcontentloaded' })
   try {
     await expect(page.locator('.wish .primary')).toBeEnabled()
     await page.locator('.try-tool').click()

@@ -1,3 +1,4 @@
+import { privateRouteHead } from '../page-titles'
 import { createFileRoute } from '@tanstack/react-router'
 import {
   AlertTriangle,
@@ -13,6 +14,7 @@ import {
 import { useAccountWorkspace } from '../commerce/account-context.tsx'
 import { accountCustomization } from '../commerce/account-custom.tsx'
 import { getAuthCopy } from '../commerce/auth/auth-copy.ts'
+import { getNeutralAccountCopy, resolveAccountBillingSurface } from '../commerce/billing/surface-mode.ts'
 import { messages, statusLabel } from '../commerce/messages.ts'
 import { formatMoney } from '../commerce/order-card.tsx'
 import { settingsCopy } from '../commerce/settings-copy.ts'
@@ -20,7 +22,7 @@ import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card'
 
-export const Route = createFileRoute('/account/')({ component: AccountOverviewPage })
+export const Route = createFileRoute('/account/')({ head: ({ match }) => privateRouteHead('account.overview', match), component: AccountOverviewPage })
 
 function AccountOverviewPage() {
   const workspace = useAccountWorkspace()
@@ -28,13 +30,25 @@ function AccountOverviewPage() {
   const copy = messages[language]
   const words = settingsCopy[language]
   const ui = getAuthCopy(language)
+  const neutral = getNeutralAccountCopy(language)
   const { space, access, billing } = dashboard
   const settings = space.settings
   const fmt = new Intl.NumberFormat(language)
+  const surface = resolveAccountBillingSurface({
+    products: billing.products,
+    orders: billing.orders,
+    units: access.units,
+    subscriptions: access.subscriptions,
+    frozenDisputeCredits: access.frozenDisputeCredits,
+    hasCreditHistory: access.hasCreditHistory,
+  })
+  const hasPlansOrCredits = surface.showCredits || surface.showSubscriptions
 
-  const lowBalanceAlert = Boolean(settings?.profile.lowBalance && access.units < 10)
+  const lowBalanceAlert = Boolean(surface.showCredits && settings?.profile.lowBalance && access.units < 10)
   const frozenDisputeCredits = Math.max(0, Number(access.frozenDisputeCredits ?? 0))
   const recentOrders = billing.orders.slice(0, 3)
+  const kpiColumnsClass =
+    surface.showCredits && surface.showSubscriptions ? 'grid gap-4 sm:grid-cols-3' : 'grid gap-4 sm:grid-cols-2'
 
   return (
     <div className="space-y-6">
@@ -42,75 +56,98 @@ function AccountOverviewPage() {
         <h1 className="font-display text-2xl font-[var(--heading-weight)] tracking-[var(--heading-tracking)] text-foreground">
           {ui.navOverview}
         </h1>
-        <p className="text-sm text-muted-foreground">{ui.overviewSubtitle}</p>
+        <p className="text-sm text-muted-foreground">
+          {hasPlansOrCredits ? ui.overviewSubtitle : neutral.overviewSubtitle}
+        </p>
       </div>
 
       {/* KPI Strip */}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-1.5 text-xs">
-              <Coins className="size-3.5 text-primary-ink" aria-hidden="true" />
-              <span>{copy.credits}</span>
-            </CardDescription>
-            <CardTitle className="text-3xl font-semibold tabular-nums">
-              {fmt.format(access.units)}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2 pt-0">
-            <p className="text-xs text-muted-foreground">{words.balance}</p>
-            {frozenDisputeCredits > 0 && (
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[var(--radius-sm)] border border-warning/35 bg-warning/12 px-2.5 py-1.5 text-xs text-warning-ink">
-                <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
-                <span className="tabular-nums">
-                  {words.frozenCreditsHeld.replace('{amount}', fmt.format(frozenDisputeCredits))}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => navigateTo('/account/support')}
-                  className="font-medium underline underline-offset-2 hover:opacity-85"
-                >
-                  {words.frozenCreditsAction}
-                </button>
-              </div>
-            )}
-            {lowBalanceAlert && (
-              <div className="flex items-center gap-1.5 rounded-[var(--radius-sm)] bg-warning/15 px-2.5 py-1.5 text-xs text-foreground">
-                <AlertTriangle className="size-3.5 shrink-0 text-warning-ink" aria-hidden="true" />
-                <span>{words.low}</span>
-              </div>
-            )}
-          </CardContent>
-        </Card>
+      <div className={kpiColumnsClass}>
+        {surface.showCredits && (
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription className="flex items-center gap-1.5 text-xs">
+                <Coins className="size-3.5 text-primary-ink" aria-hidden="true" />
+                <span>{copy.credits}</span>
+              </CardDescription>
+              <CardTitle className="text-3xl font-semibold tabular-nums">
+                {fmt.format(access.units)}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2 pt-0">
+              <p className="text-xs text-muted-foreground">{words.balance}</p>
+              {frozenDisputeCredits > 0 && (
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[var(--radius-sm)] border border-warning/35 bg-warning/12 px-2.5 py-1.5 text-xs text-warning-ink">
+                  <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span className="tabular-nums">
+                    {words.frozenCreditsHeld.replace('{amount}', fmt.format(frozenDisputeCredits))}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => navigateTo('/account/support')}
+                    className="font-medium underline underline-offset-2 hover:opacity-85"
+                  >
+                    {words.frozenCreditsAction}
+                  </button>
+                </div>
+              )}
+              {lowBalanceAlert && (
+                <div className="flex items-center gap-1.5 rounded-[var(--radius-sm)] bg-warning/15 px-2.5 py-1.5 text-xs text-foreground">
+                  <AlertTriangle className="size-3.5 shrink-0 text-warning-ink" aria-hidden="true" />
+                  <span>{words.low}</span>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
 
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-1.5 text-xs">
-              <Sparkles className="size-3.5 text-primary-ink" aria-hidden="true" />
-              <span>{copy.subscriptions}</span>
-            </CardDescription>
-            <CardTitle className="text-3xl font-semibold tabular-nums">
-              {fmt.format(access.subscriptions.length)}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="pt-0">
-            {access.features.length > 0 ? (
-              <div className="flex flex-wrap gap-1.5">
-                {access.features.map(feat => (
-                  <Badge key={feat} variant="secondary">
-                    {feat === 'no-watermark' || feat === 'watermark_free'
-                      ? copy.featureName
-                      : feat.replace(/[-_]+/g, ' ')}
-                  </Badge>
-                ))}
-              </div>
-            ) : (
-              <p className="text-xs text-muted-foreground">
-                {copy[space.kind]} · {words[space.role]}
-              </p>
-            )}
-          </CardContent>
-        </Card>
+        {surface.showSubscriptions && (
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription className="flex items-center gap-1.5 text-xs">
+                <Sparkles className="size-3.5 text-primary-ink" aria-hidden="true" />
+                <span>{copy.subscriptions}</span>
+              </CardDescription>
+              <CardTitle className="text-3xl font-semibold tabular-nums">
+                {fmt.format(access.subscriptions.length)}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="pt-0">
+              {access.features.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {access.features.map(feat => (
+                    <Badge key={feat} variant="secondary">
+                      {feat === 'no-watermark' || feat === 'watermark_free'
+                        ? copy.featureName
+                        : feat.replace(/[-_]+/g, ' ')}
+                    </Badge>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  {copy[space.kind]} · {words[space.role]}
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        )}
+
+        {!surface.showCredits && !surface.showSubscriptions && (
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription className="flex items-center gap-1.5 text-xs">
+                <CreditCard className="size-3.5 text-primary-ink" aria-hidden="true" />
+                <span>{neutral.ordersMetric}</span>
+              </CardDescription>
+              <CardTitle className="text-3xl font-semibold tabular-nums">
+                {fmt.format(billing.orders.length)}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="pt-0">
+              <p className="text-xs text-muted-foreground">{neutral.ordersHint}</p>
+            </CardContent>
+          </Card>
+        )}
 
         <Card>
           <CardHeader className="pb-2">
@@ -155,8 +192,12 @@ function AccountOverviewPage() {
         >
           <div className="space-y-1">
             <CreditCard className="size-4 text-primary-ink" aria-hidden="true" />
-            <div className="text-sm font-medium text-foreground">{ui.navBilling}</div>
-            <div className="text-xs text-muted-foreground">{ui.quickTopUp}</div>
+            <div className="text-sm font-medium text-foreground">
+              {hasPlansOrCredits ? ui.navBilling : neutral.navOrders}
+            </div>
+            <div className="text-xs text-muted-foreground">
+              {hasPlansOrCredits ? ui.quickTopUp : neutral.quickOrders}
+            </div>
           </div>
           <ArrowRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
         </button>
@@ -213,7 +254,7 @@ function AccountOverviewPage() {
           <CardHeader className="flex flex-row items-center justify-between gap-2">
             <div>
               <CardTitle>{copy.orders}</CardTitle>
-              <CardDescription>{ui.billingSubtitle}</CardDescription>
+              <CardDescription>{hasPlansOrCredits ? ui.billingSubtitle : neutral.billingSubtitle}</CardDescription>
             </div>
             <Button
               type="button"
@@ -221,7 +262,7 @@ function AccountOverviewPage() {
               size="sm"
               onClick={() => navigateTo('/account/billing')}
             >
-              {ui.navBilling} →
+              {hasPlansOrCredits ? ui.navBilling : neutral.navOrders} →
             </Button>
           </CardHeader>
           <CardContent>

@@ -30,6 +30,7 @@ export interface Work {
   acceptance?: AcceptanceQuote
   audit?: Evidence[]
   issue?: string
+  completedAt?: number
   final?: 'failed' | 'canceled'
   storageFailures?: number
   throttles?: number

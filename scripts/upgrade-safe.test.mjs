@@ -171,3 +171,96 @@ test('an ignored metadata file cannot be replaced without a tracked recovery poi
   assert.match(result.stderr, /tracked/i)
   assert.equal(git(target, 'status', '--porcelain'), '')
 })
+
+test('upgrade install and typecheck use 15-minute timeouts, stream live progress, and emit clear timeout guidance', async () => {
+  const {
+    INSTALL_DEPENDENCIES_TIMEOUT_MS,
+    TYPECHECK_TIMEOUT_MS,
+    runStreamingCommand,
+    formatUpgradeStepFailure,
+  } = await import('./upgrade.mjs')
+
+  assert.equal(INSTALL_DEPENDENCIES_TIMEOUT_MS, 900_000)
+  assert.equal(TYPECHECK_TIMEOUT_MS, 900_000)
+
+  const chunks = []
+  const timedOut = await runStreamingCommand(
+    process.execPath,
+    ['-e', 'process.stdout.write("Progress: resolved 42\\n"); setTimeout(() => {}, 5000)'],
+    { cwd: process.cwd(), timeoutMs: 250, streamToStderr: false, onChunk: chunk => chunks.push(chunk) },
+  )
+  assert.equal(timedOut.ok, false)
+  assert.equal(timedOut.timedOut, true)
+  assert.match(chunks.join(''), /Progress: resolved 42/)
+  assert.match(timedOut.output, /Progress: resolved 42/)
+
+  const installTimeout = formatUpgradeStepFailure('install', { timedOut: true })
+  assert.match(installTimeout.en ?? installTimeout.message, /timed out after 15 minutes/i)
+  assert.match(installTimeout.message, /re-run/i)
+  assert.match(installTimeout.messageZh, /超过 15 分钟已超时/)
+  assert.match(installTimeout.messageZh, /再跑一次/)
+  assert.doesNotMatch(installTimeout.messageZh, /请先检查网络/)
+
+  const typecheckTimeout = formatUpgradeStepFailure('typecheck', { timedOut: true })
+  assert.match(typecheckTimeout.message, /timed out after 15 minutes/i)
+  assert.match(typecheckTimeout.message, /re-run/i)
+  assert.match(typecheckTimeout.messageZh, /超过 15 分钟已超时/)
+  assert.match(typecheckTimeout.messageZh, /再跑一次/)
+
+  // Keep the trailing error instead of truncating after early progress lines.
+  const tailFailure = await runStreamingCommand(
+    process.execPath,
+    [
+      '-e',
+      [
+        'for (let i = 1; i <= 400; i++) process.stdout.write(`Progress line ${String(i).padStart(4, "0")}: resolving packages ${".".repeat(40)}\\n`)',
+        'process.stderr.write("ERROR TS2345: REAL_TRAILING_FAILURE_SIGNAL\\n")',
+        'process.exit(1)',
+      ].join(';'),
+    ],
+    { cwd: process.cwd(), timeoutMs: 10_000, streamToStderr: false },
+  )
+  assert.equal(tailFailure.ok, false)
+  assert.equal(tailFailure.timedOut, false)
+  assert.equal(tailFailure.status, 1)
+  assert.ok(tailFailure.output.length <= 4000)
+  assert.match(tailFailure.output, /REAL_TRAILING_FAILURE_SIGNAL/)
+
+  // Resolve promptly after force-kill even when a grandchild keeps stdout open and ignores signals.
+  let grandchildPid = null
+  const startedAt = Date.now()
+  const grandchildTimeout = await runStreamingCommand(
+    process.execPath,
+    [
+      '-e',
+      [
+        'const { spawn } = require("node:child_process")',
+        'const g = spawn(process.execPath, ["-e", "setTimeout(() => {}, 15000)"], { stdio: ["ignore", process.stdout, process.stderr], detached: true })',
+        'process.stdout.write(`GRANDCHILD_PID=${g.pid}\\n`)',
+        'setTimeout(() => {}, 15000)',
+      ].join(';'),
+    ],
+    {
+      cwd: process.cwd(),
+      timeoutMs: 250,
+      forceKillDelayMs: 250,
+      streamToStderr: false,
+      onChunk: chunk => {
+        const m = chunk.match(/GRANDCHILD_PID=(\d+)/)
+        if (m) grandchildPid = Number(m[1])
+      },
+    },
+  )
+  const elapsedMs = Date.now() - startedAt
+  if (grandchildPid) {
+    try {
+      process.kill(grandchildPid, 'SIGKILL')
+    } catch {
+      // Ignore if already exited.
+    }
+  }
+  assert.equal(grandchildTimeout.ok, false)
+  assert.equal(grandchildTimeout.timedOut, true)
+  assert.equal(grandchildTimeout.status, null)
+  assert.ok(elapsedMs < 5000, `Expected timeout with lingering grandchild to resolve quickly, took ${elapsedMs}ms`)
+})

@@ -1,3 +1,4 @@
+import { privateRouteHead } from '../../page-titles'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, useNavigate, useRouterState } from '@tanstack/react-router'
 import {
@@ -41,6 +42,7 @@ type ReviewsTab = 'disputes' | 'legacy' | 'all'
 type DisputeStateFilter = 'all' | 'open' | 'won' | 'lost'
 
 export const Route = createFileRoute('/admin/reviews')({
+  head: ({ match }) => privateRouteHead('admin.reviews', match),
   validateSearch: (
     search: Record<string, unknown>,
   ): {

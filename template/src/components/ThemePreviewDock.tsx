@@ -19,27 +19,73 @@ import {
 } from '../theme'
 
 /**
- * Floating live theme fitting-room dock for local development or explicit preview mode.
+ * Floating live theme fitting-room dock.
  *
- * Strictly zero-DOM in production builds (unless `site.config.json` sets `theme.previewDock: true`)
- * and permanently disabled for `officialDemo: true`.
+ * Hidden by default (zero DOM in both dev preview and production builds) so third-party
+ * preset labels never appear on the user's product or cover bottom-right product buttons.
+ * Developers can open it on demand via `?theme-dock=1` / `?themeDock=1`, `Alt+Shift+T`,
+ * or explicitly setting `theme.previewDock: true` in `site.config.json`.
+ * Permanently disabled for `officialDemo: true`.
  */
 const DOCK_COLLAPSED_STORAGE_KEY = 'a7s.theme.dock.collapsed'
 
-export function ThemePreviewDock() {
-  const enabled = !officialDemo && (import.meta.env.DEV || siteTheme.previewDock === true)
+export function isThemeDockQueryEnabled(search = ''): boolean {
+  if (!search) return false
+  try {
+    const params = new URLSearchParams(search)
+    for (const key of ['theme-dock', 'themeDock']) {
+      const value = params.get(key)?.trim().toLowerCase()
+      if (value === '1' || value === 'true' || value === 'on') return true
+    }
+  } catch {
+    return false
+  }
+  return false
+}
+
+export function shouldShowThemeDock({
+  officialDemo: isOfficialDemo = false,
+  sitePreviewDock = false,
+  search = '',
+  manualOpen = false,
+}: {
+  officialDemo?: boolean
+  sitePreviewDock?: boolean
+  search?: string
+  manualOpen?: boolean
+} = {}): boolean {
+  if (isOfficialDemo) return false
+  if (sitePreviewDock) return true
+  if (manualOpen) return true
+  return isThemeDockQueryEnabled(search)
+}
+
+export function ThemePreviewDock({ initialOpen = false }: { initialOpen?: boolean } = {}) {
+  const canToggle = !officialDemo && (import.meta.env.DEV || siteTheme.previewDock === true)
   const publicConfig = usePublicSiteConfig()
   const avoidSupportChat = publicConfig.supportChatProvider !== 'none'
   const [mounted, setMounted] = useState(false)
   const [isAdminRoute, setIsAdminRoute] = useState(false)
+  const [queryOpen, setQueryOpen] = useState(false)
+  const [manualOpen, setManualOpen] = useState(initialOpen)
   const [expanded, setExpanded] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
   const [preset, setPreset] = useState<ThemePresetId>(() => normalizePreset(siteTheme.preset, 'vercel'))
   const [scheme, setScheme] = useState<'light' | 'dark'>('light')
   const [copied, setCopied] = useState(false)
 
+  const visible =
+    mounted &&
+    !isAdminRoute &&
+    shouldShowThemeDock({
+      officialDemo,
+      sitePreviewDock: siteTheme.previewDock === true,
+      search: queryOpen ? '?theme-dock=1' : '',
+      manualOpen,
+    })
+
   useEffect(() => {
-    if (!enabled) return
+    if (officialDemo) return
     setMounted(true)
     try {
       if (window.sessionStorage?.getItem(DOCK_COLLAPSED_STORAGE_KEY) === '1') {
@@ -58,6 +104,7 @@ export function ThemePreviewDock() {
       setPreset(current)
       setScheme(resolveEffectiveColorScheme())
       setIsAdminRoute(window.location.pathname.startsWith('/admin'))
+      setQueryOpen(isThemeDockQueryEnabled(window.location.search))
     }
 
     sync()
@@ -73,7 +120,7 @@ export function ThemePreviewDock() {
       window.removeEventListener('a7s:theme-changed', sync)
       window.removeEventListener('popstate', sync)
     }
-  }, [enabled])
+  }, [])
 
   const selectPreset = useCallback((nextId: ThemePresetId) => {
     const currentMode = normalizeMode(document.documentElement.dataset.themeMode, 'system')
@@ -83,7 +130,7 @@ export function ThemePreviewDock() {
   }, [])
 
   useEffect(() => {
-    if (!enabled || !mounted || isAdminRoute) return
+    if (!canToggle || !mounted || isAdminRoute) return
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.isComposing || event.keyCode === 229) return
       const target = event.target as HTMLElement | null
@@ -97,10 +144,25 @@ export function ThemePreviewDock() {
         return
       }
       if (event.metaKey || event.ctrlKey) return
-      if (!event.altKey || (event.key !== '[' && event.key !== ']')) return
+      const isToggleKey =
+        (event.altKey && event.shiftKey && event.code === 'KeyT') ||
+        (event.altKey && event.shiftKey && event.key.toLowerCase() === 't')
+      if (isToggleKey) {
+        event.preventDefault()
+        setManualOpen(prev => {
+          const next = !prev
+          if (next) setCollapsed(false)
+          return next
+        })
+        return
+      }
+      if (!visible) return
+      const isNext = event.code === 'BracketRight' || event.key === ']'
+      const isPrev = event.code === 'BracketLeft' || event.key === '['
+      if (!event.altKey || (!isNext && !isPrev)) return
       event.preventDefault()
       const idx = FEATURED_THEME_PRESETS.findIndex(item => item.id === preset)
-      const delta = event.key === ']' ? 1 : -1
+      const delta = isNext ? 1 : -1
       const nextIndex =
         idx === -1
           ? delta > 0
@@ -112,9 +174,9 @@ export function ThemePreviewDock() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [enabled, mounted, isAdminRoute, preset, selectPreset])
+  }, [canToggle, mounted, isAdminRoute, visible, preset, selectPreset])
 
-  if (!enabled || !mounted || isAdminRoute) return null
+  if (!visible) return null
 
   const activeMeta = THEME_PRESETS.find(item => item.id === preset)
   const displayLabel =

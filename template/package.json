@@ -1,7 +1,7 @@
 {
   "name": "launch-assistant",
   "private": true,
-  "version": "1.6.0",
+  "version": "1.7.0",
   "license": "MIT",
   "author": "A7s AI <builder@a7s.ai>",
   "homepage": "https://builder.a7s.ai",
@@ -19,7 +19,7 @@
     "node": ">=24.0.0"
   },
   "scripts": {
-    "dev": "cf dev",
+    "dev": "node scripts/dev.mjs",
     "build": "cf build",
     "preview": "vite preview",
     "lint": "biome check .",
@@ -33,6 +33,7 @@
     "test:e2e:commerce:sandbox": "playwright test -c playwright.commerce.config.ts --project=sandbox-stripe --project=sandbox-dodo --project=sandbox-waffo",
     "test:e2e:commerce:cleanup": "node tests/e2e-commerce/sandbox-cleanup.mjs",
     "budget:check": "node scripts/bundle-budget.mjs",
+    "first-draft:check": "node scripts/first-draft-check.mjs",
     "deploy:check": "node scripts/deploy.mjs --dry-run",
     "deploy": "node scripts/deploy.mjs",
     "design:use": "node scripts/design.mjs use",
