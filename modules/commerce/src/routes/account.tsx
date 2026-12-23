@@ -150,6 +150,15 @@ function readCheckoutAttempt(bucket: string, fallbackLanguage: string): StoredCh
   }
 }
 
+// A dashboard read started before a profile save can finish after it.
+function withLatestProfile(previous: AccountDashboard | undefined, next: AccountDashboard) {
+  const profile = previous?.space.settings?.profile
+  const { space } = next
+  if (!previous || !profile || !space.settings || !space.session || space.readOnlyViewAs ||
+    viewKey(previous.space) !== viewKey(space) || profile.revision <= space.settings.profile.revision) return next
+  return { ...next, space: { ...space, settings: { ...space.settings, profile } } }
+}
+
 function AccountLayout() {
   const navigate = useNavigate()
   const pathname = useRouterState({ select: state => state.location.pathname })
@@ -198,7 +207,8 @@ function AccountLayout() {
       const identity = viewKey(space)
       function patchDashboard(patch: Partial<AccountDashboard>) {
         setDashboard(prev =>
-          prev && viewKey(prev.space) === identity && !options.signal.aborted ? { ...prev, ...patch } : prev,
+          prev && viewKey(prev.space) === identity && !options.signal.aborted
+            ? withLatestProfile(prev, { ...prev, ...patch }) : prev,
         )
       }
 
@@ -278,8 +288,26 @@ function AccountLayout() {
         ])
         if (signal.aborted) return
         const snapshot: AccountDashboard = { space, access, billing, memberRows }
-        setDashboard(snapshot)
-        if (readiness.status === 'ready') watchPayment(snapshot, reqOpts)
+        setDashboard(prev => signal.aborted ? prev : withLatestProfile(prev, snapshot))
+        if (readiness.status === 'ready' && !space.readOnlyViewAs) {
+          const returnParams = new URLSearchParams(window.location.search)
+          const checkoutOutcome = returnParams.get('checkout')?.trim().toLowerCase() ?? ''
+          const returnOrder = returnParams.get('order')?.trim() ?? ''
+          if ((checkoutOutcome === 'success' || checkoutOutcome === 'return') && returnOrder) {
+            const returnProvider = returnParams.get('provider')?.trim().toLowerCase() || undefined
+            const returnStatus = returnParams.get('status')?.trim().toLowerCase() || undefined
+            void commerceApi('checkout/return', {
+              ...reqOpts,
+              form: {
+                orderId: returnOrder,
+                ...(returnProvider ? { provider: returnProvider } : {}),
+                outcome: checkoutOutcome,
+                ...(returnStatus ? { status: returnStatus } : {}),
+              },
+            }).catch(() => {})
+          }
+          watchPayment(snapshot, reqOpts)
+        }
         void commerceApi<{ items?: { status?: string }[] }>('tickets', reqOpts)
           .then(result => {
             if (!signal.aborted) {
@@ -577,7 +605,7 @@ function AccountLayout() {
 
   const updateSettingsLocal = useCallback((updater: (prev: Settings) => Settings) => {
     setDashboard(prev => {
-      if (!prev?.space.settings) return prev
+      if (!prev?.space.settings || viewKey(prev.space) !== identity) return prev
       return {
         ...prev,
         space: {
@@ -586,7 +614,7 @@ function AccountLayout() {
         },
       }
     })
-  }, [])
+  }, [identity])
 
   const numberFormatter = useMemo(() => new Intl.NumberFormat(language), [language])
 

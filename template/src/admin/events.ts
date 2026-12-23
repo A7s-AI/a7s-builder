@@ -18,6 +18,7 @@ export const EVENT_DEFINITIONS: Readonly<Record<string, EventDefinition>> = {
   risk_flagged: { name: 'risk_flagged', label: 'Risk flagged', client: false },
   plan_granted: { name: 'plan_granted', label: 'Plan granted by admin', client: false },
   refund_initiated: { name: 'refund_initiated', label: 'Proactive refund initiated', client: false },
+  payment_return_observed: { name: 'payment_return_observed', label: 'Checkout return observed', client: false },
 }
 
 export const CLIENT_ALLOWED_EVENTS: ReadonlySet<string> = new Set(

@@ -3,11 +3,13 @@ import { AlertCircle, CheckCircle2, Loader2, Lock, Trash2, Upload } from 'lucide
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react'
 import { useAccountWorkspace } from '../commerce/account-context.tsx'
 import { accountCustomization } from '../commerce/account-custom.tsx'
+import { viewKey } from '../commerce/account-events.ts'
 import { getAuthCopy } from '../commerce/auth/auth-copy.ts'
 import { resolveAuthErrorMessage } from '../commerce/auth/auth-errors.ts'
 import { messages } from '../commerce/messages.ts'
 import type { Preferences } from '../commerce/settings.ts'
 import { settingsCopy } from '../commerce/settings-copy.ts'
+import { getSupportCopy } from '../commerce/support-copy.ts'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card'
 import { Input } from '../components/ui/input'
@@ -19,6 +21,11 @@ export const Route = createFileRoute('/account/profile')({ component: AccountPro
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024
 
 function AccountProfilePage() {
+  const { dashboard: { space }, readOnlyViewAs } = useAccountWorkspace()
+  return <ProfileEditor key={`${viewKey(space)}:${readOnlyViewAs}:${Boolean(space.settings)}`} />
+}
+
+function ProfileEditor() {
   const workspace = useAccountWorkspace()
   const { language, dashboard, scope, readOnlyViewAs, request, refresh, updateSettingsLocal } = workspace
   const copy = messages[language]
@@ -27,11 +34,13 @@ function AccountProfilePage() {
   const { space } = dashboard
   const settings = space.settings
 
-  const [profile, setProfile] = useState<Preferences | undefined>(settings?.profile)
-  const [draft, setDraft] = useState<Preferences | undefined>(settings?.profile)
+  const profile = settings?.profile
+  const [nameEdit, setNameEdit] = useState<{ original: string; value: string }>()
+  const [balanceEdit, setBalanceEdit] = useState<boolean>()
+  const [savedRevision, setSavedRevision] = useState<number>()
   const [saving, setSaving] = useState(false)
-  const [savedMsg, setSavedMsg] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
+  const pendingSave = useRef<AbortController | null>(null)
 
   const [avatarBusy, setAvatarBusy] = useState(false)
   const [avatarMsg, setAvatarMsg] = useState('')
@@ -39,10 +48,28 @@ function AccountProfilePage() {
   const [dragActive, setDragActive] = useState(false)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
-  useEffect(() => {
-    setProfile(settings?.profile)
-    setDraft(settings?.profile)
-  }, [settings?.profile])
+  // Refreshes replace the layout's read signal. Only leaving this editor
+  // (including a change of session or workspace) invalidates its pending write.
+  useEffect(() => () => pendingSave.current?.abort(), [])
+
+  // Store only edits. A matching server value settles an edit, so a later
+  // change can flow through again. A boolean cannot have a third, conflicting value.
+  const saved = savedRevision !== undefined && savedRevision === profile?.revision
+  if (nameEdit && (saved || nameEdit.value === profile?.name)) setNameEdit(undefined)
+  if (balanceEdit !== undefined && (saved || balanceEdit === profile?.lowBalance)) setBalanceEdit(undefined)
+  const unchanged = !nameEdit && balanceEdit === undefined
+  const conflict = nameEdit && nameEdit.original !== profile?.name
+
+  function clearFeedback() {
+    setSavedRevision(undefined)
+    setErrorMsg('')
+  }
+
+  function cancelEdits() {
+    clearFeedback()
+    setNameEdit(undefined)
+    setBalanceEdit(undefined)
+  }
 
   const canAvatar = Boolean(space.canAvatar)
   const avatarUrl = settings?.avatarUrl
@@ -129,32 +156,41 @@ function AccountProfilePage() {
 
   async function handleProfileSave(event: FormEvent) {
     event.preventDefault()
-    if (!draft || !profile || saving) return
+    if (!profile || unchanged || conflict || readOnlyViewAs || pendingSave.current) return
+    const controller = new AbortController()
+    pendingSave.current = controller
     setSaving(true)
-    setErrorMsg('')
-    setSavedMsg('')
+    clearFeedback()
     try {
-      const updated = await request<Preferences>('profile', { form: draft })
-      setProfile(updated)
-      setDraft(updated)
-      updateSettingsLocal(prev => ({ ...prev, profile: updated }))
-      setSavedMsg(words.saved)
+      const updated = await request<Preferences>('profile', {
+        signal: controller.signal,
+        form: {
+          name: nameEdit?.value ?? profile.name,
+          lowBalance: balanceEdit ?? profile.lowBalance,
+          revision: profile.revision,
+        },
+      })
+      if (controller.signal.aborted) return
+      updateSettingsLocal(prev => prev.profile.revision > updated.revision ? prev : { ...prev, profile: updated })
+      setSavedRevision(updated.revision)
     } catch (err) {
-      setDraft(profile)
+      if (controller.signal.aborted) return
       const code = err instanceof Error ? err.message : ''
-      if (code === 'scope_changed' || code === 'sign_in_required') {
+      if (code === 'scope_changed') {
+        // A revision mismatch and a changed workspace both return 409.
+        setErrorMsg(words.reviewProfile)
+        await refresh()
+      } else if (['sign_in_required', 'account_suspended', 'forbidden', 'view_as_read_only', 'view_as_expired'].includes(code)) {
+        cancelEdits()
         await refresh(copy.changed)
       } else {
         setErrorMsg(resolveAuthErrorMessage(language, err))
       }
     } finally {
+      pendingSave.current = null
       setSaving(false)
     }
   }
-
-  const unchanged = Boolean(
-    profile && draft && profile.name === draft.name && profile.lowBalance === draft.lowBalance,
-  )
 
   return (
     <div className="space-y-6">
@@ -204,7 +240,7 @@ function AccountProfilePage() {
             )}
 
             <div className="min-w-0 flex-1 space-y-2">
-              <div className="text-sm font-medium text-foreground">{displayName}</div>
+              <div className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">{displayName}</div>
               {canAvatar ? (
                 <>
                   <p className="text-xs text-muted-foreground">{ui.avatarHint}</p>
@@ -278,7 +314,7 @@ function AccountProfilePage() {
       </Card>
 
       {/* Preferences Card */}
-      {draft && (
+      {profile && (
         <Card>
           <CardHeader>
             <CardTitle>{words.profile}</CardTitle>
@@ -286,7 +322,20 @@ function AccountProfilePage() {
           </CardHeader>
           <CardContent>
             <form onSubmit={event => void handleProfileSave(event)} className="space-y-5">
-              {errorMsg && (
+              {conflict && (
+                <div role="alert" className="space-y-2 rounded-[var(--radius-sm)] border border-warning/40 bg-warning/10 p-3 text-sm">
+                  <p>{words.nameConflict} <bdi className="break-all font-medium">“{profile.name}”</bdi></p>
+                  <Button type="button" size="sm" variant="outline" disabled={saving}
+                    onClick={() => {
+                      clearFeedback()
+                      setNameEdit({ ...nameEdit, original: profile.name })
+                    }}
+                  >
+                    {words.keepName}
+                  </Button>
+                </div>
+              )}
+              {errorMsg && !conflict && (
                 <div role="alert" className="flex items-center gap-2 rounded-[var(--radius-sm)] border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive-ink">
                   <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
                   <span>{errorMsg}</span>
@@ -301,11 +350,11 @@ function AccountProfilePage() {
                   id="profile-name"
                   maxLength={60}
                   placeholder={copy.personal}
-                  value={draft.name}
+                  value={nameEdit?.value ?? profile.name}
                   disabled={saving || readOnlyViewAs}
                   onChange={event => {
-                    setSavedMsg('')
-                    setDraft({ ...draft, name: event.target.value })
+                    clearFeedback()
+                    setNameEdit({ original: nameEdit?.original ?? profile.name, value: event.target.value })
                   }}
                 />
               </div>
@@ -313,21 +362,21 @@ function AccountProfilePage() {
               <label className="flex cursor-pointer items-start gap-2.5 text-sm text-foreground">
                 <input
                   type="checkbox"
-                  checked={draft.lowBalance}
+                  checked={balanceEdit ?? profile.lowBalance}
                   disabled={saving || readOnlyViewAs}
                   onChange={event => {
-                    setSavedMsg('')
-                    setDraft({ ...draft, lowBalance: event.target.checked })
+                    clearFeedback()
+                    setBalanceEdit(event.target.checked)
                   }}
                   className="mt-0.5 size-4 rounded border-input accent-primary"
                 />
                 <span className="text-sm leading-relaxed text-muted-foreground">{words.notify}</span>
               </label>
 
-              <div className="flex items-center gap-3 pt-1">
+              <div className="flex flex-wrap items-center gap-3 pt-1">
                 <Button
                   type="submit"
-                  disabled={saving || unchanged || readOnlyViewAs}
+                  disabled={saving || unchanged || conflict || readOnlyViewAs}
                   title={readOnlyViewAs ? words.viewAsReadOnlyTooltip : undefined}
                 >
                   {saving ? (
@@ -337,10 +386,15 @@ function AccountProfilePage() {
                   ) : null}
                   <span>{words.save}</span>
                 </Button>
-                {savedMsg && (
+                {!unchanged && (
+                  <Button type="button" variant="outline" disabled={saving} onClick={cancelEdits}>
+                    {getSupportCopy(language).cancel}
+                  </Button>
+                )}
+                {saved && (
                   <span role="status" className="inline-flex items-center gap-1.5 text-xs text-success-ink">
                     <CheckCircle2 className="size-3.5" aria-hidden="true" />
-                    <span>{savedMsg}</span>
+                    <span>{words.saved}</span>
                   </span>
                 )}
               </div>

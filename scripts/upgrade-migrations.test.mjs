@@ -6,7 +6,12 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { planStarterUpgrade } from './upgrade.mjs'
 
-const commerce = ['commerce/migrations/0013_read_path_indexes.sql', 'commerce/migrations/0014_account_scoped_balance_view.sql']
+const settlement = 'commerce/migrations/0015_payment_settlement.sql'
+const commerce = [
+  'commerce/migrations/0013_read_path_indexes.sql',
+  'commerce/migrations/0014_account_scoped_balance_view.sql',
+  settlement,
+]
 const media = 'media/migrations/0002_job_indexes.sql'
 
 for (const modules of ['', 'commerce', 'media', 'credit-packs,media']) {
@@ -44,3 +49,23 @@ for (const modules of ['', 'commerce', 'media', 'credit-packs,media']) {
     }
   })
 }
+
+test('an existing Commerce history through 0014 plans only settlement and never replaces same-name SQL', async t => {
+  const target = mkdtempSync(join(tmpdir(), 'upgrade-settlement-'))
+  t.after(() => rmSync(target, { recursive: true, force: true }))
+  execFileSync(process.execPath, ['scripts/create.mjs', '--target', target, '--modules', 'commerce,media'])
+  const path = join(target, settlement)
+  assert.deepEqual(readFileSync(path), readFileSync(join('modules/commerce', settlement)))
+  rmSync(path)
+  const plan = await planStarterUpgrade({ target })
+  assert.deepEqual(plan.migrationsToApply, [settlement])
+  assert.deepEqual(plan.newFiles, [settlement])
+  assert.ok(plan.notes.some(note => note.includes(settlement) && note.includes('d1_migrations')))
+  const custom = Buffer.from('-- Existing site migration\n')
+  writeFileSync(path, custom)
+  const next = await planStarterUpgrade({ target })
+  assert.deepEqual(next.migrationsToApply, [])
+  assert.ok(next.needsAgentMerge.includes(settlement))
+  assert.ok(!next.autoUpgrade.includes(settlement))
+  assert.deepEqual(readFileSync(path), custom)
+})

@@ -307,7 +307,7 @@ export default {
     facts: [
       "Código abierto MIT",
       "Cloudflare nativo (cf CLI)",
-      "63 tablas · 37 disparadores",
+      "67 tablas · 39 disparadores",
       "Más de 50 conjuntos de pruebas",
       "8 idiomas",
     ],
@@ -350,7 +350,7 @@ export default {
       ],
     ],
     source: "Dentro del repositorio",
-    inventory: "Commerce tiene 63 tablas y 37 disparadores. De ellos, 5 gestionan créditos. Los modos suman 69 tablas D1, incluidas las de la base Owner independiente y su marcador.",
+    inventory: "Commerce tiene 67 tablas y 39 disparadores. De ellos, 5 gestionan créditos. Los modos suman 73 tablas D1, incluidas las de la base Owner independiente y su marcador.",
     sourceTitle: "Arquitectura modular, puntos de extensión SOLID y controles de publicación",
     metrics: [
       "Tablas / disparadores",

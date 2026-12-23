@@ -1,4 +1,5 @@
 import { createHmac, randomBytes } from 'node:crypto'
+import { quoteIdentifier } from './sql-lexer.mjs'
 
 /**
  * Migration tracking tables copied verbatim so local migration preflight checks stay exact.
@@ -78,12 +79,28 @@ export const TABLE_ENVIRONMENT_COLUMNS = {
   starter_dispute_freezes: 'dispute_environment',
 }
 
+export const ORDER_SCOPED_TABLES = new Set([
+  'starter_order_merchants',
+  'starter_subscription_periods',
+])
+
 export function environmentColumnForTable(tableName, columns = []) {
   if (Object.hasOwn(TABLE_ENVIRONMENT_COLUMNS, tableName)) {
     const mapped = TABLE_ENVIRONMENT_COLUMNS[tableName]
     if (columns.length === 0 || columns.some((c) => c.name === mapped)) return mapped
   }
   return columns.some((c) => c.name === 'environment') ? 'environment' : null
+}
+
+export function environmentFilterSqlForTable(tableName, columns = [], sourceEnv = 'live', keepEnvironment = false) {
+  if (keepEnvironment || !sourceEnv) return ''
+  const env = sourceEnv === 'test' ? 'test' : 'live'
+  const envCol = environmentColumnForTable(tableName, columns)
+  if (envCol) return `${quoteIdentifier(envCol)} = '${env}'`
+  if (ORDER_SCOPED_TABLES.has(tableName) && columns.some((c) => c.name === 'order_id')) {
+    return `EXISTS (SELECT 1 FROM "starter_orders" WHERE "starter_orders"."id" = ${quoteIdentifier(tableName)}."order_id" AND "starter_orders"."environment" = '${env}')`
+  }
+  return ''
 }
 
 const SENSITIVE_RUNTIME_CONFIG_KEY_RE = /^(?:OPS_NOTIFY_|STRIPE_|DODO_|WAFFO_|CRISP_|TAWK_|BF16_|OPENROUTER_|EVOLINK_|TURNSTILE_|COMMERCE_GOOGLE_|COMMERCE_RESEND_|COMMERCE_SMTP_|COMMERCE_CF_EMAIL_)|(?:_API_KEY|_SECRET|_TOKEN|_WEBHOOK|_RELAY|_PRIVATE_KEY|_PASSWORD|_PASSWD|_CREDENTIAL)$/i
@@ -135,6 +152,11 @@ export function createRedactor({
     dispute: new Map(),
     refund: new Map(),
     checkout: new Map(),
+    merchant: new Map(),
+    event: new Map(),
+    actor: new Map(),
+    request: new Map(),
+    evidence: new Map(),
     redeem: new Map(),
     subject: new Map(),
   }
@@ -188,6 +210,11 @@ export function createRedactor({
     mapDisputeRef: (value) => mapRef('dispute', 'local-dsp-', value, 20),
     mapRefundRef: (value) => mapRef('refund', 'local-ref-', value, 20),
     mapCheckoutRef: (value) => mapRef('checkout', 'local-co-', value, 20),
+    mapMerchantRef: (value) => mapRef('merchant', 'local-mch-', value, 20),
+    mapEventRef: (value) => mapRef('event', 'local-evt-', value, 20),
+    mapActorRef: (value) => mapRef('actor', 'local-actor-', value, 16),
+    mapRequestRef: (value) => mapRef('request', 'local-req-', value, 20),
+    mapEvidenceRef: (value) => mapRef('evidence', 'local-evd-', value, 20),
     mapSubjectHash: (value) => mapRef('subject', 'local-', value, 58),
     mapRedeemCode,
     localOrigin,
@@ -264,6 +291,11 @@ export function createRedactor({
           disputes: caches.dispute.size,
           refunds: caches.refund.size,
           checkouts: caches.checkout.size,
+          merchants: caches.merchant.size,
+          events: caches.event.size,
+          actors: caches.actor.size,
+          requests: caches.request.size,
+          evidences: caches.evidence.size,
           redeemCodes: caches.redeem.size,
         },
       }
@@ -337,6 +369,44 @@ const TIER_1_TABLE_RULES = {
     return {
       ...row,
       dispute_payment_ref: ctx.mapPaymentRef(row.dispute_payment_ref),
+    }
+  },
+  starter_order_merchants(row, ctx) {
+    return {
+      ...row,
+      merchant_ref: ctx.mapMerchantRef(row.merchant_ref),
+    }
+  },
+  starter_refund_evidence(row, ctx) {
+    return {
+      ...row,
+      refund_ref: ctx.mapRefundRef(row.refund_ref),
+      payment_ref: ctx.mapPaymentRef(row.payment_ref),
+      source_event_ref: ctx.mapEventRef(row.source_event_ref),
+      merchant_ref: ctx.mapMerchantRef(row.merchant_ref),
+      alias_ref: ctx.mapRefundRef(row.alias_ref),
+      applied_event_ref: ctx.mapEventRef(row.applied_event_ref),
+    }
+  },
+  starter_dispute_cases(row, ctx) {
+    return {
+      ...row,
+      payment_ref: ctx.mapPaymentRef(row.payment_ref),
+      dispute_ref: ctx.mapDisputeRef(row.dispute_ref),
+      merchant_ref: ctx.mapMerchantRef(row.merchant_ref),
+      source_event_ref: ctx.mapEventRef(row.source_event_ref),
+    }
+  },
+  starter_dispute_decisions(row, ctx) {
+    return {
+      ...row,
+      payment_ref: ctx.mapPaymentRef(row.payment_ref),
+      dispute_ref: ctx.mapDisputeRef(row.dispute_ref),
+      actor: ctx.mapActorRef(row.actor),
+      request_id: ctx.mapRequestRef(row.request_id),
+      request_hash: ctx.mapSubjectHash(row.request_hash),
+      evidence_ref: ctx.mapEvidenceRef(row.evidence_ref),
+      detail: '{}',
     }
   },
   starter_user_status(row) {
@@ -469,6 +539,58 @@ export function verifyRedactedDatabase(db, { localOrigin, keepEnvironment = fals
         db.prepare("SELECT COUNT(*) AS n FROM starter_dispute_freezes WHERE dispute_environment = 'live'").get().n,
       )
       if (envLeaks !== 0) violations.push(`Found ${envLeaks} unremapped live environment rows in starter_dispute_freezes.`)
+    }
+  }
+
+  if (existingTables.has('starter_order_merchants')) {
+    const leaks = Number(
+      db.prepare("SELECT COUNT(*) AS n FROM starter_order_merchants WHERE merchant_ref NOT LIKE 'local-mch-%'").get().n,
+    )
+    if (leaks !== 0) violations.push(`Found ${leaks} unpseudonymized merchant refs in starter_order_merchants.`)
+  }
+
+  if (existingTables.has('starter_refund_evidence')) {
+    const leaks = Number(
+      db.prepare(
+        "SELECT COUNT(*) AS n FROM starter_refund_evidence WHERE refund_ref NOT LIKE 'local-ref-%' OR payment_ref NOT LIKE 'local-pay-%' OR source_event_ref NOT LIKE 'local-evt-%' OR (merchant_ref IS NOT NULL AND merchant_ref NOT LIKE 'local-mch-%') OR (alias_ref IS NOT NULL AND alias_ref NOT LIKE 'local-ref-%') OR (applied_event_ref IS NOT NULL AND applied_event_ref NOT LIKE 'local-evt-%')",
+      ).get().n,
+    )
+    if (leaks !== 0) violations.push(`Found ${leaks} unpseudonymized refs in starter_refund_evidence.`)
+    if (!keepEnvironment) {
+      const envLeaks = Number(
+        db.prepare("SELECT COUNT(*) AS n FROM starter_refund_evidence WHERE environment = 'live'").get().n,
+      )
+      if (envLeaks !== 0) violations.push(`Found ${envLeaks} unremapped live environment rows in starter_refund_evidence.`)
+    }
+  }
+
+  if (existingTables.has('starter_dispute_cases')) {
+    const leaks = Number(
+      db.prepare(
+        "SELECT COUNT(*) AS n FROM starter_dispute_cases WHERE payment_ref NOT LIKE 'local-pay-%' OR dispute_ref NOT LIKE 'local-dsp-%' OR source_event_ref NOT LIKE 'local-evt-%' OR (merchant_ref IS NOT NULL AND merchant_ref NOT LIKE 'local-mch-%')",
+      ).get().n,
+    )
+    if (leaks !== 0) violations.push(`Found ${leaks} unpseudonymized refs in starter_dispute_cases.`)
+    if (!keepEnvironment) {
+      const envLeaks = Number(
+        db.prepare("SELECT COUNT(*) AS n FROM starter_dispute_cases WHERE environment = 'live'").get().n,
+      )
+      if (envLeaks !== 0) violations.push(`Found ${envLeaks} unremapped live environment rows in starter_dispute_cases.`)
+    }
+  }
+
+  if (existingTables.has('starter_dispute_decisions')) {
+    const leaks = Number(
+      db.prepare(
+        "SELECT COUNT(*) AS n FROM starter_dispute_decisions WHERE payment_ref NOT LIKE 'local-pay-%' OR dispute_ref NOT LIKE 'local-dsp-%' OR actor NOT LIKE 'local-actor-%' OR request_id NOT LIKE 'local-req-%' OR request_hash NOT LIKE 'local-%' OR (evidence_ref IS NOT NULL AND evidence_ref NOT LIKE 'local-evd-%') OR detail <> '{}'",
+      ).get().n,
+    )
+    if (leaks !== 0) violations.push(`Found ${leaks} unredacted fields in starter_dispute_decisions.`)
+    if (!keepEnvironment) {
+      const envLeaks = Number(
+        db.prepare("SELECT COUNT(*) AS n FROM starter_dispute_decisions WHERE environment = 'live'").get().n,
+      )
+      if (envLeaks !== 0) violations.push(`Found ${envLeaks} unremapped live environment rows in starter_dispute_decisions.`)
     }
   }
 

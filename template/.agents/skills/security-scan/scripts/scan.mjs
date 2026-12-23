@@ -4,6 +4,8 @@
  * Exits with code 1 if any HIGH severity finding is detected.
  */
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { lstatSync, readFileSync } from 'node:fs'
 import { lstat, readdir, readFile } from 'node:fs/promises'
 import { join, posix, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -18,8 +20,27 @@ const { values } = parseArgs({
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.git', '.cloudflare', 'test-results', 'playwright-report', '__pycache__'])
 const TEXT_EXT_RE = /\.(?:ts|tsx|js|jsx|mjs|cjs|json|jsonc|toml|yaml|yml|css|html|md|sql|txt)$/i
-const IMMUTABLE_COMMERCE_MIGRATION_RE = /^commerce\/migrations\/00(?:0[1-9]|1[0-4])_[^/]+\.sql$/
+const IMMUTABLE_COMMERCE_MIGRATION_RE = /^commerce\/migrations\/00(?:0[1-9]|1[0-5])_[^/]+\.sql$/
 const IMMUTABLE_MEDIA_MIGRATION_RE = /^media\/migrations\/000[12]_[^/]+\.sql$/
+const CANONICAL_MIGRATION_SHA256 = new Map([
+  ['commerce/migrations/0001_identity.sql', '2178955bbc3049345d6424ba1b7db170caedbdcc79844017453660c1ab9fc33d'],
+  ['commerce/migrations/0002_billing.sql', '96e54a9abd38ef2538b42252da7408e202e8a23552afc7621c41c905cc353100'],
+  ['commerce/migrations/0003_dodo_portal.sql', '8f630c43eba8c23421d9e2f7dadfef4ebec72d39d6f70a7c7b8a6a9f2e3c138c'],
+  ['commerce/migrations/0004_account_settings.sql', '588ca3936a8187bebbf45dd60afaeecc5fcc37f9cd904755381cb62b87817bee'],
+  ['commerce/migrations/0005_resources.sql', '6f2ac54159f0066bfb386386322cf157f3da9d953366e7ff06ecc35e2afbf107'],
+  ['commerce/migrations/0006_auth_and_audit.sql', '5fe37fc03bd520cab841137a4950eebae6e3800a1f79dd55c2b043ede7ce196c'],
+  ['commerce/migrations/0007_integrity_and_verification.sql', '9e578b07d4072b31772ace181ba9259e10f541a9d51e1ca82f178a7f1e502e61'],
+  ['commerce/migrations/0008_consistency_and_hardening.sql', 'bf8753f44d188daa1aeb4af6184ea933f2203ff67b45ac9fb04e30c1cc742c31'],
+  ['commerce/migrations/0009_admin_platform.sql', '529f95b9c3d81361d5418f4c583c3c3f26a0ec36796948dc223912c709e8069c'],
+  ['commerce/migrations/0010_admin_agent_control_plane.sql', '6b6ceb888b14a6f8d6e9ab76609349ac16e12dd24970d5a49a3e31e8d3bf5e34'],
+  ['commerce/migrations/0011_redeem_and_invoices.sql', '43153c39b250cdd5aa14277f82fdb159e5b58f23bde1fec24d18803bddf377b0'],
+  ['commerce/migrations/0012_disputes_signup_bonus_and_view_as.sql', '1708062d2f6228cb03502dbcdc520df9d5d1ddb2516c99d4a69867f5e142e09d'],
+  ['commerce/migrations/0013_read_path_indexes.sql', 'dee7f7eedaebb219d3f4763ab7365490ca3bdf86d020a92feb37d4f21c3abe81'],
+  ['commerce/migrations/0014_account_scoped_balance_view.sql', 'd9192e31f4485cf238ab85e139465665ffd45bd410db4839efa8f1b2b71761c8'],
+  ['commerce/migrations/0015_payment_settlement.sql', 'b4f825a210f787093e1802d534785982972acefd1bfbf33fee2ef2b8219fd36a'],
+  ['media/migrations/0001_media_jobs.sql', '24e99959ae7e267873053f78849ae80c076eda41d0d8275764c5bbceb421815d'],
+  ['media/migrations/0002_job_indexes.sql', '118cae9266dec05a3d20468f9898a2cda0ec3c1bb34189341fd4d63cb21bf605'],
+])
 const FORBIDDEN_LEGACY_CF_FILES = new Set(['wrangler' + '.toml', 'wrangler' + '.jsonc', 'wrangler' + '.json'])
 const FORBIDDEN_LEGACY_CLI_NAME = 'wran' + 'gler'
 const VERIFIED_STATIC_HTML_ROUTES = new Set([
@@ -266,6 +287,22 @@ function unquoteGitPath(raw) {
   return trimmed
 }
 
+function isCanonicalStagedAddition(rootDir, status, candidate) {
+  if (status !== 'A ') return false
+  const expected = CANONICAL_MIGRATION_SHA256.get(candidate)
+  if (!expected) return false
+  try {
+    const abs = join(rootDir, candidate)
+    if (!lstatSync(abs).isFile()) return false
+    const actual = createHash('sha256')
+      .update(readFileSync(abs, 'utf8').replaceAll('\r\n', '\n'))
+      .digest('hex')
+    return actual === expected
+  } catch {
+    return false
+  }
+}
+
 function checkImmutableMigrations(rootDir, findings) {
   try {
     // Run without path filter on status so renames moving files OUT of commerce/migrations/ are also captured.
@@ -285,6 +322,7 @@ function checkImmutableMigrations(rootDir, findings) {
       for (const candidate of candidates) {
         const media = IMMUTABLE_MEDIA_MIGRATION_RE.test(candidate)
         if (media || IMMUTABLE_COMMERCE_MIGRATION_RE.test(candidate)) {
+          if (isCanonicalStagedAddition(rootDir, status, candidate)) continue
           findings.push({
             severity: 'HIGH',
             rule: media ? 'immutable-media-migration' : 'immutable-commerce-migration',

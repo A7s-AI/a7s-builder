@@ -189,7 +189,7 @@ Sponsor offers depend on current terms and eligibility. Payment providers review
 
 - **Three gateways × three billing models (`Waffo Pancake → Dodo Payments → Stripe`)**: Subscriptions, credit packs, and one-time unlocks with per-SKU routing, webhook signature verification, **tri-state reversible dispute freeze** (`open`/`won`/`lost`; Waffo formal `chargeback.*` only, never auto-bans), `409 subscription_already_active` conflict guard, and cross-batch full-refund reclaim.
 - **Whitelist email normalization & opt-in welcome bonus**: Dot/`+tag` folding on supported consumer domains (corporate domains untouched), legacy-safe lookups, and `SIGNUP_BONUS_ENABLED=false` default single-claim post-verification credit batches strictly excluded from paid revenue KPIs.
-- **Mandatory-redacted `db:pull-local` & hardened schema (`0001..0014`)**: Zero-dependency `cf@1.0.0 d1 raw` shadow pulls keep **30 Tier-0 sensitive tables empty** (no `--no-redact` bypass). Keep all numbered migrations immutable. After `0012`, apply `0013` for read indexes and `0014` for account-scoped balances. Verified single-source `SCHEMA_INVENTORY`: **`63` Commerce tables / `37` triggers**, **`68` SQL tables / `37` triggers**, and **`69` total D1 table names** (including the runtime Owner marker).
+- **Mandatory-redacted `db:pull-local` & hardened schema (`0001..0015`)**: Zero-dependency `cf@1.0.0 d1 raw` shadow pulls keep **30 Tier-0 sensitive tables empty** (no `--no-redact` bypass). Keep all numbered migrations immutable. Follow the [upgrade guide](UPGRADING.md#upgrade-an-existing-site) and pause affected writers before `0015` adds payment and dispute evidence. Verified single-source `SCHEMA_INVENTORY`: **`67` Commerce tables / `39` triggers**, **`72` SQL tables / `39` triggers**, and **`73` total D1 table names** (including the runtime Owner marker).
 
 <details>
 <summary><strong>Anti-Abuse Settings &amp; Honest E2E Verification Matrix</strong></summary>
@@ -209,7 +209,7 @@ Sponsor offers depend on current terms and eligibility. Payment providers review
   </tr>
 </table>
 
-- **Tier 1 (`pnpm run test:e2e:commerce:mock`)**: Tests mock payments on a fresh local D1 with migrations `0001..0014` using genuine Stripe HMAC, Dodo Svix HMAC, and Waffo RSA-2048 webhook signatures.
+- **Tier 1 (`pnpm run test:e2e:commerce:mock`)**: Tests mock payments on a fresh local D1 with migrations `0001..0015` using genuine Stripe HMAC, Dodo Svix HMAC, and Waffo RSA-2048 webhook signatures.
 - **Tier 2 (`pnpm run test:e2e:commerce:sandbox`)**: **Ready · Skipped** — awaiting merchant sandbox credentials and a public HTTPS webhook tunnel for Waffo Pancake, Dodo Payments, and Stripe (no live sandbox pass claimed).
 </details>
 
@@ -261,7 +261,7 @@ Sponsor offers depend on current terms and eligibility. Payment providers review
 
 Born from the same production architecture behind **Raphael AI (3M+ monthly active users)**, A7s Builder keeps every non-visual foundation modular and testable:
 
-- **Two-Layer On-Demand Modularity**: Layer 1 scaffolds 10 physical modules (`launch-assistant`, `image`, `video`, `tts`, `agent-api`, `media`, `sandbox`, `marketing`, `a7s`, `commerce`/`credit-packs`) with incremental `--add` that preserves customized `src/routes/index.tsx`. Layer 2 enables Google OAuth, One Tap, PBKDF2 password auth, teams, agent keys, mail channels, Turnstile, and payments via flags without splitting migrations `0001..0014`.
+- **Two-Layer On-Demand Modularity**: Layer 1 scaffolds 10 physical modules (`launch-assistant`, `image`, `video`, `tts`, `agent-api`, `media`, `sandbox`, `marketing`, `a7s`, `commerce`/`credit-packs`) with incremental `--add` that preserves customized `src/routes/index.tsx`. Layer 2 enables Google OAuth, One Tap, PBKDF2 password auth, teams, agent keys, mail channels, Turnstile, and payments via flags without splitting migrations `0001..0015`.
 - **Cloudflare-Native Triad (`Workers + D1 + R2`, `cf` CLI Only, Zero `wrangler`)**: Static Assets + D1 + private R2 paired with **Cloudflare Email** (native binding + REST fallback), opt-in **Turnstile** (`siteverify` on sign-up/sign-in flows), **Queues + Cron + Access**, and **Containers / `@cloudflare/sandbox`** (`MEDIA_RENDERER` 4–32 slot pool + isolated agent execution).
 - **Split Auth & 9-View Account Center**: Standalone `/sign-in`, `/sign-up`, `/forgot-password`, `/reset-password`, and `/verify-email` routes plus an `AppShell` account center (`/account` overview, `profile`, `security`, `billing`, `credits`, `team`, `files`, `apikeys`, and `redeem`, alongside `/account/support`) with strict Personal vs. Team `X-Account-Scope` isolation and `/owner/directory` governance.
 - **External Agent Surface**: Expose your product via **`POST /api/v1/media/tasks` REST API** (prefix `/api/v1/media/*`, requires `media` + `agent-api`, active Commerce, `media.external`, and scoped user keys), Streamable HTTP **`POST /mcp`**, and **`GET /agent.md`** with separate REST/MCP rate limits and per-account `taskKey` deduplication.
@@ -290,7 +290,7 @@ Based on public documentation as of Dec 2026. Commercial plans and pricing may c
 - **Best for** Solo builders and small teams shipping paid AI tools with Claude Code, Codex, Orca or Antigravity who need credits, agent access and revenue attribution. [Workers Paid](https://developers.cloudflare.com/workers/platform/pricing/) starts at $5/month. Extra usage and third-party services cost more.
 - **When to look elsewhere** A static page builder may suit a brochure site. For a team committed to Next.js and self-hosted PostgreSQL or Kubernetes, consider Supastarter or MakerKit.
 
-Across all modes, 69 distinct D1 tables include the separate Owner database and its deployment marker. Commerce (`0001..0014`) accounts for 63 tables and 37 triggers, including five credit controls (`68` SQL tables across all migrations combined).
+Across all modes, 73 distinct D1 tables include the separate Owner database and its deployment marker. Commerce (`0001..0015`) accounts for 67 tables and 39 triggers, including five credit controls (`72` SQL tables across all migrations combined).
 
 ---
 

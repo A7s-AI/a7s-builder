@@ -18,7 +18,7 @@ Before editing core files, choose a built-in extension point:
 
 ## 2. Database & Migration Discipline
 
-- **NEVER modify existing numbered Commerce migrations** (`commerce/migrations/0001..0014`; append new migrations cleanly and treat shipped numbers as immutable).
+- **NEVER modify existing numbered Commerce migrations** (`commerce/migrations/0001..0015`; append new migrations cleanly and treat shipped numbers as immutable).
 - Put custom application tables in a dedicated `app-migrations/` directory using an `app_` table prefix (e.g., `app_projects`, `app_bookmarks`) so schema boundaries stay unambiguous.
 - Use parameterized D1 bindings (`.bind(...)`) exclusively and batch multi-statement mutations with `db.batch([...])`.
 

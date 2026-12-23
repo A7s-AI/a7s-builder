@@ -309,7 +309,7 @@ export default {
     facts: [
       "MIT open source",
       "Cloudflare native (cf CLI)",
-      "63 tables · 37 triggers",
+      "67 tables · 39 triggers",
       "50+ test suites",
       "8 languages",
     ],
@@ -352,7 +352,7 @@ export default {
       ],
     ],
     source: "Inside the repository",
-    inventory: "Five of the 37 triggers control credits. All modes together use 69 D1 tables, including the separate Owner database and its marker.",
+    inventory: "Five of the 39 triggers control credits. All modes together use 73 D1 tables, including the separate Owner database and its marker.",
     sourceTitle: "Modular architecture, SOLID extension seams, and release gates",
     metrics: [
       "Commerce tables / triggers",

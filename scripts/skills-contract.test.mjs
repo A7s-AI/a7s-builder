@@ -213,7 +213,7 @@ test('upgrade:starter --plan classifies autoUpgrade / userOwned / needsAgentMerg
   assert.ok(plan.upgradingEntries.some(e => e.version === '1.1.3'))
 
   // Verify CLI invocation with --plan succeeds with JSON output
-  const cli = spawnSync(process.execPath, [join(repoRoot, 'scripts', 'upgrade.mjs'), '--target', dir, '--plan'], {
+  const cli = spawnSync(process.execPath, [join(repoRoot, 'scripts', 'upgrade.mjs'), '--target', dir, '--plan', '--json'], {
     encoding: 'utf8',
   })
   assert.equal(cli.status, 0, cli.stderr)
@@ -374,6 +374,60 @@ test('P1-5: security-scan downgrades gitignored local .dev.vars to INFO, flags t
   }
 })
 
+test('a generated scanner protects tracked Commerce settlement SQL and leaves owner migrations alone', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'commerce-scan-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  execFileSync(process.execPath, [createScript, '--target', dir, '--add', 'commerce'])
+  const previous = 'commerce/migrations/0014_account_scoped_balance_view.sql'
+  const settlement = 'commerce/migrations/0015_payment_settlement.sql'
+  const owner = 'app-migrations/0015_payment_settlement.sql'
+  const git = (...args) => execFileSync('git', ['-C', dir, ...args])
+  const save = () => git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.org',
+    '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Snapshot')
+  const check = expected => {
+    const scan = spawnSync(process.execPath, ['.agents/skills/security-scan/scripts/scan.mjs', '--json'], {
+      cwd: dir, encoding: 'utf8',
+    })
+    assert.equal(scan.status, expected.length ? 1 : 0, scan.stdout + scan.stderr)
+    const files = JSON.parse(scan.stdout).findings
+      .filter(f => f.severity === 'HIGH' && f.rule === 'immutable-commerce-migration')
+      .map(f => f.file)
+    assert.deepEqual(files.sort(), expected)
+  }
+  git('init', '-q')
+  await mkdir(join(dir, 'app-migrations'), { recursive: true })
+  await writeFile(join(dir, owner), '-- owner schema\n')
+  git('add', previous, owner)
+  // First-time staging of an unmodified starter migration before initial commit must not trigger a false HIGH.
+  check([])
+  save()
+  // A clean upgrade writes a previously absent file without staging it.
+  check([])
+  git('add', settlement)
+  // Staging a newly added unmodified starter migration before commit must not trigger a false HIGH.
+  check([])
+  const originalSettlement = await readFile(join(dir, settlement), 'utf8')
+  await writeFile(join(dir, settlement), originalSettlement + '\n-- tampered before first commit\n')
+  git('add', settlement)
+  // Staging a tampered migration on first add must still fail HIGH.
+  check([settlement])
+  await writeFile(join(dir, settlement), originalSettlement)
+  git('add', settlement)
+  check([])
+  save()
+  await writeFile(join(dir, owner), '-- owner update\n')
+  check([])
+  await writeFile(join(dir, previous), '-- changed view\n')
+  check([previous])
+  await writeFile(join(dir, settlement), '-- changed settlement\n')
+  check([previous, settlement])
+  await rm(join(dir, settlement))
+  check([previous, settlement])
+  git('restore', '--', settlement)
+  git('mv', settlement, 'renamed.sql')
+  check([previous, settlement])
+})
+
 test('P0-U1: upgrade:starter --plan accepts unmodified real v1.1.3 (a4aa4dc) Commerce/Full projects with 0 conflicts and groups migrations with billing.ts', async t => {
   const v113Rev = 'a4aa4dc'
   const hasV113 = spawnSync('git', ['-C', repoRoot, 'cat-file', '-e', `${v113Rev}^{commit}`], { stdio: 'ignore' }).status === 0
@@ -399,7 +453,7 @@ test('P0-U1: upgrade:starter --plan accepts unmodified real v1.1.3 (a4aa4dc) Com
     })
     assert.equal(gen.status, 0, `${label}: ${gen.stderr}`)
 
-    const cli = spawnSync(process.execPath, [join(repoRoot, 'scripts', 'upgrade.mjs'), '--target', appDir, '--plan'], {
+    const cli = spawnSync(process.execPath, [join(repoRoot, 'scripts', 'upgrade.mjs'), '--target', appDir, '--plan', '--json'], {
       encoding: 'utf8',
     })
     assert.equal(cli.status, 0, `v1.1.3 ${label} upgrade --plan must exit 0: ${cli.stdout}\n${cli.stderr}`)
@@ -442,7 +496,7 @@ test('P0-U1: upgrade:starter --plan accepts unmodified real v1.1.3 (a4aa4dc) Com
   )
   const billingPath = join(customDir, 'src', 'commerce', 'billing.ts')
   await writeFile(billingPath, (await readFile(billingPath, 'utf8')) + '\n// custom user patch\n')
-  const customCli = spawnSync(process.execPath, [join(repoRoot, 'scripts', 'upgrade.mjs'), '--target', customDir, '--plan'], {
+  const customCli = spawnSync(process.execPath, [join(repoRoot, 'scripts', 'upgrade.mjs'), '--target', customDir, '--plan', '--json'], {
     encoding: 'utf8',
   })
   assert.equal(customCli.status, 1, 'Customized v1.1.3 billing.ts must still fail closed with exit 1')

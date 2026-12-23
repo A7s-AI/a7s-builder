@@ -14,9 +14,11 @@ import {
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { adminFetch, formatAdminError, formatMoney, hasAdminCapability } from '../../admin/ui/api'
+import { LegacyDisputes } from '../../admin/ui/LegacyDisputes'
 import { useAdminSession } from '../../admin/ui/context'
 import { formatEpochPrecise } from '../../admin/ui/format'
 import { useAdminLocale } from '../../admin/ui/i18n'
+import { formatReviewReason } from '../../admin/ui/review-reasons'
 import { CopyButton } from '../../components/patterns/CopyButton'
 import { DataTable, type DataTableColumn } from '../../components/patterns/DataTable'
 import { Badge } from '../../components/ui/badge'
@@ -193,25 +195,7 @@ function providerDisplayName(provider: string): string {
 }
 
 function reasonLabel(reason: string | null, status: string, zh: boolean): string {
-  const map: Record<string, { zh: string; en: string }> = {
-    spent_before_refund: { zh: '退款前已消费部分积分', en: 'Credits spent before refund' },
-    partial_reclaim_shortfall: { zh: '积分回收缺口', en: 'Credit reclaim shortfall' },
-    pending_renewal_confirmation: { zh: '等待续费扣款确认（系统托管）', en: 'Pending renewal confirmation (auto-managed)' },
-    amount_mismatch: { zh: '金额与订单目录不一致', en: 'Amount mismatch' },
-    currency_mismatch: { zh: '币种不一致', en: 'Currency mismatch' },
-    webhook_amount_mismatch: { zh: 'Webhook 金额不一致', en: 'Webhook amount mismatch' },
-    duplicate_cycle: { zh: '重复扣费周期', en: 'Duplicate billing cycle' },
-    period_cas_conflict: { zh: '订阅周期 CAS 并发冲突', en: 'Subscription period CAS conflict' },
-    refund_pending_timeout: { zh: '退款结算超时', en: 'Refund settlement timeout' },
-    fraudulent: { zh: '欺诈交易拒付', en: 'Fraudulent' },
-    product_not_received: { zh: '未收到商品/服务', en: 'Product not received' },
-    subscription_canceled: { zh: '订阅取消后扣款争议', en: 'Subscription canceled' },
-    duplicate: { zh: '重复扣款', en: 'Duplicate' },
-    unrecognized: { zh: '持卡人未识别交易', en: 'Unrecognized' },
-    credit_not_processed: { zh: '未处理退款', en: 'Credit not processed' },
-  }
-  if (reason && map[reason]) return zh ? map[reason].zh : map[reason].en
-  return reason || status
+  return formatReviewReason(reason, status, zh)
 }
 
 function candidateRoleLabel(role: PeriodConflictCandidate['role'], zh: boolean): string {
@@ -236,7 +220,7 @@ function DisputeStateBadge({ status, stage, zh }: { status: DisputeItem['status'
     return (
       <Badge variant="warning" className="gap-1">
         <ShieldAlert className="size-3" aria-hidden="true" />
-        {zh ? '争议冻结中' : 'Disputed · Frozen'}
+        {zh ? '争议处理中' : 'Open dispute'}
       </Badge>
     )
   }
@@ -244,14 +228,14 @@ function DisputeStateBadge({ status, stage, zh }: { status: DisputeItem['status'
     return (
       <Badge variant="success" className="gap-1">
         <ShieldCheck className="size-3" aria-hidden="true" />
-        {zh ? '申诉胜诉 · 已恢复' : 'Won · Restored'}
+        {zh ? '申诉胜诉' : 'Won'}
       </Badge>
     )
   }
   return (
     <Badge variant="destructive" className="gap-1">
       <RotateCcw className="size-3" aria-hidden="true" />
-      {zh ? '拒付败诉 · 已回收' : 'Lost · Reclaimed'}
+      {zh ? '拒付败诉' : 'Lost'}
     </Badge>
   )
 }
@@ -758,8 +742,15 @@ function AdminReviewsPage() {
         }
         if (row.review) {
           return (
-            <div className="text-xs font-medium text-foreground">
-              {reasonLabel(row.review.reason, row.review.status, zh)}
+            <div className="space-y-0.5 text-xs">
+              <div className="font-medium text-foreground">
+                {reasonLabel(row.review.reason, row.review.status, zh)}
+              </div>
+              {row.review.reason && (
+                <div className="font-mono text-[10px] text-muted-foreground/80">
+                  {row.review.reason}
+                </div>
+              )}
             </div>
           )
         }
@@ -833,6 +824,10 @@ function AdminReviewsPage() {
         </p>
       </div>
 
+      {session?.principal.isEnvOwner && session.principal.userId && session.operations.includes('reviews.history.list') && (
+        <LegacyDisputes key={session.principal.actorId} actor={session.principal.actorId}
+          lang={zh ? 'zh' : urlParams.get('lang') === 'de' || (!urlParams.has('lang') && typeof navigator !== 'undefined' && navigator.language.startsWith('de')) ? 'de' : 'en'} />
+      )}
       {/* 3 Structured Tabs synced via URL search params */}
       <Tabs
         value={activeTab}
@@ -869,25 +864,25 @@ function AdminReviewsPage() {
             [
               {
                 key: 'open' as const,
-                label: zh ? '争议冻结中' : 'Disputed · Frozen',
+                label: zh ? '争议处理中' : 'Open dispute',
                 value: counts.open,
                 hint: counts.warning > 0
                   ? (zh ? `含 ${counts.warning} 条早期预警` : `${counts.warning} early warning(s)`)
-                  : (zh ? '积分与窗口可逆冻结' : 'Reversibly held pending bank review'),
+                  : (zh ? '请核对冻结积分' : 'Check frozen credits'),
                 tone: 'border-warning/35 bg-warning/10 text-warning-ink',
                 Icon: ShieldAlert,
               },
               {
                 key: 'won' as const,
-                label: zh ? '申诉胜诉 · 已恢复' : 'Won · Restored',
+                label: zh ? '申诉胜诉' : 'Won',
                 value: counts.won,
-                hint: zh ? '权益已原路解冻' : 'Held credits & windows restored',
+                hint: zh ? '请核对实际权益' : 'Check the current entitlement',
                 tone: 'border-success/35 bg-success/10 text-success-ink',
                 Icon: ShieldCheck,
               },
               {
                 key: 'lost' as const,
-                label: zh ? '拒付败诉 · 已回收' : 'Lost · Reclaimed',
+                label: zh ? '拒付败诉' : 'Lost',
                 value: counts.lost,
                 hint: zh ? '缺口单需人工复核' : 'Shortfalls routed for human review',
                 tone: 'border-destructive/35 bg-destructive/10 text-destructive-ink',
@@ -953,9 +948,9 @@ function AdminReviewsPage() {
                 size="sm"
               >
                 <option value="all">{zh ? '全部状态' : 'All states'}</option>
-                <option value="open">{zh ? '争议冻结中' : 'Disputed · Frozen'}</option>
-                <option value="won">{zh ? '申诉胜诉 · 已恢复' : 'Won · Restored'}</option>
-                <option value="lost">{zh ? '拒付败诉 · 已回收' : 'Lost · Reclaimed'}</option>
+                <option value="open">{zh ? '争议处理中' : 'Open dispute'}</option>
+                <option value="won">{zh ? '申诉胜诉' : 'Won'}</option>
+                <option value="lost">{zh ? '拒付败诉' : 'Lost'}</option>
               </NativeSelect>
               <NativeSelect
                 aria-label={zh ? '筛选支付渠道' : 'Filter provider'}

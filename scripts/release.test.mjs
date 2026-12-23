@@ -6,10 +6,13 @@ import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { computeNextVersion, loadChangesets, parseChangeset } from './release/changeset.mjs'
 import {
+  detectPendingUpgradeSignals,
   extractReleaseNotes,
   formatEntry,
   getLatestChangelogVersion,
   prependReleaseToChangelog,
+  prependReleaseToUpgrading,
+  renderUpgradingSection,
   renderVersionSection,
 } from './release/changelog.mjs'
 import { prepareRelease } from './release/prepare.mjs'
@@ -966,4 +969,145 @@ test('parseChangeset and prepareRelease support optional upgrade frontmatter blo
   assert.ok(posProtocol >= 0 && posNew > posProtocol && posOld > posNew, 'new version must prepend right before prior version heading')
   assert.ok(updatedUpgrading.includes('`src/styles/tokens.css`'))
   assert.ok(updatedUpgrading.includes('Run pnpm run build.'))
+  assert.doesNotMatch(updatedUpgrading.slice(posNew, posOld), /No database steps are required/i)
+})
+
+test('UPGRADING.md keeps v1.5.1 entry and prepareRelease retains no-op version sections without mislabeling pending migrations', async t => {
+  // 1. Real repository UPGRADING.md has a unique v1.5.1 section with exact wording and preserves v1.5.0 guidance.
+  const realUpgrading = await readFile(join(repoRoot, 'UPGRADING.md'), 'utf8')
+  const v151Matches = realUpgrading.match(/^## v1\.5\.1$/gm) ?? []
+  assert.equal(v151Matches.length, 1, 'UPGRADING.md must have exactly one ## v1.5.1 heading')
+  const pos151 = realUpgrading.indexOf('## v1.5.1')
+  const pos150 = realUpgrading.indexOf('## v1.5.0')
+  assert.ok(pos151 >= 0 && pos150 > pos151, '## v1.5.1 must appear right before ## v1.5.0')
+  const v151Body = realUpgrading.slice(pos151, pos150)
+  assert.ok(
+    v151Body.includes('No database steps are required when upgrading from v1.5.0.'),
+    'v1.5.1 section must state no database steps are required from v1.5.0',
+  )
+  assert.match(v151Body, /v1\.5\.0/, 'v1.5.1 section must keep earlier-version migration pointer to v1.5.0')
+
+  // Check real repo release state whether changesets are pending (pre-release) or already consumed (post-prepareRelease):
+  const currentRepoPkg = JSON.parse(await readFile(join(repoRoot, 'package.json'), 'utf8'))
+  const pendingCards = await loadChangesets(join(repoRoot, '.changesets'))
+  if (pendingCards.length > 0) {
+    const dryReal = await prepareRelease({ repoRoot, dryRun: true, date: '2026-12-23' })
+    assert.ok(dryReal.upgradingSection, 'dry-run on real repo must produce upgradingSection')
+    assert.doesNotMatch(
+      dryReal.upgradingSection,
+      /No database steps are required when upgrading from/i,
+      'Release with SQL migrations / upgrade blocks must NEVER be mislabeled as no database steps',
+    )
+    const previewUpgrading = prependReleaseToUpgrading(realUpgrading, dryReal.upgradingSection, dryReal.nextVersion)
+    assert.equal((previewUpgrading.match(/^## v1\.5\.1$/gm) ?? []).length, 1, 'v1.5.1 remains unique after prepare')
+    assert.equal(
+      (previewUpgrading.match(new RegExp(`^## v${dryReal.nextVersion.replaceAll('.', '\\.')}$`, 'gm')) ?? []).length,
+      1,
+      'new version heading is unique after prepare',
+    )
+  } else {
+    // Post-prepareRelease state (e.g. after running prepare.mjs for v1.6.0): verify unique heading and no false no-op label.
+    const escapedVer = currentRepoPkg.version.replaceAll('.', '\\.')
+    assert.equal(
+      (realUpgrading.match(new RegExp(`^## v${escapedVer}$`, 'gm')) ?? []).length,
+      1,
+      `UPGRADING.md must have exactly one ## v${currentRepoPkg.version} heading`,
+    )
+    const posLatest = realUpgrading.indexOf(`## v${currentRepoPkg.version}`)
+    if (posLatest !== pos151) {
+      assert.ok(posLatest >= 0 && posLatest < pos151, `## v${currentRepoPkg.version} must precede ## v1.5.1`)
+      assert.doesNotMatch(
+        realUpgrading.slice(posLatest, pos151),
+        /No database steps are required when upgrading from/i,
+        `v${currentRepoPkg.version} section with migrations must NOT be mislabeled as no database steps`,
+      )
+    }
+  }
+
+  // 2. No-action bugfix release automatically retains a version section with exact "No database steps..." sentence.
+  const noOpDir = await createFixedRepoFixture(t, '1.5.1')
+  await writeFile(
+    join(noOpDir, 'UPGRADING.md'),
+    [
+      '# Upgrading an A7s Builder Project',
+      '',
+      '---',
+      '',
+      '## v1.5.1',
+      '',
+      'Released 2026-12-22',
+      '',
+      '- **Action required**: No database steps are required when upgrading from v1.5.0.',
+      '',
+      '## v1.5.0',
+      '',
+      'Released 2026-12-22',
+      '',
+      '- **Action required**: Apply 0013 and 0014.',
+      '',
+    ].join('\n'),
+    'utf8',
+  )
+  await writeFile(
+    join(noOpDir, '.changesets', 'tiny-ui-fix.md'),
+    '---\ntype: fix\nbump: patch\n---\n\nFixed mobile button spacing on the settings page.\n',
+    'utf8',
+  )
+  commitFixture(noOpDir, 'chore: add no-op patch changeset')
+
+  const noOpOutcome = await prepareRelease({ repoRoot: noOpDir, date: '2026-12-23' })
+  assert.equal(noOpOutcome.nextVersion, '1.5.2')
+  assert.ok(noOpOutcome.upgradingSection?.includes('## v1.5.2'))
+  assert.ok(
+    noOpOutcome.upgradingSection?.includes('No database steps are required when upgrading from v1.5.1.'),
+    'No-op release must state no database steps are required from v1.5.1',
+  )
+  const noOpUpgrading = await readFile(join(noOpDir, 'UPGRADING.md'), 'utf8')
+  assert.equal((noOpUpgrading.match(/^## v1\.5\.2$/gm) ?? []).length, 1)
+  assert.equal((noOpUpgrading.match(/^## v1\.5\.1$/gm) ?? []).length, 1)
+  assert.ok(noOpUpgrading.indexOf('## v1.5.2') < noOpUpgrading.indexOf('## v1.5.1'))
+
+  // 3. Release with newly added SQL migration (detected via git tag diff OR passed explicitly) or manual/breaking
+  //    signals must NEVER be mislabeled as "No database steps are required", even if `upgrade:` frontmatter was omitted.
+  const migDir = await createFixedRepoFixture(t, '1.5.1')
+  execFileSync('git', ['-C', migDir, 'tag', 'v1.5.1'])
+  await mkdir(join(migDir, 'modules/commerce/commerce/migrations'), { recursive: true })
+  await writeFile(
+    join(migDir, 'modules/commerce/commerce/migrations/0016_settlement_audit.sql'),
+    '-- new SQL migration\nCREATE TABLE IF NOT EXISTS test_audit (id TEXT PRIMARY KEY);\n',
+    'utf8',
+  )
+  await writeFile(
+    join(migDir, 'UPGRADING.md'),
+    '# Upgrading an A7s Builder Project\n\n---\n\n## v1.5.1\n\nReleased 2026-12-22\n\n- **Action required**: No database steps are required when upgrading from v1.5.0.\n',
+    'utf8',
+  )
+  await writeFile(
+    join(migDir, '.changesets', 'unannotated-migration.md'),
+    '---\ntype: feat\nbump: minor\n---\n\nAdded settlement audit log storage.\n',
+    'utf8',
+  )
+  commitFixture(migDir, 'feat: add 0016 sql migration without upgrade frontmatter')
+
+  const migOutcome = await prepareRelease({ repoRoot: migDir, date: '2026-12-23' })
+  assert.equal(migOutcome.nextVersion, '1.6.0')
+  assert.ok(migOutcome.upgradingSection?.includes('0016_settlement_audit.sql'))
+  assert.doesNotMatch(
+    migOutcome.upgradingSection ?? '',
+    /No database steps are required/i,
+    'Release introducing a new SQL migration must NEVER be labeled as no database steps',
+  )
+
+  // Also test manual-step / breaking signal detection directly via detectPendingUpgradeSignals & renderUpgradingSection.
+  const manualSignal = detectPendingUpgradeSignals({
+    changesets: [{ id: 'db-step.md', type: 'feat', bump: 'minor', summary: 'Run database migration before deploy.', body: '' }],
+  })
+  assert.equal(manualSignal.hasPendingSteps, true)
+  const manualSection = renderUpgradingSection({
+    version: '1.6.0',
+    previousVersion: '1.5.1',
+    date: '2026-12-23',
+    changesets: [{ id: 'db-step.md', type: 'feat', bump: 'minor', summary: 'Run database migration before deploy.', body: '' }],
+  })
+  assert.doesNotMatch(manualSection, /No database steps are required/i)
 })

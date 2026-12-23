@@ -194,6 +194,34 @@ test('missing tables and triggers identify specific schema objects', t => {
   run(local, false, /missing table.*starter_payment_event_details/i)
 })
 
+test('settlement files are required before and after the database records 0015', t => {
+  const { cwd, local, run, change } = fixture(t, { media: false })
+  const name = '0015_payment_settlement.sql'
+  const sql = join(cwd, 'commerce/migrations', name)
+  const checker = join(cwd, 'commerce/settlement-preflight.mjs')
+  const originals = [sql, checker].map(path => readFileSync(path))
+  for (const file of ['0013_read_path_indexes.sql', '0014_account_scoped_balance_view.sql']) {
+    change(readFileSync(join(cwd, 'commerce/migrations', file), 'utf8') + "\nINSERT INTO d1_migrations(name) VALUES('" + file + "');")
+  }
+  const incomplete = () => {
+    for (const [migration, module] of [[null, null], [null, originals[1]], [originals[0], null],
+      ['-- untrusted-sql', originals[1]], [originals[0], 'throw Error("secret-value")']]) {
+      for (const [file, content] of [[sql, migration], [checker, module]]) {
+        if (content === null) rmSync(file, { force: true })
+        else writeFileSync(file, content)
+      }
+      run(local, false, /restore.*0015_payment_settlement\.sql.*settlement-preflight\.mjs/i)
+    }
+    writeFileSync(sql, originals[0])
+    writeFileSync(checker, originals[1])
+  }
+  incomplete()
+  assert.deepEqual(JSON.parse(run(local, true, /Ready to apply/)).histories[0].pending, [name])
+  change(originals[0].toString() + "\nINSERT INTO d1_migrations(name) VALUES('" + name + "');")
+  incomplete()
+  run(local, true, /No pending migrations/)
+})
+
 test('a custom migration occupying a released number reports only the number, including on disk', t => {
   const { cwd, run, local, change } = fixture(t, { media: false })
   change("INSERT INTO d1_migrations(name) VALUES('0013_private-sensitive.sql')")

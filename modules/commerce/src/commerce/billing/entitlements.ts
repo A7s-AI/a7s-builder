@@ -2,12 +2,15 @@ import { owner, readScopeGuard, scopeGuard, type AccountContext } from '../accou
 import { AVAILABLE_CREDIT_BATCH_PREDICATES } from '../credit-balance.ts'
 import { now, sql, type Database } from '../db.ts'
 import { hasCommerceTable } from '../signup-bonus.ts'
+import { disputedCharge } from './dispute-settlement.ts'
 import { mode, secureReceiptUrl } from './catalog.ts'
 import type { Adapters, BillingEnv, Mode, Order } from './types.ts'
 
 export async function entitlements(db: Database, context: AccountContext) {
   const guard = readScopeGuard(context)
-  const disputePredicate = (await hasCommerceTable(db, 'starter_payment_disputes'))
+  const disputePredicate = (await hasCommerceTable(db, 'starter_dispute_cases'))
+    ? `AND NOT ${disputedCharge}`
+    : (await hasCommerceTable(db, 'starter_payment_disputes'))
     ? `AND NOT EXISTS (
           SELECT 1 FROM starter_payment_disputes d
            WHERE d.charge_id = c.id AND d.status = 'open' AND d.stage <> 'warning'
@@ -33,7 +36,7 @@ export async function entitlements(db: Database, context: AccountContext) {
   const [balance, features, subscriptions] = await Promise.all([
     sql(db, `SELECT COALESCE(SUM(b.available), 0) AS units FROM starter_batch_balance b
       JOIN starter_charges c ON c.id = b.id JOIN starter_orders o ON o.id = c.order_id
-      WHERE b.account_id = ? AND ${AVAILABLE_CREDIT_BATCH_PREDICATES}
+      WHERE b.account_id = ? AND ${AVAILABLE_CREDIT_BATCH_PREDICATES} ${disputePredicate}
         AND ${guard.condition}`,
     context.accountId, ...guard.values).first<{ units: number }>(),
     sql(db, `SELECT DISTINCT c.feature ${current} AND c.feature IS NOT NULL`, context.accountId, ...guard.values).all<{ feature: string }>(),

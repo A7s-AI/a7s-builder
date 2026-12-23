@@ -40,7 +40,7 @@ import {
   resolveAdminReview,
 } from './admin-service.ts'
 import type { IdentityEnv } from './accounts.ts'
-import { catalog, type BillingEnv, type Mode } from './billing.ts'
+import { catalog, getPaymentRemindersReport, type BillingEnv, type Mode } from './billing.ts'
 import { grantPlanToAccount } from './direct-grant.ts'
 import { adapters } from './providers/index.ts'
 import {
@@ -54,6 +54,7 @@ import {
   toggleRedeemCodeStatus,
   type RedeemEnv,
 } from './redeem.ts'
+import { legacyDisputeOperations } from './legacy-disputes.ts'
 import { executeProactiveRefund } from './refund-claim.ts'
 import { addAdminDisputeNote, getAdminDispute, listAdminDisputes } from './billing/dispute.ts'
 import { previewEmailNormalization } from './email-normalize.ts'
@@ -311,6 +312,7 @@ const emailNormalizePreviewSchema = strictObject({
 })
 
 export const commerceAdminOperations: readonly ErasedAdminOperationSpec[] = [
+  ...legacyDisputeOperations,
   // ── Overview, Funnel & Ops Health ────────────────────────────────────────
   defineAdminOperation({
     id: 'analytics.overview.get',
@@ -645,6 +647,28 @@ export const commerceAdminOperations: readonly ErasedAdminOperationSpec[] = [
     async execute(input, ctx) {
       const { db, environment } = requireCommerceDb(ctx.db, ctx.environment)
       return listAdminOrders(db, environment, input)
+    },
+  }),
+
+  defineAdminOperation({
+    id: 'orders.payment_reminders.get',
+    group: 'orders',
+    mode: 'read',
+    risk: 'low',
+    capability: 'admin.orders.read',
+    summary: 'Get payment notification reminders',
+    description: 'Read local-only webhook health hints per channel/environment and orders waiting 10+ minutes after buyer return without confirmed entitlements.',
+    http: { method: 'GET', path: '/api/admin/orders/payment-reminders' },
+    inputSchema: emptySchema.jsonSchema,
+    parseInput: emptySchema.parse,
+    async execute(_input, ctx) {
+      const { db, environment } = requireCommerceDb(ctx.db, ctx.environment)
+      return getPaymentRemindersReport(
+        db as unknown as import('./db.ts').Database,
+        ctx.env as BillingEnv,
+        environment,
+        { nowSec: ctx.nowEpoch },
+      )
     },
   }),
 

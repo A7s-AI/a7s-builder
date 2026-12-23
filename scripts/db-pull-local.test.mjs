@@ -119,6 +119,31 @@ function buildSeededRemoteDb() {
   db.prepare(`INSERT INTO starter_dispute_freezes(
     charge_id, dispute_provider, dispute_environment, dispute_payment_ref, window_id, created_window, previous_window_status, created_at
   ) VALUES ('chg-1', 'stripe', 'live', 'pi_live_real_999', NULL, 1, NULL, 1700000200)`).run()
+  // 0015 settlement tables: merchant bindings, refund evidence, dispute cases, and owner decisions.
+  db.prepare(`INSERT INTO starter_order_merchants(order_id, merchant_ref) VALUES ('ord-1', 'acct_live_merchant_42')`).run()
+  db.prepare(`INSERT INTO starter_order_merchants(order_id, merchant_ref) VALUES ('ord-test-ignore', 'acct_test_merchant_99')`).run()
+  db.prepare(`INSERT INTO starter_refund_evidence(
+    provider, environment, refund_ref, payment_ref, amount, currency, source_event_ref,
+    original_amount, merchant_ref, alias_ref, conflicted, applied_event_ref, created_at
+  ) VALUES (
+    'stripe', 'live', 're_live_123', 'pi_live_real_999', 500, 'USD', 'evt_live_ref_1',
+    2900, 'acct_live_merchant_42', 're_live_123', 0, 'evt_live_ref_applied', 1700000105
+  )`).run()
+  db.prepare(`INSERT INTO starter_dispute_cases(
+    provider, environment, payment_ref, dispute_ref, charge_id, order_id, account_id, merchant_ref,
+    status, stage, dispute_amount, currency, source_event_ref, upstream_at_ms, legacy, adopted, reclaim_applied
+  ) VALUES (
+    'stripe', 'live', 'pi_live_real_999', 'dp_live_123', 'chg-1', 'ord-1', 'acct-1', 'acct_live_merchant_42',
+    'open', 'formal', 2900, 'USD', 'evt_live_dp_1', 1700000200000, 1, 1, 0
+  )`).run()
+  db.prepare(`INSERT INTO starter_dispute_decisions(
+    provider, environment, payment_ref, dispute_ref, charge_id, action, actor,
+    request_id, request_hash, evidence_ref, detail, created_at
+  ) VALUES (
+    'stripe', 'live', 'pi_live_real_999', 'dp_live_123', 'chg-1', 'recorded', 'owner@prod.example',
+    'req-dec-live-001', ?, 'BANK-SLIP-998877',
+    '{"reason":"Verified with alice@prod.example","paymentRef":"pi_live_real_999"}', 1700000220
+  )`).run('c'.repeat(64))
   db.prepare(`INSERT INTO starter_user_status(user_id, banned_at, banned_until, ban_reason, deleted_at)
     VALUES ('usr-del', 1700000000, NULL, 'Customer email alice@prod.example', NULL)`).run()
   db.prepare(`INSERT INTO starter_review_resolutions(kind, provider, environment, ref, resolved_by, note, resolved_at)
@@ -332,7 +357,10 @@ test('db:pull-local redacts Tier-0/Tier-1, avoids trigger double-grant, isolates
 
     // Trigger-free load: starter_credit_ledger MUST still have exactly 1 grant row (no double-grant!).
     assert.equal(Number(localDb.prepare("SELECT COUNT(*) AS n FROM starter_credit_ledger WHERE batch_id = 'chg-1' AND action = 'grant'").get().n), 1)
-    assert.equal(Number(localDb.prepare("SELECT COUNT(*) AS n FROM sqlite_schema WHERE type='trigger'").get().n), 37)
+    const triggerNames = localDb.prepare("SELECT name FROM sqlite_schema WHERE type='trigger'").all().map((r) => String(r.name))
+    assert.equal(triggerNames.length, 39)
+    assert.ok(triggerNames.includes('starter_capture_dispute_history'))
+    assert.ok(triggerNames.includes('starter_guard_decided_dispute'))
 
     // Consistent environment rewrite + sourceEnv='live' filtering (test order excluded).
     const orders = localDb.prepare('SELECT * FROM starter_orders').all()
@@ -367,6 +395,67 @@ test('db:pull-local redacts Tier-0/Tier-1, avoids trigger double-grant, isolates
     assert.equal(freezes[0].dispute_payment_ref, dispute.payment_ref)
     assert.equal(freezes[0].dispute_payment_ref, charge.payment_ref)
     assert.notEqual(freezes[0].dispute_payment_ref, 'pi_live_real_999')
+
+    // 0015 settlement tables: merchant_ref, refund_ref, payment_ref, dispute_ref, event refs, actor, evidence_ref & detail redacted cleanly.
+    const orderMerchants = localDb.prepare('SELECT order_id, merchant_ref FROM starter_order_merchants').all()
+    assert.equal(orderMerchants.length, 1)
+    assert.equal(orderMerchants[0].order_id, 'ord-1')
+    assert.match(orderMerchants[0].merchant_ref, /^local-mch-/)
+    assert.notEqual(orderMerchants[0].merchant_ref, 'acct_live_merchant_42')
+
+    const refundEvidence = localDb.prepare('SELECT * FROM starter_refund_evidence').all()
+    assert.equal(refundEvidence.length, 1)
+    assert.equal(refundEvidence[0].environment, 'test')
+    assert.equal(refundEvidence[0].refund_ref, refund.refund_ref)
+    assert.equal(refundEvidence[0].alias_ref, refund.refund_ref)
+    assert.equal(refundEvidence[0].payment_ref, charge.payment_ref)
+    assert.equal(refundEvidence[0].merchant_ref, orderMerchants[0].merchant_ref)
+    assert.match(refundEvidence[0].source_event_ref, /^local-evt-/)
+    assert.match(refundEvidence[0].applied_event_ref, /^local-evt-/)
+    assert.notEqual(refundEvidence[0].source_event_ref, 'evt_live_ref_1')
+
+    const disputeCases = localDb.prepare('SELECT * FROM starter_dispute_cases').all()
+    assert.equal(disputeCases.length, 1)
+    assert.equal(disputeCases[0].environment, 'test')
+    assert.equal(disputeCases[0].payment_ref, charge.payment_ref)
+    assert.equal(disputeCases[0].dispute_ref, dispute.dispute_ref)
+    assert.equal(disputeCases[0].merchant_ref, orderMerchants[0].merchant_ref)
+    assert.match(disputeCases[0].source_event_ref, /^local-evt-/)
+    assert.notEqual(disputeCases[0].source_event_ref, 'evt_live_dp_1')
+
+    const disputeDecisions = localDb.prepare('SELECT * FROM starter_dispute_decisions').all()
+    assert.equal(disputeDecisions.length, 1)
+    assert.equal(disputeDecisions[0].environment, 'test')
+    assert.equal(disputeDecisions[0].payment_ref, disputeCases[0].payment_ref)
+    assert.equal(disputeDecisions[0].dispute_ref, disputeCases[0].dispute_ref)
+    assert.match(disputeDecisions[0].actor, /^local-actor-/)
+    assert.notEqual(disputeDecisions[0].actor, 'owner@prod.example')
+    assert.match(disputeDecisions[0].request_id, /^local-req-/)
+    assert.notEqual(disputeDecisions[0].request_id, 'req-dec-live-001')
+    assert.match(disputeDecisions[0].request_hash, /^local-/)
+    assert.match(disputeDecisions[0].evidence_ref, /^local-evd-/)
+    assert.notEqual(disputeDecisions[0].evidence_ref, 'BANK-SLIP-998877')
+    assert.equal(disputeDecisions[0].detail, '{}')
+
+    // verifyRedactedDatabase must catch unredacted 0015 settlement tables as well.
+    const badSettlementDb = new DatabaseSync(':memory:')
+    badSettlementDb.exec(`
+      CREATE TABLE starter_order_merchants (order_id TEXT PRIMARY KEY, merchant_ref TEXT NOT NULL);
+      CREATE TABLE starter_dispute_decisions (
+        provider TEXT, environment TEXT, payment_ref TEXT, dispute_ref TEXT,
+        actor TEXT, request_id TEXT, request_hash TEXT, evidence_ref TEXT, detail TEXT
+      );
+      INSERT INTO starter_order_merchants VALUES ('ord-1', 'acct_real_leak');
+      INSERT INTO starter_dispute_decisions VALUES (
+        'stripe', 'test', 'local-pay-1', 'local-dsp-1',
+        'owner@real.example', 'local-req-1', 'local-hash', 'BANK-REAL', '{"pii":"leak"}'
+      );
+    `)
+    assert.throws(
+      () => verifyRedactedDatabase(badSettlementDb, { localOrigin: 'http://127.0.0.1:5173' }),
+      /starter_order_merchants[\s\S]*starter_dispute_decisions/,
+    )
+    badSettlementDb.close()
 
     // Free-text admin notes/reasons are redacted.
     assert.equal(localDb.prepare("SELECT ban_reason FROM starter_user_status WHERE user_id = 'usr-del'").get().ban_reason, null)

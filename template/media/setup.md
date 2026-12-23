@@ -15,9 +15,9 @@ Open `/media` to use live generation without changing an existing homepage. The 
 
 Use the official `cf` CLI in the generated project and the authorized isolated account. Choose and reuse the same D1 database from Commerce, a private R2 bucket and a queue. The media config uses the generated Worker name with the `-media` suffix for the bucket and queue. Long names are shortened with a stable hash. Check `media/config.ts` before creating resources.
 
-Before upgrading a shared Commerce database, record a recovery point and follow the [read-only check](../.agents/skills/upgrade-a7s/SKILL.md) with `--media`. The commands below can write to D1. With approval, apply pending media migrations in order using `starter_media_migrations`. The jobs table from `0001_media_jobs.sql` must exist before `0002_job_indexes.sql` adds its indexes. Preserve the separate Commerce history. Recheck both histories for a pass with no pending files before switching the service. Use the same authorized profile and verified UUID throughout.
+For an existing shared database use the [upgrade workflow](../.agents/skills/upgrade-a7s/SKILL.md). Add `--media` only to the independent preflight. Pause affected writers for Commerce `0015`. [Check both histories](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#migrate-and-verify-commerce) before retrying an interruption or switching the service.
 
-After a forced interruption, wait about 10 seconds before [checking again](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#migrate-and-verify-commerce). Confirm the original operation ended and no other migration is running. Never rely on exit status, one read or elapsed time. Recheck the ledger, histories and schema until stable and consistent. Wait and investigate any doubt. Resume only pending files after ruling out partial changes and passing preflight. Never replay SQL by hand.
+The following manual setup commands can write to D1. Use only with approval for the verified UUID and profile. Preserve the separate Commerce history. In `starter_media_migrations` the jobs table from `0001_media_jobs.sql` must exist before `0002_job_indexes.sql` adds its indexes.
 
 ```sh
 pnpm exec cf d1 migrations list "$STARTER_COMMERCE_DB_ID" --dir media/migrations --table starter_media_migrations --profile "$PROFILE"

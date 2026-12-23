@@ -489,7 +489,7 @@ export async function getAdminFunnel(
           WHERE ${attrWhere}
             AND (
               EXISTS (SELECT 1 FROM starter_tasks t WHERE t.actor = a.user_id AND t.task_kind <> 'admin_adjust')
-              OR EXISTS (SELECT 1 FROM starter_user_events e WHERE e.user_id = a.user_id)
+              OR EXISTS (SELECT 1 FROM starter_user_events e WHERE e.user_id = a.user_id AND e.event_name <> 'payment_return_observed')
             )`,
       )
       .bind(...attrParams)
@@ -501,7 +501,7 @@ export async function getAdminFunnel(
                 COUNT(DISTINCT a.user_id) AS signups,
                 COUNT(DISTINCT CASE
                   WHEN EXISTS (SELECT 1 FROM starter_tasks t WHERE t.actor = a.user_id AND t.task_kind <> 'admin_adjust')
-                    OR EXISTS (SELECT 1 FROM starter_user_events e WHERE e.user_id = a.user_id)
+                    OR EXISTS (SELECT 1 FROM starter_user_events e WHERE e.user_id = a.user_id AND e.event_name <> 'payment_return_observed')
                   THEN a.user_id END) AS activated,
                 COUNT(DISTINCT CASE
                   WHEN EXISTS (
@@ -2005,10 +2005,25 @@ export async function listAdminReviews(
            r.provider, r.status, COALESCE(b.spent, 0) AS spent, NULL AS reason,
            r.amount, r.currency,
            c.minor_amount AS chargeMinorAmount,
-           (SELECT COALESCE(SUM(COALESCE(r2.amount, 0)), 0)
-              FROM starter_refunds r2
-             WHERE r2.provider = r.provider AND r2.environment = r.environment AND r2.payment_ref = r.payment_ref) AS cumulativeRefundedAmount,
-           COALESCE(b.available, 0) + COALESCE(b.held, 0) AS unspentCredits,
+           CASE WHEN r.currency = c.currency THEN
+             CASE WHEN c.refunded = 1 AND EXISTS (
+               SELECT 1 FROM starter_refunds paid
+               WHERE paid.provider=c.provider AND paid.environment=c.environment AND paid.payment_ref=c.payment_ref
+                 AND paid.currency=c.currency AND paid.status='applied' AND paid.full_confirmed=1
+             ) THEN c.minor_amount
+             ELSE (SELECT CASE WHEN MAX(e.conflicted)=0 AND TOTAL(e.amount)<=c.minor_amount
+                     AND MIN(e.currency=c.currency)=1 AND MIN(e.original_amount IS NULL OR e.original_amount=c.minor_amount)=1
+                     AND MIN(m.merchant_ref IS NULL OR m.merchant_ref IS e.merchant_ref)=1
+                     AND COUNT(DISTINCT e.merchant_ref)<=1
+                     AND MIN(e.provider<>'dodo' OR r2.full_confirmed=(e.amount=c.minor_amount))=1
+                   THEN TOTAL(e.amount) END
+                 FROM starter_refund_evidence e
+                 JOIN starter_refunds r2 ON r2.provider=e.provider AND r2.environment=e.environment
+                   AND r2.refund_ref=e.refund_ref AND r2.payment_ref=e.payment_ref
+                 LEFT JOIN starter_order_merchants m ON m.order_id=c.order_id
+                WHERE e.provider=c.provider AND e.environment=c.environment AND e.payment_ref=c.payment_ref)
+             END END AS cumulativeRefundedAmount,
+           CASE WHEN b.revoked = 1 THEN 0 ELSE COALESCE(b.available, 0) + COALESCE(b.held, 0) END AS unspentCredits,
            COALESCE(c.refunded, 0) AS chargeRefunded,
            (SELECT SUM(l.units) FROM starter_credit_ledger l WHERE l.batch_id = b.id AND l.action = 'reclaim') AS reclaimed,
            'refund' AS reviewKind, r.refund_ref AS ref,

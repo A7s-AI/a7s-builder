@@ -115,9 +115,13 @@ export function waffoAdapter(mode: Mode, merchantId: string, privateKey: string,
             : ('open' as const)
         const parsedAmount = minor(cb.disputedAmount ?? data.disputedAmount, currency)
         const tsMs = epochMs(message.timestamp)
-        const dueRaw = cb.respondBy ?? cb.respondByAt ?? cb.dueAt
+        const dueRaw = cb.deadline ?? cb.respondBy ?? cb.respondByAt ?? cb.dueAt
         const dueMs = dueRaw !== undefined && dueRaw !== null ? epochMs(dueRaw) : NaN
-        if (!paymentRef || !disputeRef) {
+        const buyerIdentity = str(data.merchantProvidedBuyerIdentity)
+        const orderMerchantExternalId = str(data.orderMerchantExternalId)
+        if (!paymentRef || !disputeRef ||
+            (data.merchantProvidedBuyerIdentity != null && !buyerIdentity) ||
+            (data.orderMerchantExternalId != null && !orderMerchantExternalId)) {
           return { eventId, event: { type: 'review', order, reason: 'dispute_charge_pending_match' } }
         }
         return {
@@ -126,6 +130,8 @@ export function waffoAdapter(mode: Mode, merchantId: string, privateKey: string,
             type: 'dispute',
             payment: paymentRef,
             dispute: disputeRef,
+            ...(buyerIdentity ? { buyerIdentity } : {}),
+            ...(orderMerchantExternalId ? { orderMerchantExternalId } : {}),
             status,
             stage: str(cb.lifeCycle),
             amount: Number.isSafeInteger(parsedAmount) ? parsedAmount : null,
@@ -184,13 +190,18 @@ export function waffoAdapter(mode: Mode, merchantId: string, privateKey: string,
             }
           }
         }
-      } else if (type === 'refund.succeeded') {
+      } else if (type === 'refund.succeeded' || type === 'refund.failed') {
         const amount = minor(data.refundedAmount, currency)
-        const original = minor(data.originalChargedAmount, currency)
+        const originalAmount = minor(data.originalChargedAmount, currency)
+        const alias = str(data.refundTicketMerchantExternalId) || undefined
+        // refund.* uses the refund ID as eventId. The merchant ticket is an optional alias.
+        const verified = type === 'refund.succeeded' && data.refundStatus === 'succeeded' &&
+          amount > 0 && originalAmount >= amount && (!alias || alias.length <= 128)
         event = {
-          type: 'refund', refund: str(data.refundTicketMerchantExternalId) || message.eventId, payment: str(data.paymentId), currency,
+          type: 'refund', refund: message.eventId, payment: str(data.paymentId), currency,
           amount: Number.isSafeInteger(amount) ? amount : null,
-          full: data.refundStatus === 'succeeded' && amount > 0 && amount === original,
+          full: verified && amount === originalAmount, failed: type === 'refund.failed',
+          ...(verified ? { evidence: { originalAmount, alias } } : {}),
         }
       } else if (type.startsWith('subscription.') && customer && externalOrder === order.id) {
         const states: Record<string, string> = {

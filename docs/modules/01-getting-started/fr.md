@@ -82,7 +82,7 @@ Le nombre de fichiers varie selon la version. Exemple de réponse `--plan` :
   "project": "my-product-aaed0f92e8c9",
   "source": "5a730e5a1f97175a0a49532f26df26dd74dfa660",
   "modules": ["launch-assistant", "image", "video", "tts", "agent-api", "media", "a7s"],
-  "wouldWrite": 361,
+  "wouldWrite": 365,
   "kept": 0
 }
 ```

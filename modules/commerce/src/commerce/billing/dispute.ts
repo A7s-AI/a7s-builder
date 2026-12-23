@@ -1,8 +1,10 @@
 import { AdminOperationError, type AdminDatabase, type AdminPrincipal } from '../../admin/control-plane/contracts.ts'
 import { likeSearchPattern } from '../../lib/sql-like.ts'
-import { now, sql, type Database, type Statement } from '../db.ts'
-import { identifier, normalizeEpochMs, price } from './catalog.ts'
-import type { BillingEnv, DisputePaymentEvent, Mode, Provider } from './types.ts'
+import { now, same, sql, type Database, type Statement } from '../db.ts'
+import { identifier, normalizeEpochMs, paymentProof, price } from './catalog.ts'
+import { applyLosses, freezeCases, grantEligible, linkCases, releaseCases, undecided } from './dispute-settlement.ts'
+import { merchantRef } from './settlement.ts'
+import type { Order, BillingEnv, DisputePaymentEvent, Mode, Provider } from './types.ts'
 
 export const DISPUTE_REVIEW_REASONS = {
   open: 'dispute_open',
@@ -11,6 +13,8 @@ export const DISPUTE_REVIEW_REASONS = {
   partialLoss: 'dispute_partial_loss_review',
   postReclaimWon: 'dispute_post_reclaim_won_review',
   chargePendingMatch: 'dispute_charge_pending_match',
+  caseMismatch: 'dispute_case_mismatch',
+  sameSecondConflict: 'dispute_same_second_conflict',
 } as const
 
 export interface ApplyDisputeWebhookContext {
@@ -45,531 +49,223 @@ function isMissingDisputeTable(error: unknown): boolean {
   return error instanceof Error && /no such table: (?:main\.)?starter_(?:payment_disputes|dispute_freezes)\b/.test(error.message)
 }
 
-/**
- * Tri-state payment dispute engine with monotonic LWW upstream status projection separated
- * from the irreversible reclaim_applied latch.
- *
- * All side-effect statements are gated on `d.source_event_ref = eventId` inside the SAME atomic
- * batch as the LWW upsert: when an older upstream timestamp is rejected by LWW, zero freeze,
- * unfreeze, reclaim, or review side effects run. Duplicate event_ref deliveries abort at statement #1.
- */
+// Upstream case identity and irreversible charge disposition are separate.
+// Only the accepted event can run the side effects below, under the same write lock.
 export async function applyDisputeWebhookEvent(ctx: ApplyDisputeWebhookContext): Promise<void> {
-  const { db, provider, environment, eventId, event, claimEvent, commitEventBatch, trackReviewStatement } = ctx
-  if (event.type !== 'dispute') return
+  const { db, env, provider, environment, eventId, event, claimEvent, commitEventBatch, trackReviewStatement } = ctx
+  const payment = typeof event.payment === 'string' ? event.payment.trim() : ''
+  const dispute = typeof event.dispute === 'string' ? event.dispute.trim() : ''
+  const status = event.status === 'won' || event.status === 'lost' ? event.status : 'open'
+  const stage = normalizeStage(event.stage)
+  const amount = price(event.amount) && event.amount > 0 ? event.amount : null
+  const currency = event.currency && /^[a-z]{3}$/i.test(event.currency) ? event.currency.toUpperCase() : null
+  const at = normalizeEpochMs(event.at) ?? Date.now()
+  const due = normalizeEvidenceDueSec(event.evidenceDueAt)
+  const reason = event.reason?.trim().slice(0, 200) || null
+  const upstream = event.upstreamStatus?.trim().slice(0, 64) ?? ''
+  const merchant = merchantRef(env, provider)
+  const hint = event.order?.id || event.orderMerchantExternalId
+  const buyer = event.buyerIdentity ?? null
+  const reviewOnly = () => commitEventBatch([
+    ...claimEvent(null, { disputeRef: dispute, payment_ref: payment, disputeStatus: status }),
+    trackReviewStatement(sql(db, 'INSERT OR IGNORE INTO starter_billing_reviews VALUES (?, ?, ?, ?, ?, ?)',
+      provider, environment, eventId, null, DISPUTE_REVIEW_REASONS.chargePendingMatch, now()),
+    DISPUTE_REVIEW_REASONS.chargePendingMatch, null),
+  ])
+  if (!identifier.test(payment) || !identifier.test(dispute) ||
+      (hint && (!identifier.test(hint) || (event.orderMerchantExternalId && event.orderMerchantExternalId !== hint))) ||
+      (buyer && !identifier.test(buyer)) ||
+      (status === 'lost' && (!amount || (upstream && !currency))) || (event.currency && !currency)) {
+    await reviewOnly()
+    return
+  }
+  if (hint) {
+    const order = await sql(db, 'SELECT * FROM starter_orders WHERE id = ? AND provider = ? AND environment = ?',
+      hint, provider, environment).first<Order>()
+    if (!order || (buyer && buyer !== order.account_id) ||
+        (event.order?.id && (!event.order.proof || !same(event.order.proof, await paymentProof(env, order))))) {
+      await reviewOnly()
+      return
+    }
+  }
 
-  const paymentRef = typeof event.payment === 'string' ? event.payment.trim() : ''
-  const disputeRef = typeof event.dispute === 'string' ? event.dispute.trim() : ''
-  if (!identifier.test(paymentRef) || !identifier.test(disputeRef)) {
-    await commitEventBatch([
-      ...claimEvent(null, { invalidDisputeRef: true }),
-      trackReviewStatement(
-        sql(db, 'INSERT OR IGNORE INTO starter_billing_reviews VALUES (?, ?, ?, ?, ?, ?)',
-          provider, environment, eventId, null, DISPUTE_REVIEW_REASONS.chargePendingMatch, now()),
-        DISPUTE_REVIEW_REASONS.chargePendingMatch,
-        null,
-        eventId,
-      ),
-    ])
+  if (buyer && !hint && !await sql(db, 'SELECT 1 FROM starter_accounts WHERE id = ?', buyer).first()) {
+    await reviewOnly()
     return
   }
 
-  const status = event.status === 'won' || event.status === 'lost' ? event.status : 'open'
-  const stage = normalizeStage(event.stage)
-  const amount = price(event.amount) ? event.amount : null
-  const currency = typeof event.currency === 'string' && /^[A-Za-z]{3}$/.test(event.currency)
-    ? event.currency.toUpperCase()
-    : null
-  const reason = typeof event.reason === 'string' && event.reason.trim() ? event.reason.trim().slice(0, 200) : null
-  const upstreamStatus = typeof event.upstreamStatus === 'string' ? event.upstreamStatus.trim().slice(0, 64) : ''
-  const upstreamAtMs = normalizeEpochMs(event.at) ?? Date.now()
-  const evidenceDueSec = normalizeEvidenceDueSec(event.evidenceDueAt)
-
-  const charge = await sql(
-    db,
-    `SELECT c.id, c.order_id, c.minor_amount, c.currency, c.units, c.refunded, o.account_id, o.kind, o.revision
-       FROM starter_charges c
-       JOIN starter_orders o ON o.id = c.order_id
-      WHERE c.provider = ? AND c.environment = ? AND c.payment_ref = ?`,
-    provider,
-    environment,
-    paymentRef,
-  ).first<{
-    id: string
-    order_id: string
-    minor_amount: number
-    currency: string
-    units: number
-    refunded: number
-    account_id: string
-    kind: string
-    revision: number
+  // This lookup is only for notification metadata. In particular, a null result
+  // never selects a less protected write path.
+  const charge = await sql(db, `SELECT c.id, c.order_id, c.minor_amount, c.currency, o.account_id, m.merchant_ref
+    FROM starter_charges c JOIN starter_orders o ON o.id = c.order_id
+    LEFT JOIN starter_order_merchants m ON m.order_id = o.id
+    WHERE c.provider = ? AND c.environment = ? AND c.payment_ref = ?`,
+  provider, environment, payment).first<{
+    id: string; order_id: string; minor_amount: number; currency: string; merchant_ref: string | null; account_id: string
   }>()
+  if (charge && ((buyer && charge.account_id !== buyer) || (hint && hint !== charge.order_id) || (currency && charge.currency !== currency) ||
+      (amount && amount > charge.minor_amount) || (charge.merchant_ref && charge.merchant_ref !== merchant))) {
+    await reviewOnly()
+    return
+  }
 
-  const chargeId = charge?.id ?? null
-  const orderId = charge?.order_id ?? (event.order?.id && identifier.test(event.order.id) ? event.order.id : null)
-  const accountId = charge?.account_id ?? null
-  const effectiveCurrency = currency ?? (charge?.currency ? charge.currency.toUpperCase() : null)
-
-  // LWW-gated upsert. reclaim_applied / reclaimed_credits / shortfall_credits are intentionally
-  // never overwritten by DO UPDATE so the reclaim latch is strictly irreversible.
-  const upsertDispute = sql(
-    db,
-    `INSERT INTO starter_payment_disputes (
-      provider, environment, payment_ref, dispute_ref, charge_id, order_id, account_id,
-      status, dispute_amount, currency, stage, reason, upstream_status, evidence_due_at,
-      reclaim_applied, reclaimed_credits, shortfall_credits, upstream_at_ms, source_event_ref,
-      admin_note, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, ?, ?, NULL, ?, ?)
-    ON CONFLICT(provider, environment, payment_ref) DO UPDATE SET
-      status = excluded.status,
-      dispute_amount = COALESCE(excluded.dispute_amount, starter_payment_disputes.dispute_amount),
-      currency = COALESCE(excluded.currency, starter_payment_disputes.currency),
-      stage = excluded.stage,
-      reason = COALESCE(excluded.reason, starter_payment_disputes.reason),
-      upstream_status = excluded.upstream_status,
-      evidence_due_at = COALESCE(excluded.evidence_due_at, starter_payment_disputes.evidence_due_at),
-      charge_id = COALESCE(starter_payment_disputes.charge_id, excluded.charge_id),
-      order_id = COALESCE(starter_payment_disputes.order_id, excluded.order_id),
-      account_id = COALESCE(starter_payment_disputes.account_id, excluded.account_id),
-      upstream_at_ms = excluded.upstream_at_ms,
-      source_event_ref = excluded.source_event_ref,
-      updated_at = excluded.updated_at
-    WHERE excluded.upstream_at_ms >= starter_payment_disputes.upstream_at_ms`,
-    provider,
-    environment,
-    paymentRef,
-    disputeRef,
-    chargeId,
-    orderId,
-    accountId,
-    status,
-    amount,
-    effectiveCurrency,
-    stage,
-    reason,
-    upstreamStatus,
-    evidenceDueSec,
-    upstreamAtMs,
-    eventId,
-    now(),
-    now(),
+  const orderId = charge?.order_id ?? hint ?? null
+  const key = [provider, environment, payment, dispute]
+  const current = `d.provider = ? AND d.environment = ? AND d.payment_ref = ? AND d.dispute_ref = ? AND d.source_event_ref = ?`
+  const source = [...key, eventId]
+  const caseScope = {
+    where: `c.provider = ? AND c.environment = ? AND c.payment_ref = ? AND EXISTS (
+      SELECT 1 FROM starter_dispute_cases d WHERE ${current} AND ${undecided})`,
+    args: [provider, environment, payment, ...source],
+  }
+  const linked = {
+    where: `c.id IN (SELECT d.charge_id FROM starter_dispute_cases d WHERE ${current} AND ${undecided})`,
+    args: source,
+  }
+  const statements = [
+    ...claimEvent(orderId, { disputeRef: dispute, disputeStatus: status, disputeStage: stage,
+      payment_ref: payment, paymentId: payment, currency, amount, upstreamStatus: upstream, evidenceDueAt: due }),
+    // A legacy per-payment upsert could keep case A's ID but point to case B's
+    // notice. Compare the actual source before replacing either record. Old
+    // payloads without a case ID supply no evidence of a contradiction.
+    trackReviewStatement(sql(db, `INSERT OR IGNORE INTO starter_billing_reviews
+        SELECT ?, ?, ?, ?, ?, unixepoch() WHERE EXISTS (
+          SELECT 1 FROM (
+            SELECT dispute_ref, source_event_ref FROM starter_payment_disputes
+              WHERE provider=? AND environment=? AND payment_ref=?
+            UNION ALL
+            SELECT dispute_ref, source_event_ref FROM starter_dispute_cases
+              WHERE provider=? AND environment=? AND payment_ref=? AND legacy=1 AND adopted=0
+          ) prior JOIN starter_payment_event_details e
+            ON e.provider=? AND e.environment=? AND e.event_ref=prior.source_event_ref
+          WHERE CASE WHEN json_valid(e.details) THEN
+            NULLIF(json_extract(e.details, '$.disputeRef'), '') <> prior.dispute_ref ELSE 0 END)`,
+    provider, environment, eventId, orderId, DISPUTE_REVIEW_REASONS.caseMismatch,
+    provider, environment, payment, provider, environment, payment, provider, environment),
+    DISPUTE_REVIEW_REASONS.caseMismatch, orderId),
+    // Keep the original legacy flag. A different event must be demonstrably newer
+    // than both the archived case and the last projection from an older writer.
+    sql(db, `INSERT INTO starter_dispute_cases
+      (provider, environment, payment_ref, dispute_ref, order_id, account_id, merchant_ref, status, stage,
+       dispute_amount, currency, source_event_ref, upstream_at_ms, adopted, reclaim_applied)
+      SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,1, COALESCE(p.reclaim_applied, 0)
+      FROM (SELECT 1) seed
+      LEFT JOIN starter_payment_disputes p ON p.provider = ? AND p.environment = ? AND p.dispute_ref = ?
+      LEFT JOIN starter_charges c ON c.provider = ? AND c.environment = ? AND c.payment_ref = ?
+      LEFT JOIN starter_order_merchants m ON m.order_id = c.order_id
+      LEFT JOIN starter_orders origin ON origin.id = c.order_id
+      WHERE NOT EXISTS (SELECT 1 FROM starter_billing_reviews blocked
+        WHERE blocked.provider=? AND blocked.environment=? AND blocked.event_ref=? AND blocked.reason='dispute_case_mismatch')
+        AND (? IS NULL OR c.id IS NULL OR origin.account_id = ?)
+        AND (p.payment_ref IS NULL OR (p.payment_ref = ?
+          AND (p.upstream_at_ms < ? OR (p.upstream_at_ms = ? AND p.status = 'open' AND ? IN ('won', 'lost')))
+          AND (p.order_id IS NULL OR c.id IS NULL OR p.order_id = c.order_id)
+          AND (p.charge_id IS NULL OR p.charge_id = c.id)))
+        AND (m.merchant_ref IS NULL OR m.merchant_ref = ?)
+        AND (c.id IS NULL OR ((? IS NULL OR c.order_id = ?) AND (? IS NULL OR c.currency = ?)
+          AND (? IS NULL OR c.minor_amount >= ?)))
+      ON CONFLICT(provider, environment, dispute_ref) DO UPDATE SET
+        status = excluded.status, stage = excluded.stage, source_event_ref = excluded.source_event_ref,
+        upstream_at_ms = excluded.upstream_at_ms, adopted = 1,
+        reclaim_applied = MAX(starter_dispute_cases.reclaim_applied, excluded.reclaim_applied),
+        merchant_ref = COALESCE(starter_dispute_cases.merchant_ref, excluded.merchant_ref),
+        order_id = COALESCE(starter_dispute_cases.order_id, excluded.order_id),
+        account_id = COALESCE(starter_dispute_cases.account_id, excluded.account_id),
+        dispute_amount = COALESCE(excluded.dispute_amount, starter_dispute_cases.dispute_amount),
+        currency = COALESCE(excluded.currency, starter_dispute_cases.currency)
+      WHERE starter_dispute_cases.payment_ref = excluded.payment_ref
+        AND (starter_dispute_cases.upstream_at_ms < excluded.upstream_at_ms
+          OR (starter_dispute_cases.upstream_at_ms = excluded.upstream_at_ms
+            AND starter_dispute_cases.status = 'open'
+            AND excluded.status IN ('won', 'lost')))
+        AND (starter_dispute_cases.merchant_ref IS NULL OR starter_dispute_cases.merchant_ref = excluded.merchant_ref)
+        AND (starter_dispute_cases.account_id IS NULL OR excluded.account_id IS NULL OR starter_dispute_cases.account_id = excluded.account_id)
+        AND (starter_dispute_cases.order_id IS NULL OR excluded.order_id IS NULL OR starter_dispute_cases.order_id = excluded.order_id)
+        AND (starter_dispute_cases.currency IS NULL OR excluded.currency IS NULL OR starter_dispute_cases.currency = excluded.currency)`,
+    ...key, hint ?? null, buyer, merchant, status, stage, amount, currency, eventId, at,
+    provider, environment, dispute, provider, environment, payment, provider, environment, eventId, buyer, buyer, payment, at, at, status,
+    merchant, hint ?? null, hint ?? null, currency, currency, amount, amount),
+    ...linkCases(db, caseScope),
+    // Maintain the released primary projection for existing readers. An unrelated
+    // dispute on the same charge has its own case and cannot overwrite this one.
+    sql(db, `INSERT INTO starter_payment_disputes
+      (provider, environment, payment_ref, dispute_ref, charge_id, order_id, account_id, status, dispute_amount,
+       currency, stage, reason, upstream_status, evidence_due_at, upstream_at_ms, source_event_ref, created_at, updated_at)
+      SELECT d.provider,d.environment,d.payment_ref,d.dispute_ref,d.charge_id,d.order_id,d.account_id,d.status,
+        d.dispute_amount,d.currency,d.stage,?,?,?,d.upstream_at_ms,d.source_event_ref,unixepoch(),unixepoch()
+      FROM starter_dispute_cases d WHERE ${current} AND ${undecided}
+      ON CONFLICT(provider,environment,payment_ref) DO UPDATE SET
+        status=excluded.status, stage=excluded.stage, dispute_amount=excluded.dispute_amount,
+        currency=excluded.currency, reason=COALESCE(excluded.reason,starter_payment_disputes.reason),
+        charge_id=excluded.charge_id, order_id=excluded.order_id, account_id=excluded.account_id,
+        upstream_status=excluded.upstream_status, evidence_due_at=COALESCE(excluded.evidence_due_at,starter_payment_disputes.evidence_due_at),
+        upstream_at_ms=excluded.upstream_at_ms, source_event_ref=excluded.source_event_ref, updated_at=unixepoch()
+      WHERE starter_payment_disputes.dispute_ref=excluded.dispute_ref`, reason, upstream, due, ...source),
+    // Decided cases are status-only. No insert/upsert, grant or unfreeze.
+    sql(db, `UPDATE starter_payment_disputes AS p SET status=d.status, stage=d.stage,
+        source_event_ref=d.source_event_ref, upstream_at_ms=d.upstream_at_ms, upstream_status=?, updated_at=unixepoch()
+      FROM starter_dispute_cases d WHERE ${current} AND NOT ${undecided}
+        AND d.provider=p.provider AND d.environment=p.environment
+        AND d.payment_ref=p.payment_ref AND d.dispute_ref=p.dispute_ref`, upstream, ...source),
+  ]
+  if (status === 'lost') statements.push(...applyLosses(db, linked))
+  if (status === 'won' || (status === 'open' && stage === 'warning')) {
+    statements.push(...releaseCases(db, linked), grantEligible(db, linked))
+  } else {
+    statements.push(...freezeCases(db, linked))
+  }
+  const review = (name: string, predicate: string) => trackReviewStatement(
+    sql(db, `INSERT OR IGNORE INTO starter_billing_reviews(provider,environment,event_ref,order_id,reason,created)
+      SELECT d.provider,d.environment,d.source_event_ref,d.order_id,?,unixepoch()
+      FROM starter_dispute_cases d LEFT JOIN starter_batch_balance b ON b.id = d.charge_id
+      WHERE ${current} AND ${undecided} AND (${predicate})`, name, ...source),
+    name, orderId, eventId, name === DISPUTE_REVIEW_REASONS.open ? due : undefined,
   )
-
-  if (!charge) {
-    // Dispute arrived before matching charge: record dispute + review, never guess a credit batch.
-    await commitEventBatch([
-      ...claimEvent(orderId, { disputeRef, amount, currency: effectiveCurrency, disputeStatus: status }),
-      upsertDispute,
+  statements.push(review(DISPUTE_REVIEW_REASONS.chargePendingMatch, 'd.charge_id IS NULL'))
+  if (status === 'open' && stage !== 'warning') {
+    statements.push(review(DISPUTE_REVIEW_REASONS.open, 'd.charge_id IS NOT NULL AND d.reclaim_applied = 0'))
+  } else if (status === 'won') {
+    statements.push(review(DISPUTE_REVIEW_REASONS.postReclaimWon, 'd.reclaim_applied = 1'))
+  } else if (status === 'lost') {
+    statements.push(
+      review(DISPUTE_REVIEW_REASONS.partialLoss, 'd.charge_id IS NOT NULL AND d.reclaim_applied = 0'),
+      review(DISPUTE_REVIEW_REASONS.shortfall, 'd.reclaim_applied = 1 AND b.spent > 0'),
+      review(DISPUTE_REVIEW_REASONS.lost, 'd.reclaim_applied = 1 AND COALESCE(b.spent,0) = 0'),
+    )
+  }
+  // If a contradictory terminal outcome (won vs lost) arrives in the exact same second as an
+  // already-recorded terminal outcome, preserve the first terminal ledger disposition (no flip or
+  // double reclaim/mint) AND always route to manual billing review so it is never silently lost.
+  if (status === 'won' || status === 'lost') {
+    statements.push(
       trackReviewStatement(
         sql(
           db,
-          'INSERT OR IGNORE INTO starter_billing_reviews VALUES (?, ?, ?, ?, ?, ?)',
-          provider,
-          environment,
+          `INSERT OR IGNORE INTO starter_billing_reviews(provider, environment, event_ref, order_id, reason, created)
+           SELECT d.provider, d.environment, ?, COALESCE(d.order_id, ?), ?, unixepoch()
+             FROM starter_dispute_cases d
+            WHERE d.provider = ? AND d.environment = ? AND d.dispute_ref = ?
+              AND d.upstream_at_ms = ?
+              AND d.status IN ('won', 'lost')
+              AND d.status <> ?
+              AND d.source_event_ref <> ?`,
           eventId,
           orderId,
-          DISPUTE_REVIEW_REASONS.chargePendingMatch,
-          now(),
+          DISPUTE_REVIEW_REASONS.sameSecondConflict,
+          provider,
+          environment,
+          dispute,
+          at,
+          status,
+          eventId,
         ),
-        DISPUTE_REVIEW_REASONS.chargePendingMatch,
+        DISPUTE_REVIEW_REASONS.sameSecondConflict,
         orderId,
         eventId,
-        evidenceDueSec,
       ),
-    ])
-    return
-  }
-
-  // LWW acceptance predicate: this event's upsert won and wrote source_event_ref = eventId.
-  // charge.minor_amount is a trusted SQLite integer so it is interpolated to keep ? positions obvious.
-  const minorInt = Number.isSafeInteger(charge.minor_amount) ? charge.minor_amount : 0
-  const lwwStatusClause = (statusCondition: string) =>
-    `EXISTS (
-      SELECT 1 FROM starter_payment_disputes d
-       WHERE d.provider = ? AND d.environment = ? AND d.payment_ref = ?
-         AND d.source_event_ref = ? AND (${statusCondition})
-    )`
-  const lwwBinds = (): (string | number)[] => [provider, environment, paymentRef, eventId]
-
-  const buildFreezeStatements = (variant: 'open' | 'partial_lost'): Statement[] => {
-    const condSql = variant === 'open'
-      ? "d.status = 'open' AND d.stage <> 'warning' AND d.reclaim_applied = 0"
-      : `d.status = 'lost' AND d.reclaim_applied = 0 AND d.dispute_amount IS NOT NULL AND d.dispute_amount < ${minorInt}`
-    return [
-      // F1: record dispute freeze ownership only for active/unwindowed batches (never claim period-conflict windows).
-      sql(
-        db,
-        `INSERT INTO starter_dispute_freezes(
-           charge_id, dispute_provider, dispute_environment, dispute_payment_ref,
-           window_id, created_window, previous_window_status, created_at
-         )
-         SELECT c.id, d.provider, d.environment, d.payment_ref, w.id,
-                CASE WHEN w.id IS NULL THEN 1 ELSE 0 END, w.status, unixepoch()
-           FROM starter_charges c
-           JOIN starter_credit_batches b ON b.id = c.id
-           LEFT JOIN starter_active_service_windows w ON w.charge_id = c.id
-           JOIN starter_payment_disputes d
-             ON d.provider = ? AND d.environment = ? AND d.payment_ref = ?
-          WHERE c.id = ? AND c.refunded = 0 AND b.revoked = 0
-            AND d.source_event_ref = ? AND (${condSql})
-            AND (w.id IS NULL OR w.status = 'active')
-         ON CONFLICT(charge_id) DO NOTHING`,
-        provider,
-        environment,
-        paymentRef,
-        charge.id,
-        eventId,
-      ),
-      // F2: freeze claimed pre-existing active windows via native 0008 w.status = 'disputed'.
-      sql(
-        db,
-        `UPDATE starter_active_service_windows SET status = 'disputed'
-          WHERE charge_id = ? AND status = 'active'
-            AND EXISTS (
-              SELECT 1 FROM starter_dispute_freezes f
-               WHERE f.charge_id = starter_active_service_windows.charge_id
-                 AND f.created_window = 0
-                 AND f.dispute_provider = ? AND f.dispute_environment = ? AND f.dispute_payment_ref = ?
-            )
-            AND ${lwwStatusClause(condSql)}`,
-        charge.id,
-        provider,
-        environment,
-        paymentRef,
-        ...lwwBinds(),
-      ),
-      // F3: insert synthetic 'disputed' service window for windowless (pack) batches so 0008 allocator & view exclude them.
-      sql(
-        db,
-        `INSERT OR IGNORE INTO starter_active_service_windows(
-           id, order_id, charge_id, cycle_ref, starts_at, expires_at, status, created_at
-         )
-         SELECT 'dfw:' || f.charge_id, c.order_id, f.charge_id, 'dispf:' || f.charge_id,
-                b.starts,
-                CASE WHEN COALESCE(b.expires, 0) > b.starts THEN b.expires ELSE b.starts + 315360000 END,
-                'disputed',
-                unixepoch()
-           FROM starter_dispute_freezes f
-           JOIN starter_charges c ON c.id = f.charge_id
-           JOIN starter_credit_batches b ON b.id = f.charge_id
-          WHERE f.charge_id = ? AND f.created_window = 1
-            AND f.dispute_provider = ? AND f.dispute_environment = ? AND f.dispute_payment_ref = ?
-            AND ${lwwStatusClause(condSql)}`,
-        charge.id,
-        provider,
-        environment,
-        paymentRef,
-        ...lwwBinds(),
-      ),
-    ]
-  }
-
-  // Unfreeze builder for won (and warning downgrade) when reclaim_applied = 0.
-  const wonGateSql = `EXISTS (
-    SELECT 1 FROM starter_payment_disputes d
-     WHERE d.provider = ? AND d.environment = ? AND d.payment_ref = ?
-       AND d.source_event_ref = ? AND d.reclaim_applied = 0
-       AND (d.status = 'won' OR (d.status = 'open' AND d.stage = 'warning'))
-  )`
-  const wonGateBinds = (): (string | number)[] => [provider, environment, paymentRef, eventId]
-
-  const buildUnfreezeStatements = (): Statement[] => [
-    // U1: restore real windows to 'active' ONLY when still safe (not refunded, not revoked, no period conflict, no overlap).
-    sql(
-      db,
-      `UPDATE starter_active_service_windows AS w SET status = 'active'
-        WHERE w.charge_id = ? AND w.status = 'disputed'
-          AND EXISTS (
-            SELECT 1 FROM starter_dispute_freezes f
-             WHERE f.charge_id = w.charge_id AND f.created_window = 0
-               AND f.dispute_provider = ? AND f.dispute_environment = ? AND f.dispute_payment_ref = ?
-          )
-          AND EXISTS (
-            SELECT 1 FROM starter_charges c
-            JOIN starter_credit_batches b ON b.id = c.id
-             WHERE c.id = w.charge_id AND c.refunded = 0 AND b.revoked = 0
-          )
-          AND NOT EXISTS (
-            SELECT 1 FROM starter_charges c2
-            JOIN starter_subscription_periods p
-              ON p.order_id = c2.order_id AND p.subscription_ref = c2.subscription_ref AND p.cycle_ref = w.cycle_ref
-             WHERE c2.id = w.charge_id AND p.conflict_event_ref IS NOT NULL
-          )
-          AND NOT EXISTS (
-            SELECT 1 FROM starter_active_service_windows ow
-             WHERE ow.order_id = w.order_id AND ow.status = 'active' AND ow.id <> w.id
-               AND ow.starts_at < w.expires_at AND w.starts_at < ow.expires_at
-          )
-          AND ${wonGateSql}`,
-      charge.id,
-      provider,
-      environment,
-      paymentRef,
-      ...wonGateBinds(),
-    ),
-    // U2: remove synthetic pack dispute windows cleanly (never leave phantom windows).
-    sql(
-      db,
-      `DELETE FROM starter_active_service_windows
-        WHERE charge_id = ? AND cycle_ref = 'dispf:' || ? AND status = 'disputed'
-          AND EXISTS (
-            SELECT 1 FROM starter_dispute_freezes f
-             WHERE f.charge_id = starter_active_service_windows.charge_id
-               AND f.dispute_provider = ? AND f.dispute_environment = ? AND f.dispute_payment_ref = ?
-          )
-          AND ${wonGateSql}`,
-      charge.id,
-      charge.id,
-      provider,
-      environment,
-      paymentRef,
-      ...wonGateBinds(),
-    ),
-    // U3: release freeze ownership row.
-    sql(
-      db,
-      `DELETE FROM starter_dispute_freezes
-        WHERE charge_id = ? AND dispute_provider = ? AND dispute_environment = ? AND dispute_payment_ref = ?
-          AND ${wonGateSql}`,
-      charge.id,
-      provider,
-      environment,
-      paymentRef,
-      ...wonGateBinds(),
-    ),
-  ]
-
-  const reviewStmt = (reviewReason: string, statusCond = `d.status = '${status}'`): Statement =>
-    trackReviewStatement(
-      sql(
-        db,
-        `INSERT OR IGNORE INTO starter_billing_reviews(provider, environment, event_ref, order_id, reason, created)
-         SELECT ?, ?, ?, ?, ?, ?
-          WHERE ${lwwStatusClause(statusCond)}`,
-        provider,
-        environment,
-        eventId,
-        charge.order_id,
-        reviewReason,
-        now(),
-        ...lwwBinds(),
-      ),
-      reviewReason,
-      charge.order_id,
-      eventId,
-      reviewReason === DISPUTE_REVIEW_REASONS.open ? evidenceDueSec : undefined,
     )
-
-  const claimDetails = {
-    disputeRef,
-    disputeStatus: status,
-    disputeStage: stage,
-    amount,
-    currency: effectiveCurrency,
-    payment_ref: paymentRef,
-    paymentId: paymentRef,
-    upstreamStatus,
-    evidenceDueAt: evidenceDueSec,
   }
-
-  if (status === 'open') {
-    if (stage === 'warning') {
-      // Warning stage never freezes (and releases any formal freeze if downgraded from formal open while unreclaimed).
-      await commitEventBatch([
-        ...claimEvent(charge.order_id, claimDetails),
-        upsertDispute,
-        ...buildUnfreezeStatements(),
-      ])
-      return
-    }
-    await commitEventBatch([
-      ...claimEvent(charge.order_id, claimDetails),
-      upsertDispute,
-      ...buildFreezeStatements('open'),
-      reviewStmt(DISPUTE_REVIEW_REASONS.open, "d.status = 'open' AND d.stage <> 'warning'"),
-    ])
-    return
-  }
-
-  if (status === 'won') {
-    const postReclaimReview = trackReviewStatement(
-      sql(
-        db,
-        `INSERT OR IGNORE INTO starter_billing_reviews(provider, environment, event_ref, order_id, reason, created)
-         SELECT ?, ?, ?, ?, ?, ?
-          WHERE ${lwwStatusClause("d.status = 'won' AND d.reclaim_applied = 1")}`,
-        provider,
-        environment,
-        eventId,
-        charge.order_id,
-        DISPUTE_REVIEW_REASONS.postReclaimWon,
-        now(),
-        ...lwwBinds(),
-      ),
-      DISPUTE_REVIEW_REASONS.postReclaimWon,
-      charge.order_id,
-      eventId,
-    )
-    await commitEventBatch([
-      ...claimEvent(charge.order_id, claimDetails),
-      upsertDispute,
-      ...buildUnfreezeStatements(),
-      postReclaimReview,
-    ])
-    return
-  }
-
-  // status === 'lost': partial loss vs full loss.
-  const isPartialLoss = amount !== null && minorInt > 0 && amount < minorInt
-
-  if (isPartialLoss) {
-    const partialReview = trackReviewStatement(
-      sql(
-        db,
-        `INSERT OR IGNORE INTO starter_billing_reviews(provider, environment, event_ref, order_id, reason, created)
-         SELECT ?, ?, ?, ?, ?, ?
-          WHERE ${lwwStatusClause(`d.status = 'lost' AND d.reclaim_applied = 0 AND d.dispute_amount IS NOT NULL AND d.dispute_amount < ${minorInt}`)}`,
-        provider,
-        environment,
-        eventId,
-        charge.order_id,
-        DISPUTE_REVIEW_REASONS.partialLoss,
-        now(),
-        ...lwwBinds(),
-      ),
-      DISPUTE_REVIEW_REASONS.partialLoss,
-      charge.order_id,
-      eventId,
-    )
-    await commitEventBatch([
-      ...claimEvent(charge.order_id, claimDetails),
-      upsertDispute,
-      // Keep frozen (also freeze if lost arrived without a preceding formal open), never full-batch reclaim.
-      ...buildFreezeStatements('partial_lost'),
-      partialReview,
-    ])
-    return
-  }
-
-  // Full-amount loss: delegate credit reclamation to 0008 starter_reclaim_batch via refunded 0 -> 1.
-  // If refund already arrived first (refunded already 1), UPDATE ... WHERE refunded = 0 is a no-op so
-  // ledger keeps exactly 1 'reclaim' row and we still backfill reclaimed_credits / shortfall_credits + latch.
-  const fullLossGate = lwwStatusClause(
-    `d.status = 'lost' AND d.reclaim_applied = 0 AND (d.dispute_amount IS NULL OR d.dispute_amount >= ${minorInt})`,
-  )
-  const fullBinds = (): (string | number)[] => lwwBinds()
-
-  const markReclaimApplied = sql(
-    db,
-    `UPDATE starter_payment_disputes SET
-       reclaimed_credits = COALESCE((
-         SELECT SUM(l.units) FROM starter_credit_ledger l
-          WHERE l.batch_id = starter_payment_disputes.charge_id AND l.action = 'reclaim'
-       ), 0),
-       shortfall_credits = MAX(
-         0,
-         COALESCE((SELECT b.units FROM starter_credit_batches b WHERE b.id = starter_payment_disputes.charge_id),
-                  (SELECT c.units FROM starter_charges c WHERE c.id = starter_payment_disputes.charge_id), 0)
-         - COALESCE((
-             SELECT SUM(l.units) FROM starter_credit_ledger l
-              WHERE l.batch_id = starter_payment_disputes.charge_id AND l.action = 'reclaim'
-           ), 0)
-       ),
-       reclaim_applied = 1,
-       updated_at = unixepoch()
-     WHERE provider = ? AND environment = ? AND payment_ref = ?
-       AND source_event_ref = ? AND status = 'lost' AND reclaim_applied = 0
-       AND (dispute_amount IS NULL OR dispute_amount >= ?)`,
-    provider,
-    environment,
-    paymentRef,
-    eventId,
-    minorInt,
-  )
-
-  const lostShortfallReview = trackReviewStatement(
-    sql(
-      db,
-      `INSERT OR IGNORE INTO starter_billing_reviews(provider, environment, event_ref, order_id, reason, created)
-       SELECT ?, ?, ?, ?, ?, ?
-         FROM starter_payment_disputes d
-        WHERE d.provider = ? AND d.environment = ? AND d.payment_ref = ?
-          AND d.source_event_ref = ? AND d.status = 'lost' AND d.reclaim_applied = 1
-          AND d.shortfall_credits > 0`,
-      provider,
-      environment,
-      eventId,
-      charge.order_id,
-      DISPUTE_REVIEW_REASONS.shortfall,
-      now(),
-      provider,
-      environment,
-      paymentRef,
-      eventId,
-    ),
-    DISPUTE_REVIEW_REASONS.shortfall,
-    charge.order_id,
-    eventId,
-  )
-
-  const lostCleanReview = trackReviewStatement(
-    sql(
-      db,
-      `INSERT OR IGNORE INTO starter_billing_reviews(provider, environment, event_ref, order_id, reason, created)
-       SELECT ?, ?, ?, ?, ?, ?
-         FROM starter_payment_disputes d
-        WHERE d.provider = ? AND d.environment = ? AND d.payment_ref = ?
-          AND d.source_event_ref = ? AND d.status = 'lost' AND d.reclaim_applied = 1
-          AND d.shortfall_credits = 0`,
-      provider,
-      environment,
-      eventId,
-      charge.order_id,
-      DISPUTE_REVIEW_REASONS.lost,
-      now(),
-      provider,
-      environment,
-      paymentRef,
-      eventId,
-    ),
-    DISPUTE_REVIEW_REASONS.lost,
-    charge.order_id,
-    eventId,
-  )
-
-  await commitEventBatch([
-    ...claimEvent(charge.order_id, claimDetails),
-    upsertDispute,
-    sql(
-      db,
-      `UPDATE starter_charges SET refunded = 1
-        WHERE id = ? AND refunded = 0 AND ${fullLossGate}`,
-      charge.id,
-      ...fullBinds(),
-    ),
-    sql(
-      db,
-      `DELETE FROM starter_active_service_windows
-        WHERE charge_id = ? AND cycle_ref = 'dispf:' || ? AND ${fullLossGate}`,
-      charge.id,
-      charge.id,
-      ...fullBinds(),
-    ),
-    sql(
-      db,
-      `DELETE FROM starter_dispute_freezes
-        WHERE charge_id = ? AND dispute_provider = ? AND dispute_environment = ? AND dispute_payment_ref = ?
-          AND ${fullLossGate}`,
-      charge.id,
-      provider,
-      environment,
-      paymentRef,
-      ...fullBinds(),
-    ),
-    markReclaimApplied,
-    lostShortfallReview,
-    lostCleanReview,
-  ])
+  await commitEventBatch(statements)
 }
 
 // ── Admin & Account Dispute Read DTOs ────────────────────────────────────────
@@ -883,19 +579,37 @@ export async function getAccountDisputeSummary(
   try {
     const rows = await sql(
       db,
-      `SELECT d.dispute_ref, d.payment_ref, d.provider, d.status, d.stage, d.dispute_amount, d.currency,
-              d.reason, d.evidence_due_at, d.created_at, o.sku,
-              COALESCE(b.units - COALESCE(b.spent, 0), 0) AS frozen_credits
-         FROM starter_payment_disputes d
-         JOIN starter_orders o ON o.id = d.order_id
-         LEFT JOIN starter_batch_balance b ON b.id = d.charge_id
-        WHERE o.account_id = ? AND d.environment = ? AND d.status = 'open' AND d.reclaim_applied = 0
-        ORDER BY d.created_at DESC, d.dispute_ref DESC
-        LIMIT 50`,
-      accountId,
-      environment,
+      `WITH active AS (
+         SELECT d.dispute_ref,d.payment_ref,d.provider,d.status,d.stage,d.dispute_amount,d.currency,
+           p.reason,p.evidence_due_at,COALESCE(p.created_at,d.upstream_at_ms/1000) AS created_at,
+           d.charge_id,d.order_id
+         FROM starter_dispute_cases d LEFT JOIN starter_payment_disputes p
+           ON p.provider=d.provider AND p.environment=d.environment AND p.dispute_ref=d.dispute_ref
+         WHERE d.account_id=? AND d.environment=? AND d.adopted=1 AND d.reclaim_applied=0
+           AND d.status IN ('open','lost') AND ${undecided}
+         UNION ALL
+         SELECT d.dispute_ref,d.payment_ref,d.provider,d.status,d.stage,d.dispute_amount,d.currency,
+           d.reason,d.evidence_due_at,d.created_at,d.charge_id,d.order_id
+         FROM starter_payment_disputes d WHERE d.account_id=? AND d.environment=?
+           AND d.status='open' AND d.reclaim_applied=0 AND ${undecided}
+           AND NOT EXISTS (SELECT 1 FROM starter_dispute_cases dc WHERE dc.provider=d.provider
+             AND dc.environment=d.environment AND dc.dispute_ref=d.dispute_ref)
+       )
+       SELECT d.*,o.sku,COALESCE(b.units,c.units) - COALESCE(b.spent,0) AS frozen_credits
+         FROM active d JOIN starter_orders o ON o.id=d.order_id
+         JOIN starter_charges c ON c.id=d.charge_id AND c.order_id=o.id AND c.refunded=0
+         LEFT JOIN starter_batch_balance b ON b.id=c.id
+        WHERE o.account_id=? AND COALESCE(b.revoked,0)=0
+        ORDER BY d.created_at DESC, d.dispute_ref DESC LIMIT 50`,
+      accountId, environment, accountId, environment, accountId,
     ).all<Record<string, unknown>>()
 
+    const counted = new Set<unknown>()
+    const frozenAmount = (row: Record<string, unknown>) => {
+      if (row.stage === 'warning' || counted.has(row.charge_id)) return 0
+      counted.add(row.charge_id)
+      return Number(row.frozen_credits ?? 0)
+    }
     const openDisputes = rows.results.map(row => ({
       disputeRef: String(row.dispute_ref),
       paymentRef: String(row.payment_ref),
@@ -906,7 +620,7 @@ export async function getAccountDisputeSummary(
       currency: row.currency === null ? null : String(row.currency),
       reason: row.reason === null ? null : String(row.reason),
       evidenceDueAt: row.evidence_due_at === null ? null : Number(row.evidence_due_at),
-      frozenCredits: String(row.stage ?? '') === 'warning' ? 0 : Number(row.frozen_credits ?? 0),
+      frozenCredits: frozenAmount(row),
       createdAt: Number(row.created_at ?? 0),
       sku: row.sku === null ? null : String(row.sku),
     }))

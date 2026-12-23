@@ -1,4 +1,4 @@
-import { now, same, sql, type Database, type Statement } from '../db.ts'
+import { CommerceError, now, same, sql, type Database, type Statement } from '../db.ts'
 import {
   catalog,
   checkedRef,
@@ -41,8 +41,9 @@ import {
   type LivePeriodGateResult,
   type PendingOverlapRevision,
 } from './period-reconciler.ts'
+import { fullRefundSql, merchantRef, settleRefunds } from './settlement.ts'
 import { applyDisputeWebhookEvent } from './dispute.ts'
-import { applyRefundWebhookEvent } from './refund.ts'
+import { applyRefundWebhookEvent, markRefundConflict } from './refund.ts'
 import type {
   BillingEnv,
   ChargePaymentEvent,
@@ -103,7 +104,10 @@ export async function applyEvent(db: Database, env: BillingEnv, provider: Provid
   checkedRef(eventId)
   const seen = await sql(db, `SELECT 1 FROM starter_payment_events WHERE provider = ? AND environment = ? AND event_ref = ?`,
     provider, environment, eventId).first()
-  if (seen) return
+  if (seen) {
+    if (event?.type === 'refund') await markRefundConflict(db, env, provider, environment, eventId, event)
+    return
+  }
   // Batch-leading strict unique event claim (NO `OR IGNORE`):
   // any concurrent duplicate delivery of the same (provider, environment, event_ref) aborts at statement #1
   // with zero downstream side effects, while any subsequent rollback also cleanly releases the claim for retry.
@@ -210,10 +214,20 @@ export async function applyEvent(db: Database, env: BillingEnv, provider: Provid
     return
   }
   if (event.type === 'refund') {
-    await applyRefundWebhookEvent({
+    const refundContext = {
       db, env, provider, environment, eventId, event, waitUntil,
       claimEvent, casOrder, commitEventBatch, findOrder,
-    })
+      changesOfStatement(stmt: Statement): number {
+        const receipt = lastBatchResults[lastBatchStatements.indexOf(stmt)] as
+          { changes?: number; meta?: { changes?: number } } | undefined
+        const count = receipt?.meta?.changes ?? receipt?.changes
+        if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) {
+          throw new CommerceError('settlement_receipt_missing', 503)
+        }
+        return count
+      },
+    }
+    await applyRefundWebhookEvent(refundContext)
     return
   }
   if (event.type === 'dispute') {
@@ -240,6 +254,12 @@ export async function applyEvent(db: Database, env: BillingEnv, provider: Provid
   }
   if (!order || !link?.proof || !same(link.proof, await paymentProof(env, order))) {
     await commitEventBatch([...claimEvent(order?.id), review('order_binding_mismatch', order?.id)])
+    return
+  }
+  const merchant = await sql(db, 'SELECT merchant_ref FROM starter_order_merchants WHERE order_id = ?', order.id)
+    .first<{ merchant_ref: string }>()
+  if (merchant && merchant.merchant_ref !== merchantRef(env, provider)) {
+    await commitEventBatch([...claimEvent(order.id), review('order_binding_mismatch', order.id)])
     return
   }
   if (event.type === 'failed') {
@@ -1144,9 +1164,9 @@ export async function applyEvent(db: Database, env: BillingEnv, provider: Provid
           ...postActivationPatches,
           ...periodStatements,
           ...conflictReviewStatements,
-          ...aggregate(db, order.id),
+          ...(!willBeActive ? aggregate(db, order.id) : []),
           ...windowStatements,
-          ...(willBeActive ? [grant(db, order.id)] : []),
+          ...(willBeActive ? grant(db, order.id) : []),
         ])
         return
       } catch (error) {
@@ -1310,17 +1330,23 @@ export async function applyEvent(db: Database, env: BillingEnv, provider: Provid
             sql(db, `INSERT INTO starter_pending_renewals(
                 id, order_id, provider, environment, payment_ref, event_ref, cycle_ref,
                 starts_at, expires_at, amount_minor, currency, credits, payload_json, status, created_at, resolved_at
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'resolved', ?, ?)`,
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'review', ?, NULL)`,
             pendingId, order.id, provider, environment, payment, eventId, cycleRef,
             period ? effective.starts! : null, period ? effective.expires! : null,
             effective.amount, effective.currency, changedProduct?.units ?? order.units, pendingPayload,
-            pendingTimeMs, resolvedNow),
+            pendingTimeMs),
+            // Recheck the actual receipt under lock. An older single-refund
+            // marker may have been contradicted by subsequent installments.
+            sql(db, `UPDATE starter_pending_renewals AS p SET status='resolved', resolved_at=?
+              WHERE p.id=? AND ${fullRefundSql('p', 'amount_minor')}`, resolvedNow, pendingId),
             sql(db, `UPDATE starter_early_refunds SET order_id = ?, matched_at = ?
-              WHERE provider = ? AND environment = ? AND payment_ref = ? AND matched_at IS NULL`,
-            order.id, resolvedNow, provider, environment, payment),
-            sql(db, `UPDATE starter_refunds SET status = 'applied'
-              WHERE provider = ? AND environment = ? AND refund_ref = ? AND full_confirmed = 1`,
-            provider, environment, earlyRefund.refund_ref),
+              WHERE provider = ? AND environment = ? AND payment_ref = ? AND matched_at IS NULL
+                AND EXISTS (SELECT 1 FROM starter_pending_renewals WHERE id=? AND status='resolved')`,
+            order.id, resolvedNow, provider, environment, payment, pendingId),
+            sql(db, `INSERT OR IGNORE INTO starter_billing_reviews
+              SELECT provider, environment, event_ref, order_id, 'refund_requires_review', unixepoch()
+              FROM starter_pending_renewals WHERE id=? AND status='review'`, pendingId),
+            ...settleRefunds(db, provider, environment, payment, eventId),
           ])
           return
         }
@@ -1335,6 +1361,7 @@ export async function applyEvent(db: Database, env: BillingEnv, provider: Provid
           period ? effective.starts! : null, period ? effective.expires! : null,
           effective.amount, effective.currency, changedProduct?.units ?? order.units, pendingPayload, pendingTimeMs),
           review('pending_renewal_confirmation', order.id),
+          ...settleRefunds(db, provider, environment, payment, eventId),
         ])
         return
       } catch (error) {
@@ -1437,9 +1464,9 @@ export async function applyEvent(db: Database, env: BillingEnv, provider: Provid
         sql(db, `UPDATE starter_orders SET status = 'paid' WHERE id = ? AND status <> 'refunded'
           AND EXISTS (SELECT 1 FROM starter_charges WHERE order_id = ? AND payment_ref = ?)`, order.id, order.id, payment),
         ...extraStatements,
-        ...aggregate(db, order.id),
+        ...settleRefunds(db, provider, environment, payment, eventId),
         ...(cycleHasUnresolvedPeriodConflict ? [] : [insertActiveServiceWindowForPayment(db, order.id, payment)]),
-        grant(db, order.id),
+        ...grant(db, order.id),
       ])
       if (settledOutcome === 'committed') {
         const chargeInsertIdx = lastBatchStatements.indexOf(insertChargeStmt)

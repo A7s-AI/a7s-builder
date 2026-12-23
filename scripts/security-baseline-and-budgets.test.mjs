@@ -386,7 +386,7 @@ test('real v1.1.4 snapshot upgrades to plan with zero conflicts and accurate new
   ]) {
     const appDir = join(work, 'app-' + label)
     execFileSync(process.execPath, [join(srcDir, 'scripts', 'create.mjs'), '--target', appDir, ...args], { stdio: 'pipe' })
-    const cli = spawnSync(process.execPath, [join(repoRoot, 'scripts', 'upgrade.mjs'), '--target', appDir, '--plan'], {
+    const cli = spawnSync(process.execPath, [join(repoRoot, 'scripts', 'upgrade.mjs'), '--target', appDir, '--plan', '--json'], {
       encoding: 'utf8',
     })
     assert.equal(cli.status, 0, `v1.1.4 ${label} upgrade --plan must exit 0: ${cli.stderr}`)
@@ -432,7 +432,7 @@ test('historical v1.0.6, v1.0.7, and v1.2.0 snapshots upgrade via --plan with ze
     execFileSync(process.execPath, [join(srcDir, 'scripts', 'create.mjs'), '--target', appDir, '--add', 'commerce'], {
       stdio: 'pipe',
     })
-    const cli = spawnSync(process.execPath, [join(repoRoot, 'scripts', 'upgrade.mjs'), '--target', appDir, '--plan'], {
+    const cli = spawnSync(process.execPath, [join(repoRoot, 'scripts', 'upgrade.mjs'), '--target', appDir, '--plan', '--json'], {
       encoding: 'utf8',
     })
     assert.equal(cli.status, 0, `v${ver} upgrade --plan must exit 0: ${cli.stderr}`)

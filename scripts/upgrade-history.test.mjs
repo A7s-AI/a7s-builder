@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import childProcess from 'node:child_process'
-import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,7 +13,7 @@ const exec = childProcess.execFileSync
 const git = (cwd, ...args) => exec('git', ['-C', cwd, ...args], { encoding: 'utf8' }).trim()
 
 test('a shallow plan fetches just the verified release, preserves refs and leaves custom files alone', async t => {
-  const root = mkdtempSync(join(tmpdir(), 'builder-history-'))
+  const root = realpathSync(mkdtempSync(join(realpathSync(tmpdir()), 'builder-history-')))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const full = join(root, 'full')
   const shallow = join(root, 'shallow')
@@ -116,8 +116,8 @@ test('a shallow plan fetches just the verified release, preserves refs and leave
   assert.equal(requests.length, 0, 'no network for an unpublished version')
 })
 
-test('a built route tree is left in place and even a one-byte edit requires review', async t => {
-  const target = mkdtempSync(join(tmpdir(), 'generated-tree-'))
+test('a built route tree is treated as a generated artifact and never blocks manual merges', async t => {
+  const target = realpathSync(mkdtempSync(join(realpathSync(tmpdir()), 'generated-tree-')))
   t.after(() => rmSync(target, { recursive: true, force: true }))
   exec(process.execPath, ['scripts/create.mjs', '--target', target, '--modules', 'image'])
   const file = 'src/routeTree.gen.ts'
@@ -137,7 +137,7 @@ declare module '@tanstack/react-start' {
     const plan = await planStarterUpgrade({ target })
     assert.equal(readFileSync(path, 'utf8'), contents)
     assert.ok(!plan.autoUpgrade.includes(file) && !plan.newFiles.includes(file))
-    assert.equal(plan.needsAgentMerge.includes(file), contents !== built)
-    assert.equal(plan.notes.some(note => note.includes(file) && note.includes('pnpm typecheck')), contents === built)
+    assert.equal(plan.needsAgentMerge.includes(file), false, 'src/routeTree.gen.ts is generated and must never enter needsAgentMerge')
+    assert.equal(plan.notes.some(note => note.includes(file) && note.includes('pnpm typecheck')), true)
   }
 })

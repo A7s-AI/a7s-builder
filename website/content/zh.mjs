@@ -301,7 +301,7 @@ export default {
     facts: [
       "MIT 开源",
       "Cloudflare 原生 (cf CLI)",
-      "63 表与 37 触发器",
+      "67 表与 39 触发器",
       "50+ 测试套件",
       "8 种语言",
     ],
@@ -344,7 +344,7 @@ export default {
       ],
     ],
     source: "仓库导览",
-    inventory: "37 个触发器中有 5 个直接管积分。跨模式共 69 张 D1 表，含独立 Owner 库及其标记表。",
+    inventory: "39 个触发器中有 5 个直接管积分。跨模式共 73 张 D1 表，含独立 Owner 库及其标记表。",
     sourceTitle: "模块化结构、SOLID 扩展边界与上线门禁",
     metrics: [
       "Commerce 表 / 触发器",

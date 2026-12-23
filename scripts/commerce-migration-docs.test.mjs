@@ -7,6 +7,8 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { CROSS_PLATFORM_APPLY_COMMAND, CROSS_PLATFORM_PLAN_COMMAND } from '../template/src/admin/updates.ts'
+import { locateLocalShard } from '../modules/commerce/commerce/preflight.mjs'
 import { DOC_LOCALES } from './check-docs-contracts.mjs'
 import { extractReleaseNotes, prependReleaseToUpgrading } from './release/changelog.mjs'
 import { prepareRelease } from './release/prepare.mjs'
@@ -24,29 +26,43 @@ const localGuides = [
   ...DOC_LOCALES.map(lang => `docs/modules/04-commerce/${lang}.md`),
 ]
 
-function lookupCommand(guide) {
-  return guide.split('```sh\n').map(block => block.split('\n```')[0])
-    .find(block => block.includes('miniflare-D1DatabaseObject'))
-}
+const preview = 'node commerce/preflight.mjs --local-preview'
+const canonical = 'https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md'
 
-test('local Commerce guides inspect every candidate read-only and cross-check the site binding', async t => {
-  const command = lookupCommand(await readFile(join(root, 'UPGRADING.md'), 'utf8'))
-  assert.ok(command)
+test('the direct entry exactly matches the Updates application command', async () => {
+  const guide = await readFile(join(root, 'UPGRADING.md'), 'utf8')
+  const entry = guide.split('### First command for older sites\n')[1]?.split('\n##')[0]
+  assert.ok(entry?.includes('```sh\n' + CROSS_PLATFORM_APPLY_COMMAND + '\n```'))
+  assert.equal(guide.split(CROSS_PLATFORM_APPLY_COMMAND).length, 2)
+  assert.equal(guide.includes(CROSS_PLATFORM_PLAN_COMMAND), false)
+  const flow = guide.split('\n### First command')[0]
+  assert.deepEqual([...flow.matchAll(/^(\d)\. /gm)].map(match => match[1]), ['1', '2', '3'])
+  assert.match(flow, /--apply-safe[\s\S]*--migrate --remote-config[\s\S]*--verify/)
+  for (const term of ['Node 24', 'Git', 'pnpm', 'v1.1.4', '--plan', 'four commands', '--local-port',
+    '--yes', 'recovery point', 'Next:', 'verified', 'deploy', '0015']) assert.ok(flow.includes(term), term)
+  assert.doesNotMatch(flow, /<[^>]+>|\/path\/to/)
+})
+
+test('guides link to the same procedure and omit the old database search', async t => {
   for (const file of [...localGuides, 'docs/INSTALLATION.md', 'docs/INSTALLATION.zh-CN.md']) {
     await t.test(file, async () => {
-      const guide = await readFile(join(root, file), 'utf8')
-      assert.equal(lookupCommand(guide), command)
-      for (const term of ['--persist-to', '-wal', '.cloudflare/commerce-preview-<port>.json',
-        'STARTER_COMMERCE_DB_ID', 'STARTER_COMMERCE_ORIGIN',
-        'STARTER_COMMERCE_MODE', 'http://127.0.0.1:', 'test', 'live']) {
-        assert.ok(guide.includes(term), `Missing ${term}`)
+      const doc = await readFile(join(root, file), 'utf8')
+      assert.doesNotMatch(doc, /miniflare-D1DatabaseObject|new DatabaseSync|const scratch = mkdtempSync/)
+      if (file !== 'UPGRADING.md') {
+        assert.doesNotMatch(doc, /mkdtempSync|node -e "const\{mkdtemp/)
+        assert.match(doc, /UPGRADING\.md#(?:upgrade-an-existing-site|first-command-for-older-sites)\)/)
       }
+      if (localGuides.includes(file)) {
+        assert.equal(doc.split('```sh\n' + preview + '\n```').length, 2)
+        for (const term of ['--local-port', '--media', '--migrate', '--verify', '--remote-config', '--local',
+          'v1.5.0', '0015', '#migrate-and-verify-commerce']) assert.ok(doc.includes(term), term)
+      }
+      assertTargeted(doc, file)
     })
   }
 })
 
-test('the documented lookup selects exactly one stopped preview and preserves WAL state', { skip: process.platform === 'win32' }, async t => {
-  const command = lookupCommand(await readFile(join(root, 'UPGRADING.md'), 'utf8'))
+test('the preview lookup selects exactly one stopped preview and preserves WAL state', async t => {
   const cwd = await mkdtemp(join(await realpath(tmpdir()), 'preview with spaces '))
   t.after(() => rm(cwd, { recursive: true, force: true }))
   const dir = join(cwd, '.cloudflare/state/v3/d1/miniflare-D1DatabaseObject')
@@ -71,14 +87,14 @@ test('the documented lookup selects exactly one stopped preview and preserves WA
     [name, createHash('sha256').update(await readFile(join(dir, name))).digest('hex')]))
   async function check(expected, target = origin, mode = 'test') {
     const before = await snapshot()
-    const run = spawnSync('sh', ['-c', command], { cwd, encoding: 'utf8',
-      env: { PATH: process.env.PATH, TMPDIR: cwd, ORIGIN: target, MODE: mode, NODE_NO_WARNINGS: '1' } })
+    const lookup = locateLocalShard(join(cwd, '.cloudflare/state'), target, mode, cwd)
+    if (expected) assert.equal(await lookup, expected)
+    else await assert.rejects(lookup, error => {
+      assert.match(error.message, /unique local shard/)
+      assert.doesNotMatch(error.message, /127\.0\.0\.1|\b(?:test|live)\b/)
+      return true
+    })
     assert.deepEqual(await snapshot(), before)
-    assert.equal(run.status, expected ? 0 : 1, run.stderr)
-    // A file search can print a plausible path and exit 0 even when SQLite reports an error.
-    if (expected) assert.equal(run.stderr, '')
-    assert.equal(run.stdout.trim(), expected ?? '', run.stderr)
-    assert.doesNotMatch(run.stderr, /127\.0\.0\.1|\b(?:test|live)\b/)
   }
   await t.test('committed WAL and shared memory', () => check(file, other))
   await rm(file + '-shm')
@@ -93,20 +109,23 @@ test('the documented lookup selects exactly one stopped preview and preserves WA
   await t.test('ambiguous marker', () => check(null))
 })
 
-test('online migration remains an option in each low-traffic upgrade path', async t => {
-  const optional = {
-    en: /consider a low-traffic online upgrade/, zh: /可考虑在低峰在线升级/,
-    ja: /閑散時のオンライン更新を検討できます/, ko: /한산한 시간대에 온라인 업그레이드를 고려할 수 있습니다/,
-    de: /Online-Upgrade bei geringer Auslastung in Betracht ziehen/,
-    fr: /envisager une mise à niveau en ligne en heures creuses/,
-    es: /considerar la actualización en línea en horas de poca actividad/,
-    pt: /considerar a atualização online em horário de baixo movimento/,
-  }
+test('each localized Commerce guide separates five decisions from three commands', async t => {
   for (const lang of DOC_LOCALES) {
     await t.test(lang, async () => {
       const doc = await readFile(join(root, 'docs/modules/04-commerce', lang + '.md'), 'utf8')
-      const path = doc.split('\n').find(line => line.includes('v1.3.0') && line.includes('0012'))
-      assert.match(path, optional[lang])
+      const section = doc.split('\n## ').at(-1)
+      const steps = [...section.matchAll(/^(\d+)\. (.+)$/gm)]
+      assert.deepEqual(steps.map(step => step[1]), ['1', '2', '3', '4', '5'])
+      assert.ok(section.length < 1500)
+      const required = [['Node 24', 'Git', 'pnpm'], ['/admin/updates', '--apply-safe', '--plan', '4', '#first-command-for-older-sites'],
+        ['Next:', '--migrate', '--remote-config', '--local'], ['0015', 'yes', '#migrate-and-verify-commerce'],
+        ['Next:', '--verify', 'verified']]
+      for (const [index, tokens] of required.entries()) {
+        for (const token of tokens) assert.ok(steps[index][2].includes(token), token)
+      }
+      assert.equal(section.match(/```sh\n/g)?.length, 1)
+      assert.ok(section.includes(canonical + '#commerce-migration-preflight'))
+      assert.doesNotMatch(section, /SQLITE_FILE|cf d1|--yes|\/path\/to|0012/)
     })
   }
 })
@@ -128,21 +147,24 @@ test('the 1.4.3 handoff is visible when upgrading from 1.4.2', async () => {
 })
 
 test('Commerce guides include recovery checks and link to the migration procedure', async () => {
-  const anchor = '#migrate-and-verify-commerce'
   const guide = await readFile(join(root, 'UPGRADING.md'), 'utf8')
   assert.ok(guide.includes('### Migrate and verify Commerce\n'))
-  for (const file of localGuides) {
-    const doc = await readFile(join(root, file), 'utf8')
-    for (const token of [anchor, 'v1.1.4', 'v1.3.0', '0012', 'sqlite_schema', '--media', '--origin', '--mode', 'overloaded']) {
-      assert.ok(doc.includes(token), file + ' ' + token)
-    }
-    const retry = doc.split('\n').find(line => /10\s*(?:seconds|秒|초|Sekunden|segundos|secondes)/.test(line))
-    for (const term of ['sqlite_schema', 'pending', 'SQL']) {
-      assert.ok(retry?.includes(term), file + ' interrupted migration: ' + term)
-    }
-    // Serialize migrations, without requiring all business traffic to stop on a compatible site.
-    assert.doesNotMatch(retry, /no concurrent writers|没有并发写入|並行書き込み|동시 쓰기|parallele Schreibzugriffe|escrituras concurrentes|écritures concurrentes|gravações simultâneas/i, file)
+  const procedure = guide.split('### Migrate and verify Commerce\n')[1].split('\n## v')[0]
+  assert.match(procedure, /0015_payment_settlement\.sql.*[Pp]ause.*old writers.*ownership/)
+  assert.match(procedure, /0013.*0014.*can stay online.*low traffic/)
+  for (const token of ['v1.1.4', 'v1.3.0', '0012', 'overloaded', 'one migration command at a time']) {
+    assert.ok(procedure.includes(token), token)
   }
+  for (const heading of ['File backups and recovery', 'Uncommitted changes', 'Owner files and merge proposals',
+    'Manual upgrade', 'When maintenance is necessary', 'Optional independent SQL backup', 'Emergency restore only']) {
+    assert.ok(guide.includes('## ' + heading + '\n'), heading)
+    assert.ok(guide.includes('](#' + heading.toLowerCase().replaceAll(' ', '-') + ')'), heading)
+  }
+  const retry = procedure.split('\n').find(line => line.includes('10 seconds'))
+  for (const term of ['sqlite_schema', 'pending', 'SQL', 'the original operation ended and no other migration is running']) {
+    assert.ok(retry?.includes(term), term)
+  }
+  assert.doesNotMatch(retry, /no concurrent writers/i)
   for (const token of ['cf d1 time-travel get-bookmark', 'cf d1 time-travel restore', '--bookmark', '7 days', '30 days',
     'cf workers deployments create', '--strategy percentage', '--dry-run', 'MAINTENANCE_VERSION',
     'current_bookmark', 'at_bookmark', 'signed_url', 'd1/database/', 'AbortSignal.timeout', '"wx"', '0o600',
@@ -152,11 +174,10 @@ test('Commerce guides include recovery checks and link to the migration procedur
   assert.doesNotMatch(guide, /cf d1 export|--bypass-deployment-checks/)
 })
 
-test('upgrade guides start with a copy plan and explain generated route trees', async () => {
+test('upgrade guides keep a manual copy plan and explain generated route trees', async () => {
   for (const file of ['UPGRADING.md', 'template/.agents/skills/upgrade-a7s/SKILL.md']) {
     const guide = await readFile(join(root, file), 'utf8')
-    const firstStep = guide.split(/^(?:## )?[12]\. /m)[1]
-    assert.ok(firstStep?.includes('pnpm upgrade:starter --target /path/to/project-copy --plan'), file)
+    assert.ok(guide.includes('pnpm upgrade:starter --target /path/to/project-copy --plan'), file)
     const route = guide.split('\n\n').find(block => block.includes('src/routeTree.gen.ts'))
     assert.ok(route?.includes('needsAgentMerge') && route.includes('pnpm run typecheck') && route.includes('src/routes/'), file)
   }
@@ -187,6 +208,22 @@ test('the 1.5.0 plan, handoff and release notes retain the migration and recheck
   }
 })
 
+test('settlement upgrade plans show the write pause before the manual handoff', async () => {
+  const guide = await readFile(join(root, 'UPGRADING.md'), 'utf8')
+  const release = guide.includes('\n## v1.6.0\n') ? guide : prependReleaseToUpgrading(guide,
+    (await prepareRelease({ repoRoot: root, dryRun: true })).upgradingSection, '1.6.0')
+  for (const from of ['1.1.4', '1.3.0', '1.5.0', '1.5.1']) {
+    const entry = selectUpgradingEntries(release, from, '1.6.0').at(-1)
+    assert.equal(entry.version, '1.6.0')
+    assert.match(entry.summary, /#upgrade-an-existing-site.*pause affected writers.*0015/)
+    for (const file of ['commerce/migrations/0015_payment_settlement.sql', 'commerce/settlement-preflight.mjs',
+      'commerce/preflight.mjs', 'src/commerce/billing/settlement.ts']) assert.ok(entry.body.includes(file), file)
+    const handoff = entry.body.split('**Manual handoff**')[1]
+    assert.match(handoff, /recovery.*#migrate-and-verify-commerce/)
+    assert.match(handoff, /old writers.*ownership/)
+  }
+})
+
 test('both READMEs use the installed Commerce migration range for mock payments', async () => {
   const ids = (await readdir(join(root, 'modules/commerce/commerce/migrations')))
     .filter(file => /^\d{4}_.+\.sql$/.test(file)).sort()
@@ -198,21 +235,20 @@ test('both READMEs use the installed Commerce migration range for mock payments'
   }
 })
 
-for (const file of localGuides) {
-  test(`${file} gives separate, targeted Commerce preflight commands`, async () => {
-    const doc = await readFile(join(root, file), 'utf8')
-    assertTargeted(doc, file)
-    for (const command of examples) assert.ok(doc.includes('```sh\n' + command + '\n```'), command)
-    for (const term of ['v1.5.0', 'upgrade:starter', '--plan', 'scripts/', 'media/', 'pnpm install --frozen-lockfile',
-      'metadata.sqlite', 'UUID', 'starter_environment', '--media', 'Owner', 'd1_migrations', 'starter_media_migrations', 'pending']) {
-      assert.ok(doc.includes(term), `Missing ${term}`)
-    }
-  })
-}
+test('manual fallback requires a verified target and matching dependencies', async () => {
+  const doc = await readFile(join(root, 'UPGRADING.md'), 'utf8')
+  for (const command of examples) assert.ok(doc.includes('```sh\n' + command + '\n```'), command)
+  for (const term of ['v1.5.0', 'upgrade:starter', '--plan', 'scripts/', 'media/', 'pnpm install --frozen-lockfile',
+    'metadata.sqlite', 'UUID', 'starter_environment', '--media', 'Owner', 'd1_migrations', 'starter_media_migrations', 'pending',
+    '--persist-to', '-wal', '.cloudflare/commerce-preview-<port>.json', 'STARTER_COMMERCE_DB_ID', 'STARTER_COMMERCE_ORIGIN',
+    'STARTER_COMMERCE_MODE', 'http://127.0.0.1:', 'test', 'live', 'CF_PROFILE', '--restore-files', 'review.json']) {
+    assert.ok(doc.includes(term), term)
+  }
+})
 
-// Include inline commands in prose and historical handoffs, even alongside correct examples.
+// Check inline handoffs as well as fenced examples.
 function assertTargeted(doc, file) {
-  assert.doesNotMatch(doc, /\bnode\s+(?:\.\/)?commerce\/preflight\.mjs\b(?![ \t]+--(?:local|remote)\s+\S)/, file)
+  assert.doesNotMatch(doc, /\bnode\s+(?:\.\/)?commerce\/preflight\.mjs\b(?![ \t]+--(?:(?:local|remote)\s+\S|local-preview(?=\s|`|$)))/, file)
 }
 
 test('installation and module guides point to a targeted check for shared Media', async () => {
@@ -229,7 +265,7 @@ test('installation and module guides point to a targeted check for shared Media'
     assertTargeted(doc, file)
     assert.ok(doc.split('\n').some(line => line.includes(target + ')') && line.includes('--media')), file)
     assert.doesNotMatch(doc, /no concurrent writes|无并发写入/i, file)
-    if (!file.includes('zh-CN')) assert.ok(doc.includes('the original operation ended and no other migration is running'), file)
+    assert.ok(doc.includes('UPGRADING.md#migrate-and-verify-commerce)'), file)
   }
 })
 
@@ -247,6 +283,13 @@ test('generated skills and contributor guidance protect the full Commerce migrat
   t.after(() => rm(project, { recursive: true, force: true }))
   execFileSync(process.execPath, [join(root, 'scripts/create.mjs'), '--target', project, '--add', 'commerce'])
 
+  const [line] = (await readFile(join(project, '.agents/skills/upgrade-a7s/SKILL.md'), 'utf8'))
+    .split('\n').filter(item => item.startsWith('node commerce/preflight.mjs'))
+  assert.equal(line, preview)
+  const check = spawnSync(process.execPath, line.split(' ').slice(1), { cwd: project, encoding: 'utf8' })
+  assert.equal(check.status, 1)
+  assert.match(check.stderr, /No local preview state/)
+  assert.equal(check.stdout, '')
   const ids = (await readdir(join(project, 'commerce/migrations')))
     .filter(file => /^\d{4}_.+\.sql$/.test(file))
     .map(file => file.slice(0, 4))

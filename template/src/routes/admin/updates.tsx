@@ -4,7 +4,7 @@ import { ArrowUpCircle, CheckCircle2, RefreshCw, ShieldCheck, Sparkles, Terminal
 import { toast } from 'sonner'
 import { adminFetch, formatAdminError } from '../../admin/ui/api'
 import { useAdminLocale } from '../../admin/ui/i18n'
-import type { UpdatesCheckResult } from '../../admin/updates'
+import { CROSS_PLATFORM_APPLY_COMMAND, CROSS_PLATFORM_PLAN_COMMAND, type UpdatesCheckResult } from '../../admin/updates'
 import { CopyButton } from '../../components/patterns/CopyButton'
 import { Badge } from '../../components/ui/badge'
 import { Button } from '../../components/ui/button'
@@ -43,6 +43,29 @@ function AdminUpdatesPage() {
   const busy = updatesQuery.isFetching || forceCheckMutation.isPending
   const unreachable = updatesQuery.isError || (!updatesQuery.isLoading && data?.status === 'unavailable')
   const initialLoading = updatesQuery.isLoading && !data
+
+  const commands = (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">
+        {zh ? '在站点源码根目录运行，需要 Node 24、Git 和 pnpm。应用命令会先展示计划，备份后只写入安全文件。只读预览可选，迁移数据库需另行确认。'
+          : 'Run in the site source directory with Node 24, Git and pnpm. Apply shows the plan first, backs up files and writes only safe updates. Preview is optional. Database changes require separate confirmation.'}
+      </p>
+      {[
+        [zh ? '查看并应用安全文件' : 'Review and apply safe files', CROSS_PLATFORM_APPLY_COMMAND],
+        [zh ? '只读查看计划' : 'Preview only', CROSS_PLATFORM_PLAN_COMMAND],
+      ].map(([label, command]) => (
+        <div key={label} className="flex min-w-0 items-center justify-between gap-3 rounded-xl bg-muted/50 p-3.5 ring-1 ring-foreground/8">
+          <div className="min-w-0 space-y-1">
+            <div className="flex items-center gap-2 text-sm font-medium">
+              <Terminal className="size-4 shrink-0 text-muted-foreground" />{label}
+            </div>
+            <code className="block truncate font-mono text-xs text-muted-foreground" title={command}>{command}</code>
+          </div>
+          <CopyButton value={command} label={label} size="sm" />
+        </div>
+      ))}
+    </div>
+  )
 
   return (
     <div className="space-y-6">
@@ -96,15 +119,7 @@ function AdminUpdatesPage() {
               <span>{zh ? `当前安装版本：v${data?.currentVersion ?? starter.version}` : `Installed version: v${data?.currentVersion ?? starter.version}`}</span>
               <Badge variant="secondary">{zh ? '本地已知版本' : 'Local version'}</Badge>
             </div>
-            {data?.upgradeCommand ? (
-              <div className="flex flex-col gap-2 rounded-xl bg-muted/50 p-3.5 ring-1 ring-foreground/8 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex min-w-0 items-center gap-2 text-xs">
-                  <Terminal className="size-4 shrink-0 text-foreground" aria-hidden="true" />
-                  <code className="break-all font-mono text-foreground">{data.upgradeCommand}</code>
-                </div>
-                <CopyButton value={data.upgradeCommand} label={zh ? '复制升级命令' : 'Copy Command'} size="sm" />
-              </div>
-            ) : null}
+            {commands}
             <div>
               <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => forceCheckMutation.mutate()}>
                 <RefreshCw className={busy ? 'mr-1.5 size-3.5 animate-spin' : 'mr-1.5 size-3.5'} aria-hidden="true" />
@@ -147,13 +162,7 @@ function AdminUpdatesPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="flex flex-col gap-2 rounded-xl bg-muted/50 p-3.5 ring-1 ring-foreground/8 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex min-w-0 items-center gap-2 text-xs">
-                <Terminal className="size-4 shrink-0 text-foreground" aria-hidden="true" />
-                <code className="truncate font-mono text-foreground" title={data.upgradeCommand}>{data.upgradeCommand}</code>
-              </div>
-              <CopyButton value={data.upgradeCommand} label={zh ? '复制升级命令' : 'Copy Command'} size="sm" />
-            </div>
+            {commands}
 
             <div className="flex items-start gap-2 rounded-xl bg-info/8 p-3 text-xs text-muted-foreground ring-1 ring-info/20">
               <Sparkles className="mt-0.5 size-4 shrink-0 text-info-ink" aria-hidden="true" />
@@ -161,7 +170,7 @@ function AdminUpdatesPage() {
                 {zh ? (
                   <>
                     <strong>推荐使用 AI 交互升级：</strong>在本地代码助手中直接调用内置的{' '}
-                    <code className="font-mono text-foreground">upgrade-a7s</code> Skill，自动完成三方合并、迁移核验与安全扫描。
+                    <code className="font-mono text-foreground">upgrade-a7s</code> Skill，检查独立目录中的合并建议，再决定如何保留定制。
                   </>
                 ) : (
                   <>

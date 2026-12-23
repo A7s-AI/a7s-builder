@@ -2,7 +2,11 @@ import assert from 'node:assert/strict'
 import { createHmac, generateKeyPairSync, sign } from 'node:crypto'
 import test from 'node:test'
 import { checkout, entitlements, paymentProof, providers, registerProviderPolicy, type Order, type PaymentAdapter, type Product } from '../../src/commerce/billing.ts'
-import { now } from '../../src/commerce/db.ts'
+import type { AdminDatabase } from '../../src/admin/control-plane/contracts.ts'
+import { listAdminReviews } from '../../src/commerce/admin-service.ts'
+import { createTeam, resolveAccount, switchAccount } from '../../src/commerce/accounts.ts'
+import { creditUsageSummary, reserveTask, settleTask } from '../../src/commerce/tasks.ts'
+import { digest, token, now } from '../../src/commerce/db.ts'
 import { adapters, registerPaymentProvider } from '../../src/commerce/providers/index.ts'
 import { commerce } from '../../src/commerce/worker.ts'
 import { fixture, origin, request as commerceRequest, seedIdentity, setting } from './fixture.ts'
@@ -16,12 +20,21 @@ const business = 'business_fixture'
 const store = 'STO_' + 'S'.repeat(22)
 const merchantId = 'MER_' + 'M'.repeat(22)
 
-test('all 9 provider/product contracts reach the actual signed callback and grant once using local transport doubles', async t => {
+for (const scope of ['personal', 'team'] as const) test(`signed provider callbacks grant once and settle split refunds for ${scope}`, async t => {
   for (const provider of providers) {
     for (const kind of ['pack', 'feature', 'subscription'] as const) {
-      await t.test(`${provider}/${kind}`, async t => {
+      for (const [first, last] of [[500,500], [300,700], [300,1000], [1000,300], [600,500]] as const) {
+      await t.test(`${provider}/${kind}/${first}+${last}`, async t => {
+        const value = (id?: string) => id === 'refund_b' ? first : last
+        const excess = first === 600
         const { db, env, sqlite } = fixture()
-        const { context } = await seedIdentity(sqlite, 'buyer')
+        const buyer = await seedIdentity(sqlite, 'buyer')
+        if (scope === 'team') {
+          const team = await createTeam(db, buyer.context, token())
+          await switchAccount(db, buyer.context, team, true)
+        }
+        const context = await resolveAccount(commerceRequest('account', undefined, buyer.cookie), env)
+        assert.equal(context.kind, scope)
         const recurring = kind === 'subscription'
         const product: Product = setting({ sku: kind, kind, units: kind === 'feature' ? 0 : 100,
           feature: kind === 'pack' ? undefined : 'watermark_free',
@@ -53,6 +66,19 @@ test('all 9 provider/product contracts reach the actual signed callback and gran
           const reply = (data: object) => Response.json(data)
           function jsonBody() { return JSON.parse(String(init?.body)) }
           const intent = { id: paymentId, status: 'succeeded', amount_received: 1000 }
+          if (url.hostname === 'api.stripe.com' && path.startsWith('/v1/refunds/')) {
+            const id = path.split('/').pop()
+            const amount = value(id)
+            const snapshot = amount === 1000 || (!excess && (first === 1000 || id === 'refund_a'))
+            return reply({ id, amount, currency: 'usd', payment_intent: paymentId,
+              status: 'succeeded', charge: { livemode: false, currency: 'usd', payment_intent: paymentId,
+                amount_captured: 1000, refunded: snapshot, amount_refunded: snapshot ? 1000 : amount } })
+          }
+          if (url.hostname === 'test.dodopayments.com' && path.startsWith('/refunds/')) {
+            const id = path.split('/').pop()
+            return reply({ business_id: business, refund_id: id, payment_id: paymentId,
+              amount: value(id), currency: 'USD', status: 'succeeded', is_partial: value(id) !== 1000 })
+          }
           if (url.hostname === 'api.stripe.com') {
             if (path === '/v1/checkout/sessions') {
               creates++
@@ -123,27 +149,29 @@ test('all 9 provider/product contracts reach the actual signed callback and gran
         assert.equal((await entitlements(db, context)).units, 0)
         assert.equal(sqlite.prepare('SELECT provider FROM starter_orders').get()?.provider, provider)
 
-        const deliver = async (type: string, wrongMode = false, invalidSignature = false) => {
+        const deliver = async (type: string, wrongMode = false, invalidSignature = false, refund?: string, delivery = 'evt_fixture') => {
           let raw: string
           const signatures: Record<string, string> = {}
           if (provider === 'stripe') {
-            const id = recurring ? 'invoice_fixture' : checkoutId
-            raw = JSON.stringify({ id: 'evt_fixture', type, livemode: wrongMode, data: { object: { id } } })
+            const id = refund ?? (recurring ? 'invoice_fixture' : checkoutId)
+            raw = JSON.stringify({ id: delivery, type, livemode: wrongMode, data: { object: { id } } })
             const stamp = now()
             signatures['Stripe-Signature'] = `t=${stamp},v1=` +
               createHmac('sha256', invalidSignature ? 'invalid' : signingKey).update(stamp + '.' + raw).digest('hex')
           } else if (provider === 'dodo') {
-            const id = 'evt_fixture'
+            const id = delivery
             const stamp = now()
-            raw = JSON.stringify({ business_id: wrongMode ? 'wrong' : business, type, data: { payment_id: paymentId } })
+            raw = JSON.stringify({ business_id: wrongMode ? 'wrong' : business, type, data: { payment_id: paymentId, refund_id: refund } })
             signatures['webhook-id'] = id
             signatures['webhook-timestamp'] = String(stamp)
             signatures['webhook-signature'] = 'v1,' + createHmac('sha256', invalidSignature ? Buffer.alloc(32) : dodoKey)
               .update(`${id}.${stamp}.${raw}`).digest('base64')
           } else {
             const stamp = Date.now()
-            raw = JSON.stringify({ id: paymentId, eventType: type, eventId: paymentId, mode: wrongMode ? 'prod' : 'test',
-              timestamp: date(now()), storeId: store, data: {
+            raw = JSON.stringify({ id: refund ?? paymentId, eventType: type, eventId: refund ?? paymentId, mode: wrongMode ? 'prod' : 'test',
+              timestamp: date(now()), storeId: store, data: refund ? {
+                paymentId, currency: 'USD', refundStatus: 'succeeded', refundedAmount: (value(refund) / 100).toFixed(2), originalChargedAmount: '10.00',
+              } : {
                 orderMetadata: metadata, productMetadata: { starter_sku: kind }, orderMerchantExternalId: result.order,
                 merchantProvidedBuyerIdentity: context.accountId, orderId: subscriptionId,
                 currency: 'USD', paymentId, paymentStatus: 'succeeded', chargedAmount: '10.00', periodNumber: 1,
@@ -174,7 +202,40 @@ test('all 9 provider/product contracts reach the actual signed callback and gran
         assert.deepEqual(ent.features, product.feature ? [product.feature] : [])
         assert.deepEqual(ent.subscriptions, recurring ? [result.order] : [])
         assert.equal(sqlite.prepare('SELECT count(*) AS count FROM starter_charges').get()?.count, 1)
+
+        const reserve = async (units: number) => reserveTask(db, context, {
+          taskKey: crypto.randomUUID(), inputHash: await digest('task'), units,
+        })
+        if (kind !== 'feature') {
+          await settleTask(db, (await reserve(20)).task.id)
+          await reserve(10)
+        }
+        const refund = (id: string, delivery: string) =>
+          deliver(provider === 'stripe' ? 'refund.updated' : 'refund.succeeded', false, false, id, delivery)
+        assert.equal(await refund('refund_b', 'first'), 200)
+        assert.equal(await refund('refund_b', 'retry'), 200)
+        assert.equal((await entitlements(db, context)).units, kind === 'feature' || first === 1000 ? 0 : 70)
+        assert.equal(await refund('refund_a', 'second'), 200)
+        assert.equal(await refund('refund_a', 'replay'), 200)
+        assert.equal(await deliver(event), 200)
+        const reviews = await listAdminReviews(db as unknown as AdminDatabase, 'test', { status: 'all' })
+        const refunds = reviews.items as unknown as Array<{ amount: number; cumulativeRefundedAmount: number | null }>
+        assert.deepEqual(refunds.map(r => r.amount).sort((a, b) => a - b), [first, last].sort((a, b) => a - b))
+        assert.equal(sqlite.prepare('SELECT refunded FROM starter_charges').get()?.refunded, excess ? 0 : 1)
+        if (excess) {
+          assert.ok(refunds.every(r => r.cumulativeRefundedAmount === null))
+          assert.equal((await entitlements(db, context)).units, kind === 'feature' ? 0 : 70)
+          return
+        }
+        assert.ok(refunds.every(r => r.cumulativeRefundedAmount === 1000))
+        await assert.rejects(reserve(30), /insufficient_credits/)
+        assert.deepEqual(await entitlements(db, context), { units: 0, features: [], subscriptions: [] })
+        assert.deepEqual(await creditUsageSummary(db, context),
+          { availableUnits: 0, settledUnits: kind === 'feature' ? 0 : 20, reservedUnits: 0 })
+        const reclaimed = sqlite.prepare("SELECT units FROM starter_credit_ledger WHERE action = 'reclaim'").all()
+        assert.deepEqual(reclaimed.map(row => row.units), kind === 'feature' ? [] : [80])
       })
+      }
     }
   }
 })

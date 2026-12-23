@@ -1162,7 +1162,7 @@ test('Commerce preflight examples stay individually copyable in localized HTML a
     .map(([, command]) => command)
     .filter(preflight)
   const commands = examples(get('/start.md'))
-  assert.equal(commands.length, 3)
+  assert.deepEqual(commands, ['node commerce/preflight.mjs --local-preview'])
   for (const lang of all) {
     const path = homePath(lang) + 'docs/commerce'
     assert.deepEqual(examples(get(path + '.md')), commands, path)
@@ -1171,6 +1171,19 @@ test('Commerce preflight examples stay individually copyable in localized HTML a
         .replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&'))
       .filter(preflight)
     assert.deepEqual(rendered, commands, path)
+    const html = readHTML(path + '/')
+    const steps = html.match(/<ol>(?:(?!<\/ol>)[\s\S])*?--apply-safe[\s\S]*?<\/ol>/)?.[0]
+    assert.equal(steps?.match(/<li>/g)?.length, 5, path)
+    assert.match(steps, /--apply-safe.*--migrate.*--remote-config.*0015.*--verify/s)
+    const copyable = [...html.matchAll(/<div class="a7s-code-block"[^>]*>(.*?)<\/pre>/gs)]
+      .filter(([, block]) => block.includes('class="a7s-copy-code"'))
+      .map(([, block]) => block.split('<pre').at(-1).replace(/^[^>]*>|<[^>]+>/g, ''))
+      .filter(preflight)
+    assert.deepEqual(copyable, commands, path)
+    for (const id of ['first-command-for-older-sites', 'commerce-migration-preflight']) {
+      const url = 'https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#' + id
+      assert.ok(get(path + '.md').includes('](' + url + ')') && html.includes('href="' + url + '"'), path)
+    }
   }
 })
 

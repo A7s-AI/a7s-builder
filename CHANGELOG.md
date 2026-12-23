@@ -4,6 +4,55 @@ All notable user-visible changes to **A7s Builder** are documented in this file.
 
 Format: [Semantic Versioning](https://semver.org/) · Release notes are generated from `.changesets/` cards via `pnpm release:prepare`.
 
+## v1.6.0
+
+Released 2026-12-23 · [Compare with v1.5.1](https://github.com/A7s-AI/a7s-builder/compare/v1.5.1...v1.6.0)
+
+### Features
+
+- Commerce sites include a new database migration (0015_payment_settlement.sql) that requires a low-traffic write pause and a verified database backup before applying.
+
+  - **Maintenance window & what to pause**: Applies to sites with the Commerce module installed. Schedule a low-traffic window starting before confirming `yes` on `commerce/migrations/0015_payment_settlement.sql` and lasting until the upgraded build is deployed and serving traffic (the migration itself usually takes only a few seconds). During this window, do not issue refunds, adjust credits, or process historical disputes in the admin console, do not run custom scripts that write directly to D1, and pause queue consumers and scheduled jobs (or stop local preview writers for local databases).
+  - **Do not disable or delete payment webhook endpoints**: Keep webhook endpoints enabled in Stripe, Dodo Payments, and Waffo Pancake during maintenance — Stripe explicitly stops all further automatic retries for an event if its webhook endpoint is disabled or deleted when a retry runs.
+  - **Check delivery logs and manually redeliver after deploy**: Once the upgraded site is deployed and reachable, check delivery logs at every active payment provider regardless of how long maintenance took and manually redeliver any failed events (**Stripe**: open the event in Stripe Dashboard and click **Resend**; **Dodo Payments**: open **Developer → Webhooks → Logs** and click **Replay**; **Waffo Pancake**: select failed records in the delivery log and click **Resend**). Automatic retry windows differ by provider: Stripe retries live-mode events for up to **3 days** with exponential backoff; Dodo Payments makes up to **8 delivery attempts total** (including the immediate initial attempt: immediate, 5s, 5m, 30m, 2h, 5h, 10h, 10h); **Waffo Pancake retries only up to 3 times after the initial attempt (4 attempts total, at ~12s, 2m 28s, and 30m 8s — finishing within roughly 33 minutes)**. For Waffo Pancake sites, aim to keep maintenance within roughly 30 minutes as a practical target (not a retry guarantee), and always check and resend failed deliveries afterward, especially if maintenance takes longer.
+  - **Back up first & rollback notes**: Record a verified database recovery point before migrating (Cloudflare D1 Time Travel bookmark on `production` storage, or a consistent SQLite + WAL file copy for local preview; `--migrate` saves recovery automatically after confirmation). If you roll back after applying `0015`:
+    - Upgrading from **v1.5.x**: restoring files alone is sufficient (`v1.5.x` code works with the upgraded database with zero ledger differences).
+    - Upgrading from **earlier than v1.5.0**: you must restore the database backup together with the files.
+    - **Warning**: restoring the database backup will lose any new orders and credits created after the upgrade — export any new orders and credits created since the upgrade before restoring the database backup, then reapply them manually afterward.
+- Upgrade existing sites with verified safe file updates, resumable backups, honest verification, and step-by-step merge guidance.
+
+  - **First command for existing sites** (from v1.5.x or earlier): open a terminal in your site source root containing `starter.json` (for example, `cd ../your-site`), run this command, and follow each `Next:` line printed by the terminal:
+
+  ```sh
+  node -e "const{mkdtempSync,rmSync}=require('node:fs'),{tmpdir}=require('node:os'),{join}=require('node:path'),{execFileSync}=require('node:child_process');const m=process.argv[1];if(process.argv.length===2&&['--plan','--apply-safe'].includes(m)){}else process.exit(2);const d=mkdtempSync(join(tmpdir(),'a7s-upg-')),win=process.platform==='win32',env={...process.env};for(const k of Object.keys(env))if(/^GIT_|^NODE_OPTIONS$/i.test(k))delete env[k];Object.assign(env,{GIT_CONFIG_GLOBAL:win?'NUL':'/dev/null',GIT_CONFIG_NOSYSTEM:'1',GIT_TERMINAL_PROMPT:'0'});const run=(bin,args,cwd=d)=>execFileSync(bin,args,{cwd,env,stdio:'inherit'});try{run('git',['-c','http.followRedirects=false','-c','protocol.allow=never','-c','protocol.https.allow=always','clone','--no-tags','--depth','1','https://github.com/A7s-AI/a7s-builder',d]);if(m==='--apply-safe'){const a=['install','--frozen-lockfile','--ignore-scripts'];run(win?'cmd.exe':'pnpm',win?['/d','/c','pnpm',...a]:a,join(d,'template'))}run(process.execPath,[join(d,'scripts/upgrade.mjs'),'--target',process.cwd(),m])}catch(e){process.exitCode=e.status||1}finally{if(m==='--plan')rmSync(d,{recursive:true,force:true})}" -- --apply-safe
+  ```
+
+  - **Expected command count & approximate time**:
+    - **Sites with no overlapping edits** (whether or not you installed your own dependencies): **3 commands** (usually within a few minutes).
+    - **Sites with overlapping edits**: **about 5 commands** (the CLI guides you file by file through each merge; usually within a few minutes).
+    - **Fresh clones without `node_modules`**: **4 commands** (usually within a few minutes).
+  - **Verification gate**: `--verify` exits with `0` for complete, `3` for not checked yet (run the printed `--verify --install` command), and `1` for failures or missing release changes. **Only deploy after `--verify` reports complete (exit code `0`).**
+- Warning: rolling back to an older version after deciding a legacy dispute causes subsequent webhook deliveries for that dispute to be rejected and repeatedly retried by payment providers. Keep historical (legacy) dispute decisions disabled until all old writers have drained and ownership is verified. If a site owner records or executes a legacy dispute decision on v1.6.0 and later rolls back to v1.5.x or earlier code, subsequent webhook deliveries for that dispute will be rejected and payment providers will keep retrying and redelivering those events.
+- Back up a selected Commerce database before applying pending migrations and verify its history in a separate read-only step.
+- Show read-only per-channel webhook health hints and 10-minute buyer return reminders in the admin orders console without calling payment gateways or modifying the billing ledger. Includes 8-language manual redelivery guidance for Stripe, Dodo Payments, and Waffo Pancake, along with an explicit Waffo Done-button visibility note. On low-volume sites, the reminder to check notification settings after seven days without a payment notification may simply mean nobody paid, does not by itself indicate a missed order or affect payments or credits, and clears when the next notification arrives.
+
+### Bug Fixes
+
+- Direct Stripe webhooks reject events from a different account or authorization context before looking up payments.
+- Historical dispute decisions require a verified site owner session and stay disabled until the operator enables them after migration.
+- Site owners can preview a historical dispute and record prior handling or reclaim the remaining credits on that payment once.
+- The billing review page shows site owners the original payment and manual credit deductions before they choose how to handle a historical dispute.
+- The profile page keeps unsaved edits when you switch browser tabs and asks before replacing a name saved elsewhere.
+- Verified partial refunds now reclaim the remaining credits once they cover the original payment in its own currency.
+- Keep verified site customizations through upgrades and review only unresolved release changes before migrating.
+- Payment disputes now protect credits and subscription access even when a chargeback arrives before the payment or its service period. Apply the new Commerce migration before updating payment handlers. The migration records unmatched historical notices without debiting previous purchases.
+- The generated security scan flags edits, deletions and renames of the tracked Commerce settlement migration.
+
+### Documentation
+
+- Sites without overlapping edits finish upgrading Commerce in three commands, while sites with overlapping edits receive step-by-step terminal merge instructions before migration and verification.
+- Commerce guides explain credit access during pending refunds and formal disputes that arrive before payment confirmation.
+
 ## v1.5.1
 
 Released 2026-12-22 · [Compare with v1.5.0](https://github.com/A7s-AI/a7s-builder/compare/v1.5.0...v1.5.1)

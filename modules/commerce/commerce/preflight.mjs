@@ -1,4 +1,5 @@
-import { copyFileSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { readdirSync, copyFileSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -443,7 +444,8 @@ export function runCommerceMigrationPreflight(queryRows) {
 
 // Keep the CLI out of the deployment import path. resources.mjs imports this
 // module, so load it only after evaluation, without a circular top-level await.
-const usage = 'Usage: node commerce/preflight.mjs (--local <absolute SQLite file> | --remote <D1 UUID> --profile <name>) --origin <origin> --mode <test|live> [--media]'
+const usage = 'Usage: node commerce/preflight.mjs --local-preview [--local-port <port>] [--media]\n' +
+  '       node commerce/preflight.mjs (--local <absolute SQLite file> | --remote <D1 UUID> --profile <name>) --origin <origin> --mode <test|live> [--media]'
 
 // Only messages we construct with fixed text and known option names are safe to print.
 class PreflightHint extends Error {}
@@ -457,7 +459,7 @@ function validOrigin(origin) {
 function parseTarget() {
   const string = { type: 'string' }
   const options = {
-    local: string, remote: string, profile: string, origin: string, mode: string, media: { type: 'boolean' },
+    'local-preview': { type: 'boolean' }, 'local-port': string, local: string, remote: string, profile: string, origin: string, mode: string, media: { type: 'boolean' },
   }
   let parsed
   try {
@@ -473,6 +475,12 @@ function parseTarget() {
     if (token.kind !== 'option') throw new PreflightHint('Use named options only.')
     if (seen.has(token.name)) throw new PreflightHint('Specify --' + token.name + ' only once.')
     seen.add(token.name)
+  }
+  if (values['local-preview'] || values['local-port'] !== undefined) {
+    if (['local', 'remote', 'profile', 'origin', 'mode'].some(name => values[name] !== undefined)) {
+      throw new PreflightHint('Use --local-preview alone or with --local-port.')
+    }
+    return values
   }
   const { local, remote, profile, origin, mode } = values
   if ((local !== undefined) === (remote !== undefined)) throw new PreflightHint('Choose exactly one target, --local or --remote.')
@@ -493,18 +501,19 @@ function parseTarget() {
 
 // Even a read-only SQLite connection can create -shm beside a WAL database.
 // Inspect a private snapshot of a stopped database and its committed WAL.
-async function localReader(file, scratch) {
+export async function localReader(file, scratch) {
   const { DatabaseSync } = await import('node:sqlite')
   const snapshot = join(scratch, 'copy.sqlite')
   const stamp = path => {
     const stat = lstatSync(path, { bigint: true, throwIfNoEntry: false })
     if (!stat) return null
-    if (!stat.isFile()) throw new PreflightHint('Use a regular file for --local. Check for a directory or symbolic link at the SQLite or WAL path.')
+    if (!stat.isFile() || stat.nlink !== 1n) throw new PreflightHint('Use a regular file for --local. Check for a directory or symbolic link at the SQLite or WAL path.')
     return [stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join('/')
   }
   const before = stamp(file)
   if (!before) throw new PreflightHint('Local SQLite file not found. Check the absolute --local path under the existing D1 state directory.')
   if (basename(file).toLowerCase() === 'metadata.sqlite') throw new PreflightHint('Select the Commerce database file in the D1 state directory. Exclude metadata.sqlite.')
+  stamp(file + '-shm')
   const wal = stamp(file + '-wal')
   if (!wal && !lstatSync(file).size) throw new PreflightHint('Empty SQLite file. Verify the existing database path and backup before continuing.')
   if (stamp(file + '-journal')) throw new PreflightHint('A rollback journal exists. Stop writers and verify recovery on a copy before checking again.')
@@ -515,6 +524,8 @@ async function localReader(file, scratch) {
   }
   const db = new DatabaseSync(snapshot, { readOnly: true })
   return {
+    db,
+    unchanged: () => before === stamp(file) && wal === stamp(file + '-wal') && !stamp(file + '-journal'),
     close: () => db.close(),
     read: args => {
       const sql = args[args.indexOf('--sql') + 1]
@@ -523,6 +534,79 @@ async function localReader(file, scratch) {
       return [{ success: true, results: { rows } }]
     },
   }
+}
+
+// Locate only stopped local preview databases. Never open the original
+// SQLite file, even in read-only mode, since SQLite can create sidecars.
+export async function locateLocalShard(state, origin, mode, scratch, optional = false) {
+  const dir = join(state, 'v3/d1/miniflare-D1DatabaseObject')
+  if (realpathSync(dir) !== dir) throw new PreflightHint('Use the original state directory without symbolic links.')
+  const matches = []
+  for (const name of readdirSync(dir)) {
+    if (!name.endsWith('.sqlite') || name === 'metadata.sqlite') continue
+    const file = join(dir, name)
+    const temp = mkdtempSync(join(scratch, 'inspect-'))
+    let reader
+    try {
+      reader = await localReader(file, temp)
+      const db = reader.db
+      if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='starter_environment'").get()) continue
+      const rows = db.prepare('SELECT origin, mode FROM starter_environment WHERE slot=1').all()
+      if (rows.length !== 1) throw new Error()
+      if (rows[0].origin === origin && rows[0].mode === mode) matches.push(file)
+    } catch {
+      throw new PreflightHint('Stop writers and verify the SQLite files, WAL and environment markers.')
+    } finally {
+      reader?.close()
+      rmSync(temp, { force: true, recursive: true })
+    }
+  }
+  if (!matches.length && optional) return
+  if (matches.length !== 1) throw new PreflightHint('Expected one unique local shard for the selected origin and mode.')
+  return matches[0]
+}
+
+export async function localPreview(target, requested, scratch) {
+  const config = join(target, '.cloudflare')
+  if (!lstatSync(config, { throwIfNoEntry: false })?.isDirectory()) throw new PreflightHint('No local preview state. Select an existing local preview.')
+  const allPorts = readdirSync(config)
+    .map(name => /^commerce-preview-([1-9]\d{0,4})\.json$/.exec(name)?.[1])
+    .filter(port => port && Number(port) <= 65535)
+  const ports = allPorts.filter(port => requested === undefined || requested === port)
+  const state = join(config, 'state')
+  const candidates = []
+  const mismatchedPorts = []
+  for (const port of ports) {
+    const path = join(config, 'commerce-preview-' + port + '.json')
+    let id
+    try {
+      if (!lstatSync(path).isFile()) throw new Error()
+      id = JSON.parse(readFileSync(path, 'utf8')).database
+      if (typeof id !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)) throw new Error()
+    } catch { throw new PreflightHint('Verify the local preview identity file.') }
+    const origin = 'http://127.0.0.1:' + port
+    const local = await locateLocalShard(state, origin, 'test', scratch, requested === undefined)
+    if (!local) {
+      mismatchedPorts.push(port)
+      continue
+    }
+    candidates.push({ port, origin, mode: 'test', localId: id, state, local })
+  }
+  if (candidates.length === 1) return candidates[0]
+  if (candidates.length > 1) {
+    throw new PreflightHint('Multiple previews. Choose --local-port ' + candidates.map(entry => entry.port).join(' or '))
+  }
+  if (mismatchedPorts.length) {
+    throw new PreflightHint(
+      'Local database origin or mode does not match the selected preview (' +
+        mismatchedPorts.map(port => 'http://127.0.0.1:' + port).join(', ') +
+        ', test). Check starter_environment or pass --local-id, --local-state, --origin, and --mode.',
+    )
+  }
+  if (requested !== undefined && allPorts.length) {
+    throw new PreflightHint('No preview configuration for port ' + requested + '. Available preview ports: ' + allPorts.join(', ') + '.')
+  }
+  throw new PreflightHint('No matching preview. Check --local-port and the existing state directory.')
 }
 
 function mediaCommand({ local, remote, profile, origin, mode }) {
@@ -537,7 +621,7 @@ function checkNumbers(group, applied) {
   const released = group.table === 'd1_migrations'
     ? [MIGRATION_0001, '0002_billing.sql', '0003_dodo_portal.sql', MIGRATION_0004, MIGRATION_0005,
         '0006_auth_and_audit.sql', '0007_integrity_and_verification.sql', MIGRATION_0008,
-        ...POST_0008_CONTRACTS.map(contract => contract.migration), MIGRATION_0013, MIGRATION_0014]
+        ...POST_0008_CONTRACTS.map(contract => contract.migration), MIGRATION_0013, MIGRATION_0014, settlement]
     : ['0001_media_jobs.sql', MEDIA_INDEX_MIGRATION]
   for (const file of [...released, ...group.files, ...applied]) {
     const number = /^(\d{4})_/.exec(file)?.[1]
@@ -568,6 +652,10 @@ function checkHistory(group, tables, rows) {
       if (!tables.has(name)) throw new PreflightHint('Schema is missing table ' + name + '. Compare the applied migration with a verified backup.')
     }
   }
+  if (commerce && POST_0008_CONTRACTS.some(contract => !applied.includes(contract.migration) &&
+      contract.tables.some(table => tables.has(table)))) {
+    throw new PreflightHint('Schema objects exist ahead of the Commerce history. Reconcile partial migrations before retrying.')
+  }
   if (commerce && applied.includes(MIGRATION_0008)) {
     for (const table of ['starter_login_links', 'starter_email_verifications']) {
       const columns = rows("SELECT name FROM pragma_table_info('" + table + "')").flat()
@@ -593,49 +681,45 @@ function checkHistory(group, tables, rows) {
   return { table: group.table, applied, pending: group.files.filter(name => !applied.includes(name)) }
 }
 
-async function preflightCli() {
-  let target
-  try {
-    target = parseTarget()
-  } catch (error) {
-    if (error instanceof PreflightHint) console.error(error.message)
-    console.error(usage)
-    process.exitCode = 1
-    return
+const settlement = '0015_payment_settlement.sql'
+
+// This release always requires both files, even when the ledger ends at 0014.
+// Check the staged SQL before deriving the pending set from the directory.
+function requireSettlementFiles() {
+  const checker = new URL('./settlement-preflight.mjs', import.meta.url)
+  const migration = new URL('./migrations/' + settlement, import.meta.url)
+  const digest = file => {
+    try {
+      if (lstatSync(file).isFile()) return createHash('sha256').update(readFileSync(file)).digest('hex')
+    } catch { /* Missing or unreadable release files must block the check. */ }
   }
-  const { local, remote, profile, origin, mode, media } = target
+  const expected = 'b4f825a210f787093e1802d534785982972acefd1bfbf33fee2ef2b8219fd36a'
+  if (digest(checker) !== 'bf88edec6c7031a324e5cf6481edee5f5cbb6e9198c25667d0cedb4809c36d84' ||
+      digest(migration) !== expected || digest(join('commerce/migrations', settlement)) !== expected) {
+    throw new PreflightHint('Restore commerce/migrations/0015_payment_settlement.sql and commerce/settlement-preflight.mjs from the matching verified release. Do not edit or replay applied SQL.')
+  }
+  return checker
+}
+
+async function checkSettlement(checker, group, queryRows) {
+  try {
+    const { assertSettlementSchema } = await import(checker.href)
+    assertSettlementSchema(queryRows, group.applied, group.pending)
+  } catch {
+    throw new PreflightHint('Verify the original 0015 schema, protection triggers and history against a trusted backup.')
+  }
+}
+
+// Both entry points share the exact same read-only checks. Only sanitized
+// hints cross the boundary, including when the caller supplied a cf reader.
+export async function inspectCommerceTarget(target, resources, reader) {
+  const { local, remote, origin, mode, media } = target
   const plan = { db: local ?? remote, origin, mode, resource: media }
   const options = { local: Boolean(local) }
-  let failure = 'Check the upgraded project files and run from the project root.'
-  let reader
-  let scratch
+  let failure = 'Check the upgraded project files and migration history.'
   try {
-    if (realpathSync('commerce/preflight.mjs') !== fileURLToPath(import.meta.url)) throw new Error('Wrong project')
-    const resources = await import('../scripts/resources.mjs')
+    const checker = requireSettlementFiles()
     const groups = await resources.histories(plan)
-    scratch = mkdtempSync(join(tmpdir(), 'commerce-preflight-'))
-    if (local) {
-      failure = 'Check read access to the stopped SQLite database and its WAL, and space for a private temporary copy.'
-      reader = await localReader(local, scratch)
-    } else {
-      failure = 'Check the installed project cf CLI and --profile configuration.'
-      const { client, verifyProfile } = await import('../scripts/cloudflare.mjs')
-      const cf = await client(profile)
-      failure = 'Could not verify --profile. Check sign-in and single-account access without credential overrides.'
-      verifyProfile(cf, profile)
-      failure = 'Could not verify DB_ID. Check the D1 database UUID in Cloudflare and confirm profile read access.'
-      resources.findDatabase(cf, undefined, remote)
-      // Keep project configuration and .env files out of remote query discovery.
-      reader = { read(args) {
-        const cwd = process.cwd()
-        try {
-          process.chdir(scratch)
-          return cf(args)
-        } finally {
-          process.chdir(cwd)
-        }
-      } }
-    }
     let readFailed = false
     const cf = args => {
       const sql = args[args.indexOf('--sql') + 1]
@@ -688,6 +772,9 @@ async function preflightCli() {
     failure = 'Check the Commerce schema against the applied migrations and a verified backup.'
     const rows = sql => cf(['d1', 'raw', plan.db, ...(local ? ['--local'] : []), '--sql', sql])[0].results.rows
     const tables = new Set(rows("SELECT name FROM sqlite_schema WHERE type = 'table'").flat())
+    if (tables.has('starter_owner_migrations') || tables.has('starter_media_owner_sessions') || tables.has('starter_media_owner_run')) {
+      throw new PreflightHint('Keep the separate Owner history out of the Commerce database.')
+    }
     const status = await resources.databaseStatus(cf, plan, options)
     if (readFailed) throw new Error('Read failed')
     const problems = []
@@ -705,6 +792,9 @@ async function preflightCli() {
     }
     if (problems.length) throw new PreflightHint(problems.join('\n'))
     const histories = groups.map(group => checkHistory(group, tables, rows))
+    await checkSettlement(checker, histories.find(group => group.table === 'd1_migrations'),
+      (sql, params = []) => cf(['d1', 'raw', plan.db, ...(local ? ['--local'] : []), '--sql', sql,
+        ...params.flatMap(value => ['--params', value])])[0].results.rows)
     resources.assertNoDuplicateAccountOwners(cf, plan, options)
     resources.assertCompatiblePaymentEventsSchema(cf, plan, options)
     resources.assertNoOverlappingActiveCharges(cf, plan, options)
@@ -713,9 +803,7 @@ async function preflightCli() {
       failure = 'Resolve invalid Media job JSON before building the Media indexes.'
       throw new Error('Invalid Media data')
     }
-    console.log(JSON.stringify({ target: local ? { local } : { remote, profile }, origin, mode, histories,
-      result: histories.some(h => h.pending.length) ? 'Ready to apply pending migrations after backup' : 'No pending migrations',
-    }, null, 2))
+    return histories
   } catch (error) {
     // The shared assertions include account identifiers and remediation SQL.
     // Never echo their raw errors, database rows or cf output in CLI logs.
@@ -731,6 +819,75 @@ async function preflightCli() {
     if (error.message.startsWith('Check index')) failure = 'Check index ownership and migration history against the released SQL.'
     if (error.message.startsWith('Unexpected balance')) failure = 'Compare the balance view schema with the original before replacing it.'
     if (error.message.startsWith('Partial 0012')) failure = 'Reconcile the schema and history before applying 0012. Do not replay partial SQL.'
+    throw new PreflightHint(failure)
+  }
+}
+
+async function preflightCli() {
+  let target
+  try {
+    target = parseTarget()
+  } catch (error) {
+    if (error instanceof PreflightHint) console.error(error.message)
+    console.error(usage)
+    process.exitCode = 1
+    return
+  }
+  if (target['local-preview'] || target['local-port'] !== undefined) {
+    const scratch = mkdtempSync(join(tmpdir(), 'commerce-locate-'))
+    try {
+      Object.assign(target, await localPreview(process.cwd(), target['local-port'], scratch))
+      const { client } = await import('../scripts/cloudflare.mjs')
+      const { discoverLocalShardFilename } = await import('../scripts/db-pull/shadow-builder.mjs')
+      const cf = await client('offline')
+      const cwd = process.cwd()
+      try {
+        process.chdir(scratch)
+        const name = discoverLocalShardFilename(cf, target.localId, join(scratch, 'probe'))
+        if (name !== basename(target.local)) throw new PreflightHint('Preview database ID and shard do not match.')
+      } finally { process.chdir(cwd) }
+    } catch (error) {
+      console.error(error instanceof PreflightHint ? error.message : 'Check the stopped local preview and state directory.')
+      process.exitCode = 1
+      return
+    } finally { rmSync(scratch, { recursive: true, force: true }) }
+  }
+  const { local, remote, profile, origin, mode } = target
+  let failure = 'Check the upgraded project files and run from the project root.'
+  let reader
+  let scratch
+  try {
+    if (realpathSync('commerce/preflight.mjs') !== fileURLToPath(import.meta.url)) throw new Error('Wrong project')
+    const resources = await import('../scripts/resources.mjs')
+    scratch = mkdtempSync(join(tmpdir(), 'commerce-preflight-'))
+    if (local) {
+      failure = 'Check read access to the stopped SQLite database and its WAL, and space for a private temporary copy.'
+      reader = await localReader(local, scratch)
+    } else {
+      failure = 'Check the installed project cf CLI and --profile configuration.'
+      const { client, verifyProfile } = await import('../scripts/cloudflare.mjs')
+      const cf = await client(profile)
+      failure = 'Could not verify --profile. Check sign-in and single-account access without credential overrides.'
+      verifyProfile(cf, profile)
+      failure = 'Could not verify DB_ID. Check the D1 database UUID in Cloudflare and confirm profile read access.'
+      resources.findDatabase(cf, undefined, remote)
+      // Keep project configuration and .env files out of remote query discovery.
+      reader = { read(args) {
+        const cwd = process.cwd()
+        try {
+          process.chdir(scratch)
+          return cf(args)
+        } finally {
+          process.chdir(cwd)
+        }
+      } }
+    }
+    const histories = await inspectCommerceTarget(target, resources, reader)
+    console.log(JSON.stringify({ target: local ? { local } : { remote, profile }, origin, mode, histories,
+      result: histories.some(h => h.pending.length) ? 'Ready to apply pending migrations after backup' : 'No pending migrations',
+    }, null, 2))
+  } catch (error) {
+    if (error instanceof PreflightHint) failure = error.message
     console.error('Preflight blocked. ' + failure)
     process.exitCode = 1
   } finally {

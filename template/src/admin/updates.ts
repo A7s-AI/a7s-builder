@@ -18,6 +18,7 @@ export interface UpdatesCheckResult {
   readonly cached: boolean
   readonly upgradeCommand: string
   readonly planCommand: string
+  readonly applyCommand: string
   readonly releases: readonly UpstreamReleaseItem[]
 }
 
@@ -100,13 +101,24 @@ export function sanitizeReleaseFeed(raw: unknown): UpstreamReleaseItem[] {
   return items.sort((a, b) => compareSemver(b.version, a.version))
 }
 
-/**
- * Cross-platform idempotent dry-run plan command (macOS, Linux, Windows PowerShell
- * and cmd.exe): clones into a fresh temporary directory via mkdtempSync, runs
- * scripts/upgrade.mjs --target <cwd> --plan, propagates exit codes, and cleans up.
- */
-export const CROSS_PLATFORM_PLAN_COMMAND =
-  'node -e "const{mkdtempSync,rmSync}=require(\'node:fs\'),{tmpdir}=require(\'node:os\'),{join}=require(\'node:path\'),{spawnSync}=require(\'node:child_process\');const d=mkdtempSync(join(tmpdir(),\'a7s-upg-\'));try{if(spawnSync(\'git\',[\'clone\',\'--depth\',\'1\',\'https://github.com/A7s-AI/a7s-builder\',d],{stdio:\'inherit\'}).status!==0)process.exit(1);const r=spawnSync(process.execPath,[join(d,\'scripts/upgrade.mjs\'),\'--target\',process.cwd(),\'--plan\'],{stdio:\'inherit\'});process.exitCode=r.status===null?1:r.status}finally{rmSync(d,{recursive:true,force:true})}"'
+// The shell sees only fixed literals. The target path stays an argv element.
+// Keep the verified checkout for follow-up commands only in apply mode.
+export const CROSS_PLATFORM_PLAN_COMMAND = [
+  'node -e "',
+  "const{mkdtempSync,rmSync}=require('node:fs'),{tmpdir}=require('node:os'),{join}=require('node:path'),{execFileSync}=require('node:child_process');",
+  "const m=process.argv[1];if(process.argv.length===2&&['--plan','--apply-safe'].includes(m)){}else process.exit(2);",
+  "const d=mkdtempSync(join(tmpdir(),'a7s-upg-')),win=process.platform==='win32',env={...process.env};",
+  "for(const k of Object.keys(env))if(/^GIT_|^NODE_OPTIONS$/i.test(k))delete env[k];",
+  "Object.assign(env,{GIT_CONFIG_GLOBAL:win?'NUL':'/dev/null',GIT_CONFIG_NOSYSTEM:'1',GIT_TERMINAL_PROMPT:'0'});",
+  "const run=(bin,args,cwd=d)=>execFileSync(bin,args,{cwd,env,stdio:'inherit'});try{",
+  "run('git',['-c','http.followRedirects=false','-c','protocol.allow=never','-c','protocol.https.allow=always','clone','--no-tags','--depth','1','https://github.com/A7s-AI/a7s-builder',d]);",
+  "if(m==='--apply-safe'){const a=['install','--frozen-lockfile','--ignore-scripts'];run(win?'cmd.exe':'pnpm',win?['/d','/c','pnpm',...a]:a,join(d,'template'))}",
+  "run(process.execPath,[join(d,'scripts/upgrade.mjs'),'--target',process.cwd(),m])",
+  "}catch(e){process.exitCode=e.status||1}finally{if(m==='--plan')rmSync(d,{recursive:true,force:true})}",
+  '" -- --plan',
+].join('')
+
+export const CROSS_PLATFORM_APPLY_COMMAND = CROSS_PLATFORM_PLAN_COMMAND.replace(/--plan$/, '--apply-safe')
 
 /**
  * Privacy-preserving upstream release check against the public GitHub Releases API:
@@ -182,6 +194,7 @@ function buildResult(
     cached,
     upgradeCommand,
     planCommand: upgradeCommand,
+    applyCommand: CROSS_PLATFORM_APPLY_COMMAND,
     releases,
   }
 }

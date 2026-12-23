@@ -890,7 +890,7 @@ test('Commerce add-ons keep the admin session spec paired with its fixtures and 
       assert.equal(JSON.parse(create(target, '--add', 'marketing', '--plan')).wouldWrite, 0)
       assert.equal(JSON.parse(create(target, '--add', 'marketing')).written, 0)
       assert.equal(await readFile(join(target, path), 'utf8'), contents)
-      const upgrade = JSON.parse(execFileSync(process.execPath, [join(root, 'scripts/upgrade.mjs'), '--target', target, '--plan']))
+      const upgrade = JSON.parse(execFileSync(process.execPath, [join(root, 'scripts/upgrade.mjs'), '--target', target, '--plan', '--json']))
       assert.ok(upgrade.newFiles.includes(spec))
       assert.ok(upgrade.needsAgentMerge.includes(path))
       await writeFile(file, 'local spec\n')

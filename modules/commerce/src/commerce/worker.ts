@@ -7,7 +7,7 @@ import { ensureCommerceRuntimeHooks } from './lifecycle-hooks.ts'
 import { deleteUserAvatar, readUserAvatar, uploadUserAvatar } from './avatar.ts'
 import {
   applyEvent, backfillChargeReceipts, catalog, checkout, creditLedger, entitlements, mode, portal, providers,
-  type Adapters, type BillingEnv,
+  recordCheckoutReturn, type Adapters, type BillingEnv,
 } from './billing.ts'
 import { createOpsNotifyDispatcher } from '../admin/ops-notify.ts'
 import { createAdminRuntimeConfigStore } from '../admin/settings-test.ts'
@@ -651,6 +651,14 @@ export async function commerce(
       case 'checkout':
         await enforceRateLimit(db, env, request, RATE_LIMITS.checkout, context.accountId)
         return json(await checkout(db, env, channels, context, data.sku, data.key, locale(data.language), data.a7sVisitorId ?? data.a7s_visitor_id))
+      case 'checkout/return':
+        await enforceRateLimit(db, env, request, RATE_LIMITS.accountMutation, context.userId)
+        return json(await recordCheckoutReturn(db, env, context, {
+          orderId: data.orderId,
+          provider: data.provider,
+          outcome: data.outcome,
+          status: data.status,
+        }))
       case 'portal':
         await enforceRateLimit(db, env, request, RATE_LIMITS.portal, context.accountId)
         return json(await portal(db, env, channels, context, data.orderId, data.language))

@@ -77,7 +77,7 @@ pnpm dev
 
 ### 第 1 层：增量追加物理模块
 
-回到 `a7s-builder` 目录，指向原目标目录执行 `--add`。**你已定制的首页 `src/routes/index.tsx` 会被自动完整保留。**
+旧站先[升级并验证基座](../UPGRADING.md#upgrade-an-existing-site)，尤其是 v1.3.0 的 image 项目。回到 `a7s-builder` 目录，指向原目标目录执行 `--add`。**你已定制的首页 `src/routes/index.tsx` 会被自动完整保留。**
 
 ```sh
 cd /path/to/a7s-builder
@@ -93,7 +93,7 @@ pnpm install --frozen-lockfile
 
 ### 第 2 层：`commerce` 内部按开关渐进启用
 
-安装 `commerce` / `credit-packs` 后，你可以先只开放免费登录和 `/account` 用户中心（关闭结账）；后续随时通过环境变量开关渐进开启 **Cloudflare Email（默认，支持原生绑定与 REST API 回退）**、**Google OAuth**、**PBKDF2 邮箱密码登录**、**团队空间**、**Agent API 密钥**、**兑换码**、**验邮新人积分礼遇** 以及 **Stripe / Dodo Payments / Waffo Pancake** 收款，无需拆改 `0001..0014` D1 迁移链（`0009..0011` 新增管理后台、Admin Agent/MCP 控制面与兑换码/发票收据表；`0012` 新增支付争议、邮箱别名归一化、迎新积分防刷台账、只读排障 View-As 会话与 Last-Owner 加固触发器；`0013` 增加读取索引，`0014` 让余额查询按账户读取。请保留已有迁移原文）。详见[环境变量与配置手册](CONFIGURATION.zh-CN.md)。
+安装 `commerce` / `credit-packs` 后，你可以先只开放免费登录和 `/account` 用户中心（关闭结账）；后续随时通过环境变量开关渐进开启 **Cloudflare Email（默认，支持原生绑定与 REST API 回退）**、**Google OAuth**、**PBKDF2 邮箱密码登录**、**团队空间**、**Agent API 密钥**、**兑换码**、**验邮新人积分礼遇** 以及 **Stripe / Dodo Payments / Waffo Pancake** 收款，无需拆改 `0001..0015` D1 迁移链（`0009..0011` 新增管理后台、Admin Agent/MCP 控制面与兑换码/发票收据表；`0012` 新增支付争议、邮箱别名归一化、迎新积分防刷台账、只读排障 View-As 会话与 Last-Owner 加固触发器；`0013` 增加读取索引，`0014` 让余额查询按账户读取，`0015` 补齐付款与争议证据。请保留已有迁移原文）。详见[环境变量与配置手册](CONFIGURATION.zh-CN.md)。
 
 ---
 
@@ -118,54 +118,9 @@ pnpm install --frozen-lockfile
 
 ## 升级已有 Commerce 数据库
 
-**定位本地库。** 在站点原配置中自行核对 `STARTER_COMMERCE_DB_ID`、`STARTER_COMMERCE_ORIGIN` 和 `STARTER_COMMERCE_MODE`。默认 Commerce 预览使用 `http://127.0.0.1:5173`（换成实际端口）和 `test`。站点标记中的 `test` 或 `live` 与 `cf` 配置模式相互独立。不要发送密钥或预览状态文件。默认预览的库 ID 只需在本机查看 `.cloudflare/commerce-preview-<port>.json` 的 `database` 字段。
+在站点源码根目录按[三条命令升级](../UPGRADING.md#upgrade-an-existing-site)。需要 Node 24、Git 和 pnpm。旧版预览不能追加参数，请复制[完整首条命令](../UPGRADING.md#first-command-for-older-sites)。已跑预览共四条。后两条用工具输出的原文，线上核对 `--remote-config`，本机预览停写后才用 `--local`。
 
-先停止本地写入。在项目根目录，将 `ORIGIN` 和 `MODE` 设为预期的站点来源和 Commerce 模式。用 Node 24 在 POSIX shell 中运行下方命令（`cf` 1.0.0）。它只查询私有临时副本，复制数据库时会带上已有的 `-wal`。用过 `--persist-to` 时，将 `$PWD/.cloudflare/state` 替换为当时的状态目录。
-
-```sh
-node --input-type=module -e '
-import { copyFileSync, lstatSync, mkdtempSync, readdirSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join, resolve } from "node:path"
-import { DatabaseSync } from "node:sqlite"
-const [origin, mode, state] = process.argv.slice(1)
-const dir = resolve(state, "v3/d1/miniflare-D1DatabaseObject")
-const scratch = mkdtempSync(join(tmpdir(), "d1-"))
-try {
-  if (!origin || !["test", "live"].includes(mode)) throw Error()
-  const matches = []
-  for (const name of readdirSync(dir)) {
-    if (!name.endsWith(".sqlite") || name === "metadata.sqlite") continue
-    const file = join(dir, name), copy = join(scratch, name)
-    if (lstatSync(file + "-journal", { throwIfNoEntry: false })) throw Error()
-    for (const suffix of ["", "-wal"]) {
-      const info = lstatSync(file + suffix, { throwIfNoEntry: false })
-      if (!info && suffix) continue
-      if (!info?.isFile()) throw Error()
-      copyFileSync(file + suffix, copy + suffix)
-    }
-    const db = new DatabaseSync(copy, { readOnly: true })
-    try {
-      if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type=? AND name=?").get("table", "starter_environment")) continue
-      const rows = db.prepare("SELECT origin, mode FROM starter_environment WHERE slot=1").all()
-      if (rows.length > 1) throw Error()
-      if (rows[0]?.origin === origin && rows[0].mode === mode) matches.push(file)
-    } finally { db.close() }
-  }
-  if (matches.length !== 1) throw Error()
-  console.log(matches[0])
-} catch {
-  console.error("Stop. Check the state directory, database ID, expected origin and mode.")
-  process.exitCode = 1
-} finally { rmSync(scratch, { recursive: true }) }
-' "$ORIGIN" "$MODE" "$PWD/.cloudflare/state"
-```
-
-只有唯一匹配时才输出路径。将 `SQLITE_FILE` 设为该绝对路径。不要默认取第一个文件，也不要选 `metadata.sqlite`。缺少标记、指向别站或无法唯一确定时，停下核对库 ID 和状态目录。确认库无误后，只改填错的参数。`--origin` 保留协议和端口，不带路径或末尾斜杠，`--mode` 与库内记录一致。切勿为通过预检而修改标记或初始化数据库。
-
-在备好新版文件的生成项目中，按[只读预检步骤](../UPGRADING.md#commerce-migration-preflight)检查已确认的本地文件或远端 UUID 和 profile。同库使用 Media 时追加 `--media`。
-
-强制中断后约等 10 秒再按[中断复查步骤](../UPGRADING.md#migrate-and-verify-commerce)核实原操作结束且没有其他迁移正在执行。不要凭退出码、一次读数或等待时长重跑。反复核对账本、历史及结构，存疑就等待排查。稳定一致、无残留且预检通过才续跑待执行项，切勿手工重贴 SQL。
+旧独立脚本未查库，先取得新版 CLI。[单独只读预检](../UPGRADING.md#commerce-migration-preflight)时，Media 同库加 `--media`。含 `0015` 先暂停相关写入。中断后按[恢复与复查步骤](../UPGRADING.md#migrate-and-verify-commerce)处理，切勿直接重跑。
 
 ## 部署验收与断点续跑排错表
 
@@ -202,7 +157,7 @@ pnpm run deploy:check --profile default
     pnpm run deploy --profile default --url "$ORIGIN" --secrets-file "$SECRET_FILE" --init-empty --apply-migrations --reuse-media --create-missing
     ```
 - **路径 C（接管已有且已带匹配标记的数据库）**：
-  - 已有 Commerce 库先按[只读预检与迁移步骤](../UPGRADING.md#commerce-migration-preflight)指定本地文件或远端 UUID 和 profile。同库含 Media 时加 `--media`。旧独立脚本未查库，请先记录恢复点，用新版重查，获批后只迁移待执行项，再复查。独立 Owner 库按其单独流程处理。
+  - 已有 Commerce 库先按[升级步骤](../UPGRADING.md#upgrade-an-existing-site)复查同一目标，确认无待办。独立 Owner 库另行处理。
   - 绑定同一 UUID（`STARTER_COMMERCE_DB_ID` 或 `STARTER_MEDIA_OWNER_DB_ID`），沿用已核实的 profile（示例为 `default`）。若部署检查报 `migrations pending` 或其他错误，停止部署并复核。
     ```sh
     pnpm run deploy --profile default --remote-check --url "$ORIGIN" --secrets-file "$SECRET_FILE"

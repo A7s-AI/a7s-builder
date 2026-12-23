@@ -2,6 +2,7 @@ import type { locale } from './messages.ts'
 
 type Language = ReturnType<typeof locale>
 type Words = {
+  reviewProfile: string; nameConflict: string; keepName: string
   profile: string; name: string; method: string; save: string; saved: string; notifications: string; notify: string; low: string
   sessions: string; current: string; revoke: string; expires: string; browser: string; switchUser: string; signUp: string
   google: string; separate: string; linkHint: string; retry: string; again: string; files: string; keys: string; charges: string; order: string
@@ -21,6 +22,8 @@ type Words = {
 
 export const settingsCopy: Record<Language, Words> = {
   en: {
+    reviewProfile: 'The profile changed. Review your edits before saving again.',
+    nameConflict: 'The display name changed elsewhere. The saved name is', keepName: 'Keep my name',
     profile: 'Profile', name: 'Display name', method: 'Sign-in method', save: 'Save changes', saved: 'Changes saved.',
     notifications: 'Notifications', notify: 'Show an alert here below 10 credits. No email.', low: 'Your balance is below 10 credits.',
     sessions: 'Active sessions', current: 'This browser', revoke: 'Sign out session', expires: 'Expires', browser: 'Browser',
@@ -61,6 +64,8 @@ export const settingsCopy: Record<Language, Words> = {
     viewAsReadOnlyTooltip: 'Disabled in read-only View-As mode.',
   },
   zh: {
+    reviewProfile: '资料已更新，请核对修改后再保存。',
+    nameConflict: '昵称已在别处更改，当前保存的昵称是', keepName: '保留我输入的昵称',
     profile: '个人资料', name: '显示名称', method: '登录方式', save: '保存更改', saved: '已保存更改。',
     notifications: '通知偏好', notify: '积分少于 10 时在本页提醒，不发送邮件。', low: '可用积分已少于 10。',
     sessions: '活跃会话', current: '当前浏览器', revoke: '退出该会话', expires: '到期', browser: '浏览器',
@@ -101,6 +106,8 @@ export const settingsCopy: Record<Language, Words> = {
     viewAsReadOnlyTooltip: '只读排障视角（View-As）下已禁用变更操作。',
   },
   ja: {
+    reviewProfile: 'プロフィールが更新されました。変更内容を確認してからもう一度保存してください。',
+    nameConflict: '表示名が別の場所で変更されました。現在の表示名は', keepName: '入力した名前を使う',
     profile: 'プロフィール', name: '表示名', method: 'ログイン方法', save: '変更を保存', saved: '保存しました。',
     notifications: '通知設定', notify: '残高が10クレジット未満のとき、このページだけで通知します。', low: '残高は10クレジット未満です。',
     sessions: '有効なセッション', current: 'このブラウザ', revoke: 'ログアウト', expires: '有効期限', browser: 'ブラウザ',
@@ -141,6 +148,8 @@ export const settingsCopy: Record<Language, Words> = {
     viewAsReadOnlyTooltip: '読み取り専用の View-As モードでは変更操作は無効です。',
   },
   ko: {
+    reviewProfile: '프로필이 변경되었습니다. 수정 내용을 확인한 후 다시 저장하세요.',
+    nameConflict: '다른 곳에서 표시 이름이 변경되었습니다. 현재 저장된 이름은', keepName: '입력한 이름 유지',
     profile: '프로필', name: '표시 이름', method: '로그인 방법', save: '변경 사항 저장', saved: '저장했습니다.',
     notifications: '알림 설정', notify: '10크레딧 미만이면 이메일 없이 이 페이지에서만 알립니다.', low: '잔액이 10크레딧 미만입니다.',
     sessions: '활성 세션', current: '현재 브라우저', revoke: '세션 로그아웃', expires: '만료', browser: '브라우저',
@@ -181,6 +190,8 @@ export const settingsCopy: Record<Language, Words> = {
     viewAsReadOnlyTooltip: '읽기 전용 View-As 모드에서는 변경 작업이 비활성화됩니다.',
   },
   de: {
+    reviewProfile: 'Das Profil wurde geändert. Prüfe deine Änderungen vor dem erneuten Speichern.',
+    nameConflict: 'Der Anzeigename wurde an anderer Stelle geändert. Gespeichert ist jetzt', keepName: 'Meine Eingabe behalten',
     profile: 'Profil', name: 'Anzeigename', method: 'Anmeldemethode', save: 'Speichern', saved: 'Gespeichert.',
     notifications: 'Benachrichtigungen', notify: 'Unter 10 Credits nur hier warnen, ohne E-Mail.', low: 'Weniger als 10 Credits verfügbar.',
     sessions: 'Aktive Sitzungen', current: 'Dieser Browser', revoke: 'Sitzung beenden', expires: 'Gültig bis', browser: 'Browser',
@@ -221,6 +232,8 @@ export const settingsCopy: Record<Language, Words> = {
     viewAsReadOnlyTooltip: 'Im schreibgeschützten View-As-Modus deaktiviert.',
   },
   fr: {
+    reviewProfile: 'Le profil a changé. Vérifiez vos modifications avant de les enregistrer à nouveau.',
+    nameConflict: 'Le nom affiché a changé ailleurs. Le nom enregistré est', keepName: 'Garder ma saisie',
     profile: 'Profil', name: 'Nom affiché', method: 'Mode de connexion', save: 'Enregistrer', saved: 'Modifications enregistrées.',
     notifications: 'Notifications', notify: 'Sous 10 crédits, afficher une alerte ici sans envoyer de courriel.', low: 'Il reste moins de 10 crédits.',
     sessions: 'Sessions actives', current: 'Ce navigateur', revoke: 'Fermer la session', expires: 'Expire le', browser: 'Navigateur',
@@ -261,6 +274,8 @@ export const settingsCopy: Record<Language, Words> = {
     viewAsReadOnlyTooltip: 'Désactivé en mode View-As en lecture seule.',
   },
   es: {
+    reviewProfile: 'El perfil ha cambiado. Revisa tus cambios antes de volver a guardar.',
+    nameConflict: 'El nombre visible se cambió en otro lugar. El nombre guardado es', keepName: 'Mantener mi nombre',
     profile: 'Perfil', name: 'Nombre visible', method: 'Método de acceso', save: 'Guardar cambios', saved: 'Cambios guardados.',
     notifications: 'Notificaciones', notify: 'Avisar aquí si quedan menos de 10 créditos, sin enviar correo.', low: 'Quedan menos de 10 créditos.',
     sessions: 'Sesiones activas', current: 'Este navegador', revoke: 'Cerrar sesión', expires: 'Caduca', browser: 'Navegador',
@@ -301,6 +316,8 @@ export const settingsCopy: Record<Language, Words> = {
     viewAsReadOnlyTooltip: 'Deshabilitado en el modo View-As de solo lectura.',
   },
   pt: {
+    reviewProfile: 'O perfil mudou. Revê as alterações antes de voltares a guardar.',
+    nameConflict: 'O nome foi alterado noutro local. O nome guardado é', keepName: 'Manter o meu nome',
     profile: 'Perfil', name: 'Nome de exibição', method: 'Método de acesso', save: 'Salvar alterações', saved: 'Alterações salvas.',
     notifications: 'Notificações', notify: 'Avisar aqui se houver menos de 10 créditos, sem enviar e-mail.', low: 'Há menos de 10 créditos disponíveis.',
     sessions: 'Sessões ativas', current: 'Este navegador', revoke: 'Encerrar sessão', expires: 'Expira em', browser: 'Navegador',

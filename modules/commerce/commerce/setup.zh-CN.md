@@ -2,13 +2,11 @@
 
 [私有文件、Agent 密钥与站主运营目录](resources.zh-CN.md)
 
-要给已生成的项目加积分包，在需求文件中写「加积分包」，再从 A7s Builder 仓库运行 `pnpm create:starter --target ../my-product --brief /path/to/change.md --plan` 预览，再去掉 `--plan` 安装。也可直接用 `--add credit-packs`，或在新项目用 `--modules image,credit-packs`。安装保留首页定制和历史数据，同一安装可重跑。首页的「账户与积分」进入 `/account`。如果项目使用完全自定义的根壳，在自家导航加入 `/account` 或挂载 `src/commerce/navigation.tsx` 的 `CommerceNavigation`。
+旧站先[升级并验证基座](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#upgrade-an-existing-site)，尤其是 v1.3.0 的 image 项目。要给已生成的项目加积分包，在需求文件中写「加积分包」，再从 A7s Builder 仓库运行 `pnpm create:starter --target ../my-product --brief /path/to/change.md --plan` 预览，再去掉 `--plan` 安装。也可直接用 `--add credit-packs`，或在新项目用 `--modules image,credit-packs`。安装保留首页定制和历史数据，同一安装可重跑。首页的「账户与积分」进入 `/account`。如果项目使用完全自定义的根壳，在自家导航加入 `/account` 或挂载 `src/commerce/navigation.tsx` 的 `CommerceNavigation`。
 
 ## 本地预演、迁移与模拟发分
 
-以下命令会写入本地预览库。升级已有库时，先按新版 `.agents/skills/upgrade-a7s/SKILL.md` 的[只读预检步骤](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#commerce-migration-preflight)核对目标和待迁移项。同库含 Media 时加 `--media`。只在关闭真实媒体的一次性项目中执行以下预演。
-
-强制中断后约等 10 秒再按[中断复查步骤](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#migrate-and-verify-commerce)核实原操作结束且没有其他迁移正在执行。不要凭退出码、一次读数或等待时长重跑。反复核对账本、历史及结构，存疑就等待排查。稳定一致、无残留且预检通过才续跑待执行项，切勿手工重贴 SQL。
+升级已有库请按[新版预检](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#commerce-migration-preflight)核对目标，Media 同库加 `--media`。中断后先[复查](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#migrate-and-verify-commerce)，切勿重贴 SQL。以下预演会写库，仅用于关闭真实媒体的一次性本地项目。
 
 ```sh
 pnpm install
@@ -37,6 +35,8 @@ node commerce/local.mjs --simulate-refund latest
 
 支付层基于可插拔的 `PaymentAdapter` 与策略注册表实现，按推荐顺序内置 **Waffo Pancake**（个人可开户 · AIGC 友好）、**Dodo Payments**（有海外公司且做非 AIGC 通用 SaaS 时费率最低；基于已绑定商品标价正向验算百分比与固定金额 `flat` 折扣券，彻底剥离税费独立核验折扣资格）与 **Stripe**（标准新购与续费周期自动履约；期中升降级折算差价单 `proration` 当前统一保留支付记录并转入人工复核队列 `proration_requires_review`，防止重叠周期双倍发分，待三家官方沙箱实测后按明确口径扩展），新增支付商无需改动核心编排逻辑。完整配置表、默认 `"defaultProvider": "waffo"` 的 `COMMERCE_CATALOG` 示例、独立测试站及验收步骤见 [支付沙箱联调手册](./setup.md#payment-provider-sandbox-verification)。本地可运行 `node commerce/local-smoke.mjs` 与 `node --test commerce/tests/*.test.ts` 验证本地 Worker、多通道邮件、原子条件限流、模拟支付签名、跨批次退款账本守恒与站主写操作审计。
 
+退款处理中或只退回部分款项时，未受其他限制的积分仍可使用。正式争议先于付款通知到达时，系统会在匹配付款后冻结对应权益，直到争议得到处理。
+
 ## 先选登录方式
 
 首次配置 Commerce 账户时，如果站主还没选过，AI 先问一次「只用 Cloudflare 邮箱链接，还是保留邮箱链接并加上 Google One Tap？」已有配置的项目升级时沿用原选择。
@@ -56,7 +56,7 @@ node commerce/local.mjs --simulate-refund latest
 
 ## 顾客登录和账户设置
 
-顾客登录只用于自建产品，按需启用。升级时沿用原身份密钥、数据库、环境标记和站点来源。预检发现重复团队 Owner、重叠未退款订阅或五列 `starter_payment_events` 时，先停止迁移，人工核实归属、账务或表结构，处理后重查。预检前记录恢复点。按实际进度选择升级步骤，再按 `d1_migrations` 顺序只应用待执行的迁移。`0012` 之后依次为 `0013_read_path_indexes.sql` 和 `0014_account_scoped_balance_view.sql`。复查通过且无待迁移项后再切换配套运行时代码。
+顾客登录只用于自建产品，按需启用。升级时沿用原身份密钥、数据库、环境标记和站点来源。预检发现重复团队 Owner、重叠未退款订阅或五列 `starter_payment_events` 时，先停止迁移，人工核实归属、账务或表结构，处理后重查。按工具核实的 `d1_migrations` 历史只应用待办。`0012` 之后依次为 `0013_read_path_indexes.sql`、`0014_account_scoped_balance_view.sql` 和 `0015_payment_settlement.sql`。含 `0015` 时先暂停相关写入并验证恢复点。旧写入程序全部退场且已核实归属后，才考虑开启历史争议逐案确认；站长处理过历史争议之后，如果退回 v1.5.x 的代码，这笔争议再来通知会被拒绝，支付平台会反复重发。复查通过且无待迁移项后再切换配套运行时代码。
 
 - **多通道邮件服务**：支持 Cloudflare Email Service（`STARTER_COMMERCE_EMAIL=true`）、Resend HTTP API（`STARTER_COMMERCE_RESEND=true`）与通用 HTTPS SMTP Relay 桥接（`STARTER_COMMERCE_SMTP_RELAY=true`），所有通知（登录、密码重置、邮箱验证、团队邀请）均提供八语响应式 HTML + 纯文本双格式模板并严格转义防注入。团队生成邀请时若已配置邮件通道会自动发送邀请邮件，并保留邀请码降级方案。
 - **魔法链接与可选邮箱密码登录（持久邮箱验证）**：魔法链接 15 分钟有效、单次消费，确认登录自动将邮箱标记为已验证（`email_verified = 1`）。启用 `STARTER_COMMERCE_PASSWORD=true` 后可与魔法链接并存，密码注册默认处于待验证态（`email_verified = 0`），完成一次性验证链接（`#verify-email=` / `POST /api/commerce/auth/verify-email`）、魔法链接或密码重置前，不得绑定 Google、接受团队邀请或获得站主/复核权限。底层采用 Web Crypto `PBKDF2-SHA256`（100,000 次迭代 + 随机 16B salt + 恒定时间比对），并受原子条件滑动窗口限流保护。

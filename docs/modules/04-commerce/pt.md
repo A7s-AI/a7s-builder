@@ -12,12 +12,12 @@ commands: [create:starter, upgrade:starter, test:e2e:commerce:mock, test:e2e:com
 hero_image: /docs/assets/docs/commerce/dispute-tristate-freeze.webp
 hero_dark_image: null
 diagram: /docs/diagrams/commerce.svg
-start_anchor: "#154-commerce-ledger-migrations-00010014-redeem-codes-and-direct-grants"
+start_anchor: "#154-commerce-ledger-migrations-00010015-redeem-codes-and-direct-grants"
 prev: auth-account
 next: admin-console
 title: "Comércio, 3 gateways e razão de créditos"
 nav_label: "Comércio e pagamentos"
-summary: "Waffo Pancake → Dodo Payments → Stripe com 63 tabelas, 37 triggers, razão de créditos (expiração primeiro), congelamento reversível por disputa e E2E em dois níveis."
+summary: "Waffo Pancake → Dodo Payments → Stripe com 67 tabelas, 39 triggers, razão de créditos (expiração primeiro), congelamento reversível por disputa e E2E em dois níveis."
 hero_alt: "Fluxo de congelamento reversível por disputa no A7s Builder para open, won e lost."
 ---
 
@@ -43,7 +43,7 @@ flowchart LR
 
 ## Esquema e invariantes
 
-Pelo `SCHEMA_INVENTORY`, `0001..0014` soma **63 tabelas, 1 view (`starter_batch_balance`) e 37 triggers**. Os 19 arquivos SQL totalizam **68 tabelas e 37 triggers** (**69 nomes de tabela D1** com `starter_owner_environment`).
+Pelo `SCHEMA_INVENTORY`, `0001..0015` soma **67 tabelas, 1 view (`starter_batch_balance`) e 39 triggers**. Os 20 arquivos SQL totalizam **72 tabelas e 39 triggers** (**73 nomes de tabela D1** com `starter_owner_environment`).
 
 - Nunca use `db.transaction()` no D1: opere com `db.batch()`, triggers e `chunkByD1Params` (`<= 80` parâmetros).
 - Assinaturas duplicadas retornam `409 subscription_already_active`.
@@ -54,6 +54,8 @@ Pelo `SCHEMA_INVENTORY`, `0001..0014` soma **63 tabelas, 1 view (`starter_batch_
 ## Congelamento reversível por disputa e bônus de cadastro
 
 `dispute.ts` combina `upstream_at_ms` com a trava `reclaim_applied` (`open` congela, `won` descongela, `lost` recolhe uma única vez).
+
+Os créditos continuam disponíveis durante um reembolso pendente ou parcial, salvo se houver outra restrição. Se uma contestação formal chegar antes da notificação de pagamento, os benefícios ficam bloqueados assim que o pagamento é identificado até a resolução da contestação.
 
 ![Configuração do bônus único após verificação com teto diário UTC e lista de domínios](/docs/assets/docs/commerce/signup-bonus-anti-abuse.webp)
 
@@ -72,72 +74,18 @@ Pelo `SCHEMA_INVENTORY`, `0001..0014` soma **63 tabelas, 1 view (`starter_batch_
 > [!CAUTION]
 > Só confirme a aprovação no Tier 2 após um teste real com as credenciais de sandbox do lojista.
 
-## Verificação somente leitura antes de migrar o Commerce
+## Atualizar o Commerce com três comandos
 
-O script antigo, executado sozinho, retornava o código 0 sem consultar o banco. Antes desta migração, repita a verificação com a versão v1.5.0 ou posterior. Sem argumentos, a exibição da ajuda e o código de saída diferente de zero apenas identificam a nova interface.
+1. Abra o terminal na raiz do código do site com Node 24, Git e pnpm.
+2. Em `/admin/updates`, execute **Review and apply safe files** (`--apply-safe`) ou o [comando direto](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#first-command-for-older-sites). O plano está incluído. Com `--plan` à parte, são 4 comandos.
+3. Copie o comando após `Next:` com `--migrate --remote-config` para o site publicado ou `--local` para uma prévia local parada.
+4. Confira o banco, a origem, o modo e as migrações pendentes. Siga as [orientações de manutenção](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#migrate-and-verify-commerce). Para `0015`, pause as gravações afetadas antes de confirmar com `yes`.
+5. Copie o comando com `--verify` após `Next:` para o mesmo destino. Exija `verified: true` e nenhuma pendência. Faça a implantação separadamente.
 
-No novo repositório do A7s Builder, execute `pnpm upgrade:starter --target /path/to/project-copy --plan` em uma cópia isolada. Siga o plano para preparar `commerce/preflight.mjs`, as dependências em `scripts/` e `media/`, os diretórios de migração aplicáveis e o código correspondente. Preserve as personalizações e o SQL histórico. Mantenha o serviço e a versão atuais. Na raiz da cópia do projeto gerado, execute `pnpm install --frozen-lockfile`.
+### Verificação somente leitura antes de migrar o Commerce
 
-Escolha um comando nesse diretório. `ORIGIN` é a origem do site vinculado. A origem e `--mode` devem corresponder exatamente a `starter_environment`. Os exemplos `test` e `live` independem da localização. Para Commerce sozinho, use o comando como está. Se o Media compartilhar o banco, acrescente `--media` a qualquer uma das opções. O registro separado do Owner fica de fora.
-
-**Identifique o banco local.** Confira em particular `STARTER_COMMERCE_DB_ID`, `STARTER_COMMERCE_ORIGIN` e `STARTER_COMMERCE_MODE` na configuração original do site. A prévia do Commerce usa por padrão `http://127.0.0.1:5173` (ajuste a porta) e `test`. O marcador do site registra `test` ou `live` independentemente do modo de configuração do `cf`. Não compartilhe chaves nem arquivos de estado da prévia. Na prévia padrão, consulte apenas o campo `database` de `.cloudflare/commerce-preview-<port>.json`.
-
-Suspenda as gravações locais. Na raiz do projeto, defina `ORIGIN` e `MODE` com a origem do site e o modo do Commerce esperados. Execute este comando em um shell POSIX com Node 24 (`cf` 1.0.0). Ele verifica cópias temporárias privadas de cada banco e do arquivo `-wal` correspondente, se houver. Se usou `--persist-to`, substitua `$PWD/.cloudflare/state` pelo diretório indicado.
-
-```sh
-node --input-type=module -e '
-import { copyFileSync, lstatSync, mkdtempSync, readdirSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join, resolve } from "node:path"
-import { DatabaseSync } from "node:sqlite"
-const [origin, mode, state] = process.argv.slice(1)
-const dir = resolve(state, "v3/d1/miniflare-D1DatabaseObject")
-const scratch = mkdtempSync(join(tmpdir(), "d1-"))
-try {
-  if (!origin || !["test", "live"].includes(mode)) throw Error()
-  const matches = []
-  for (const name of readdirSync(dir)) {
-    if (!name.endsWith(".sqlite") || name === "metadata.sqlite") continue
-    const file = join(dir, name), copy = join(scratch, name)
-    if (lstatSync(file + "-journal", { throwIfNoEntry: false })) throw Error()
-    for (const suffix of ["", "-wal"]) {
-      const info = lstatSync(file + suffix, { throwIfNoEntry: false })
-      if (!info && suffix) continue
-      if (!info?.isFile()) throw Error()
-      copyFileSync(file + suffix, copy + suffix)
-    }
-    const db = new DatabaseSync(copy, { readOnly: true })
-    try {
-      if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type=? AND name=?").get("table", "starter_environment")) continue
-      const rows = db.prepare("SELECT origin, mode FROM starter_environment WHERE slot=1").all()
-      if (rows.length > 1) throw Error()
-      if (rows[0]?.origin === origin && rows[0].mode === mode) matches.push(file)
-    } finally { db.close() }
-  }
-  if (matches.length !== 1) throw Error()
-  console.log(matches[0])
-} catch {
-  console.error("Stop. Check the state directory, database ID, expected origin and mode.")
-  process.exitCode = 1
-} finally { rmSync(scratch, { recursive: true }) }
-' "$ORIGIN" "$MODE" "$PWD/.cloudflare/state"
-```
-
-O caminho só aparece quando há uma única correspondência. Defina `SQLITE_FILE` com esse caminho absoluto. Não escolha o primeiro por padrão nem use `metadata.sqlite`. Se o marcador faltar, indicar outro site ou houver ambiguidade, pare e confira o ID do banco e o diretório. Com o destino confirmado, corrija apenas o argumento incorreto. `--origin` inclui protocolo e porta, sem caminho nem barra final. `--mode` deve corresponder ao valor registrado. Não altere o marcador nem inicialize o banco.
+Antes da v1.5.0, o script independente não consultava o banco. Obtenha a [CLI atual](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#commerce-migration-preflight). Para várias prévias paradas, adicione `--local-port` e a porta. Se o Media usar o mesmo banco, adicione `--media`.
 
 ```sh
-node commerce/preflight.mjs --local "$SQLITE_FILE" --origin "$ORIGIN" --mode test
+node commerce/preflight.mjs --local-preview
 ```
-
-**Remoto** Defina `DB_ID` com o UUID do D1 de destino e `PROFILE` com o perfil autorizado da Cloudflare.
-
-Siga o [procedimento de migração e recuperação](https://github.com/A7s-AI/a7s-builder/blob/main/UPGRADING.md#migrate-and-verify-commerce). Para sites compatíveis a partir da v1.3.0 com Commerce migrado até `0012`, você pode considerar a atualização online em horário de baixo movimento. Registre um ponto de recuperação e confira o destino. Para cada histórico com arquivos pendentes, execute uma vez o comando correspondente. O comando aplica todos os arquivos pendentes em ordem. Execute apenas um comando de migração por vez em cada banco. Verifique novamente antes de publicar. As solicitações podem aguardar ou falhar. Com a fila cheia, o D1 pode retornar `overloaded`. Para históricos anteriores, escolha um horário tranquilo e troque a versão logo após a verificação. Na v1.1.4, o login por link de e-mail no serviço antigo pode falhar brevemente após a migração.
-
-```sh
-node commerce/preflight.mjs --remote "$DB_ID" --profile "$PROFILE" --origin "$ORIGIN" --mode live
-```
-
-- Exija código de saída 0 e confira o banco, a origem e o modo no relatório. Compare os arquivos aplicados e pendentes (pending) com `d1_migrations` e, quando aplicável, `starter_media_migrations`. A verificação pode passar com SQL pendente.
-- Pare se faltar o relatório ou houver erro ou divergência. Confira caminho, UUID, perfil e permissão de leitura sem inicializar o banco. Investigue anomalias de esquema ou histórico em uma cópia. Resolva manualmente conflitos de numeração, proprietários duplicados ou cobranças sobrepostas e verifique novamente.
-- Se o Media for detectado no mesmo banco sem `--media`, o código de saída deve ser diferente de zero. Confira o comando sugerido e repita com `--media`. Se faltar uma tabela ou um gatilho, compare `sqlite_schema` e o histórico em uma cópia. Resolva conflitos de numeração sem alterar o SQL publicado nem o histórico.
-- A migração pode terminar após uma interrupção forçada. Aguarde cerca de 10 segundos antes de verificar. O código de saída, uma leitura antiga ou o tempo decorrido não bastam para repetir. Confirme que a operação terminou e que não há outra migração em curso. Compare várias vezes o livro-razão, os históricos e `sqlite_schema`. Se houver mudança ou dúvida, aguarde e investigue. Somente com resultados estáveis e coerentes, sem alterações parciais e após nova verificação bem-sucedida, retome as pendências (pending) autorizadas. Nunca cole SQL para executá-lo de novo.

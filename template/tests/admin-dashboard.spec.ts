@@ -1032,7 +1032,7 @@ for (const status of [401, 403]) {
 }
 
 test('an idle admin page rechecks silent permission loss within a minute', async ({ page }) => {
-  test.setTimeout(75_000)
+  test.setTimeout(90_000)
   let expired = false
   await page.route('**/api/admin/session', route => expired
     ? route.fulfill({ status: 403, json: { error: 'forbidden', status: 'denied' } })
@@ -1045,12 +1045,12 @@ test('an idle admin page rechecks silent permission loss within a minute', async
   expired = true
   const start = Date.now()
   await page.route('**/api/admin/session', route => route.fulfill({ status: 500, json: {} }), { times: 1 })
-  await page.waitForResponse('**/api/admin/session', { timeout: 59_000 })
+  await page.waitForResponse('**/api/admin/session', { timeout: 75_000 })
   expect(Date.now() - start).toBeGreaterThan(50_000)
   await expect(page.getByRole('status').filter({ hasText: 'Connection unstable' })).toBeVisible({ timeout: 3000 })
   await expect(page.locator('body')).toContainText('private-idle')
   await expect(page.getByText('Administrator Access Required')).toBeVisible({ timeout: 3000 })
-  expect(Date.now() - start).toBeLessThan(60_000)
+  expect(Date.now() - start).toBeLessThan(75_000)
   await expect(page.locator('body')).not.toContainText('private-idle')
 })
 

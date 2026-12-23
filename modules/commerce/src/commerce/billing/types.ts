@@ -133,10 +133,13 @@ export interface DisputePaymentEvent {
   payment: string
   /** Upstream dispute / chargeback reference (du_..., CHB_..., Dodo dispute_id). */
   dispute: string
+  /** Optional merchant-side identifiers carried by the signed chargeback. */
+  buyerIdentity?: string
+  orderMerchantExternalId?: string
   status: DisputeTriState
   /** Upstream sub-stage (e.g. 'warning' for non-freezing pre-dispute warnings, or provider lifecycle). */
   stage?: string
-  /** Disputed amount in currency minor units (null when upstream omits it -> treated as full for loss rules). */
+  /** Minor units. An omitted amount cannot prove a full loss. */
   amount?: number | null
   currency?: string
   reason?: string
@@ -150,7 +153,18 @@ export interface DisputePaymentEvent {
 
 export type PaymentEvent =
   | ChargePaymentEvent
-  | { type: 'refund'; refund: string; payment: string; currency: string; amount: number | null; full: boolean }
+  | {
+      type: 'refund'
+      refund: string
+      payment: string
+      currency: string
+      amount: number | null
+      full: boolean
+      /** Only a verified, successful individual refund can contribute to split settlement. */
+      evidence?: { originalAmount?: number; alias?: string; refundedTotal?: number }
+      /** A contradictory terminal update cannot retroactively grant credits. */
+      failed?: boolean
+    }
   | SubscriptionPaymentEvent
   | DisputePaymentEvent
   | { type: 'failed'; order: OrderLink; at: number }

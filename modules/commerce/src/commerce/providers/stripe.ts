@@ -1,4 +1,4 @@
-import { registerProviderPolicy, type Mode, type PaymentAdapter, type PaymentEvent, type ProviderPolicy } from '../billing.ts'
+import { deriveCancelReturnUrl, registerProviderPolicy, type Mode, type PaymentAdapter, type PaymentEvent, type ProviderPolicy } from '../billing.ts'
 import { api, arr, envelope, fields, invalid, link, nested, num, obj, ref, retry, segment, str, stripeSignature } from './http.ts'
 
 export const stripeVersion = '2025-02-24.acacia'
@@ -128,7 +128,7 @@ export function stripeAdapter(mode: Mode, apiKey: string, signingSecret: string)
       const result = await call('/checkout/sessions', {
         mode: subscription ? 'subscription' : 'payment',
         success_url: returnUrl,
-        cancel_url: returnUrl,
+        cancel_url: deriveCancelReturnUrl(returnUrl),
         expires_at: String(order.created + 3600),
         'line_items[0][price]': order.product_ref,
         'line_items[0][quantity]': '1',
@@ -147,7 +147,9 @@ export function stripeAdapter(mode: Mode, apiKey: string, signingSecret: string)
     async read(request, raw) {
       await stripeSignature(signingSecret, raw, request.headers.get('Stripe-Signature') ?? '')
       const message = envelope(raw)
-      if (message.livemode !== expectedLive) throw invalid()
+      // This adapter has a direct account key only. Never fetch a scoped object with that key.
+      const scoped = [message.account, message.context].some(value => value != null && value !== '')
+      if (message.livemode !== expectedLive || scoped) throw invalid()
       const eventId = str(message.id)
       const data = nested(message.data, 'object')
       const id = str(data.id)
@@ -209,14 +211,33 @@ export function stripeAdapter(mode: Mode, apiKey: string, signingSecret: string)
         event = await invoicePayment(id)
       } else if (['refund.created', 'refund.updated'].includes(type)) {
         const refund = await call('/refunds/' + segment(id) + '?expand[]=charge')
-        if (refund.status === 'succeeded') {
+        if (refund.status === 'succeeded' || refund.status === 'failed') {
           const charge = obj(refund.charge)
           if (charge.livemode !== expectedLive) throw invalid()
           const currency = str(refund.currency).toUpperCase()
           const payment = ref(refund.payment_intent) || ref(charge.payment_intent)
           if (!payment || charge.currency !== refund.currency) throw retry()
-          event = { type: 'refund', refund: id, payment, currency, amount: num(refund.amount),
-            full: charge.refunded === true && refund.amount === charge.amount_captured }
+          const amount = num(refund.amount)
+          const originalAmount = num(charge.amount_captured)
+          const refundedTotal = charge.amount_refunded == null ? undefined : num(charge.amount_refunded)
+          if (!id || refund.id !== id || (ref(charge.payment_intent) && ref(charge.payment_intent) !== payment) ||
+              (ref(data.payment_intent) && ref(data.payment_intent) !== payment) ||
+              (ref(data.charge) && ref(data.charge) !== ref(charge)) ||
+              (data.amount != null && data.amount !== amount) || (data.currency && data.currency !== refund.currency)) {
+            return { eventId, event: { type: 'review', reason: 'refund_details_mismatch' } }
+          }
+          const failed = refund.status === 'failed'
+          const verified = !failed && amount > 0 && originalAmount >= amount &&
+            (refundedTotal === undefined || (refundedTotal >= amount && refundedTotal <= originalAmount &&
+              (refundedTotal === originalAmount) === charge.refunded)) &&
+            (amount !== originalAmount || charge.refunded === true)
+          event = {
+            type: 'refund', refund: id, payment, currency, amount, failed,
+            // A Charge snapshot confirms the payment, never the size of this Refund.
+            full: verified && charge.refunded === true &&
+              (refundedTotal === originalAmount || (refundedTotal === undefined && amount === originalAmount)),
+            ...(verified ? { evidence: { originalAmount, refundedTotal } } : {}),
+          }
         }
       } else if (['checkout.session.expired', 'checkout.session.async_payment_failed', 'payment_intent.payment_failed'].includes(type)) {
         const latest = type.startsWith('checkout') ? await call('/checkout/sessions/' + segment(id)) : await call(paymentUrl(id))

@@ -1,11 +1,11 @@
 import { repo } from './locales.mjs'
 
 export const SCHEMA_INVENTORY = Object.freeze({
-  commerceTables: 63,
-  triggers: 37,
+  commerceTables: 67,
+  triggers: 39,
   creditTriggers: 5,
-  sqlTables: 68,
-  totalTables: 69,
+  sqlTables: 72,
+  totalTables: 73,
   views: 1,
 })
 

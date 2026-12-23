@@ -189,7 +189,7 @@ A7s Builder 推荐四家官方赞助商。AI 模型默认用 **BF16.ai** 和 **E
 
 - **三家支付 × 三种计费模式（`Waffo Pancake → Dodo Payments → Stripe`）**：原生打通订阅、积分包与一次性买断，支持商品级渠道路由、Webhook 验签、**三态可逆争议冻结**（`open`/`won`/`lost`；Waffo 仅处理正式 `chargeback.*` 且绝不自动封号）、`409 subscription_already_active` 重复订阅拦截与跨批次全额退款回收。
 - **白名单邮箱规范化与可选验邮欢迎积分**：仅对受支持消费邮箱折叠点号与 `+tag`（企业域名保持原样），兼容旧哈希两步登录；`SIGNUP_BONUS_ENABLED` 默认关闭，开启后仅在验证邮箱后原子发放单次欢迎积分，并严格排除在实收 KPI 之外。
-- **强制脱敏 `db:pull-local` 与迁移链 `0001..0014`**：基于官方 `cf@1.0.0 d1 raw` 的无依赖影子拉库将 **30 张 Tier-0 敏感表强制置空**（拒绝 `--no-redact` 绕过）。已有编号迁移保持不变。在 `0012` 后依次应用 `0013` 读取索引和 `0014` 按账户查询的余额视图。单一真相源 `SCHEMA_INVENTORY` 经契约测试核实：**Commerce `63` 张表 / `37` 个触发器**、**全部 SQL 迁移 `68` 张表 / `37` 个触发器**、**跨模式总计 `69` 种 D1 应用表**（含运行时 Owner 标记表）。
+- **强制脱敏 `db:pull-local` 与迁移链 `0001..0015`**：基于官方 `cf@1.0.0 d1 raw` 的无依赖影子拉库将 **30 张 Tier-0 敏感表强制置空**（拒绝 `--no-redact` 绕过）。已有编号迁移保持不变。按[升级指南](UPGRADING.md#upgrade-an-existing-site)操作，在 `0015` 补齐付款与争议证据前暂停相关写入。单一真相源 `SCHEMA_INVENTORY` 经契约测试核实：**Commerce `67` 张表 / `39` 个触发器**、**全部 SQL 迁移 `72` 张表 / `39` 个触发器**、**跨模式总计 `73` 种 D1 应用表**（含运行时 Owner 标记表）。
 
 <details>
 <summary><strong>展开防羊毛设置与诚实支付 E2E 矩阵</strong></summary>
@@ -209,7 +209,7 @@ A7s Builder 推荐四家官方赞助商。AI 模型默认用 **BF16.ai** 和 **E
   </tr>
 </table>
 
-- **第 1 层（`pnpm run test:e2e:commerce:mock`）**：在全新迁移至 `0001..0014` 的本地 D1 上验证模拟支付流程，使用真实的 Stripe HMAC、Dodo Svix HMAC 与 Waffo RSA-2048 Webhook 签名。
+- **第 1 层（`pnpm run test:e2e:commerce:mock`）**：在全新迁移至 `0001..0015` 的本地 D1 上验证模拟支付流程，使用真实的 Stripe HMAC、Dodo Svix HMAC 与 Waffo RSA-2048 Webhook 签名。
 - **第 2 层（`pnpm run test:e2e:commerce:sandbox`）**：**已就绪 · 当前跳过** —— 等待 Waffo Pancake、Dodo Payments、Stripe 商户沙盒凭证与公网 HTTPS Webhook 隧道（绝不虚报已跑通线上沙盒）。
 </details>
 
@@ -261,7 +261,7 @@ A7s Builder 推荐四家官方赞助商。AI 模型默认用 **BF16.ai** 和 **E
 
 源自 **Raphael AI（300 万月活）同源生产级架构**，除了上面展示的可视化模块，底层同样保持高内聚、可测试、无锁定：
 
-- **两层按需增量架构**：第 1 层包含 10 个物理模块（`launch-assistant`、`image`、`video`、`tts`、`agent-api`、`media`、`sandbox`、`marketing`、`a7s`、`commerce`/`credit-packs`），`--add` 自动保留定制首页 `src/routes/index.tsx`；第 2 层通过开关渐进开启 Google OAuth、One Tap、PBKDF2 密码登录、团队、Agent 密钥、邮件通道、Turnstile 与支付，无需拆改迁移链 `0001..0014`。
+- **两层按需增量架构**：第 1 层包含 10 个物理模块（`launch-assistant`、`image`、`video`、`tts`、`agent-api`、`media`、`sandbox`、`marketing`、`a7s`、`commerce`/`credit-packs`），`--add` 自动保留定制首页 `src/routes/index.tsx`；第 2 层通过开关渐进开启 Google OAuth、One Tap、PBKDF2 密码登录、团队、Agent 密钥、邮件通道、Turnstile 与支付，无需拆改迁移链 `0001..0015`。
 - **Cloudflare 原生三件套（`Workers + D1 + R2`，仅用 `cf` CLI，零 `wrangler`）**：Static Assets + D1 + 私有 R2，配套 **Cloudflare Email**（原生绑定 + REST 回退）、可选 **Turnstile**（保护登录/注册环节）、**Queues + Cron + Access**，以及 **Containers / `@cloudflare/sandbox`**（`MEDIA_RENDERER` 4–32 槽渲染池 + 隔离执行层）。
 - **独立认证路由与 9 子页账户中心**：拆分 `/sign-in`、`/sign-up`、`/forgot-password`、`/reset-password`、`/verify-email`，`AppShell` 账户中心涵盖 `/account` 概览、`profile`、`security`、`billing`、`credits`、`team`、`files`、`apikeys`、`redeem` 及 `/account/support`，个人与团队通过 `X-Account-Scope` 严格隔离，并配有 `/owner/directory` 站主治理页。
 - **对外开放 Agent 接口**：内置 **`POST /api/v1/media/tasks` REST API**（前缀 `/api/v1/media/*`，需 `media` + `agent-api`、激活 Commerce、开启 `media.external` 与用户范围密钥）、Streamable HTTP **`POST /mcp`** 与 **`GET /agent.md`**，REST 与 MCP 分别限流并按账户和 `taskKey` 去重。
@@ -290,7 +290,7 @@ A7s Builder 推荐四家官方赞助商。AI 模型默认用 **BF16.ai** 和 **E
 - **最适合谁** 用 Claude Code、Codex、Orca 或 Antigravity 做收费 AI 产品的独立开发者和小团队，尤其是需要积分计费、对外开放 Agent 接口、追踪收入来源的团队。 [Workers Paid](https://developers.cloudflare.com/workers/platform/pricing/) 每月 $5 起，超量使用及第三方服务另计。
 - **不适合谁** 只想拖拽做静态展示页，或已确定沿用 Next.js、自建 Kubernetes 和 PostgreSQL 的团队，可以考虑静态建站工具或 Supastarter、MakerKit 的 Next.js 方案。
 
-跨模式共 69 种 D1 应用表，包含独立 Owner 库及部署时创建的标记表。其中 Commerce（`0001..0014`）有 63 张表、37 个触发器，5 个直接管积分（全部 SQL 迁移合计 `68` 张表）。
+跨模式共 73 种 D1 应用表，包含独立 Owner 库及部署时创建的标记表。其中 Commerce（`0001..0015`）有 67 张表、39 个触发器，5 个直接管积分（全部 SQL 迁移合计 `72` 张表）。
 
 ---
 

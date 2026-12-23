@@ -12,7 +12,7 @@ import site from '../site.config.json' with { type: 'json' }
 test.skip('officialDemo' in site && site.officialDemo === true, 'Self-hosted accounts only.')
 
 // Run real commerce handlers against isolated SQLite storage. Browser cookies travel through context.
-async function connect(page: Page, base: string) {
+async function connect(page: Page, base: string, beforeReply?: (url: string) => Promise<void>) {
   const f = fixture()
   f.env.COMMERCE_ORIGIN = base
   f.env.COMMERCE_AGENT = 'false'
@@ -23,6 +23,7 @@ async function connect(page: Page, base: string) {
     const response = await commerce(new Request(browser.url(), {
       method: browser.method(), headers: await browser.allHeaders(), body: browser.postData(),
     }), f.env)
+    await beforeReply?.(browser.url())
     await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() })
   })
   return f
@@ -50,6 +51,175 @@ async function signIn(page: Page, f: ReturnType<typeof fixture>, address = 'prev
   await expect.poll(() => new URL(page.url()).pathname, { timeout: 20_000 }).not.toBe('/sign-in')
   await expect.poll(() => new URL(page.url()).hash === '').toBe(true)
 }
+
+async function withProfileTabs(base: string, run: (
+  page: Page, other: Page, switchTabs: (page: Page, hidden?: () => Promise<void>) => Promise<void>,
+) => Promise<void>) {
+  // Adding Commerce to an older starter can retain its original test fixtures.
+  const tabs = await import('./fixtures')
+  if (!('withRealTabs' in tabs) || typeof tabs.withRealTabs !== 'function' ||
+      !('switchTabs' in tabs) || typeof tabs.switchTabs !== 'function') {
+    return test.skip(true, 'Upgrade the starter tab fixtures to run the real tab test.')
+  }
+  const { withRealTabs, switchTabs } = tabs
+  await withRealTabs(base, async (page: Page, other: Page) => {
+    await other.route('https://a7s.ai/**', route => route.fulfill({ contentType: 'application/javascript', body: '' }))
+    await run(page, other, (target, hidden) => switchTabs(target, hidden))
+  })
+}
+
+test('profile drafts keep focus and selection through a real tab switch and merge untouched fields', async ({ baseURL }) => {
+  await withProfileTabs(baseURL!, async (page, other, switchTabs) => {
+    const f = await connect(page, baseURL!)
+    await page.goto(baseURL + '/sign-in?lang=en')
+    await signIn(page, f)
+    const url = baseURL + '/account/profile?lang=en'
+    await page.goto(url)
+    const input = nameField(page)
+    await input.fill('My draft')
+    await input.press('Shift+ArrowLeft')
+    const selection = () => input.evaluate((el: HTMLInputElement) =>
+      [el.selectionStart, el.selectionEnd, el.selectionDirection])
+    const before = await selection()
+    const refresh = page.waitForResponse('**/api/commerce/account?settings=1')
+    const complete = page.waitForResponse('**/api/commerce/tickets')
+    await switchTabs(page)
+    expect((await refresh).status()).toBe(200)
+    await complete
+    await expect(input).toHaveValue('My draft', { timeout: 2000 })
+    await expect(input).toBeFocused()
+    expect(await selection()).toEqual(before)
+
+    await switchTabs(page, async () => {
+      await other.goto(url)
+      await other.locator('form input[type=checkbox]').check()
+      await other.getByRole('button', { name: settingsCopy.en.save }).click()
+      await expect(other.locator('form [role=status]')).toHaveText(settingsCopy.en.saved)
+    })
+    await expect(page.locator('form input[type=checkbox]')).toBeChecked()
+    await expect(input).toHaveValue('My draft')
+    await expect(input).toBeFocused()
+    expect(await selection()).toEqual(before)
+    await page.getByRole('button', { name: settingsCopy.en.save }).click()
+    await expect(page.locator('form [role=status]')).toHaveText(settingsCopy.en.saved)
+    await page.reload()
+    await expect(input).toHaveValue('My draft')
+    await expect(page.locator('form input[type=checkbox]')).toBeChecked()
+
+    await input.fill('Private edit')
+    await switchTabs(page, async () => {
+      await other.reload()
+      await nameField(other).fill('Changed elsewhere')
+      await other.getByRole('button', { name: settingsCopy.en.save }).click()
+      await expect(other.locator('form [role=status]')).toHaveText(settingsCopy.en.saved)
+    })
+    await expect(page.locator('form [role=alert]')).toContainText('Changed elsewhere')
+    await expect(input).toHaveValue('Private edit')
+    await expect(page.getByRole('button', { name: settingsCopy.en.save })).toBeDisabled()
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(input).toHaveValue('Changed elsewhere')
+
+    await page.locator('form input[type=checkbox]').uncheck()
+    await switchTabs(page, async () => {
+      await nameField(other).fill('Clean field')
+      await other.getByRole('button', { name: settingsCopy.en.save }).click()
+      await expect(other.locator('form [role=status]')).toHaveText(settingsCopy.en.saved)
+    })
+    await expect(input).toHaveValue('Clean field')
+    await expect(page.locator('form input[type=checkbox]')).not.toBeChecked()
+    await input.fill('Private edit')
+    expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain('Private edit')
+    // Let the helper read the trusted events before the sign-in redirect destroys the page.
+    let resume!: () => void
+    const checked = new Promise<void>(done => { resume = done })
+    await page.route(/\/api\/commerce\/(status|account)\b/, async route => {
+      await checked
+      await route.fallback()
+    })
+    await switchTabs(page, async () => { f.sqlite.exec('DELETE FROM starter_sessions') })
+    resume()
+    await expect(page).toHaveURL(/\/sign-in/)
+    await expect(input).toHaveCount(0)
+  })
+})
+
+test('a stale profile save requires an explicit choice before retrying with the latest revision', async ({ page, baseURL }) => {
+  const f = await connect(page, baseURL!)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/sign-in?lang=en')
+  await signIn(page, f)
+  await page.goto('/account/profile?lang=en')
+  const input = nameField(page)
+  await input.fill('Local')
+  const other = await page.context().newPage()
+  await other.route('https://a7s.ai/**', route => route.fulfill({ contentType: 'application/javascript', body: '' }))
+  await other.goto('/account/profile?lang=en')
+  const remote = 'Remote'.padEnd(60, 'Z')
+  await nameField(other).fill(remote)
+  await other.getByRole('button', { name: settingsCopy.en.save }).click()
+  await expect(other.locator('form [role=status]')).toHaveText(settingsCopy.en.saved)
+  const stale = page.waitForResponse('**/api/commerce/profile')
+  const save = page.getByRole('button', { name: settingsCopy.en.save })
+  await save.click()
+  expect((await stale).status()).toBe(409)
+  await expect(page.locator('form [role=alert]')).toContainText(remote)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await expect(input).toHaveValue('Local')
+  await expect(save).toBeDisabled()
+  await page.getByRole('button', { name: settingsCopy.en.keepName }).click()
+  await save.click()
+  await expect(page.locator('form [role=status]')).toHaveText(settingsCopy.en.saved)
+  await other.reload()
+  await expect(nameField(other)).toHaveValue('Local')
+})
+
+test('late profile reads and saves cannot roll back a newer revision', async ({ baseURL }) => {
+  await withProfileTabs(baseURL!, async (page, other, switchTabs) => {
+    let hold = ''
+    let release!: () => void
+    const f = await connect(page, baseURL!, async path => {
+      if (hold && path.endsWith(hold)) {
+        hold = ''
+        await new Promise<void>(done => { release = done })
+      }
+    })
+    await page.goto(baseURL + '/sign-in?lang=en')
+    await signIn(page, f)
+    const url = baseURL + '/account/profile?lang=en'
+    await page.goto(url)
+    const input = nameField(page)
+    const save = page.getByRole('button', { name: settingsCopy.en.save })
+    await input.fill('  First  ')
+    hold = '/billing'
+    await switchTabs(page)
+    await expect.poll(() => hold).toBe('')
+    await save.click()
+    await expect(input).toHaveValue('First')
+    const complete = page.waitForResponse('**/api/commerce/tickets')
+    release()
+    await complete
+    await expect(input).toHaveValue('First')
+    await expect(save).toBeDisabled()
+
+    await input.fill('Second')
+    hold = '/profile'
+    await save.click()
+    await expect.poll(() => hold).toBe('')
+    await switchTabs(page, async () => {
+      await other.goto(url)
+      await expect(nameField(other)).toHaveValue('Second')
+      await nameField(other).fill('Third')
+      await other.getByRole('button', { name: settingsCopy.en.save }).click()
+      await expect(other.locator('form [role=status]')).toHaveText(settingsCopy.en.saved)
+    })
+    await expect(page.locator('form [role=alert]')).toContainText('Third')
+    release()
+    await expect(input).toBeEnabled()
+    await expect(page.locator('form [role=status]')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(input).toHaveValue('Third')
+  })
+})
 
 test('standalone sign-in, profile settings, receipts, 8 languages, and user switching', async ({ page, baseURL }, info) => {
   test.setTimeout(120_000)
@@ -80,8 +250,11 @@ test('standalone sign-in, profile settings, receipts, 8 languages, and user swit
   await nameField(page).fill('Unsaved')
   await page.getByRole('button', { name: settingsCopy.en.save }).click()
   await expect(page.locator('form [role=alert]')).toBeVisible()
-  await expect(nameField(page)).toHaveValue('Studio')
+  await expect(nameField(page)).toHaveValue('Unsaved', { timeout: 2000 })
   f.sqlite.exec('DROP TRIGGER deny_change')
+  await page.getByRole('button', { name: settingsCopy.en.save }).click()
+  await expect(page.locator('form [role=status]')).toHaveText(settingsCopy.en.saved)
+  await expect(page.locator('form [role=alert]')).toHaveCount(0)
 
   f.sqlite.exec(`INSERT INTO starter_orders(id, account_id, buyer_id, request_key, provider, environment, sku, product_ref, kind, units,
     minor_amount, currency, status, created, subscription_status)
@@ -124,7 +297,7 @@ test('standalone sign-in, profile settings, receipts, 8 languages, and user swit
   await expect(page).toHaveURL(/\/sign-in/)
   await signIn(page, f, 'preview@example.test')
   await page.goto('/account/profile?lang=en')
-  await expect(nameField(page)).toHaveValue('Studio')
+  await expect(nameField(page)).toHaveValue('Unsaved')
 })
 
 test('team invite, cross-tab workspace sync, leave, and cross-tab logout isolate state', async ({ page, baseURL }) => {

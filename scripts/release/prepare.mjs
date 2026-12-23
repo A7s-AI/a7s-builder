@@ -133,12 +133,40 @@ export async function assertCleanReleaseWorktree(repoRoot) {
  * - Commits file swaps and changeset removal in one atomic transaction with explicit commit-point
  *   and rollback semantics.
  */
+function detectAddedMigrationFiles(repoRoot, previousVersion) {
+  if (!previousVersion) return []
+  const prevTag = `v${parseSemver(previousVersion, { allowPrerelease: true }).version}`
+  try {
+    execFileSync('git', ['-C', repoRoot, 'rev-parse', '--verify', '--quiet', `${prevTag}^{commit}`], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+  } catch {
+    return []
+  }
+  try {
+    const out = execFileSync(
+      'git',
+      ['-C', repoRoot, 'diff', '--name-only', '--diff-filter=A', `${prevTag}..HEAD`, '--', 'modules', 'template'],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+    )
+    return out
+      .split(/\r?\n/)
+      .map(line => line.trim())
+      .filter(line => /(?:^|\/)migrations\/\d+_.+\.sql$/i.test(line))
+      .sort()
+  } catch {
+    return []
+  }
+}
+
 export async function prepareRelease({
   repoRoot = DEFAULT_ROOT,
   dryRun = false,
   versionOverride = null,
   date = utcToday(),
   repoUrl = DEFAULT_REPO_URL,
+  addedMigrations = null,
   writeFn,
   renameFn,
   unlinkFn,
@@ -192,10 +220,23 @@ export async function prepareRelease({
   })
   const updatedChangelog = prependReleaseToChangelog(changelogState.content, section, nextVersion)
   const upgradingPath = join(rootDir, 'UPGRADING.md')
-  const upgradingSection = renderUpgradingSection({ version: nextVersion, date, changesets })
+  const upgradingState = await readOptionalFile(upgradingPath)
+  const detectedMigrations = Array.isArray(addedMigrations)
+    ? addedMigrations
+    : detectAddedMigrationFiles(rootDir, previousVersion)
+  const hasExplicitUpgradeCards = changesets.some(card => Boolean(card?.upgrade))
+  const shouldUpdateUpgrading = upgradingState.existed || hasExplicitUpgradeCards || detectedMigrations.length > 0
+  const upgradingSection = shouldUpdateUpgrading
+    ? renderUpgradingSection({
+        version: nextVersion,
+        previousVersion,
+        date,
+        changesets,
+        addedMigrations: detectedMigrations,
+      })
+    : null
   const upgradingWrite = []
   if (upgradingSection) {
-    const upgradingState = await readOptionalFile(upgradingPath)
     const updatedUpgrading = prependReleaseToUpgrading(upgradingState.content, upgradingSection, nextVersion)
     upgradingWrite.push(
       Object.freeze({

@@ -331,40 +331,143 @@ const UPGRADING_HEADER = [
   '',
 ].join('\n')
 
+const NEGATED_UPGRADE_STEP_RE =
+  /\b(?:no\s+(?:database|db|sql|manual)\s+(?:steps?|migrations?|actions?|changes?)\s+(?:are\s+)?required|no\s+migrations?\s+required|without\s+(?:database|sql)\s+migrations?)\b/gi
+
+const PENDING_UPGRADE_SIGNAL_RE =
+  /\b(?:sql\s+migration|database\s+migration|d1\s+migration|d1_migrations|starter_media_migrations|migrations?\/\d{4}_|apply\s+(?:pending\s+)?migrations?|manual\s+(?:upgrade|migration|handoff|steps?)|preflight\s+check)\b/i
+
 /**
- * Renders a structured `## vX.Y.Z` entry for `UPGRADING.md` from changesets that declare
- * an optional `upgrade:` frontmatter block. Returns `null` when no changeset specifies upgrade notes.
+ * Inspects changesets and newly added SQL migration paths to determine whether a release
+ * contains pending migrations or manual upgrade steps even when no `upgrade:` block was declared.
+ * Guarantees that releases with database migrations or manual steps are never mislabeled as no-op.
  */
-export function renderUpgradingSection({ version, date, changesets }) {
+export function detectPendingUpgradeSignals({ changesets = [], addedMigrations = [] } = {}) {
+  const migrations = [
+    ...new Set(
+      (addedMigrations ?? [])
+        .map(item => String(item ?? '').trim().replaceAll('\\', '/'))
+        .filter(item => /(?:^|\/)migrations\/\d+_.+\.sql$/i.test(item)),
+    ),
+  ].sort()
+
+  const hasBreaking = (changesets ?? []).some(
+    card => card?.type === 'breaking' || card?.bump === 'major',
+  )
+
+  const manualSignals = []
+  for (const card of changesets ?? []) {
+    if (card?.upgrade) continue
+    const text = [card?.summary ?? '', card?.body ?? ''].join('\n')
+    const scrubbed = text.replace(NEGATED_UPGRADE_STEP_RE, '')
+    if (PENDING_UPGRADE_SIGNAL_RE.test(scrubbed)) {
+      manualSignals.push(card?.id ?? 'changeset')
+    }
+  }
+
+  return Object.freeze({
+    hasPendingSteps: migrations.length > 0 || hasBreaking || manualSignals.length > 0,
+    migrations,
+    hasBreaking,
+    manualSignals,
+  })
+}
+
+/**
+ * Renders a structured `## vX.Y.Z` entry for `UPGRADING.md`.
+ * - When changesets declare `upgrade:` frontmatter blocks, renders the detailed action/files/handoff entry.
+ * - When no `upgrade:` block is declared but pending SQL migrations, breaking changes, or manual steps
+ *   are detected, refuses to label the release as "no database steps" and emits an explicit warning entry.
+ * - When genuinely no upgrade, migration, or manual steps exist, retains a version section stating
+ *   `No database steps are required when upgrading from v<prev>.`
+ */
+export function renderUpgradingSection({
+  version,
+  previousVersion = null,
+  date,
+  changesets = [],
+  addedMigrations = [],
+}) {
   const cleanVersion = parseSemver(version, { allowPrerelease: true }).version
   const cleanDate = validateIsoDate(date)
   const items = (changesets ?? []).filter(card => card?.upgrade)
-  if (items.length === 0) return null
 
-  const actions = items.map(card => card.upgrade.action || card.summary)
-  const files = [...new Set(items.flatMap(card => card.upgrade.files ?? []).filter(Boolean))]
-  const handoff = [...new Set(items.flatMap(card => card.upgrade.handoff ?? []).filter(Boolean))]
+  if (items.length > 0) {
+    const actions = items.map(card => card.upgrade.action || card.summary)
+    const files = [...new Set(items.flatMap(card => card.upgrade.files ?? []).filter(Boolean))]
+    const handoff = [...new Set(items.flatMap(card => card.upgrade.handoff ?? []).filter(Boolean))]
+
+    const lines = [
+      `## v${cleanVersion}`,
+      '',
+      `Released ${cleanDate}`,
+      '',
+      `- **Action required**: ${actions.length === 1 ? actions[0] : ''}`.trimEnd(),
+    ]
+    if (actions.length > 1) {
+      for (const action of actions) lines.push(`  - ${action}`)
+    }
+    lines.push(
+      files.length > 0
+        ? `- **Files that move together**:\n${files.map(file => `  - \`${file}\``).join('\n')}`
+        : '- **Files that move together**: None.',
+    )
+    lines.push(
+      handoff.length > 0
+        ? `- **Manual handoff**:\n${handoff.map(step => `  - ${step}`).join('\n')}`
+        : '- **Manual handoff**: No manual D1 migrations or new secrets required.',
+    )
+
+    const rendered = lines.join('\n')
+    assertBalancedFences(rendered, `rendered upgrading section v${cleanVersion}`)
+    return rendered
+  }
+
+  const signals = detectPendingUpgradeSignals({ changesets, addedMigrations })
+  if (signals.hasPendingSteps) {
+    const lines = [`## v${cleanVersion}`, '', `Released ${cleanDate}`, '']
+    if (signals.migrations.length > 0) {
+      lines.push(
+        `- **Action required**: Review and apply pending database migrations (${signals.migrations.join(', ')}) before switching the service.`,
+      )
+      lines.push(
+        `- **Files that move together**:\n${signals.migrations.map(file => `  - \`${file}\``).join('\n')}`,
+      )
+      lines.push(
+        '- **Manual handoff**: Back up each affected database, run the migration preflight check, apply pending migrations in order, and verify before switching the service.',
+      )
+    } else {
+      lines.push(
+        `- **Action required**: Review the v${cleanVersion} release notes carefully before upgrading; manual upgrade or migration steps may apply.`,
+      )
+      lines.push('- **Files that move together**: Review changed files listed in the release notes.')
+      lines.push(
+        '- **Manual handoff**: Check database migration histories and manual upgrade steps before switching the service.',
+      )
+    }
+    const rendered = lines.join('\n')
+    assertBalancedFences(rendered, `rendered upgrading section v${cleanVersion}`)
+    return rendered
+  }
+
+  const prevTag = previousVersion
+    ? `v${parseSemver(previousVersion, { allowPrerelease: true }).version}`
+    : null
+  const noOpSentence = prevTag
+    ? `No database steps are required when upgrading from ${prevTag}. For sites on earlier versions, follow the migration entries below.`
+    : 'No database steps are required for this release. For sites on earlier versions, follow the migration entries below.'
 
   const lines = [
     `## v${cleanVersion}`,
     '',
     `Released ${cleanDate}`,
     '',
-    `- **Action required**: ${actions.length === 1 ? actions[0] : ''}`.trimEnd(),
-  ]
-  if (actions.length > 1) {
-    for (const action of actions) lines.push(`  - ${action}`)
-  }
-  lines.push(
-    files.length > 0
-      ? `- **Files that move together**:\n${files.map(file => `  - \`${file}\``).join('\n')}`
-      : '- **Files that move together**: None.',
-  )
-  lines.push(
-    handoff.length > 0
-      ? `- **Manual handoff**:\n${handoff.map(step => `  - ${step}`).join('\n')}`
+    `- **Action required**: ${noOpSentence}`,
+    '- **Files that move together**: None.',
+    prevTag
+      ? `- **Manual handoff**: No manual D1 migrations or new secrets required when upgrading from ${prevTag}.`
       : '- **Manual handoff**: No manual D1 migrations or new secrets required.',
-  )
+  ]
 
   const rendered = lines.join('\n')
   assertBalancedFences(rendered, `rendered upgrading section v${cleanVersion}`)

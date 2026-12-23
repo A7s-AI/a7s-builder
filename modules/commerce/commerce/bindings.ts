@@ -29,6 +29,7 @@ export function commerceBindings() {
   return {
     DEMO_MODE: bindings.text('false'),
     COMMERCE_MODE: bindings.text(mode),
+    ...(vars.STARTER_LEGACY_DISPUTE_CONFIRMATION === 'true' ? { LEGACY_DISPUTE_CONFIRMATION: bindings.text('true') } : {}),
     COMMERCE_ORIGIN: bindings.text(origin),
     COMMERCE_DB: bindings.d1({ id }),
     COMMERCE_AUTH_SECRET: bindings.secret(),

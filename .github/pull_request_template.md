@@ -16,5 +16,5 @@
 
 - [ ] Official Cloudflare `cf` CLI only — zero `wrangler` references or config files added · 全程使用官方 `cf` CLI，零 `wrangler` 引入
 - [ ] Zero real API keys, webhook secrets, personal local paths, or real cloud IDs committed · 零真实密钥、零本机路径、零真实云资源 ID
-- [ ] Existing Commerce SQL migrations (`0001..0014`) untouched · 未修改既有 Commerce 编号迁移
+- [ ] Existing Commerce SQL migrations (`0001..0015`) untouched · 未修改既有 Commerce 编号迁移
 - [ ] Updated `THIRD_PARTY_NOTICES.md` if new dependencies or visual assets were added · 如有新增依赖或素材已同步第三方声明

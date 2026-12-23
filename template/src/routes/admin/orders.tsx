@@ -7,6 +7,7 @@ import { adminFetch, formatAdminError, formatMoney, hasAdminCapability } from '.
 import { useAdminSession } from '../../admin/ui/context'
 import { useAdminLocale } from '../../admin/ui/i18n'
 import { translateStatus } from '../../admin/ui/labels'
+import { PaymentRemindersPanel } from '../../admin/ui/PaymentRemindersPanel'
 import { ConfirmDialog } from '../../components/patterns/ConfirmDialog'
 import { CopyButton } from '../../components/patterns/CopyButton'
 import { DataTable, type DataTableColumn } from '../../components/patterns/DataTable'
@@ -367,6 +368,8 @@ function AdminOrdersPage() {
           ))}
         </div>
       </div>
+
+      <PaymentRemindersPanel onOpenOrder={openOrder} />
 
       <DataTable
         columns={columns}

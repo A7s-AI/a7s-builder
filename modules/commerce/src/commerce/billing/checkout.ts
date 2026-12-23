@@ -3,6 +3,8 @@ import { CommerceError, now, sql, token, type Database } from '../db.ts'
 import { locales } from '../messages.ts'
 import { normalizeA7sVisitorId } from '../providers/http.ts'
 import { catalog, checkedRef, mode, paymentProof, secureUrl } from './catalog.ts'
+import { buildCheckoutReturnUrl } from './payment-reminders.ts'
+import { merchantRef } from './settlement.ts'
 import { getProviderPolicy } from './hooks.ts'
 import { assertSubscriptionCheckoutAllowed } from './subscription-guard.ts'
 import type { Adapters, BillingEnv, CheckoutLink, Order } from './types.ts'
@@ -45,13 +47,18 @@ export async function checkout(db: Database, env: BillingEnv, adapters: Adapters
     if (product.kind === 'subscription') {
       await assertSubscriptionCheckoutAllowed(db, settings.products, context.accountId, environment, product)
     }
+    const freshId = crypto.randomUUID()
     order = await sql(db, `INSERT INTO starter_orders(id, account_id, buyer_id, request_key, provider,
       environment, sku, product_ref, kind, units, feature, minor_amount, currency, allow_discount, created, checkout_lock)
       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${guard.condition}
       ON CONFLICT(account_id, request_key) DO NOTHING RETURNING *`,
-    crypto.randomUUID(), context.accountId, context.userId, key, provider, environment, sku, reference, product.kind,
+    freshId, context.accountId, context.userId, key, provider, environment, sku, reference, product.kind,
     product.units, product.feature ?? null, product.amount, product.currency, Number(product.discount === true), now(),
     initialSnapshot, ...guard.values).first<Order>() ?? await existing()
+    const merchant = merchantRef(env, provider)
+    if (merchant && order?.id === freshId) {
+      await sql(db, 'INSERT INTO starter_order_merchants(order_id,merchant_ref) VALUES (?,?)', freshId, merchant).run()
+    }
   }
   if (!order) throw new CommerceError('scope_changed', 409)
   if (order.sku !== sku || order.buyer_id !== context.userId) throw new CommerceError('idempotency_conflict', 409)
@@ -71,12 +78,11 @@ export async function checkout(db: Database, env: BillingEnv, adapters: Adapters
       await assertSubscriptionCheckoutAllowed(db, catalog(env).products, context.accountId, environment,
         { sku: order.sku }, { excludeOrderId: order.id })
     }
-    const returnUrl = new URL('/account', env.COMMERCE_ORIGIN)
-    returnUrl.searchParams.set('lang', locked.language)
+    const returnHref = buildCheckoutReturnUrl(env.COMMERCE_ORIGIN, locked.language, order.provider, order.id)
     const binding: CheckoutLink = locked.a7sVisitorId
       ? { id: order.id, proof: await paymentProof(env, order), a7sVisitorId: locked.a7sVisitorId }
       : { id: order.id, proof: await paymentProof(env, order) }
-    const result = await adapter.create(order, binding, returnUrl.href, locked.language)
+    const result = await adapter.create(order, binding, returnHref, locked.language)
     const url = secureUrl(result.url)
     const updated = await sql(db, `UPDATE starter_orders SET checkout_ref = ?, checkout_url = ?,
       checkout_lock = NULL, checkout_locked_until = NULL WHERE id = ? AND checkout_lock = ? RETURNING id`,

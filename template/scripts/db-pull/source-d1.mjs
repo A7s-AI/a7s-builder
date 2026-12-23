@@ -1,4 +1,4 @@
-import { environmentColumnForTable } from './redactor.mjs'
+import { environmentFilterSqlForTable } from './redactor.mjs'
 import { parseQuotedSqlLiteral, quoteIdentifier } from './sql-lexer.mjs'
 
 const DEFAULT_PAGE_SIZE = 100
@@ -272,8 +272,7 @@ export function buildPullPlan(reader, {
       continue
     }
     const cols = reader.listTableColumns(table.name)
-    const envCol = environmentColumnForTable(table.name, cols)
-    const filterSql = !keepEnvironment && envCol && sourceEnv ? `${quoteIdentifier(envCol)} = '${sourceEnv === 'test' ? 'test' : 'live'}'` : ''
+    const filterSql = environmentFilterSqlForTable(table.name, cols, sourceEnv, keepEnvironment)
     const total = reader.countRows(table.name, filterSql)
     planRows.push({
       table: table.name,

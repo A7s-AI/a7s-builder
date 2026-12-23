@@ -309,7 +309,7 @@ export default {
     facts: [
       "Open source MIT",
       "Cloudflare natif (cf CLI)",
-      "63 tables · 37 déclencheurs",
+      "67 tables · 39 déclencheurs",
       "Plus de 50 suites de tests",
       "8 langues",
     ],
@@ -352,7 +352,7 @@ export default {
       ],
     ],
     source: "Dans le dépôt",
-    inventory: "Commerce utilise 63 tables et 37 déclencheurs, dont 5 pour les crédits. Total D1 de 69 tables, base Owner séparée et table de marquage incluses.",
+    inventory: "Commerce utilise 67 tables et 39 déclencheurs, dont 5 pour les crédits. Total D1 de 73 tables, base Owner séparée et table de marquage incluses.",
     sourceTitle: "Architecture modulaire, points d’extension SOLID et contrôles avant publication",
     metrics: [
       "Tables / déclencheurs",

@@ -15,22 +15,25 @@ import {
   migrate,
 } from '../template/scripts/resources.mjs'
 
+const readPathIndexes = '0013_read_path_indexes.sql'
+const accountBalanceView = '0014_account_scoped_balance_view.sql'
+const settlement = '0015_payment_settlement.sql'
 const commerce = ['0001_identity.sql', '0002_billing.sql', '0003_dodo_portal.sql',
   '0004_account_settings.sql', '0005_resources.sql', '0006_auth_and_audit.sql',
   '0007_integrity_and_verification.sql', '0008_consistency_and_hardening.sql',
   '0009_admin_platform.sql', '0010_admin_agent_control_plane.sql',
   '0011_redeem_and_invoices.sql', '0012_disputes_signup_bonus_and_view_as.sql',
-  '0013_read_path_indexes.sql', '0014_account_scoped_balance_view.sql']
+  readPathIndexes, accountBalanceView, settlement]
 const owner = ['0001_owner_media.sql']
 const media = ['0001_media_jobs.sql', '0002_job_indexes.sql']
 
 test('setup and upgrade guides identify both migration histories and the current balance view', () => {
   for (const path of ['START.md', 'UPGRADING.md']) {
     const guide = readFileSync(path, 'utf8')
-    for (const file of [...commerce.slice(-2), media.at(-1)]) assert.ok(guide.includes(file), path + ' ' + file)
+    for (const file of [readPathIndexes, accountBalanceView, media.at(-1)]) assert.ok(guide.includes(file), path + ' ' + file)
     for (const table of ['d1_migrations', 'starter_media_migrations']) assert.ok(guide.includes(table), path + ' ' + table)
   }
-  assert.ok(readFileSync('modules/commerce/commerce/setup.md', 'utf8').includes(commerce.at(-1)))
+  assert.ok(readFileSync('modules/commerce/commerce/setup.md', 'utf8').includes(accountBalanceView))
 })
 
 test('published migration bytes stay immutable across upgrades', () => {
@@ -49,9 +52,12 @@ test('published migration bytes stay immutable across upgrades', () => {
     'modules/commerce/commerce/migrations/0012_disputes_signup_bonus_and_view_as.sql': '1708062d2f6228cb03502dbcdc520df9d5d1ddb2516c99d4a69867f5e142e09d',
     'modules/commerce/commerce/migrations/0013_read_path_indexes.sql': 'dee7f7eedaebb219d3f4763ab7365490ca3bdf86d020a92feb37d4f21c3abe81',
     'modules/commerce/commerce/migrations/0014_account_scoped_balance_view.sql': 'd9192e31f4485cf238ab85e139465665ffd45bd410db4839efa8f1b2b71761c8',
+    'modules/commerce/commerce/migrations/0015_payment_settlement.sql': 'b4f825a210f787093e1802d534785982972acefd1bfbf33fee2ef2b8219fd36a',
     'template/media/migrations/0001_media_jobs.sql': '24e99959ae7e267873053f78849ae80c076eda41d0d8275764c5bbceb421815d',
     'template/media/migrations/0002_job_indexes.sql': '118cae9266dec05a3d20468f9898a2cda0ec3c1bb34189341fd4d63cb21bf605',
   }
+  const settlementPath = 'modules/commerce/commerce/migrations/' + settlement
+  assert.equal(createHash('sha256').update(readFileSync(settlementPath)).digest('hex'), hashes[settlementPath])
   for (const [path, expected] of Object.entries(hashes)) {
     assert.equal(createHash('sha256').update(readFileSync(path, 'utf8').replaceAll('\r\n', '\n')).digest('hex'), expected, path)
   }
@@ -104,6 +110,8 @@ test('deployment reads existing Commerce and owner migration ledgers separately,
     db.prepare('INSERT INTO d1_migrations(name) VALUES (?)').run(name)
   }
   assert.deepEqual((await status(account)).pending, [])
+  assert.deepEqual(db.prepare('SELECT name FROM d1_migrations ORDER BY id').all().map(row => row.name),
+    [...commerce.slice(0, 3), commerce[4], commerce[3], ...commerce.slice(5)])
   await assert.rejects(status({ ...account, db: independent.db }), /separate databases/)
   await assert.rejects(status({ ...independent, db: account.db }), /separate databases/)
   for (const file of ['0099_unrecognized.sql', commerce[3], commerce[4]]) {

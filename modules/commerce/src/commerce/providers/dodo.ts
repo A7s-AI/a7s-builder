@@ -1,5 +1,5 @@
 import { emailFingerprint } from '../accounts.ts'
-import { registerProviderPolicy, type BillingEnv, type Mode, type PaymentAdapter, type PaymentEvent, type ProviderPolicy } from '../billing.ts'
+import { deriveCancelReturnUrl, registerProviderPolicy, type BillingEnv, type Mode, type PaymentAdapter, type PaymentEvent, type ProviderPolicy } from '../billing.ts'
 import { sql } from '../db.ts'
 import { api, arr, envelope, epoch, epochMs, fields, invalid, link, nested, num, obj, segment, standardSignature, str } from './http.ts'
 
@@ -206,7 +206,7 @@ export function dodoAdapter(mode: Mode, apiKey: string, secret: string, business
     async create(order, binding, returnUrl) {
       const result = await call('/checkouts', {
         product_cart: [{ product_id: order.product_ref, quantity: 1 }],
-        metadata: fields(binding), return_url: returnUrl, cancel_url: returnUrl, billing_currency: order.currency,
+        metadata: fields(binding), return_url: returnUrl, cancel_url: deriveCancelReturnUrl(returnUrl), billing_currency: order.currency,
         feature_flags: { allow_discount_code: Boolean(order.allow_discount), allow_currency_selection: false },
       }, 'starter-' + order.id)
       return { id: str(result.session_id), url: str(result.checkout_url) }
@@ -258,12 +258,23 @@ export function dodoAdapter(mode: Mode, apiKey: string, secret: string, business
         if (dataLatest.business_id !== business) throw invalid()
         if (dataLatest.status !== 'succeeded') event = { type: 'failed', order: link(dataLatest.metadata), at: epoch(message.timestamp) }
       } else if (type === 'refund.succeeded') {
-        const refund = await call('/refunds/' + segment(str(data.refund_id)))
+        const id = str(data.refund_id)
+        if (!id) throw invalid()
+        const refund = await call('/refunds/' + segment(id))
         if (refund.business_id !== business) throw invalid()
-        if (refund.status === 'succeeded') event = {
-          type: 'refund', refund: str(refund.refund_id), payment: str(refund.payment_id), currency: str(refund.currency).toUpperCase(),
-          amount: Number.isSafeInteger(refund.amount) ? num(refund.amount) : null, full: refund.is_partial === false,
+        if (refund.refund_id !== id || (data.payment_id && data.payment_id !== refund.payment_id) ||
+            (data.amount != null && data.amount !== refund.amount) ||
+            (data.currency && str(data.currency).toUpperCase() !== str(refund.currency).toUpperCase())) {
+          return { eventId, event: { type: 'review', reason: 'refund_details_mismatch' } }
         }
+        if (refund.status === 'succeeded') event = {
+          type: 'refund', refund: id, payment: str(refund.payment_id), currency: str(refund.currency).toUpperCase(),
+          amount: Number.isSafeInteger(refund.amount) ? num(refund.amount) : null, full: refund.is_partial === false,
+          ...(typeof refund.is_partial === 'boolean' ? { evidence: {} } : {}),
+        }
+      } else if (type === 'refund.failed' && str(data.refund_id) && str(data.payment_id)) {
+        event = { type: 'refund', refund: str(data.refund_id), payment: str(data.payment_id),
+          currency: str(data.currency).toUpperCase(), amount: null, full: false, failed: true }
       } else if (type.startsWith('subscription.')) {
         const id = str(data.subscription_id)
         if (id) {

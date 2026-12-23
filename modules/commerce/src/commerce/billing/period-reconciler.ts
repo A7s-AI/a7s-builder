@@ -1,3 +1,5 @@
+import { applyLosses, forOrder, freezeCases, grantEligible, linkCases, releaseCases } from './dispute-settlement.ts'
+import { fullRefundSql } from './settlement.ts'
 import { CommerceError, now, sql, type Database, type Statement } from '../db.ts'
 import {
   isDeletedPersonalAccount,
@@ -34,17 +36,22 @@ export function aggregate(db: Database, orderId: string) {
   return [
     sql(db, `UPDATE starter_charges AS c SET refunded = 1
       WHERE c.order_id = ? AND refunded = 0 AND minor_amount > 0
-      AND EXISTS (SELECT 1 FROM starter_refunds r WHERE r.provider = c.provider AND r.environment = c.environment
-        AND r.payment_ref = c.payment_ref AND r.currency = c.currency AND r.amount = c.minor_amount AND r.full_confirmed = 1)`, orderId),
+      AND ${fullRefundSql('c')}`, orderId),
     sql(db, `UPDATE starter_active_service_windows SET status = 'refunded'
       WHERE order_id = ? AND status IN ('active', 'disputed')
         AND charge_id IN (SELECT id FROM starter_charges WHERE order_id = ? AND refunded = 1)`, orderId, orderId),
+    sql(db, `DELETE FROM starter_dispute_freezes WHERE charge_id IN (
+        SELECT id FROM starter_charges WHERE order_id = ? AND refunded = 1)`, orderId),
     sql(db, `UPDATE starter_refunds AS r SET status = 'applied'
-      WHERE full_confirmed = 1 AND EXISTS (SELECT 1 FROM starter_charges c
+      WHERE full_confirmed = 1 AND NOT EXISTS (
+        SELECT 1 FROM starter_refund_evidence e WHERE e.provider = r.provider AND e.environment = r.environment
+          AND e.payment_ref = r.payment_ref AND e.refund_ref = r.refund_ref AND e.applied_event_ref IS NULL)
+        AND EXISTS (SELECT 1 FROM starter_charges c
         WHERE c.order_id = ? AND c.provider = r.provider AND c.environment = r.environment
-          AND c.payment_ref = r.payment_ref AND c.refunded = 1 AND c.minor_amount = r.amount AND c.currency = r.currency)`, orderId),
+          AND c.payment_ref = r.payment_ref AND c.refunded = 1 AND c.minor_amount = r.amount AND c.currency = r.currency
+          AND ${fullRefundSql('c')})`, orderId),
     sql(db, `UPDATE starter_orders SET status = 'refunded' WHERE id = ? AND kind <> 'subscription'
-      AND EXISTS (SELECT 1 FROM starter_charges WHERE order_id = ? AND refunded = 1)`, orderId, orderId),
+      AND EXISTS (SELECT 1 FROM starter_charges c WHERE order_id = ? AND refunded = 1 AND ${fullRefundSql('c')})`, orderId, orderId),
   ]
 }
 
@@ -95,20 +102,27 @@ export function insertActiveServiceWindowForPayment(db: Database, orderId: strin
       )`, orderId, paymentRef)
 }
 
+// The original order-wide grant may also expose an existing batch after a
+// period conflict is cleared. Recheck every charge in this transaction.
 export function grant(db: Database, orderId: string) {
-  return sql(db, `INSERT INTO starter_credit_batches(id, account_id, units, starts, expires)
-    SELECT
-      c.id,
-      o.account_id,
-      c.units,
-      CASE WHEN o.kind = 'subscription' THEN w.starts_at ELSE COALESCE(c.period_start, o.created) END,
-      CASE WHEN o.kind = 'subscription' THEN w.expires_at ELSE c.period_end END
-    FROM starter_charges c
-    JOIN starter_orders o ON o.id = c.order_id
-    LEFT JOIN starter_active_service_windows w ON w.charge_id = c.id AND w.status = 'active'
-    WHERE o.id = ? AND c.units > 0 AND c.refunded = 0
-      AND (o.kind <> 'subscription' OR w.id IS NOT NULL)
-    ON CONFLICT(id) DO NOTHING`, orderId)
+  const scope = forOrder(orderId)
+  return [
+    ...aggregate(db, orderId),
+    ...linkCases(db, scope),
+    ...applyLosses(db, scope),
+    ...releaseCases(db, scope),
+    grantEligible(db, scope),
+    ...freezeCases(db, scope),
+    sql(db, `UPDATE starter_billing_reviews AS r SET order_id = ?, reason = (
+        SELECT CASE WHEN d.status = 'open' THEN 'dispute_open'
+          WHEN d.reclaim_applied = 1 THEN 'dispute_lost' ELSE 'dispute_partial_loss_review' END
+        FROM starter_dispute_cases d WHERE d.order_id = ? AND d.provider = r.provider
+          AND d.environment = r.environment AND d.source_event_ref = r.event_ref)
+      WHERE r.reason = 'dispute_charge_pending_match' AND EXISTS (
+        SELECT 1 FROM starter_dispute_cases d WHERE d.order_id = ? AND d.provider = r.provider
+          AND d.environment = r.environment AND d.source_event_ref = r.event_ref AND d.charge_id IS NOT NULL
+          AND d.stage <> 'warning' AND d.status IN ('open','lost'))`, orderId, orderId, orderId),
+  ]
 }
 
 export function paymentEventDetails(
@@ -2409,7 +2423,7 @@ export async function resolvePeriodConflict(
                   id, order_id, charge_id, cycle_ref, starts_at, expires_at, status, created_at
                 ) VALUES (?, ?, ?, ?, ?, ?, 'active', unixepoch())`,
               cycleCharge.id, order.id, cycleCharge.id, cycleRef, finalStarts, finalExpires),
-              grant(db, order.id),
+              ...grant(db, order.id),
             )
           }
         } else if (existingWindow.status === 'disputed') {
@@ -2449,7 +2463,7 @@ export async function resolvePeriodConflict(
             )
           }
           if (isOrderActive) {
-            statements.push(grant(db, order.id))
+            statements.push(...grant(db, order.id))
           }
         } else if (existingWindow.status === 'active') {
           const boundsChanged =
@@ -2476,7 +2490,7 @@ export async function resolvePeriodConflict(
             }
           }
           if (isOrderActive) {
-            statements.push(grant(db, order.id))
+            statements.push(...grant(db, order.id))
           }
         }
       }

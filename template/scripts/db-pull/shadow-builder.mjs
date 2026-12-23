@@ -16,7 +16,7 @@ import {
 } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { environmentColumnForTable, MIGRATION_LEDGER_TABLES, verifyRedactedDatabase } from './redactor.mjs'
+import { environmentFilterSqlForTable, MIGRATION_LEDGER_TABLES, verifyRedactedDatabase } from './redactor.mjs'
 import { querySingleStatement } from './source-d1.mjs'
 import { quoteIdentifier } from './sql-lexer.mjs'
 
@@ -308,10 +308,7 @@ export function buildShadowShard({
       }
 
       const columns = reader.listTableColumns(table.name)
-      const envCol = environmentColumnForTable(table.name, columns)
-      const whereSql = !keepEnvironment && envCol && sourceEnv
-        ? `${quoteIdentifier(envCol)} = '${sourceEnv === 'test' ? 'test' : 'live'}'`
-        : ''
+      const whereSql = environmentFilterSqlForTable(table.name, columns, sourceEnv, keepEnvironment)
       const pkColumns = columns.filter((c) => c.pk > 0).sort((a, b) => a.pk - b.pk).map((c) => c.name)
       const hasRowid = reader.tableHasRowid(table)
       const limit = Math.min(maxRows, remainingBudget)
