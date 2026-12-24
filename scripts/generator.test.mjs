@@ -326,6 +326,42 @@ test('allocates distinct Worker names and reuses each initial name', async t => 
   assert.equal(JSON.parse(await readFile(join(first, 'starter.json'), 'utf8')).name, one.project)
 })
 
+test('a plan does not promise a Worker suffix, and shows the name once it is fixed', async t => {
+  const target = join(await fixture(t), 'My Launch')
+  const planned = spawnSync(process.execPath, [join(root, 'scripts/create.mjs'), '--target', target, '--plan'], { encoding: 'utf8' })
+  assert.equal(JSON.parse(planned.stdout).project, 'my-launch-<random>')
+  assert.match(planned.stderr, /my-launch-<random>.*--name/)
+  assert.equal(JSON.parse(create(target, '--name', 'fixed-name', '--plan')).project, 'fixed-name')
+  const { project } = JSON.parse(create(target))
+  assert.match(project, /^my-launch-[a-f0-9]{12}$/)
+  const added = spawnSync(process.execPath, [join(root, 'scripts/create.mjs'), '--target', target, '--add', 'marketing', '--plan'], { encoding: 'utf8' })
+  assert.equal(JSON.parse(added.stdout).project, project)
+  assert.doesNotMatch(added.stderr, /<random>/)
+})
+
+test('READMEs never suggest the look a project already has', async t => {
+  const { renderProjectReadme } = await import('./lib/project-readme.mjs')
+  const line = (theme, lang, examples = [{ title: 'Own card' }]) =>
+    renderProjectReadme({ product: { name: 'Own', tagline: 'Own', theme, examples }, lang }).split('\n').find(text => text.startsWith('2. '))
+  for (const preset of ['vercel', 'apple', 'claude', 'airbnb', 'supabase', 'wise', 'ibm', 'clickhouse', 'posthog', 'resend', 'editorial-paper']) {
+    for (const lang of ['en', 'zh']) {
+      const text = line({ preset, colorMode: 'system' }, lang)
+      assert.ok(!text.includes('`' + preset + '`'), text)
+      assert.equal(new Set(text.match(/`(?:apple|claude|airbnb)`/g)).size, 2, text)
+      assert.match(line({ preset, colorMode: 'dark' }, lang), /light mode|亮色模式/)
+      assert.match(line({ preset, colorMode: 'light' }, lang), /dark mode|暗色模式/)
+      assert.doesNotMatch(line({ preset, colorMode: 'system' }, lang, []), /product\.config\.json/)
+      assert.doesNotMatch(text, /three examples|三个示例卡片/)
+    }
+  }
+  const target = await fixture(t)
+  create(target, '--design', 'apple', '--theme', 'dark')
+  for (const file of ['README.md', 'README.zh-CN.md']) {
+    const text = (await readFile(join(target, file), 'utf8')).split('\n').find(row => row.startsWith('2. '))
+    assert.doesNotMatch(text, /`apple`|dark mode|暗色模式/)
+  }
+})
+
 test('keeps the supplied Markdown when it is the only input in a new directory', async t => {
   const target = await fixture(t)
   const brief = join(target, 'brief.md')

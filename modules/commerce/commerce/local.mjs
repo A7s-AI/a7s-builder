@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { link, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { assertRequiredSchemaContractAsync, runCommerceMigrationPreflightAsync } from './preflight.mjs'
@@ -102,6 +102,7 @@ export function parseLocalArgs(rawArgv = process.argv.slice(2)) {
   const values = {
     profile: 'default',
     port: '5173',
+    explicitPort: false,
     host: '127.0.0.1',
     strictPort: false,
     open: false,
@@ -172,6 +173,7 @@ export function parseLocalArgs(rawArgv = process.argv.slice(2)) {
       case '--port':
       case '-p':
         values.port = value
+        values.explicitPort = true
         break
       case '--host':
         values.host = value ?? '127.0.0.1'
@@ -265,7 +267,13 @@ function cleanD1LogLine(rawLine) {
  * Formats a local `cf d1` failure cleanly, surfacing the failing migration SQL file
  * and concise SQLite/D1 error reason without box borders, `│ "message":`, or raw stacks.
  */
-export function formatD1MigrationError({ operation = ['migrations', 'apply'], stdout = '', stderr = '' } = {}) {
+export function formatD1MigrationError({
+  operation = ['migrations', 'apply'],
+  stdout = '',
+  stderr = '',
+  migrationDir = '',
+  pendingFiles = [],
+} = {}) {
   const stripAnsi = text => String(text ?? '').replace(/\x1B\[[0-9;]*[A-Za-z]/g, '')
   const combined = [stripAnsi(stderr), stripAnsi(stdout)].filter(Boolean).join('\n')
   const rawLines = combined
@@ -274,12 +282,21 @@ export function formatD1MigrationError({ operation = ['migrations', 'apply'], st
     .filter(Boolean)
 
   // Identify the failing migration SQL file if mentioned anywhere in stdout/stderr.
+  // When CLI output omits a filename, name a single pending file directly; when multiple
+  // files were pending, list up to 5 candidates as "likely one of these" instead of guessing one.
   let failingFile = null
+  let candidateLocations = []
+  const cleanDir = String(migrationDir ?? '').replace(/\/+$/, '')
+  const formatLoc = file => {
+    const s = String(file)
+    return cleanDir && !s.includes('/') ? `${cleanDir}/${s}` : s
+  }
+
   const explicitFailMatch =
     /(?:Migration|file|applying)\s+['"`]?([\w./-]*\d{3,4}_[A-Za-z0-9_.-]+\.sql)['"`]?\s+(?:failed|error)/i.exec(combined) ||
     /([\w./-]*\d{3,4}_[A-Za-z0-9_.-]+\.sql)[^\n]*(?:failed|error|SQLITE)/i.exec(combined)
   if (explicitFailMatch?.[1]) {
-    failingFile = explicitFailMatch[1].split('/').pop()
+    failingFile = explicitFailMatch[1]
   } else {
     const numberedSqlMatches = combined.match(/\b\d{3,4}_[A-Za-z0-9_.-]+\.sql\b/g)
     if (numberedSqlMatches && numberedSqlMatches.length > 0) {
@@ -288,9 +305,16 @@ export function formatD1MigrationError({ operation = ['migrations', 'apply'], st
       const anySqlMatches = combined.match(/\b[A-Za-z0-9_.-]+\.sql\b/g)
       if (anySqlMatches && anySqlMatches.length > 0) {
         failingFile = anySqlMatches[anySqlMatches.length - 1]
+      } else if (operation.join(' ') === 'migrations apply' && Array.isArray(pendingFiles) && pendingFiles.length > 0) {
+        if (pendingFiles.length === 1) {
+          failingFile = String(pendingFiles[0])
+        } else {
+          candidateLocations = pendingFiles.map(formatLoc)
+        }
       }
     }
   }
+  const failingLocation = failingFile ? formatLoc(failingFile) : null
 
   const cleanedLines = rawLines.map(cleanD1LogLine).filter(Boolean)
 
@@ -317,10 +341,21 @@ export function formatD1MigrationError({ operation = ['migrations', 'apply'], st
   const cleanedReason = priorityLine.slice(0, 280)
 
   const opLabel = operation.join(' ')
-  if (failingFile) {
+  if (failingLocation) {
     return (
-      `本地 D1 迁移失败（文件：${failingFile}）：${cleanedReason || `cf d1 ${opLabel} exited with an error.`}\n` +
-      `Local D1 ${opLabel} failed in ${failingFile}: ${cleanedReason || 'see SQL migration file.'}`
+      `本地 D1 迁移失败（文件：${failingLocation}）：${cleanedReason || `cf d1 ${opLabel} exited with an error.`}\n` +
+      `Local D1 ${opLabel} failed in ${failingLocation}: ${cleanedReason || 'see SQL migration file.'}`
+    )
+  }
+  if (candidateLocations.length > 1) {
+    // Migrations run in name order and older ones are usually applied already, so show the newest.
+    const shown = candidateLocations.slice(-5)
+    const extraCount = candidateLocations.length - shown.length
+    const zhList = extraCount > 0 ? `${shown.join('、')} 等共 ${candidateLocations.length} 个文件` : shown.join('、')
+    const enList = extraCount > 0 ? `${shown.join(', ')} (and ${extraCount} more, ${candidateLocations.length} total)` : shown.join(', ')
+    return (
+      `本地 D1 迁移失败（可能是这几个文件之一：${zhList}）：${cleanedReason || `cf d1 ${opLabel} exited with an error.`}\n` +
+      `Local D1 ${opLabel} failed (likely one of these files: ${enList}): ${cleanedReason || 'see SQL migration files.'}`
     )
   }
   return (
@@ -344,6 +379,8 @@ export function runD1Subprocess({
   env = process.env,
   apply = false,
   stepLabel = `cf d1 ${operation.join(' ')}`,
+  migrationDir = '',
+  pendingFiles = [],
   timeoutMs = D1_STEP_TIMEOUT_MS,
   heartbeatThresholdMs = 30_000,
   heartbeatIntervalMs = 30_000,
@@ -426,7 +463,7 @@ export function runD1Subprocess({
       settled = true
       clearAllTimers()
       if (code !== 0) {
-        rejectPromise(new Error(formatD1MigrationError({ operation, stdout, stderr })))
+        rejectPromise(new Error(formatD1MigrationError({ operation, stdout, stderr, migrationDir, pendingFiles })))
         return
       }
       const jsonStart = stdout.indexOf('[')
@@ -651,6 +688,14 @@ export function isLocalRefundReadbackValid(row) {
   return Number(row[1]) === 1
 }
 
+function formatPendingReplayNames(dir, replay) {
+  const names = (Array.isArray(replay) ? replay : [])
+    .map(item => String(item?.Name ?? item?.name ?? '').trim())
+    .filter(Boolean)
+    .map(name => (dir && !name.includes('/') ? `${dir}/${name}` : name))
+  return names.length > 0 ? `: ${names.join(', ')}` : '.'
+}
+
 // Marketing shares the preview database but has its own numbered migration history.
 export function applyLocalMarketingMigrations(d1, root = process.cwd()) {
   const dir = 'marketing/migrations'
@@ -658,7 +703,7 @@ export function applyLocalMarketingMigrations(d1, root = process.cwd()) {
   const args = ['--dir', dir, '--table', 'starter_marketing_migrations']
   d1(['migrations', 'apply'], args, true)
   const replay = d1(['migrations', 'apply'], args, true)
-  if (replay.length !== 0) throw new Error('Local Marketing replay still has pending migrations.')
+  if (replay.length !== 0) throw new Error(`Local Marketing replay still has pending migrations${formatPendingReplayNames(dir, replay)}`)
 }
 
 export const APP_MIGRATIONS_TABLE = 'app_migrations'
@@ -672,12 +717,18 @@ export async function applyLocalAppMigrations(d1Async, root = process.cwd()) {
   await d1Async(['migrations', 'apply'], args, {
     apply: true,
     stepLabel: `Applying ${files.length} local app migration(s)`,
+    migrationDir: 'app-migrations',
+    pendingFiles: files,
   })
   const replay = await d1Async(['migrations', 'apply'], args, {
     apply: true,
     stepLabel: 'Verifying local app migration replay',
+    migrationDir: 'app-migrations',
+    pendingFiles: files,
   })
-  if (replay.length !== 0) throw new Error('Local app-migrations replay still has pending migrations.')
+  if (replay.length !== 0) {
+    throw new Error(`Local app-migrations replay still has pending migrations${formatPendingReplayNames('app-migrations', replay)}`)
+  }
   return files
 }
 
@@ -873,6 +924,152 @@ export async function locateTargetD1Sqlite({
 }
 
 /**
+ * Sets up a database that this run just created, so there is no earlier data to check first.
+ * Writes still go through `cf`; reads go straight to the new SQLite file, because every extra
+ * `cf d1` call starts another Workers runtime (about 0.6 s each).
+ * Returns `null` when the new file cannot be verified or throws during read-only inspection,
+ * so the caller cleanly falls back to the full step-by-step path.
+ */
+export async function setupNewLocalD1({ d1Async, origin, root = process.cwd() }) {
+  const before = new Set(listLocalD1SqliteFiles(root))
+  const required = {
+    requiredCommerceMigrations: listExpectedMigrationFiles(root, 'commerce/migrations'),
+    requiredMarketingMigrations: listExpectedMigrationFiles(root, 'marketing/migrations'),
+    requiredAppMigrations: listExpectedMigrationFiles(root, 'app-migrations'),
+  }
+  for (const [dir, files, args, label] of [
+    ['commerce/migrations', required.requiredCommerceMigrations, ['--dir', 'commerce/migrations'], 'D1'],
+    ['marketing/migrations', required.requiredMarketingMigrations, ['--dir', 'marketing/migrations', '--table', 'starter_marketing_migrations'], 'Marketing D1'],
+    ['app-migrations', required.requiredAppMigrations, ['--dir', 'app-migrations', '--table', APP_MIGRATIONS_TABLE], 'app'],
+  ]) {
+    if (files.length > 0) {
+      await d1Async(['migrations', 'apply'], args, {
+        apply: true,
+        stepLabel: `Applying ${files.length} local ${label} migration(s)`,
+        migrationDir: dir,
+        pendingFiles: files,
+      })
+    }
+  }
+  await d1Async(['raw'], ['--sql', "INSERT OR IGNORE INTO starter_environment VALUES (1, ?, 'test')", '--params', origin], {
+    stepLabel: 'Seeding local preview environment',
+  })
+  for (const file of listLocalD1SqliteFiles(root)) {
+    // The environment marker and every migration name must be recorded in this new file.
+    if (before.has(file)) continue
+    try {
+      if (!(await inspectD1Sqlite(file, { origin, ...required })).ok) continue
+      const { DatabaseSync } = await import('node:sqlite')
+      const db = new DatabaseSync(file, { readOnly: true })
+      try {
+        await assertRequiredSchemaContractAsync(async (query, params = []) =>
+          db.prepare(query).all(...params).map(row => Object.values(row)))
+      } finally {
+        db.close()
+      }
+      return { sqlitePath: relative(root, file), appMigrations: required.requiredAppMigrations }
+    } catch {
+      // Unreadable or schema-mismatched candidate; try the next file or fall back.
+    }
+  }
+  return null
+}
+
+/**
+ * Returns true if the local preview identity file already carries a completion marker
+ * proving this local database finished initial setup and may hold user data.
+ * Completed databases must NEVER be rotated to a new UUID or deleted automatically.
+ */
+export function hasCompletedLocalDbSetup(identity) {
+  if (!identity || typeof identity !== 'object') return false
+  return Boolean(
+    identity.setupCompleted === true ||
+      (typeof identity.migrationStamp === 'string' && identity.migrationStamp.trim().length > 0) ||
+      (typeof identity.sqlitePath === 'string' && identity.sqlitePath.trim().length > 0),
+  )
+}
+
+const INTERRUPTED_NEW_DB_ERROR_RE =
+  /APIError|migrations\s+list\s+failed|SQLITE_CORRUPT|SQLITE_NOTADB|SQLITE_CANTOPEN|unable to open database|database disk image is malformed|no such table/i
+
+export function isIncompleteInterruptedLocalDbError(error) {
+  const message = error instanceof Error ? error.message : String(error ?? '')
+  return INTERRUPTED_NEW_DB_ERROR_RE.test(message)
+}
+
+/**
+ * Allows rotating the local preview database UUID ONLY when all three invariants hold:
+ * 1. The identity file has NO completion marker (never finished initial setup).
+ * 2. The target database is confirmed not yet initialized (`!sqliteOpenable`).
+ * 3. Opening or listing migrations failed with an incomplete/interrupted DB error (or file unreadable).
+ */
+export function shouldRecoverInterruptedNewLocalDb({ identity, error, sqliteOpenable = false } = {}) {
+  if (hasCompletedLocalDbSetup(identity)) return false
+  // Files written before v1.8.0 carry no marker at all, even for a finished database with real data.
+  if (identity?.setupStarted !== true) return false
+  if (sqliteOpenable) return false
+  return Boolean(error === undefined || isIncompleteInterruptedLocalDbError(error))
+}
+
+const HARD_LINK_UNSUPPORTED_CODES = new Set(['ENOTSUP', 'EOPNOTSUPP', 'EPERM', 'ENOSYS'])
+
+/** The database number exists only in this file, so it is never left half written. */
+export async function writeIdentityFile(
+  path,
+  content,
+  {
+    create = false,
+    linkImpl = link,
+    writeFileImpl = writeFile,
+    renameImpl = rename,
+    rmImpl = rm,
+  } = {},
+) {
+  const temporary = `${path}.${process.pid}.tmp`
+  await writeFileImpl(temporary, content, { mode: 0o600 })
+  try {
+    if (create) {
+      try {
+        await linkImpl(temporary, path)
+      } catch (error) {
+        // Filesystems such as exFAT/FAT32 reject hard links; fall back to exclusive write (`wx`)
+        // while strictly preserving EEXIST so an existing identity file is NEVER overwritten.
+        if (HARD_LINK_UNSUPPORTED_CODES.has(error?.code)) {
+          await writeFileImpl(path, content, { mode: 0o600, flag: 'wx' })
+        } else {
+          throw error
+        }
+      }
+    } else {
+      await renameImpl(temporary, path)
+    }
+  } finally {
+    await rmImpl(temporary, { force: true })
+  }
+}
+
+export async function recoverInterruptedNewLocalDb({
+  identityPath,
+  identity,
+  error,
+  sqliteOpenable = false,
+  makeId = randomUUID,
+} = {}) {
+  if (hasCompletedLocalDbSetup(identity)) {
+    return { recovered: false, protectedCompletedDb: true, identity }
+  }
+  if (!shouldRecoverInterruptedNewLocalDb({ identity, error, sqliteOpenable })) {
+    return { recovered: false, protectedCompletedDb: false, identity }
+  }
+  const nextIdentity = {
+    ...identity,
+    database: makeId(),
+  }
+  await writeIdentityFile(identityPath, JSON.stringify(nextIdentity))
+  return { recovered: true, protectedCompletedDb: false, identity: nextIdentity }
+}
+
+/**
  * Verifies the exact target D1 SQLite database recorded in `identity.sqlitePath`.
  * Deleting the target `.sqlite` file while leaving unrelated `.sqlite` files beside it
  * ALWAYS returns `{ ok: false }` so local preview re-runs migrations instead of starting with 503s.
@@ -960,10 +1157,32 @@ async function main() {
     isPortFree,
     MAX_DEV_PORT_RETRIES,
   } = await import('../scripts/dev-ports.mjs')
-  const { attachCleanShutdown } = await import('../scripts/dev-impl.mjs')
+  const { attachCleanShutdown, createFirstPageWarmer } = await import('../scripts/dev-impl.mjs')
+  const {
+    acquireDevInstanceLock,
+    formatActiveInstanceMessage,
+    inspectActiveDevInstance,
+    releaseDevInstanceLock,
+    writeDevInstanceLock,
+  } = await import('../scripts/dev-instance-lock.mjs')
 
   const isSimulating = Boolean(values['simulate-grant'] || values['simulate-refund'])
   const willStartServer = !values['migrate-only'] && !isSimulating
+
+  let ownsInstanceLock = false
+  if (willStartServer) {
+    const activeCheck = await inspectActiveDevInstance({
+      cwd: process.cwd(),
+      requestedPort: values.explicitPort ? Number(values.port) : null,
+      explicitPort: values.explicitPort === true,
+      probePort: isPortFree,
+    })
+    if (activeCheck.active && activeCheck.record) {
+      process.stdout.write(`${formatActiveInstanceMessage(activeCheck.record)}\n`)
+      return
+    }
+    ownsInstanceLock = !activeCheck.otherPortInstance
+  }
 
   await readFile('commerce/migrations/0001_identity.sql')
   const site = JSON.parse(await readFile('site.config.json', 'utf8'))
@@ -992,6 +1211,30 @@ async function main() {
       announcedPortDbSwitch = true
     }
     port = portPlan.port
+    if (ownsInstanceLock) {
+      const claimed = await acquireDevInstanceLock({
+        cwd: process.cwd(),
+        pid: process.pid,
+        port,
+        host: values.host,
+        url: `http://${values.host}:${port}/`,
+        mode: 'commerce-local',
+        state: 'starting',
+        requestedPort: values.explicitPort ? Number(values.port) : null,
+        explicitPort: values.explicitPort === true,
+        probePort: isPortFree,
+      })
+      if (!claimed.acquired && claimed.active && claimed.record) {
+        process.stdout.write(`${formatActiveInstanceMessage(claimed.record)}\n`)
+        return
+      }
+      ownsInstanceLock = claimed.acquired
+      if (ownsInstanceLock) {
+        process.once('exit', () => {
+          releaseDevInstanceLock({ cwd: process.cwd(), pid: process.pid })
+        })
+      }
+    }
   }
 
   async function prepareLocalDbForPort(activePort) {
@@ -1001,13 +1244,16 @@ async function main() {
       assertLocalSimulationSafe({ site, env: process.env, origin })
     }
     const makeSecret = () => randomBytes(32).toString('hex')
+    let isNewDatabase = false
+    // An empty file means an earlier start stopped before any database number was saved.
+    if ((await stat(path).catch(() => null))?.size === 0) await rm(path)
     try {
-      await writeFile(path, JSON.stringify({ database: randomUUID(), auth: makeSecret(), demo: makeSecret(), session: makeSecret() }),
-        { mode: 0o600, flag: 'wx' })
+      await writeIdentityFile(path, JSON.stringify({ database: randomUUID(), auth: makeSecret(), demo: makeSecret(), session: makeSecret(), setupStarted: true }), { create: true })
+      isNewDatabase = true
     } catch (error) {
       if (error.code !== 'EEXIST') throw error
     }
-    const identity = JSON.parse(await readFile(path, 'utf8'))
+    let identity = JSON.parse(await readFile(path, 'utf8'))
     if (!/^[0-9a-f-]{36}$/.test(identity.database ?? '') ||
         ![identity.auth, identity.demo, identity.session].every(value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value))) {
       throw new Error('Invalid local preview state. Choose another port to start an isolated preview.')
@@ -1025,7 +1271,11 @@ async function main() {
       COMMERCE_AUTH_SECRET: identity.auth, DEMO_ACCESS_CODE: identity.demo, SESSION_SECRET: identity.session,
     })
 
-    function d1Async(operation, args, { apply = false, stepLabel = `cf d1 ${operation.join(' ')}` } = {}) {
+    function d1Async(
+      operation,
+      args,
+      { apply = false, stepLabel = `cf d1 ${operation.join(' ')}`, migrationDir = '', pendingFiles = [] } = {},
+    ) {
       return runD1Subprocess({
         cfCli,
         database: identity.database,
@@ -1035,6 +1285,8 @@ async function main() {
         env,
         apply,
         stepLabel,
+        migrationDir,
+        pendingFiles,
         timeoutMs: D1_STEP_TIMEOUT_MS,
         createHeartbeat: createSlowStepHeartbeat,
       })
@@ -1070,61 +1322,124 @@ async function main() {
     if (skipMigrations) {
       console.log('[dev 1/2] Local D1 migrations already up to date (skipping migration apply and environment seed).')
     } else {
-      const migrations = ['--dir', 'commerce/migrations']
-      console.log('[dev 1/4] Checking local D1 migrations...')
-      const pending = await d1Async(['migrations', 'list'], migrations, { stepLabel: 'Checking local D1 migrations' })
-      console.log('Local D1 pending migrations ' + (pending.map(item => item.Name ?? item.name).join(', ') || 'none'))
-      if (pending.length > 0) {
-        console.log(`[dev 2/4] Applying ${pending.length} pending local D1 migration(s)...`)
-        await runCommerceMigrationPreflightAsync(queryLocalD1Async)
-        await d1Async(['migrations', 'apply'], migrations, {
-          apply: true,
-          stepLabel: `Applying ${pending.length} local D1 migrations`,
-        })
-        const replay = await d1Async(['migrations', 'apply'], migrations, {
-          apply: true,
-          stepLabel: 'Verifying local D1 migration replay',
-        })
-        if (replay.length !== 0) throw new Error('Local D1 replay still has pending migrations.')
+      let created = null
+      if (isNewDatabase) {
+        console.log('[dev 1/4] 正在创建本地预览数据库… / Creating a new local database...')
+        console.log(
+          '[dev 2/4] 正在初始化本地数据库表结构，安装后第一次启动会久一点，请稍候… / Applying all local D1 migrations. The first start after installing takes longer...',
+        )
+        created = await setupNewLocalD1({ d1Async, origin })
+      }
+      if (!created) {
+        const migrations = ['--dir', 'commerce/migrations']
+        console.log('[dev 1/4] Checking local D1 migrations...')
+        let pending
+        try {
+          pending = await d1Async(['migrations', 'list'], migrations, { stepLabel: 'Checking local D1 migrations' })
+        } catch (listError) {
+          // Data-safety invariant: completed databases are NEVER rotated or deleted.
+          // Only an incomplete database whose initial setup was interrupted (no completion marker)
+          // may be assigned a fresh UUID and rebuilt cleanly on the same port.
+          const recovery = await recoverInterruptedNewLocalDb({
+            identityPath: path,
+            identity,
+            error: listError,
+            sqliteOpenable: targetDbCheck.ok,
+          })
+          if (!recovery.recovered) {
+            if (recovery.protectedCompletedDb) {
+              throw new Error(
+                `本地预览数据库此前已完成初始化，为保护已有数据不会自动换号或删库。原始错误：${listError instanceof Error ? listError.message : String(listError)} / ` +
+                  `Completed local preview database is protected and will not be rotated or deleted automatically. Original error: ${listError instanceof Error ? listError.message : String(listError)}`,
+              )
+            }
+            throw listError
+          }
+          identity = recovery.identity
+          env.STARTER_COMMERCE_DB_ID = identity.database
+          console.log(
+            '[dev 1/4] 检测到上次首次建库未完成即中断，正在以全新空库编号重新初始化… / Detected an interrupted first-time DB setup (no completion marker); recreating with a fresh empty database ID...',
+          )
+          created = await setupNewLocalD1({ d1Async, origin })
+          if (!created) {
+            pending = await d1Async(['migrations', 'list'], migrations, { stepLabel: 'Checking local D1 migrations' })
+          }
+        }
+        if (!created) {
+          const pendingNames = pending.map(item => String(item.Name ?? item.name ?? '').trim()).filter(Boolean)
+          console.log('Local D1 pending migrations ' + (pendingNames.join(', ') || 'none'))
+          if (pending.length > 0) {
+            console.log(`[dev 2/4] Applying ${pending.length} pending local D1 migration(s)...`)
+            await runCommerceMigrationPreflightAsync(queryLocalD1Async)
+            await d1Async(['migrations', 'apply'], migrations, {
+              apply: true,
+              stepLabel: `Applying ${pending.length} local D1 migrations`,
+              migrationDir: 'commerce/migrations',
+              pendingFiles: pendingNames,
+            })
+            const replay = await d1Async(['migrations', 'apply'], migrations, {
+              apply: true,
+              stepLabel: 'Verifying local D1 migration replay',
+              migrationDir: 'commerce/migrations',
+              pendingFiles: pendingNames,
+            })
+            if (replay.length !== 0) {
+              throw new Error(`Local D1 replay still has pending migrations${formatPendingReplayNames('commerce/migrations', replay)}`)
+            }
+          } else {
+            console.log('[dev 2/4] No pending Commerce D1 migrations to apply.')
+          }
+          console.log('[dev 3/4] Seeding local test environment and verifying schema...')
+          await assertRequiredSchemaContractAsync(queryLocalD1Async)
+          await d1Async(['raw'], ['--sql', "INSERT OR IGNORE INTO starter_environment VALUES (1, ?, 'test')", '--params', origin], {
+            stepLabel: 'Seeding local preview environment',
+          })
+          const marker = await d1Async(['raw'], ['--sql', 'SELECT origin, mode FROM starter_environment WHERE slot = 1'], {
+            stepLabel: 'Verifying local environment marker',
+          })
+          if (marker[0]?.results?.rows?.[0]?.join(' ') !== origin + ' test') throw new Error('Local D1 is bound to another environment.')
+          if (existsSync(join(process.cwd(), 'marketing/migrations/0001_waitlist.sql'))) {
+            const mktFiles = listExpectedMigrationFiles(process.cwd(), 'marketing/migrations')
+            const mktArgs = ['--dir', 'marketing/migrations', '--table', 'starter_marketing_migrations']
+            await d1Async(['migrations', 'apply'], mktArgs, {
+              apply: true,
+              stepLabel: 'Applying local Marketing D1 migrations',
+              migrationDir: 'marketing/migrations',
+              pendingFiles: mktFiles,
+            })
+            const mktReplay = await d1Async(['migrations', 'apply'], mktArgs, {
+              apply: true,
+              stepLabel: 'Verifying local Marketing migration replay',
+              migrationDir: 'marketing/migrations',
+              pendingFiles: mktFiles,
+            })
+            if (mktReplay.length !== 0) {
+              throw new Error(`Local Marketing replay still has pending migrations${formatPendingReplayNames('marketing/migrations', mktReplay)}`)
+            }
+          }
+          const appApplied = await applyLocalAppMigrations(d1Async, process.cwd())
+          if (appApplied.length > 0) {
+            console.log(`Local app-migrations verified (${appApplied.join(', ')}).`)
+          }
+        } else {
+          console.log('[dev 3/4] Local test environment and schema verified.')
+          if (created.appMigrations.length > 0) console.log(`Local app-migrations verified (${created.appMigrations.join(', ')}).`)
+        }
       } else {
-        console.log('[dev 2/4] No pending Commerce D1 migrations to apply.')
+        console.log('[dev 3/4] Local test environment and schema verified.')
+        if (created.appMigrations.length > 0) console.log(`Local app-migrations verified (${created.appMigrations.join(', ')}).`)
       }
-      console.log('[dev 3/4] Seeding local test environment and verifying schema...')
-      await assertRequiredSchemaContractAsync(queryLocalD1Async)
-      await d1Async(['raw'], ['--sql', "INSERT OR IGNORE INTO starter_environment VALUES (1, ?, 'test')", '--params', origin], {
-        stepLabel: 'Seeding local preview environment',
-      })
-      const marker = await d1Async(['raw'], ['--sql', 'SELECT origin, mode FROM starter_environment WHERE slot = 1'], {
-        stepLabel: 'Verifying local environment marker',
-      })
-      if (marker[0]?.results?.rows?.[0]?.join(' ') !== origin + ' test') throw new Error('Local D1 is bound to another environment.')
-      if (existsSync(join(process.cwd(), 'marketing/migrations/0001_waitlist.sql'))) {
-        const mktArgs = ['--dir', 'marketing/migrations', '--table', 'starter_marketing_migrations']
-        await d1Async(['migrations', 'apply'], mktArgs, {
-          apply: true,
-          stepLabel: 'Applying local Marketing D1 migrations',
-        })
-        const mktReplay = await d1Async(['migrations', 'apply'], mktArgs, {
-          apply: true,
-          stepLabel: 'Verifying local Marketing migration replay',
-        })
-        if (mktReplay.length !== 0) throw new Error('Local Marketing replay still has pending migrations.')
-      }
-      const appApplied = await applyLocalAppMigrations(d1Async, process.cwd())
-      if (appApplied.length > 0) {
-        console.log(`Local app-migrations verified (${appApplied.join(', ')}).`)
-      }
-      const locatedSqlitePath = await locateTargetD1Sqlite({ root: process.cwd(), origin })
-      await writeFile(
+      const locatedSqlitePath = created?.sqlitePath ?? await locateTargetD1Sqlite({ root: process.cwd(), origin })
+      await writeIdentityFile(
         path,
         JSON.stringify({
           ...identity,
           ...(locatedSqlitePath ? { sqlitePath: locatedSqlitePath } : {}),
+          setupCompleted: true,
           migrationStamp: currentStamp,
           migrationOrigin: origin,
           migrationMode: 'test',
         }),
-        { mode: 0o600 },
       )
       console.log('Local D1 migration and replay verified.')
     }
@@ -1253,15 +1568,36 @@ async function main() {
           let captured = ''
           const maxCapture = 16_384
           let spawnError = null
+          let markedListening = false
           const dev = spawn(
             process.execPath,
             [cfCli, 'dev', '--profile', values.profile, '--', ...viteForwardArgs],
             { env: runEnv, stdio: ['inherit', 'pipe', 'pipe'] },
           )
+          const warmFirstPage = createFirstPageWarmer?.()
           const append = chunk => {
             const text = String(chunk)
+            warmFirstPage?.(text)
             captured += text
             if (captured.length > maxCapture) captured = captured.slice(captured.length - maxCapture)
+            if (ownsInstanceLock && !markedListening) {
+              const plain = captured.replace(/\x1b\[[0-9;]*m/g, '')
+              const listenUrl = /Local:\s+(http:\/\/(?:localhost|127\.0\.0\.1):\d+\/)/.exec(plain)?.[1]
+              if (listenUrl) {
+                markedListening = true
+                const parsedUrl = new URL(listenUrl)
+                writeDevInstanceLock({
+                  cwd: process.cwd(),
+                  pid: process.pid,
+                  childPid: dev.pid ?? null,
+                  port: Number(parsedUrl.port) || Number(port),
+                  host: parsedUrl.hostname,
+                  url: listenUrl,
+                  mode: 'commerce-local',
+                  state: 'listening',
+                })
+              }
+            }
           }
           dev.stdout?.on('data', chunk => {
             process.stdout.write(chunk)
@@ -1331,6 +1667,9 @@ async function main() {
     } finally {
       process.off('SIGINT', onParentSignal)
       process.off('SIGTERM', onParentSignal)
+      if (ownsInstanceLock) {
+        releaseDevInstanceLock({ cwd: process.cwd(), pid: process.pid })
+      }
     }
   }
 }

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useAccountWorkspace } from '../commerce/account-context.tsx'
 import { getAuthCopy } from '../commerce/auth/auth-copy.ts'
 import { resolveAuthErrorMessage } from '../commerce/auth/auth-errors.ts'
+import { resolveCreditUnitCopy } from '../commerce/billing/credit-unit.ts'
 import { canAccessCreditsRoute, resolveAccountBillingSurface } from '../commerce/billing/surface-mode.ts'
 import {
   creditLedgerActionLabel,
@@ -13,10 +14,13 @@ import {
   formatCreditLedgerUnits,
 } from '../commerce/billing/credit-ledger-display.ts'
 import type { CreditBatchView, CreditLedgerEntryView } from '../commerce/billing/entitlements.ts'
+import { messages } from '../commerce/messages.ts'
 import { settingsCopy } from '../commerce/settings-copy.ts'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card'
+import { productConfig } from '../product-config'
+import { siteCreditUnit } from '../studio/site'
 
 export const Route = createFileRoute('/account/credits')({ head: ({ match }) => privateRouteHead('account.credits', match), component: AccountCreditsPage })
 
@@ -45,8 +49,10 @@ interface CreditLedgerResponse {
 
 function AccountCreditsPage() {
   const { language, dashboard, scope, request, navigateTo } = useAccountWorkspace()
+  const copy = messages[language]
   const ui = getAuthCopy(language)
   const words = settingsCopy[language]
+  const creditCopy = resolveCreditUnitCopy(language, productConfig.creditUnit ?? siteCreditUnit, { copy, words, ui })
   const statusLabels = CREDIT_STATUS_LABELS[language] ?? CREDIT_STATUS_LABELS.en!
   const nowSeconds = Math.floor(Date.now() / 1000)
   const fmt = new Intl.NumberFormat(language)
@@ -101,9 +107,9 @@ function AccountCreditsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1">
           <h1 className="font-display text-2xl font-[var(--heading-weight)] tracking-[var(--heading-tracking)] text-foreground">
-            {ui.navCredits}
+            {creditCopy.navCredits}
           </h1>
-          <p className="text-sm text-muted-foreground">{ui.creditsSubtitle}</p>
+          <p className="text-sm text-muted-foreground">{creditCopy.creditsSubtitle}</p>
         </div>
         <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => void load()}>
           <RefreshCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
@@ -149,7 +155,7 @@ function AccountCreditsPage() {
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-[var(--radius-card)] border border-warning/35 bg-warning/12 px-4 py-2.5 text-xs text-warning-ink">
               <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
               <span className="tabular-nums">
-                {words.frozenCreditsHeld.replace('{amount}', fmt.format(frozenDisputeCredits))}
+                {creditCopy.frozenDisputeText(fmt.format(frozenDisputeCredits))}
               </span>
               <button
                 type="button"
@@ -163,11 +169,11 @@ function AccountCreditsPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>{ui.batchesHeading}</CardTitle>
+              <CardTitle>{creditCopy.batchesHeading}</CardTitle>
             </CardHeader>
             <CardContent>
               {data.batches.length === 0 ? (
-                <p className="text-sm text-muted-foreground">{ui.noBatches}</p>
+                <p className="text-sm text-muted-foreground">{creditCopy.noBatches}</p>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-left text-sm">
@@ -230,7 +236,7 @@ function AccountCreditsPage() {
             </CardHeader>
             <CardContent>
               {data.ledger.length === 0 ? (
-                <p className="text-sm text-muted-foreground">{ui.noLedger}</p>
+                <p className="text-sm text-muted-foreground">{creditCopy.noLedger}</p>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-left text-sm">

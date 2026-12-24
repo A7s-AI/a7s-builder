@@ -183,10 +183,30 @@ export async function migrate(cf, plan, options) {
       assertCompatiblePaymentEventsSchema(cf, plan, { local: options.local })
       assertNoOverlappingActiveCharges(cf, plan, { local: options.local })
     }
-    for (const { dir, table } of pending) {
+    for (const { dir, table, files } of pending) {
       const args = ['d1', 'migrations', 'apply', plan.db, '--dir', dir, '--table', table, ...(options.local ? ['--local'] : [])]
-      cf(args)
-      if (options.local && list(cf(args), 'migrations').length) throw new Error('Local D1 migration replay failed.')
+      try {
+        cf(args)
+      } catch (error) {
+        const rawText = [error?.message, error?.stderr, error?.stdout]
+          .filter(v => v !== undefined && v !== null)
+          .map(v => (Buffer.isBuffer(v) ? v.toString('utf8') : String(v)))
+          .join('\n')
+        let failedFile = /\b(\d{3,4}_[A-Za-z0-9_.-]+\.sql)\b/.exec(rawText)?.[1] ?? null
+        if (!failedFile && Array.isArray(files) && files.length > 0) {
+          try {
+            const appliedNow = raw(cf, plan, options.local, `SELECT name FROM ${table} ORDER BY id`).map(row => row[0])
+            const appliedSet = new Set(appliedNow)
+            failedFile = files.find(name => !appliedSet.has(name)) ?? files[0]
+          } catch {
+            failedFile = files[0]
+          }
+        }
+        const location = failedFile ? `${dir}/${failedFile}` : dir
+        const reason = error instanceof Error ? error.message : String(error)
+        throw new Error(`D1 migration failed at ${location}: ${reason}`)
+      }
+      if (options.local && list(cf(args), 'migrations').length) throw new Error(`Local D1 migration replay failed in ${dir}.`)
     }
     if (!marked) {
       if (plan.owner) raw(cf, plan, options.local,

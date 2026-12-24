@@ -18,6 +18,7 @@ export interface SettingFieldProps {
   readonly hasMasterSecret: boolean
   readonly ownerOnlyLocked?: boolean
   readonly requiredByEndpointKey?: string | null
+  readonly validationError?: string | null
   readonly locale?: 'en' | 'zh'
   readonly onChange: (key: string, value: string | null) => void
   readonly className?: string
@@ -56,6 +57,7 @@ export function SettingField({
   hasMasterSecret,
   ownerOnlyLocked = false,
   requiredByEndpointKey,
+  validationError,
   locale = 'en',
   onChange,
   className,
@@ -269,14 +271,22 @@ export function SettingField({
           ) : null}
         </div>
       ) : (
-        <Input
-          id={inputId}
-          type={field.type === 'number' ? 'number' : field.type === 'url' ? 'url' : 'text'}
-          value={currentValue}
-          disabled={isLocked}
-          placeholder={field.placeholder}
-          onChange={e => onChange(field.key, e.target.value)}
-        />
+        <div className="space-y-1.5">
+          <Input
+            id={inputId}
+            type={field.type === 'number' ? 'number' : field.type === 'url' ? 'url' : 'text'}
+            value={currentValue}
+            disabled={isLocked}
+            placeholder={field.placeholder}
+            aria-invalid={Boolean(validationError)}
+            onChange={e => onChange(field.key, e.target.value)}
+          />
+          {validationError ? (
+            <p role="alert" className="text-[11px] leading-relaxed text-destructive-ink">
+              {validationError}
+            </p>
+          ) : null}
+        </div>
       )}
 
       {showEndpointReminder ? (

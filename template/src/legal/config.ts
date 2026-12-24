@@ -6,6 +6,22 @@
 
 export type LocalizedTextInput = string | Readonly<Partial<Record<string, string>>>
 
+export type LegalProductType = 'digital' | 'physical' | 'booking' | 'credits' | 'general'
+
+const ALLOWED_PRODUCT_TYPES: ReadonlySet<LegalProductType> = new Set([
+  'digital',
+  'physical',
+  'booking',
+  'credits',
+  'general',
+])
+
+export function sanitizeLegalProductType(raw: unknown): LegalProductType | null {
+  if (typeof raw !== 'string') return null
+  const normalized = raw.trim().toLowerCase() as LegalProductType
+  return ALLOWED_PRODUCT_TYPES.has(normalized) ? normalized : null
+}
+
 export interface PublicLegalConfig {
   readonly legalEntity?: string | null
   readonly effectiveDate?: string | null
@@ -15,6 +31,7 @@ export interface PublicLegalConfig {
   readonly refundProcessingDays?: number | null
   readonly refundWindow?: string | null
   readonly refundProcessingWindow?: string | null
+  readonly productType?: LegalProductType | null
 }
 
 export interface LegalDocumentCallVars {
@@ -23,6 +40,22 @@ export interface LegalDocumentCallVars {
   readonly legal?: PublicLegalConfig | null
   readonly hasCommerce?: boolean
   readonly hasCreditsOrSubscriptions?: boolean
+  readonly isLocalPreview?: boolean
+  readonly isV180Plus?: boolean
+}
+
+/**
+ * Resolves the refund policy template category:
+ * 1. Explicit valid `legal.productType` always takes precedence.
+ * 2. Subscriptions or credit packs use `'credits'`.
+ * 3. Legacy sites (`!isV180Plus`) keep `'general'` for strict zero-drift upgrades.
+ * 4. New v1.8.0+ non-credit sites default to `'digital'` (no appointment/reschedule wording).
+ */
+export function resolveRefundPolicyType(vars?: LegalDocumentCallVars | null): LegalProductType {
+  const explicit = sanitizeLegalProductType(vars?.legal?.productType)
+  if (explicit) return explicit
+  if (vars?.hasCreditsOrSubscriptions === true) return 'credits'
+  return vars?.isV180Plus === true ? 'digital' : 'general'
 }
 
 /**
@@ -184,6 +217,7 @@ export function sanitizePublicLegalConfig(raw: unknown): PublicLegalConfig | und
   const refundProcessingDays = sanitizePositiveDays(rec.refundProcessingDays)
   const refundWindow = cleanSingleLine(rec.refundWindow, 64)
   const refundProcessingWindow = cleanSingleLine(rec.refundProcessingWindow, 64)
+  const productType = sanitizeLegalProductType(rec.productType)
   if (
     !legalEntity &&
     !effectiveDate &&
@@ -192,7 +226,8 @@ export function sanitizePublicLegalConfig(raw: unknown): PublicLegalConfig | und
     refundDays === null &&
     refundProcessingDays === null &&
     !refundWindow &&
-    !refundProcessingWindow
+    !refundProcessingWindow &&
+    !productType
   ) {
     return undefined
   }
@@ -205,6 +240,7 @@ export function sanitizePublicLegalConfig(raw: unknown): PublicLegalConfig | und
     ...(refundProcessingDays !== null ? { refundProcessingDays } : {}),
     ...(refundWindow ? { refundWindow } : {}),
     ...(refundProcessingWindow ? { refundProcessingWindow } : {}),
+    ...(productType ? { productType } : {}),
   }
 }
 

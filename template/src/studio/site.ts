@@ -32,18 +32,33 @@ export const siteSupportEmail: string =
     ? __SITE_SUPPORT_EMAIL__.trim()
     : ''
 
+declare const __SITE_CREDIT_UNIT__: string | Readonly<Partial<Record<string, string>>> | null | undefined
+export const siteCreditUnit: string | Readonly<Partial<Record<string, string>>> | null =
+  typeof __SITE_CREDIT_UNIT__ !== 'undefined' && __SITE_CREDIT_UNIT__ ? __SITE_CREDIT_UNIT__ : null
+
 declare const __HAS_FAVICON_SVG__: boolean | undefined
 export const hasFaviconSvg: boolean =
   typeof __HAS_FAVICON_SVG__ !== 'undefined' ? __HAS_FAVICON_SVG__ === true : false
 
 declare const __CREATED_AT_LEAST_V170__: boolean | undefined
+declare const __CREATED_AT_LEAST_V180__: boolean | undefined
 declare const __STUDIO_NOINDEX__: boolean | undefined
+declare const __HOME_LOCALE__: Locale | null | undefined
+
 export const createdAtLeastV170: boolean =
   typeof __CREATED_AT_LEAST_V170__ !== 'undefined'
     ? __CREATED_AT_LEAST_V170__ === true
     : typeof __STUDIO_NOINDEX__ !== 'undefined'
       ? __STUDIO_NOINDEX__ === true
       : false
+
+export const createdAtLeastV180: boolean =
+  typeof __CREATED_AT_LEAST_V180__ !== 'undefined' ? __CREATED_AT_LEAST_V180__ === true : false
+
+export const homeDefaultLocale: Locale | null =
+  typeof __HOME_LOCALE__ !== 'undefined' && typeof __HOME_LOCALE__ === 'string' && __HOME_LOCALE__.trim()
+    ? (__HOME_LOCALE__.trim() as Locale)
+    : null
 
 export const studioNoIndex: boolean =
   typeof __STUDIO_NOINDEX__ !== 'undefined' ? __STUDIO_NOINDEX__ === true : createdAtLeastV170

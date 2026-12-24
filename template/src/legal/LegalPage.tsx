@@ -6,7 +6,7 @@ import { usePublicSiteConfig } from '../kernel/public-config-context'
 import { publicHref, publicLocale, switchPublicLocale } from '../locale-paths'
 import { resolveSiteBrandName } from '../page-titles'
 import { initialLocale, supportedLanguage } from '../studio/locale'
-import { createdAtLeastV170, isRefundRouteEnabled, officialDemo, siteLegal } from '../studio/site'
+import { createdAtLeastV170, createdAtLeastV180, isRefundRouteEnabled, officialDemo, siteLegal } from '../studio/site'
 import { invokeLegalDocument } from './config'
 import { getLegalDocument, legalUi, type LegalDocumentKind } from './content'
 import './legal.css'
@@ -31,12 +31,15 @@ export function LegalPage({ kind }: { kind: LegalDocumentKind }) {
   const titleBrandName = resolveSiteBrandName()
   const resolvedSupportEmail = officialDemo ? null : (site.supportEmail ?? null)
   const resolvedLegal = officialDemo ? undefined : (site.legal ?? siteLegal)
+  const isLocalPreview = createdAtLeastV180 && !officialDemo && Boolean(import.meta.env?.DEV)
   const docVars = {
     brandName: resolvedBrandName,
     supportEmail: resolvedSupportEmail,
     legal: resolvedLegal,
     hasCommerce,
     hasCreditsOrSubscriptions: !officialDemo && site.hasCreditsOrSubscriptions === true,
+    isLocalPreview,
+    isV180Plus: createdAtLeastV180,
   }
   const doc = invokeLegalDocument(getLegalDocument, locale, kind, docVars)
   const legacyUiBadge = !createdAtLeastV170 ? (ui as { readonly badge?: string }).badge : undefined

@@ -3,7 +3,7 @@ import { once } from 'node:events'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { chromium, expect, test as base, type BrowserContext, type Page } from '@playwright/test'
+import { chromium, expect, test as base, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { fixtureOrigin } from './fixture-ready'
 
 /**
@@ -70,6 +70,61 @@ export const test = base.extend({
   context: async ({ context, baseURL }, use) => isolated(context, baseURL, () => use(context)),
 })
 
+async function getPageWindowId(browser: Browser, context: BrowserContext, page: Page): Promise<number> {
+  const pageCdp = await context.newCDPSession(page)
+  const browserCdp = await browser.newBrowserCDPSession()
+  try {
+    const { targetInfo } = await pageCdp.send('Target.getTargetInfo')
+    const { windowId } = await browserCdp.send('Browser.getWindowForTarget', {
+      targetId: targetInfo.targetId,
+    })
+    return windowId
+  } finally {
+    await pageCdp.detach().catch(() => {})
+    await browserCdp.detach().catch(() => {})
+  }
+}
+
+async function openSameWindowTab(
+  browser: Browser,
+  context: BrowserContext,
+  page: Page,
+  maxAttempts = 3,
+): Promise<Page> {
+  const pageWindowId = await getPageWindowId(browser, context, page)
+  let lastOtherWindowId: number | null = null
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    let candidate: Page | null = null
+    if (attempt === 2) {
+      try {
+        const [popup] = await Promise.all([
+          context.waitForEvent('page', { timeout: 5_000 }),
+          page.evaluate(() => {
+            window.open('about:blank', '_blank')
+          }),
+        ])
+        candidate = popup
+      } catch {
+        candidate = await context.newPage()
+      }
+    } else {
+      candidate = await context.newPage()
+    }
+
+    const otherWindowId = await getPageWindowId(browser, context, candidate)
+    if (otherWindowId === pageWindowId) {
+      return candidate
+    }
+    lastOtherWindowId = otherWindowId
+    await candidate.close().catch(() => {})
+  }
+
+  throw new Error(
+    `Expected both real tabs in the same browser window, got page windowId=${pageWindowId} and other windowId=${lastOtherWindowId}.`,
+  )
+}
+
 // Playwright normally keeps every page active. Use its full headless Chromium
 // with a private temporary profile and no focus overrides, including on CI.
 export async function withRealTabs(origin: string, use: (page: Page, other: Page) => Promise<void>) {
@@ -91,7 +146,7 @@ export async function withRealTabs(origin: string, use: (page: Page, other: Page
     try {
       const [context] = browser.contexts()
       const page = context.pages()[0] ?? await context.newPage()
-      const other = await context.newPage()
+      const other = await openSameWindowTab(browser, context, page)
       await page.bringToFront()
       await isolated(context, origin, () => use(page, other))
     } finally {
@@ -121,7 +176,10 @@ export async function switchTabs(page: Page, whileHidden?: (other: Page) => Prom
       return states
     }
   })
+  let attempts = 0
   await expect.poll(async () => {
+    // The browser may already count the other tab as active and ignore the switch: go back once, then switch again.
+    if (attempts++) await page.bringToFront()
     await other.bringToFront()
     return page.evaluate(() => document.visibilityState)
   }).toBe('hidden')

@@ -55,6 +55,20 @@ function summarizeInstalled(modules, lang) {
   return items.join('\n')
 }
 
+// Suggest a look the project does not have yet, and only mention example cards that exist.
+function styleSuggestion(product, lang) {
+  const theme = product?.theme ?? DEFAULT_PRODUCT.theme
+  const [first, second] = ['apple', 'claude', 'airbnb'].filter(preset => preset !== theme.preset)
+  const examples = product?.examples ?? DEFAULT_PRODUCT.examples
+  const sample = examples[0]?.title === DEFAULT_PRODUCT.examples[0].title
+  if (lang === 'zh') {
+    const cards = !examples.length ? '' : sample ? '，并同步更新 `product.config.json` 里的三个示例卡片' : '，并看看 `product.config.json` 里的示例卡片要不要跟着改'
+    return `把主题换成 \`${first}\` 或 \`${second}\`（或${theme.colorMode === 'dark' ? '亮色' : '暗色'}模式）${cards}。`
+  }
+  const cards = !examples.length ? '' : sample ? ' and refine the three examples in `product.config.json`' : ' and check whether the examples in `product.config.json` still fit'
+  return `Switch the theme preset to \`${first}\` or \`${second}\` (or ${theme.colorMode === 'dark' ? 'light' : 'dark'} mode)${cards}.`
+}
+
 export function renderProjectReadme({ product = DEFAULT_PRODUCT, modules = [], lang = 'en' } = {}) {
   const name = product?.name?.trim() || DEFAULT_PRODUCT.name
   const tagline = product?.tagline?.trim() || DEFAULT_PRODUCT.tagline
@@ -70,7 +84,7 @@ export function renderProjectReadme({ product = DEFAULT_PRODUCT, modules = [], l
       hasStudioRoute
         ? `1. **打磨首页与专属功能**：「把 \`src/routes/index.tsx\` 改造成「${name}」的真实核心功能界面，并按需要替换或删除示例 \`src/routes/studio.tsx\`。」`
         : `1. **打磨首页与专属功能**：「把 \`src/routes/index.tsx\` 改造成「${name}」的真实核心功能界面，并在 \`site.config.json\` 里填好法律页要用的生效日期、适用地区和客服邮箱（收费站还有退款天数）。」`,
-      `2. **切换整体视觉风格**：「把主题换成 \`apple\` 或 \`claude\`（或暗色模式），并同步更新 \`product.config.json\` 里的三个示例卡片。」`,
+      `2. **切换整体视觉风格**：「${styleSuggestion(product, 'zh')}」`,
       hasMarketing
         ? '3. **发布你的第一篇公开内容**：「更新 `src/marketing/content/changelog.md`，并在 `src/marketing/content/blog/` 新建一篇正式文章（不设 `draft: true`）让导航自动显示博客入口。」'
         : '3. **补充落地页与定价页**：「给这个项目增装 `marketing` 模块，生成 8 语落地页、定价页与候补名单。」',
@@ -119,6 +133,12 @@ export function renderProjectReadme({ product = DEFAULT_PRODUCT, modules = [], l
       '',
       '打开终端打印的本机地址即可立即预览，整个过程无需任何 API 密钥或第三方账号。',
       '',
+      '## 交给别人怎么跑',
+      '',
+      '对方下载代码后，在项目根目录敲上面同样两条命令即可。第一次 `pnpm dev` 会自动准备本机随机密钥和本机数据表，不用向你要 `.dev.vars`。',
+      '',
+      '线上的密钥、已有数据和 Cloudflare 账号权限不在代码里，要另外交接；不要把密钥发进聊天或提交到 git。',
+      '',
       '## 接下来对 Agent 说什么',
       '',
       '你可以直接把下面任意一句发给你的编程 Agent 继续定制产品：',
@@ -137,7 +157,7 @@ export function renderProjectReadme({ product = DEFAULT_PRODUCT, modules = [], l
     hasStudioRoute
       ? `1. **Build your real core UI**: "Customize \`src/routes/index.tsx\` into the real workflow for ${name}, and replace or delete the sample \`src/routes/studio.tsx\` if we do not need it."`
       : `1. **Build your real core UI**: "Customize \`src/routes/index.tsx\` into the real workflow for ${name}, and fill in the effective date, jurisdiction, support email, and (on paid sites) refund days for the legal pages in \`site.config.json\`."`,
-    '2. **Tune visual style & examples**: "Switch the theme preset to `apple` or `claude` (or dark mode) and refine the three examples in `product.config.json`."',
+    `2. **Tune visual style & examples**: "${styleSuggestion(product, 'en')}"`,
     hasMarketing
       ? '3. **Publish your first content**: "Update `src/marketing/content/changelog.md` and publish our first non-draft article in `src/marketing/content/blog/` so Blog appears in navigation."'
       : '3. **Add landing & pricing pages**: "Add the `marketing` module to get an 8-language landing page, pricing page, changelog, and waitlist."',
@@ -185,6 +205,12 @@ export function renderProjectReadme({ product = DEFAULT_PRODUCT, modules = [], l
     '```',
     '',
     'Open the local URL printed in your terminal. No API keys, merchant accounts, or Docker are needed to preview.',
+    '',
+    '## Handing the code to someone else',
+    '',
+    'After downloading the code, they run the same two commands in the project root. The first `pnpm dev` prepares random local secrets and local tables, so they do not need your `.dev.vars`.',
+    '',
+    'Live secrets, existing data, and Cloudflare account access are not in the code. Hand them over separately, and never paste secrets into a chat or commit them to git.',
     '',
     '## What to tell your Agent next',
     '',

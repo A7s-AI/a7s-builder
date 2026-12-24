@@ -322,6 +322,7 @@ test('START.md VISION_API_KEY passes deploy:check on a media site using non-BF16
     jurisdiction: 'State of Delaware, United States',
     refundDays: 14,
     refundProcessingDays: 10,
+    productType: 'digital',
   }
   site.media = {
     enabled: true,
@@ -376,6 +377,11 @@ test('START.md copy-paste recipe: shared multi-user data (APP_DB without commerc
 
   await mkdir(join(cwd, 'app-migrations'), { recursive: true })
   await writeFile(join(cwd, 'app-migrations/0001_entries.sql'), `${migrationSql}\n`)
+  const seatHandler = extractFencedBlock(sharedSec, 'ts', 'changedRows(seat)')
+  const eventsTable = /`app_events (\(.+?\)\))`/.exec(sharedSec)?.[1]
+  const changedRowsImport = /`(import \{ changedRows \}[^`]+)`/.exec(sharedSec)?.[1]
+  assert.ok(eventsTable && changedRowsImport, 'START.md must show the seats table and the changedRows import')
+  await writeFile(join(cwd, 'app-migrations/0002_events.sql'), `CREATE TABLE app_events ${eventsTable};\nINSERT INTO app_events VALUES ('main', 2);\n`)
 
   const cfPath = join(cwd, 'cloudflare.config.ts')
   let cfSrc = await readFile(cfPath, 'utf8')
@@ -387,13 +393,21 @@ test('START.md copy-paste recipe: shared multi-user data (APP_DB without commerc
   const serverPath = join(cwd, 'src/server.ts')
   let serverSrc = await readFile(serverPath, 'utf8')
   serverSrc = insertIntoServerEnv(serverSrc, ["APP_DB?: import('./kernel/runtime-config').D1DatabaseLike"])
-  serverSrc = insertIntoServerApi(serverSrc, `${entriesHandler}\n${ownerHandler}`)
-  await writeFile(serverPath, serverSrc)
+  const insertLine = entriesHandler.split('\n').find(line => line.includes('INSERT INTO app_entries'))
+  assert.ok(insertLine, 'The seats block replaces the INSERT line')
+  serverSrc = insertIntoServerApi(serverSrc, `${entriesHandler.replace(insertLine, () => seatHandler)}\n${ownerHandler}`)
+  await writeFile(serverPath, `${changedRowsImport}\n${serverSrc}`)
 
   execFileSync('pnpm', ['install', '--frozen-lockfile'], { cwd, stdio: 'pipe' })
   execFileSync('pnpm', ['run', 'typecheck'], { cwd, stdio: 'pipe' })
 
-  // Run the verbatim Step 3 local migration command from START.md
+  // `pnpm dev` applies the files through the real cf once, and recognizes the finished database on the next start.
+  const { ensureLocalAppDb } = await import('../template/scripts/local-setup.mjs')
+  const prepare = () => ensureLocalAppDb({ cwd, env: { ...process.env, CI: '' }, resolveCf: () => join(cwd, 'node_modules/cf/bin/cf'), log: () => {} })
+  assert.equal(await prepare(), 'applied')
+  assert.equal(await prepare(), 'ready')
+
+  // The verbatim Step 3 local migration command from START.md still works and has nothing left to do
   execFileSync('sh', ['-c', migrationCmd.trim()], { cwd, stdio: 'pipe' })
 
   // Build and verify real local read/write through the Worker preview
@@ -453,6 +467,17 @@ test('START.md copy-paste recipe: shared multi-user data (APP_DB without commerc
     })
     assert.equal(owner.status, 200)
     assert.equal((await owner.json()).items.length, 1)
+
+    // One seat is left: 20 people ask for it at the same moment.
+    const rush = await Promise.all(Array.from({ length: 20 }, (_, index) => fetch(`${preview.url}/api/entries`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: preview.url },
+      body: JSON.stringify({ name: `Guest ${index}` }),
+      signal: AbortSignal.timeout(30_000),
+    }).then(response => response.status)))
+    assert.deepEqual(rush.sort(), [201, ...Array(19).fill(409)])
+    const full = await fetch(`${preview.url}/api/entries`, { signal: AbortSignal.timeout(15_000) })
+    assert.equal((await full.json()).items.length, 2)
   } finally {
     await preview.close()
   }

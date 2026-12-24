@@ -64,6 +64,7 @@ test('zh-CN browser without ?lang= renders localized Chinese head/meta, clean br
       const mainText = (await page.locator('main').innerText()).trim()
       expect(mainText).not.toMatch(/\[[^\]]+\]/)
       expect(mainText).not.toMatch(/模板|Placeholder template/i)
+      expect(mainText).not.toMatch(/site\.config|refundDays|refundProcessingDays|上线前/)
       await expect(page.locator('main aside[role="note"]')).toHaveCount(0)
 
       if (!officialDemo) {

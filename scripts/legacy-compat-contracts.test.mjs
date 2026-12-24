@@ -572,17 +572,21 @@ test('Compat Test 5: 8-language refund page restores subscription cancellation &
     const oneTimeText = `${oneTimeDoc.subtitle}\n${oneTimeDoc.sections.map(s => `${s.heading} ${s.paragraphs.join(' ')}`).join('\n')}`
     const emptyText = `${emptyDoc.subtitle}\n${emptyDoc.sections.map(s => `${s.heading} ${s.paragraphs.join(' ')}`).join('\n')}`
 
-    if (locale === 'zh') {
-      assert.match(subText, /订阅取消说明/)
-      assert.match(packText, /积分包/)
-      assert.doesNotMatch(oneTimeText, /订阅|积分包|预占积分/)
-      assert.doesNotMatch(emptyText, /订阅|积分包|预占积分/)
-    } else {
-      assert.match(subText, /Subscription Cancellation/i)
-      assert.match(packText, /credit pack/i)
-      assert.doesNotMatch(oneTimeText, /subscription|credit pack|reserved credits/i)
-      assert.doesNotMatch(emptyText, /subscription|credit pack|reserved credits/i)
+    const creditExpectations = {
+      zh: { sub: /订阅取消说明/, pack: /积分包/, forbid: /订阅|积分包|预占积分/ },
+      en: { sub: /Subscription Cancellation/i, pack: /credit pack/i, forbid: /subscription|credit pack|reserved credits/i },
+      ja: { sub: /サブスクリプションの解約/, pack: /クレジットパック/, forbid: /サブスクリプション|クレジットパック|仮押さえクレジット/ },
+      ko: { sub: /구독 해지 안내/, pack: /크레딧 팩/, forbid: /구독|크레딧 팩|예약 크레딧/ },
+      de: { sub: /Kündigung von Abonnements/i, pack: /Guthabenpaket/i, forbid: /Abonnement|Guthabenpaket|reserviertes Guthaben/i },
+      fr: { sub: /Annulation d’abonnement/i, pack: /pack de crédits/i, forbid: /abonnement|pack de crédits|crédits réservés/i },
+      es: { sub: /Cancelación de suscripción/i, pack: /paquete de créditos/i, forbid: /suscripción|paquete de créditos|créditos reservados/i },
+      pt: { sub: /Cancelamento de assinatura/i, pack: /pacote de créditos/i, forbid: /assinatura|pacote de créditos|créditos reservados/i },
     }
+    const exp = creditExpectations[locale]
+    assert.match(subText, exp.sub, `${locale} subscription refund doc must include localized subscription cancellation`)
+    assert.match(packText, exp.pack, `${locale} pack refund doc must include localized credit pack copy`)
+    assert.doesNotMatch(oneTimeText, exp.forbid, `${locale} one-time refund doc must not mention subscriptions or credit packs`)
+    assert.doesNotMatch(emptyText, exp.forbid, `${locale} empty catalog refund doc must not mention subscriptions or credit packs`)
   }
 
   // 4) Refund route and LegalPage both wire `hasCreditsOrSubscriptions` from PublicSiteConfig

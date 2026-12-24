@@ -458,9 +458,15 @@ test('R5 Items 4, 5 & 6: manual edits to src/routeTree.gen.ts are preserved befo
   assert.match(vBrokenJson.next, /--verify.*--install/, 'Item 6: broken node_modules must suggest --verify --install FIRST, not restore')
   assert.doesNotMatch(vBrokenJson.next, /--restore-files/)
 
-  // Item 5: Owner edits an AUTO-UPDATED file after `--apply-safe`; restore MUST preserve a verified copy
+  // Item 5: Owner edits an AUTO-UPDATED (pre-existing) file after `--apply-safe`; restore MUST preserve a verified copy
   // before restoring (and abort with zero overwrite if saving the copy fails)!
-  const autoFile = applyJson.written.find(f => f !== 'starter.json' && f !== 'src/starter-meta.ts' && f.endsWith('.ts'))
+  const autoFile = applyJson.written.find(
+    f =>
+      f !== 'starter.json' &&
+      f !== 'src/starter-meta.ts' &&
+      f.endsWith('.ts') &&
+      spawnSync('git', ['-C', target, 'cat-file', '-e', `HEAD:${f}`]).status === 0,
+  )
   assert.ok(autoFile, 'Expected at least one auto-updated .ts file')
   const autoPath = join(target, autoFile)
   const afterAuto = readFileSync(autoPath, 'utf8')
@@ -509,7 +515,13 @@ test('Final polish items: post-upgrade manual edit on src/routeTree.gen.ts is pr
   const postUpgradeManualRt = origRtBeforeEdit + '\n// OWNER_POST_UPGRADE_ROUTETREE_EDIT\n'
   writeFileSync(rtPath, postUpgradeManualRt)
 
-  const autoFile = applyJson.written.find(f => f !== 'starter.json' && f !== 'src/starter-meta.ts' && f.endsWith('.ts'))
+  const autoFile = applyJson.written.find(
+    f =>
+      f !== 'starter.json' &&
+      f !== 'src/starter-meta.ts' &&
+      f.endsWith('.ts') &&
+      spawnSync('git', ['-C', target, 'cat-file', '-e', `HEAD:${f}`]).status === 0,
+  )
   assert.ok(autoFile, 'Expected at least one auto-updated .ts file')
   const autoPath = join(target, autoFile)
   const expectedOriginalAuto = execFileSync('git', ['-C', target, 'show', `HEAD:${autoFile}`], { encoding: 'utf8' })

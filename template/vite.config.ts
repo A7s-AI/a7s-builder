@@ -7,7 +7,9 @@ import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 import { assetHeaders } from './scripts/asset-headers.ts'
+import { collectOwnerHomeLocalSources } from './scripts/framework-support-files.ts'
 import { resolveSyncedSiteSeo, resolveSyncedSiteTheme } from './src/product-config.ts'
+import { detectChineseOnlyCustomHomepage } from './src/studio/document-locale.ts'
 import site from './site.config.json' with { type: 'json' }
 
 function loadProductConfig(): Record<string, unknown> {
@@ -21,7 +23,7 @@ function loadProductConfig(): Record<string, unknown> {
   }
 }
 
-function isCreatedAtLeastV170(): boolean {
+function isCreatedAtLeast(minMajor: number, minMinor: number): boolean {
   const path = new URL('./starter.json', import.meta.url)
   if (!existsSync(path)) return false
   try {
@@ -32,8 +34,8 @@ function isCreatedAtLeastV170(): boolean {
     const major = Number(match[1])
     const minor = Number(match[2])
     const prerelease = match[4]
-    if (major !== 1) return major > 1
-    if (minor !== 7) return minor > 7
+    if (major !== minMajor) return major > minMajor
+    if (minor !== minMinor) return minor > minMinor
     return !prerelease
   } catch {
     return false
@@ -41,7 +43,8 @@ function isCreatedAtLeastV170(): boolean {
 }
 
 const hasFaviconSvg = existsSync(fileURLToPath(new URL('./public/favicon.svg', import.meta.url)))
-const createdAtLeastV170 = isCreatedAtLeastV170()
+const createdAtLeastV170 = isCreatedAtLeast(1, 7)
+const createdAtLeastV180 = isCreatedAtLeast(1, 8)
 const studioNoIndex = createdAtLeastV170
 
 const product = loadProductConfig()
@@ -50,6 +53,8 @@ const testProtection = 'testProtection' in site && site.testProtection === true
 const rawSeo = 'seo' in site && site.seo && typeof site.seo === 'object' ? (site.seo as Record<string, unknown>) : {}
 const rawTheme = 'theme' in site && site.theme && typeof site.theme === 'object' ? (site.theme as Record<string, unknown>) : {}
 const rawLegal = 'legal' in site && site.legal && typeof site.legal === 'object' ? (site.legal as Record<string, unknown>) : {}
+const rawBilling = 'billing' in site && site.billing && typeof site.billing === 'object' ? (site.billing as Record<string, unknown>) : {}
+const rawCreditUnit = 'creditUnit' in site ? (site as Record<string, unknown>).creditUnit : rawBilling.creditUnit
 const rawSupportEmail =
   'supportEmail' in site && typeof site.supportEmail === 'string' && site.supportEmail.trim()
     ? site.supportEmail.trim()
@@ -129,6 +134,32 @@ function hasCustomHomepage(): boolean {
   }
 }
 
+function detectHomeDefaultLocale(): 'zh' | null {
+  const rawLocalePaths =
+    rawSeo.localePaths && typeof rawSeo.localePaths === 'object'
+      ? (rawSeo.localePaths as Record<string, unknown>)
+      : null
+  const hasHomeLocalePaths = Boolean(rawLocalePaths && Array.isArray(rawLocalePaths['/']) && rawLocalePaths['/'].length > 0)
+  const projectRoot = fileURLToPath(new URL('.', import.meta.url))
+  const homePath = fileURLToPath(new URL('./src/routes/index.tsx', import.meta.url))
+  const homeSource = existsSync(homePath) ? readFileSync(homePath, 'utf8') : ''
+  const customHome = hasCustomHomepage()
+  const importedLocalSources =
+    customHome && createdAtLeastV180 && !officialDemo && !hasHomeLocalePaths
+      ? collectOwnerHomeLocalSources(projectRoot, homePath, homeSource)
+      : []
+  return detectChineseOnlyCustomHomepage({
+    officialDemo,
+    createdAtLeastV180,
+    hasCustomHomepage: customHome,
+    hasHomeLocalePaths,
+    homeSource,
+    importedLocalSources,
+  })
+}
+
+const homeDefaultLocale = detectHomeDefaultLocale()
+
 export default defineConfig(({ command, isPreview }) => {
   // Never leak raw owner wish/prompt instructions (`brief`) into production builds.
   const injectedProduct =
@@ -153,12 +184,15 @@ export default defineConfig(({ command, isPreview }) => {
     __SITE_THEME__: JSON.stringify(siteTheme),
     __SITE_LEGAL__: JSON.stringify(officialDemo ? {} : rawLegal),
     __SITE_SUPPORT_EMAIL__: JSON.stringify(officialDemo ? '' : rawSupportEmail),
+    __SITE_CREDIT_UNIT__: JSON.stringify(officialDemo ? null : (rawCreditUnit ?? null)),
     __SITE_MAIL_BRAND__: JSON.stringify(siteMailBrand),
     __PRODUCT_CONFIG__: JSON.stringify(injectedProduct),
     __HAS_STATIC_PUBLISHED_BLOG__: hasStaticPublishedBlog(),
     __HOME_IS_CUSTOM__: hasCustomHomepage(),
+    __HOME_LOCALE__: JSON.stringify(homeDefaultLocale),
     __HAS_FAVICON_SVG__: hasFaviconSvg,
     __CREATED_AT_LEAST_V170__: createdAtLeastV170,
+    __CREATED_AT_LEAST_V180__: createdAtLeastV180,
     __STUDIO_NOINDEX__: studioNoIndex,
   },
   plugins: [

@@ -3,6 +3,7 @@ import {
   isProtectedConfigKey,
   type D1DatabaseLike,
 } from '../kernel/runtime-config.ts'
+import { sanitizeValidSupportEmail } from '../kernel/support-email.ts'
 import { resolveEffectiveSettingGroups } from './settings-registry.ts'
 
 const EFFECTIVE_ENV_TTL_MS = 20_000
@@ -73,6 +74,8 @@ function createEffectiveEnvProxy<T extends object>(target: T, overrides: Readonl
 
   const isOverridable = (prop: string): boolean =>
     overrides.has(prop) &&
+    // A broken saved address must not hide the deployed one.
+    (prop !== 'SUPPORT_EMAIL' || sanitizeValidSupportEmail(overrides.get(prop)) !== null) &&
     !isProtectedConfigKey(prop) &&
     !RESERVED_KEYS.has(prop) &&
     !isNativeTargetValue(prop)

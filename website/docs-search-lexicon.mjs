@@ -242,6 +242,26 @@ const CONCEPTS = [
     ja: ['サンドボックス'],
     ko: ['샌드박스'],
   },
+  {
+    en: ['sell video courses', 'video course', 'courses', 'paid files', 'paid_files'],
+    zh: ['卖视频课', '视频课', '卖课', '课程'],
+    ja: ['動画講座', '講座販売'],
+    ko: ['동영상 강의', '강의 판매'],
+    de: ['videokurse', 'videokurs'],
+    es: ['cursos en video', 'vender cursos'],
+    fr: ['cours video', 'vendre des cours'],
+    pt: ['cursos em video', 'vender cursos'],
+  },
+  {
+    en: ['vision', 'photo', 'photos', 'read photo', 'analyze image'],
+    zh: ['看照片', '识图', '照片', '看图'],
+    ja: ['写真', '画像認識', '画像分析'],
+    ko: ['사진', '이미지 인식'],
+    de: ['foto', 'fotos', 'bilderkennung'],
+    es: ['foto', 'fotos', 'reconocimiento de imagen'],
+    fr: ['photo', 'photos', 'analyse image'],
+    pt: ['foto', 'fotos', 'analise de imagem'],
+  },
 ]
 
 export function buildSearchLexicon(lang) {

@@ -3,7 +3,7 @@ slug: commerce
 order: 40
 group: core
 since: v1.0.0
-updated: v1.5.0
+updated: v1.8.0
 install: "pnpm create:starter --target ../my-product --add commerce --plan"
 verify: "pnpm run test:e2e:commerce:mock"
 routes: [/account/billing, /account/credits, /account/redeem, /admin/orders, /admin/subscriptions, /admin/credits, /admin/redeem, /admin/reviews, /api/commerce/webhooks/waffo, /api/commerce/webhooks/dodo, /api/commerce/webhooks/stripe]
@@ -41,6 +41,7 @@ flowchart LR
 | 2 | **Dodo Payments** *(patrocinador)* | Pagamentos empresa · menor taxa (`3.8% + $0.40`) | Standard Webhooks (`/api/commerce/webhooks/dodo`) |
 | 3 | **Stripe** *(nativo)* | Contas já ativas | HMAC (`/api/commerce/webhooks/stripe`) |
 
+- **Primeiro, o que você vende**: Waffo Pancake e Dodo Payments só aceitam entrega digital. Para produtos enviados ou serviços feitos por uma pessoa (presenciais ou ao vivo on-line), não solicite conta neles: use a Stripe se tiver empresa em um país atendido; caso contrário, o site só recebe pedidos ou reservas, o sinal é pago fora do site e você o marca como pago ([regras da Waffo](https://docs.waffo.ai/mor/prohibited-products.md), [regras da Dodo](https://docs.dodopayments.com/miscellaneous/merchant-acceptance.md)).
 - **Alipay e WeChat Pay**: **Waffo Pancake** aceita Alipay, WeChat Pay e cartões principais sem exigir empresa e atende projetos AIGC. Alipay e WeChat Pay aceitam apenas pagamentos avulsos em CNY ou USD (sem assinaturas); o WeChat Pay limita cada transação por moeda a 3.000 CNY ou 420 USD (apenas WeChat Pay, não Alipay). **Dodo Payments** oferece mais de 40 métodos locais (incluindo WeChat Pay) para empresas.
 - **Tabela de segredos obrigatórios**: veja a lista completa de chaves de pagamento, webhook e autenticação em [docs/CONFIGURATION.md](https://github.com/A7s-AI/a7s-builder/blob/main/docs/CONFIGURATION.md#3-runtime-secrets---secrets-file-text-bindings-resource-bindings--custom-extensions).
 
@@ -83,6 +84,11 @@ env_vars: [COMMERCE_CATALOG, COMMERCE_REDEEM_ENABLED, SIGNUP_BONUS_ENABLED, SIGN
 
 > [!CAUTION]
 > Só confirme a aprovação no Tier 2 após um teste real com as credenciais de sandbox do lojista.
+
+
+## Como vender cursos em vídeo
+
+Instale `--modules commerce` (não instale o módulo de contêineres `video`, destinado à geração de vídeo por IA). Armazene os vídeos originais em um bucket R2 privado (`PAID_FILES`, nunca em `public/`) e transmita via endpoint `Range` com verificação de acesso para impedir links diretos. Veja a receita completa em [START.md Seção 9](https://github.com/A7s-AI/a7s-builder/blob/main/START.md#sell-access-inside-your-own-page-paid-videos-courses-downloads-pay-per-use).
 
 ## Atualizar o Commerce com três comandos
 

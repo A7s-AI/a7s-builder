@@ -231,6 +231,17 @@ Merge the matching runtime and tests, keeping custom files intact. Run the insta
 
 ---
 
+## v1.8.0
+
+Released 2026-12-24
+
+- **Action required**: None when upgrading from v1.7.x or v1.6.0. There is no new database migration, and an existing `.dev.vars` stays as it is. From v1.5.x or earlier, follow the `v1.6.0` entry below for `0015_payment_settlement.sql` and its low-traffic window.
+- **Files that move together**:
+  - `scripts/dev-impl.mjs`, `scripts/dev-instance-lock.mjs`, `scripts/local-setup.mjs`, `scripts/wish-timing.mjs`, and `commerce/local.mjs`
+  - `scripts/first-draft-check.mjs` and `scripts/framework-support-files.ts`
+  - `vite.config.ts`, `src/studio/site.ts`, `src/studio/locale.ts`, and `src/studio/document-locale.ts`. If you edited `vite.config.ts`, keep your changes and the new build-time values when the tool asks you to merge.
+- **Manual handoff**: Do not change `createdVersion` in `starter.json` by hand. Sites created before v1.8.0 keep their pages, wording, navigation, legal text, and language. Three small things change for visitors on sites with accounts: when password sign-in is off, `/sign-up` goes to the sign-in page and the password recovery pages say so clearly; when no email service is set up, the sign-in page no longer offers "Forgot password", which could not send anything; and the theme button in the account area is labelled in the visitor's language. On sites created with v1.7.0 or later, `deploy:check` now also stops when your own legal pages still contain a placeholder such as `[Company Name]` or `【公司名称】`, and names the file and line.
+
 ## v1.7.1
 
 Released 2026-12-24

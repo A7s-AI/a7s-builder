@@ -1003,17 +1003,22 @@ test('UPGRADING.md keeps v1.5.1 entry and prepareRelease retains no-op version s
     '548b2a2a10b72257ab2250e7b498621b54c93986',
     'v1.7.0 release tree must be pinned in scripts/upgrade-files.mjs',
   )
+  assert.equal(
+    TRUSTED_RELEASE_TREES.get('1.7.1'),
+    'efc91ec78bfe4b90e8fb7aa343cfa8655b52118b',
+    'v1.7.1 release tree must be pinned in scripts/upgrade-files.mjs',
+  )
   const currentPkg = JSON.parse(await readFile(join(repoRoot, 'package.json'), 'utf8'))
   const latestPublished = publishedVersions[0]
   // Any already-published version >= 1.1.4 (and current package version when it is already published without pending changesets) must be registered.
   for (const ver of publishedVersions) {
     if (compareCoreSemver(ver, '1.1.4') < 0) continue
     if (ver === currentPkg.version) {
-      // Allow an in-progress bumped version whose release tag has not been finalized yet only if it is newer than 1.7.0 and untagged locally.
+      // Allow an in-progress bumped version whose release tag has not been finalized yet only if it is newer than 1.7.1 and untagged locally.
       const hasTag = spawnSync('git', ['-C', repoRoot, 'rev-parse', '--verify', '--quiet', `refs/tags/v${ver}`], {
         stdio: 'ignore',
       }).status === 0
-      if (!hasTag && compareCoreSemver(ver, '1.7.0') > 0) continue
+      if (!hasTag && compareCoreSemver(ver, '1.7.1') > 0) continue
     }
     assert.ok(
       TRUSTED_RELEASE_TREES.has(ver),
@@ -1021,7 +1026,7 @@ test('UPGRADING.md keeps v1.5.1 entry and prepareRelease retains no-op version s
     )
   }
   assert.ok(
-    TRUSTED_RELEASE_TREES.has(latestPublished) || compareCoreSemver(latestPublished, '1.7.0') > 0,
+    TRUSTED_RELEASE_TREES.has(latestPublished) || compareCoreSemver(latestPublished, '1.7.1') > 0,
     `Latest published version v${latestPublished} must be present in TRUSTED_RELEASE_TREES`,
   )
 
@@ -1031,11 +1036,21 @@ test('UPGRADING.md keeps v1.5.1 entry and prepareRelease retains no-op version s
   if (pendingCards.length > 0) {
     const dryReal = await prepareRelease({ repoRoot, dryRun: true, date: '2026-12-23' })
     assert.ok(dryReal.upgradingSection, 'dry-run on real repo must produce upgradingSection')
-    assert.doesNotMatch(
-      dryReal.upgradingSection,
-      /No database steps are required when upgrading from/i,
-      'Release with SQL migrations / upgrade blocks must NEVER be mislabeled as no database steps',
-    )
+    // Only a release that really adds SQL migrations, or a card with its own upgrade steps, needs database wording.
+    const migrationsAt = ref => {
+      const listed = spawnSync('git', ['-C', repoRoot, 'ls-tree', '-r', '--name-only', ref], { encoding: 'utf8' })
+      return listed.status === 0 ? listed.stdout.split('\n').filter(path => /(?:^|\/)migrations\/\d+_.+\.sql$/.test(path)) : null
+    }
+    const released = migrationsAt(`refs/tags/v${currentRepoPkg.version}`)
+    const added = released && migrationsAt('HEAD').filter(path => !released.includes(path))
+    if (added?.length || pendingCards.some(card => card.upgrade)) {
+      assert.doesNotMatch(
+        dryReal.upgradingSection,
+        /No database steps are required when upgrading from/i,
+        'Release with SQL migrations / upgrade blocks must NEVER be mislabeled as no database steps',
+      )
+    }
+    for (const path of added ?? []) assert.ok(dryReal.upgradingSection.includes(path.split('/').at(-1)), `The upgrade notes must name ${path}`)
     const previewUpgrading = prependReleaseToUpgrading(realUpgrading, dryReal.upgradingSection, dryReal.nextVersion)
     assert.equal((previewUpgrading.match(/^## v1\.5\.1$/gm) ?? []).length, 1, 'v1.5.1 remains unique after prepare')
     assert.equal(

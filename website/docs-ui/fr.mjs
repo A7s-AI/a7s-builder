@@ -65,6 +65,7 @@ export default {
     dialogAria: 'Rechercher dans la documentation',
     loading: 'Chargement de l’index de recherche…',
     loadError: 'Impossible de charger l’index de recherche.',
+    retry: 'Réessayer',
   },
   callouts: {
     note: 'Note',

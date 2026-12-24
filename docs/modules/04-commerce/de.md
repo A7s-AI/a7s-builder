@@ -3,7 +3,7 @@ slug: commerce
 order: 40
 group: core
 since: v1.0.0
-updated: v1.5.0
+updated: v1.8.0
 install: "pnpm create:starter --target ../my-product --add commerce --plan"
 verify: "pnpm run test:e2e:commerce:mock"
 routes: [/account/billing, /account/credits, /account/redeem, /admin/orders, /admin/subscriptions, /admin/credits, /admin/redeem, /admin/reviews, /api/commerce/webhooks/waffo, /api/commerce/webhooks/dodo, /api/commerce/webhooks/stripe]
@@ -41,6 +41,7 @@ flowchart LR
 | 2 | **Dodo Payments** *(Sponsor)* | Günstige Firmenzahlungen (`3.8% + $0.40`) | Standard Webhooks (`/api/commerce/webhooks/dodo`) |
 | 3 | **Stripe** *(integriert)* | Bestehende Konten | HMAC (`/api/commerce/webhooks/stripe`) |
 
+- **Zuerst prüfen, was verkauft wird**: Waffo Pancake und Dodo Payments unterstützen nur digitale Lieferung. Für Waren zum Versenden oder Leistungen, die ein Mensch erbringt (vor Ort oder live online), dort keinen Antrag stellen: Stripe nutzen, wenn eine Firma in einem unterstützten Land besteht; sonst nimmt die Website nur Bestellungen oder Termine an, die Anzahlung läuft offline und wird vom Betreiber als bezahlt markiert ([Waffo-Regeln](https://docs.waffo.ai/mor/prohibited-products.md), [Dodo-Regeln](https://docs.dodopayments.com/miscellaneous/merchant-acceptance.md)).
 - **Alipay & WeChat Pay**: **Waffo Pancake** unterstützt Alipay, WeChat Pay und gängige Karten ohne Firma und für AIGC. Alipay und WeChat Pay gelten nur für Einmalzahlungen in CNY oder USD (keine Abos); WeChat Pay begrenzt Einzelzahlungen währungsabhängig auf 3.000 CNY bzw. 420 USD (nur WeChat Pay, nicht Alipay). **Dodo Payments** unterstützt über 40 lokale Methoden (inkl. WeChat Pay) für Unternehmen.
 - **Pflicht-Secrets-Tabelle**: Die vollständige Liste aller Zahlungs-, Webhook- und Auth-Secrets steht in [docs/CONFIGURATION.md](https://github.com/A7s-AI/a7s-builder/blob/main/docs/CONFIGURATION.md#3-runtime-secrets---secrets-file-text-bindings-resource-bindings--custom-extensions).
 
@@ -83,6 +84,11 @@ env_vars: [COMMERCE_CATALOG, COMMERCE_REDEEM_ENABLED, SIGNUP_BONUS_ENABLED, SIGN
 
 > [!CAUTION]
 > Tier 2 erst nach einem echten Sandbox-Lauf mit den Zugangsdaten des Händlers als bestanden melden.
+
+
+## Wie verkaufe ich Videokurse
+
+Installiere `--modules commerce` (nicht das `video`-Containermodul, das für KI-Videogenerierung gedacht ist). Speichere Originalvideos in einem privaten R2-Bucket (`PAID_FILES`, niemals in `public/`) und liefere sie über einen berechtigungsgeprüften `Range`-Stream aus, damit Direktlinks geschützt bleiben. Das vollständige Rezept findest du in [START.md Abschnitt 9](https://github.com/A7s-AI/a7s-builder/blob/main/START.md#sell-access-inside-your-own-page-paid-videos-courses-downloads-pay-per-use).
 
 ## Commerce mit drei Befehlen aktualisieren
 

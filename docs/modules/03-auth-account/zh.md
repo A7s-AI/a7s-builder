@@ -3,7 +3,7 @@ slug: auth-account
 order: 30
 group: core
 since: v1.0.0
-updated: v1.3.0
+updated: v1.5.0
 install: "pnpm create:starter --target ../my-product --add commerce --plan"
 verify: "pnpm run test:core"
 routes: [/sign-in, /sign-up, /forgot-password, /reset-password, /verify-email, /account, /account/profile, /account/security, /account/redeem, /account/support]

@@ -4,8 +4,10 @@ import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'rea
 import { useAccountWorkspace } from '../commerce/account-context.tsx'
 import { accountCustomization } from '../commerce/account-custom.tsx'
 import { viewKey } from '../commerce/account-events.ts'
+import { resolveAccountChromePolicy } from '../commerce/account-surface-policy.ts'
 import { getAuthCopy } from '../commerce/auth/auth-copy.ts'
 import { resolveAuthErrorMessage } from '../commerce/auth/auth-errors.ts'
+import { resolveCreditUnitCopy } from '../commerce/billing/credit-unit.ts'
 import { resolveAccountBillingSurface } from '../commerce/billing/surface-mode.ts'
 import { messages } from '../commerce/messages.ts'
 import type { Preferences } from '../commerce/settings.ts'
@@ -17,6 +19,8 @@ import { Input } from '../components/ui/input'
 import { avatarInitials, avatarToneClass } from '../lib/avatar'
 import { cn } from '../lib/cn'
 import { privateRouteHead } from '../page-titles'
+import { productConfig } from '../product-config'
+import { createdAtLeastV180, siteCreditUnit } from '../studio/site'
 
 export const Route = createFileRoute('/account/profile')({ head: ({ match }) => privateRouteHead('account.profile', match), component: AccountProfilePage })
 
@@ -194,133 +198,181 @@ function ProfileEditor() {
     }
   }
 
+  const creditCopy = resolveCreditUnitCopy(language, productConfig.creditUnit ?? siteCreditUnit, { copy, words, ui })
+  const billingSurface = resolveAccountBillingSurface({
+    products: dashboard.billing.products,
+    orders: dashboard.billing.orders,
+    units: dashboard.access.units,
+    subscriptions: dashboard.access.subscriptions,
+    frozenDisputeCredits: dashboard.access.frozenDisputeCredits,
+    hasCreditHistory: dashboard.access.hasCreditHistory,
+  })
+  const chromePolicy = resolveAccountChromePolicy({
+    teamsEnabled: Boolean(space.teams),
+    accountKind: space.kind,
+    accountCount: space.accounts.length,
+    canAvatar: Boolean(canAvatar),
+    hasAvatarUrl: Boolean(avatarUrl),
+    hasPlansOrCredits: billingSurface.showCredits || billingSurface.showSubscriptions,
+    showCredits: billingSurface.showCredits,
+    hasRedeem: Boolean(space.canRedeem),
+    supportOpenCount: 0,
+    hasSupportTickets: false,
+    hasOpenDispute: false,
+    isV180Plus: createdAtLeastV180,
+  })
+
   return (
     <div className="space-y-6">
       <div className="space-y-1">
         <h1 className="font-display text-2xl font-[var(--heading-weight)] tracking-[var(--heading-tracking)] text-foreground">
           {words.profile}
         </h1>
-        <p className="text-sm text-muted-foreground">{ui.avatarSubtitle}</p>
+        <p className="text-sm text-muted-foreground">
+          {chromePolicy.showAvatarUploadCard ? ui.avatarSubtitle : words.notifications}
+        </p>
       </div>
 
       {/* Avatar Card */}
-      <Card>
-        <CardHeader>
-          <CardTitle>{ui.avatarTitle}</CardTitle>
-          <CardDescription>{canAvatar ? ui.avatarSubtitle : ui.avatarUnavailable}</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <section
-            aria-label={ui.avatarTitle}
-            onDragOver={event => {
-              if (!canAvatar) return
-              event.preventDefault()
-              setDragActive(true)
-            }}
-            onDragLeave={() => setDragActive(false)}
-            onDrop={onDrop}
-            className={`flex flex-wrap items-center gap-5 rounded-[var(--radius-card)] border border-dashed p-5 transition-colors ${
-              dragActive ? 'border-primary bg-primary/5' : 'border-border bg-muted/20'
-            }`}
-          >
-            {avatarUrl ? (
-              <img
-                src={avatarUrl}
-                alt={displayName}
-                className="size-16 shrink-0 rounded-full object-cover ring-2 ring-border"
-              />
-            ) : (
-              <span
-                aria-hidden="true"
-                className={cn(
-                  'flex size-16 shrink-0 items-center justify-center rounded-full text-xl font-semibold ring-1 ring-inset',
-                  avatarTone,
-                )}
-              >
-                {initial}
-              </span>
-            )}
+      {chromePolicy.showAvatarUploadCard && (
+        <Card>
+          <CardHeader>
+            <CardTitle>{ui.avatarTitle}</CardTitle>
+            <CardDescription>{canAvatar ? ui.avatarSubtitle : ui.avatarUnavailable}</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <section
+              aria-label={ui.avatarTitle}
+              onDragOver={event => {
+                if (!canAvatar) return
+                event.preventDefault()
+                setDragActive(true)
+              }}
+              onDragLeave={() => setDragActive(false)}
+              onDrop={onDrop}
+              className={`flex flex-wrap items-center gap-5 rounded-[var(--radius-card)] border border-dashed p-5 transition-colors ${
+                dragActive ? 'border-primary bg-primary/5' : 'border-border bg-muted/20'
+              }`}
+            >
+              {avatarUrl ? (
+                <img
+                  src={avatarUrl}
+                  alt={displayName}
+                  className="size-16 shrink-0 rounded-full object-cover ring-2 ring-border"
+                />
+              ) : (
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    'flex size-16 shrink-0 items-center justify-center rounded-full text-xl font-semibold ring-1 ring-inset',
+                    avatarTone,
+                  )}
+                >
+                  {initial}
+                </span>
+              )}
 
-            <div className="min-w-0 flex-1 space-y-2">
-              <div className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">{displayName}</div>
-              {canAvatar ? (
-                <>
-                  <p className="text-xs text-muted-foreground">{ui.avatarHint}</p>
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp"
-                      className="sr-only"
-                      onChange={event => {
-                        const file = event.target.files?.[0]
-                        if (file) void uploadAvatarFile(file)
-                      }}
-                    />
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={avatarBusy || readOnlyViewAs}
-                      title={readOnlyViewAs ? words.viewAsReadOnlyTooltip : undefined}
-                      onClick={() => fileInputRef.current?.click()}
-                    >
-                      {avatarBusy ? (
-                        <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                      ) : readOnlyViewAs ? (
-                        <Lock className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />
-                      ) : (
-                        <Upload className="size-3.5" aria-hidden="true" />
-                      )}
-                      <span>{avatarUrl ? ui.avatarReplace : ui.avatarUpload}</span>
-                    </Button>
-                    {avatarUrl && (
+              <div className="min-w-0 flex-1 space-y-2">
+                <div className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">{displayName}</div>
+                {canAvatar ? (
+                  <>
+                    <p className="text-xs text-muted-foreground">{ui.avatarHint}</p>
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="sr-only"
+                        onChange={event => {
+                          const file = event.target.files?.[0]
+                          if (file) void uploadAvatarFile(file)
+                        }}
+                      />
                       <Button
                         type="button"
                         size="sm"
-                        variant="ghost"
+                        variant="outline"
                         disabled={avatarBusy || readOnlyViewAs}
                         title={readOnlyViewAs ? words.viewAsReadOnlyTooltip : undefined}
-                        onClick={() => void handleRemoveAvatar()}
-                        className="text-destructive-ink hover:text-destructive-ink"
+                        onClick={() => fileInputRef.current?.click()}
                       >
-                        {readOnlyViewAs ? (
+                        {avatarBusy ? (
+                          <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                        ) : readOnlyViewAs ? (
                           <Lock className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />
                         ) : (
-                          <Trash2 className="size-3.5" aria-hidden="true" />
+                          <Upload className="size-3.5" aria-hidden="true" />
                         )}
-                        <span>{ui.avatarRemove}</span>
+                        <span>{avatarUrl ? ui.avatarReplace : ui.avatarUpload}</span>
                       </Button>
-                    )}
-                  </div>
-                </>
-              ) : (
-                <p className="text-xs text-muted-foreground">{ui.avatarUnavailable}</p>
-              )}
-            </div>
-          </section>
+                      {avatarUrl && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          disabled={avatarBusy || readOnlyViewAs}
+                          title={readOnlyViewAs ? words.viewAsReadOnlyTooltip : undefined}
+                          onClick={() => void handleRemoveAvatar()}
+                          className="text-destructive-ink hover:text-destructive-ink"
+                        >
+                          {readOnlyViewAs ? (
+                            <Lock className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />
+                          ) : (
+                            <Trash2 className="size-3.5" aria-hidden="true" />
+                          )}
+                          <span>{ui.avatarRemove}</span>
+                        </Button>
+                      )}
+                    </div>
+                  </>
+                ) : createdAtLeastV180 ? null : (
+                  <p className="text-xs text-muted-foreground">{ui.avatarUnavailable}</p>
+                )}
+              </div>
+            </section>
 
-          {avatarMsg && (
-            <div role="status" className="flex items-center gap-2 text-xs text-success-ink">
-              <CheckCircle2 className="size-4" aria-hidden="true" />
-              <span>{avatarMsg}</span>
-            </div>
-          )}
-          {avatarError && (
-            <div role="alert" className="flex items-center gap-2 text-xs text-destructive-ink">
-              <AlertCircle className="size-4" aria-hidden="true" />
-              <span>{avatarError}</span>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+            {avatarMsg && (
+              <div role="status" className="flex items-center gap-2 text-xs text-success-ink">
+                <CheckCircle2 className="size-4" aria-hidden="true" />
+                <span>{avatarMsg}</span>
+              </div>
+            )}
+            {avatarError && (
+              <div role="alert" className="flex items-center gap-2 text-xs text-destructive-ink">
+                <AlertCircle className="size-4" aria-hidden="true" />
+                <span>{avatarError}</span>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Preferences Card */}
       {profile && (
         <Card>
           <CardHeader>
-            <CardTitle>{words.profile}</CardTitle>
-            <CardDescription>{words.notifications}</CardDescription>
+            {chromePolicy.showAvatarUploadCard ? (
+              <>
+                <CardTitle>{words.profile}</CardTitle>
+                <CardDescription>{words.notifications}</CardDescription>
+              </>
+            ) : (
+              <div className="flex min-w-0 items-center gap-3.5">
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    'flex size-12 shrink-0 items-center justify-center rounded-full text-base font-semibold ring-1 ring-inset',
+                    avatarTone,
+                  )}
+                >
+                  {initial}
+                </span>
+                <div className="min-w-0 space-y-0.5">
+                  <CardTitle className="truncate">{displayName}</CardTitle>
+                  <CardDescription>{words.notifications}</CardDescription>
+                </div>
+              </div>
+            )}
           </CardHeader>
           <CardContent>
             <form onSubmit={event => void handleProfileSave(event)} className="space-y-5">
@@ -361,14 +413,7 @@ function ProfileEditor() {
                 />
               </div>
 
-              {resolveAccountBillingSurface({
-                products: dashboard.billing.products,
-                orders: dashboard.billing.orders,
-                units: dashboard.access.units,
-                subscriptions: dashboard.access.subscriptions,
-                frozenDisputeCredits: dashboard.access.frozenDisputeCredits,
-                hasCreditHistory: dashboard.access.hasCreditHistory,
-              }).showCredits && (
+              {billingSurface.showCredits && (
                 <label className="flex cursor-pointer items-start gap-2.5 text-sm text-foreground">
                   <input
                     type="checkbox"
@@ -380,7 +425,7 @@ function ProfileEditor() {
                     }}
                     className="mt-0.5 size-4 rounded border-input accent-primary"
                   />
-                  <span className="text-sm leading-relaxed text-muted-foreground">{words.notify}</span>
+                  <span className="text-sm leading-relaxed text-muted-foreground">{creditCopy.lowBalanceToggle}</span>
                 </label>
               )}
 

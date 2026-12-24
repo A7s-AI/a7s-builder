@@ -65,6 +65,7 @@ export default {
     dialogAria: '문서 검색',
     loading: '검색 인덱스를 불러오는 중…',
     loadError: '검색 인덱스를 불러오지 못했습니다.',
+    retry: '다시 시도',
   },
   callouts: {
     note: '참고',

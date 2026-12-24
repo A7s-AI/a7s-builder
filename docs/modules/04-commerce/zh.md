@@ -3,7 +3,7 @@ slug: commerce
 order: 40
 group: core
 since: v1.0.0
-updated: v1.5.0
+updated: v1.8.0
 install: "pnpm create:starter --target ../my-product --add commerce --plan"
 verify: "pnpm run test:e2e:commerce:mock"
 routes: [/account/billing, /account/credits, /account/redeem, /admin/orders, /admin/subscriptions, /admin/credits, /admin/redeem, /admin/reviews, /api/commerce/webhooks/waffo, /api/commerce/webhooks/dodo, /api/commerce/webhooks/stripe]
@@ -43,6 +43,7 @@ flowchart LR
 
 发起结账时，前端非阻塞读取 `window.a7s?.('visitor')`，仅将符合 `/^[a-f0-9]{32}$/` 的 `a7s_visitor_id` 写入三家渠道 metadata，不影响支付主流程。
 
+- **先看卖的是什么**：Waffo Pancake 和 Dodo Payments 只支持数字交付。要寄的东西、到店或真人提供的服务（包括线上一对一），不要申请这两家；有 Stripe 支持地区的主体就用 Stripe，没有就先不接在线付款，网站只收订单或预约，定金线下收，站长在后台标记已付（[Waffo 规则](https://docs.waffo.ai/mor/prohibited-products.md)、[Dodo 规则](https://docs.dodopayments.com/miscellaneous/merchant-acceptance.md)）。
 - **支付宝与微信支付**：默认首推的 **Waffo Pancake** 支持支付宝（Alipay）、微信支付（WeChat Pay）与主流银行卡，个人无需注册公司且对 AIGC 友好；其中支付宝与微信支付仅支持以 CNY 或 USD 标价的一次性付款、不支持订阅，微信支付单笔上限按币种区分（人民币 3,000 元、美元 420 美元，仅限微信支付，不适用于支付宝）；海外公司主体接入 **Dodo Payments** 也支持 40+ 本地支付方式（含微信支付）。
 - **必填密钥配置表**：各支付渠道、Webhook 验签与认证所需密钥清单，详见 [docs/CONFIGURATION.zh-CN.md](https://github.com/A7s-AI/a7s-builder/blob/main/docs/CONFIGURATION.zh-CN.md#3-运行期-secrets--secrets-file文本绑定资源绑定与扩展变量分表)。
 
@@ -89,6 +90,11 @@ flowchart LR
 
 > [!CAUTION]
 > 在未接入真实沙箱凭证和 HTTPS 隧道之前，切勿对外声称 Tier 2 真实沙箱已经跑通。
+
+
+## 怎么卖视频课
+
+卖视频课、会员专属视频或付费下载时，只需安装 `--modules commerce`（**不要**装用于 AI 生成视频的 `video` 容器模块）。把原视频存放在私有 R2 存储桶（`PAID_FILES`，切勿放进 `public/`），通过服务端验权后的流式 `Range` 接口播放以防直链外泄。完整可复制配方见 [START.md 第 9 节](https://github.com/A7s-AI/a7s-builder/blob/main/START.md#sell-access-inside-your-own-page-paid-videos-courses-downloads-pay-per-use) 的「Sell Access Inside Your Own Page」。
 
 ## 用三条命令升级 Commerce
 

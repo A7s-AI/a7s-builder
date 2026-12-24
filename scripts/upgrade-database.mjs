@@ -16,6 +16,25 @@ import { checkPath } from './upgrade-files.mjs'
 const root = fileURLToPath(new URL('../', import.meta.url))
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
+const SQL_MIGRATION_FILE_RE = /\b(\d{3,4}_[A-Za-z0-9_.-]+\.sql)\b/
+
+export function extractFailingSqlFilename(error, pendingFiles = [], appliedAfter = []) {
+  const sources = [error?.message, error?.stderr, error?.stdout]
+  for (const raw of sources) {
+    if (raw === undefined || raw === null) continue
+    const text = Buffer.isBuffer(raw) ? raw.toString('utf8') : String(raw)
+    const match = SQL_MIGRATION_FILE_RE.exec(text)
+    if (match) return match[1]
+  }
+  if (Array.isArray(pendingFiles) && pendingFiles.length > 0) {
+    const appliedSet = new Set(Array.isArray(appliedAfter) ? appliedAfter : [])
+    const firstUnapplied = pendingFiles.find(file => !appliedSet.has(file))
+    if (firstUnapplied) return firstUnapplied
+    return pendingFiles[0]
+  }
+  return null
+}
+
 export function selection(options) {
   const { remote, profile, origin, mode, 'local-port': port, 'local-id': localId, 'local-state': state } = options
   if (options['remote-config']) {
@@ -259,7 +278,20 @@ export async function upgradeDatabase({ target, options, apply, media, worker, o
       const args = ['d1', 'migrations', 'apply', id, '--dir', dir, '--table', group.table]
       if (local) args.push('--local', '--persist-to', state)
       try { cf(args) }
-      catch { throw new Error('Migration interrupted. Verify recovery and stable history before retrying. Do not replay SQL manually.') }
+      catch (error) {
+        let appliedAfter = []
+        try {
+          const afterHistories = await check()
+          appliedAfter = afterHistories.find(entry => entry.table === group.table)?.applied ?? []
+        } catch {
+          // Best-effort read-only check to pinpoint the first unapplied SQL file.
+        }
+        const failedFile = extractFailingSqlFilename(error, group.pending, appliedAfter)
+        const location = failedFile ? `${dir}/${failedFile}` : dir
+        throw new Error(
+          `Migration interrupted at ${location}. Verify recovery and stable history before retrying. Do not replay SQL manually.`,
+        )
+      }
       const expected = histories.map(entry => entry.table === group.table
         ? { ...entry, applied: [...entry.applied, ...entry.pending], pending: [] } : entry)
       histories = await check()

@@ -3,7 +3,7 @@ slug: media-containers
 order: 80
 group: ai_runtime
 since: v1.0.0
-updated: v1.3.0
+updated: v1.8.0
 install: "pnpm create:starter --target ../my-product --add media --plan"
 verify: "pnpm run test:media"
 routes: [/studio, /media, /admin/media-jobs, /api/media, /api/v1/media]
@@ -64,3 +64,8 @@ pnpm media:owner --dry-run
 
 > [!TIP]
 > Live-Generierung (`MEDIA_LIVE='true'`) startet erst mit installiertem `media`, aktivem Commerce oder Owner Studio und `media.enabled: true` in `site.config.json`.
+
+
+## Kann die KI Fotos lesen?
+
+Ja—Bilderkennung und multimodales Bildverständnis funktionieren ohne Videorendering-Container. Rufe ein Vision-fähiges Modell (Modellauswahl siehe [START.md Abschnitt 8](https://github.com/A7s-AI/a7s-builder/blob/main/START.md#vision--photo-understanding-let-ai-read-photos--bf16ai--openai-compatible-gateways)) über eine Server-Route auf und begrenze dort die Uploadgröße mit `withRequestBodyLimit` und die Anzahl der Anfragen mit `checkRateLimit`.

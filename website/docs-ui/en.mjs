@@ -65,6 +65,7 @@ export default {
     dialogAria: 'Search documentation',
     loading: 'Loading search index…',
     loadError: 'Could not load the search index.',
+    retry: 'Try again',
   },
   callouts: {
     note: 'Note',

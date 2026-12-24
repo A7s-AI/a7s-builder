@@ -12,7 +12,7 @@ import { homePath as localeHomePath, locales, repo, root, startDocUrl } from './
 import { buildSearchLexicon } from './docs-search-lexicon.mjs'
 
 const GROUP_ORDER = ['start', 'core', 'ai_runtime', 'ops']
-const SECTION_PROSE_MAX_BYTES = Object.freeze({ ja: 1260 })
+const SECTION_PROSE_MAX_BYTES = Object.freeze({ ja: 1260, zh: 840 })
 const DEFAULT_SECTION_PROSE_MAX_BYTES = 1400
 
 const esc = (value) =>
@@ -338,6 +338,10 @@ export async function buildDocsSite({ fontCSS, brandMark, icon, lastmod, sitemap
   const docsJsUrl = `/assets/docs.${sha16(docsJsBytes)}.js`
   writeOut(docsJsUrl.slice(1), docsJsBytes)
 
+  const docsSearchJsBytes = await minifyDocsJs(resolve('docs-search.js'))
+  const docsSearchJsUrl = `/assets/docs-search.${sha16(docsSearchJsBytes)}.js`
+  writeOut(docsSearchJsUrl.slice(1), docsSearchJsBytes)
+
   const searchUrls = {}
   for (const lang of allLangs) {
     const ui = uiByLang[lang]
@@ -413,6 +417,7 @@ export async function buildDocsSite({ fontCSS, brandMark, icon, lastmod, sitemap
       lang: htmlLang,
       rawUrl: rawUrl || null,
       searchUrl: searchUrls[lang],
+      searchJsUrl: docsSearchJsUrl,
       labels: {
         themeLight: ui.a11y.themeLight,
         themeDark: ui.a11y.themeDark,
@@ -431,6 +436,7 @@ export async function buildDocsSite({ fontCSS, brandMark, icon, lastmod, sitemap
         searchCount: ui.search.count,
         searchLoading: ui.search.loading,
         searchError: ui.search.loadError,
+        searchRetry: ui.search.retry,
       },
     }
     const html = `<!doctype html>

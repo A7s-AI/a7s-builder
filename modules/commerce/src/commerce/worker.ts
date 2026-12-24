@@ -1,6 +1,6 @@
 import {
   acceptInvite, confirmEmailVerification, createTeam, deleteSelfAccount, dissolveTeam, inviteMemberWithDelivery,
-  listAccounts, listMembers, logout, redeemLogin, removeMember, requestEmailVerification,
+  listAccounts, listMembers, listMembersReadOnly, logout, redeemLogin, removeMember, requestEmailVerification,
   requireCurrentScope, resolveAccount, reviewAuthorized, sendLogin, switchAccount, transferTeamOwnership,
 } from './accounts.ts'
 import { ensureCommerceRuntimeHooks } from './lifecycle-hooks.ts'
@@ -420,6 +420,7 @@ export async function commerce(
     }
     // Public email + password authentication endpoints (rate limited inside password.ts; optional Turnstile on sign-up and sign-in)
     if (action === 'auth/password/register' && method === 'POST') {
+      if (!passwordAuthEnabled(env)) throw new CommerceError('not_found', 404)
       const payload = await body(request)
       const check = await verifyTurnstileToken(request, env, {
         token: payload.turnstileToken ?? payload['cf-turnstile-response'],
@@ -440,6 +441,7 @@ export async function commerce(
       )
     }
     if (action === 'auth/password/login' && method === 'POST') {
+      if (!passwordAuthEnabled(env)) throw new CommerceError('not_found', 404)
       const payload = await body(request)
       const check = await verifyTurnstileToken(request, env, {
         token: payload.turnstileToken ?? payload['cf-turnstile-response'],
@@ -451,6 +453,7 @@ export async function commerce(
       return json({ signedIn: true }, 200, { 'Set-Cookie': setCookie })
     }
     if (action === 'auth/password/forgot' && method === 'POST') {
+      if (!passwordAuthEnabled(env)) throw new CommerceError('not_found', 404)
       const payload = await body(request)
       const check = await verifyTurnstileToken(request, env, {
         token: payload.turnstileToken ?? payload['cf-turnstile-response'],
@@ -462,6 +465,7 @@ export async function commerce(
       return json({ accepted: true }, 202)
     }
     if (action === 'auth/password/reset' && method === 'POST') {
+      if (!passwordAuthEnabled(env)) throw new CommerceError('not_found', 404)
       await resetPasswordWithToken(db, env, request, await body(request))
       return json({ ok: true })
     }
@@ -539,6 +543,9 @@ export async function commerce(
           })
         }
         if (action === 'keys') return vjson({ items: [], more: false, viewAsSuppressed: true })
+        if (action === 'members' && teams && context.kind === 'team' && context.role === 'owner') {
+          return vjson((await listMembersReadOnly(db, context)).results)
+        }
       }
       throw new CommerceError('view_as_read_only', 403)
     }

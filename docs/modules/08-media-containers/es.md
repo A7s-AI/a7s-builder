@@ -3,7 +3,7 @@ slug: media-containers
 order: 80
 group: ai_runtime
 since: v1.0.0
-updated: v1.3.0
+updated: v1.8.0
 install: "pnpm create:starter --target ../my-product --add media --plan"
 verify: "pnpm run test:media"
 routes: [/studio, /media, /admin/media-jobs, /api/media, /api/v1/media]
@@ -64,3 +64,8 @@ pnpm media:owner --dry-run
 
 > [!TIP]
 > La generación real (`MEDIA_LIVE='true'`) se activa únicamente con `media` instalado, Commerce u Owner Studio activo y `media.enabled: true` en `site.config.json`.
+
+
+## ¿Puede la IA leer fotos?
+
+Sí: la visión y la comprensión multimodal de imágenes funcionan sin instalar el contenedor de renderizado de video. Llama a un modelo con soporte de visión (consulta la selección en [START.md Sección 8](https://github.com/A7s-AI/a7s-builder/blob/main/START.md#vision--photo-understanding-let-ai-read-photos--bf16ai--openai-compatible-gateways)) desde una ruta de servidor que limite el tamaño con `withRequestBodyLimit` y la frecuencia de solicitudes con `checkRateLimit`.

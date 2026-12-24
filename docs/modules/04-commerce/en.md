@@ -3,7 +3,7 @@ slug: commerce
 order: 40
 group: core
 since: v1.0.0
-updated: v1.5.0
+updated: v1.8.0
 install: "pnpm create:starter --target ../my-product --add commerce --plan"
 verify: "pnpm run test:e2e:commerce:mock"
 routes: [/account/billing, /account/credits, /account/redeem, /admin/orders, /admin/subscriptions, /admin/credits, /admin/redeem, /admin/reviews, /api/commerce/webhooks/waffo, /api/commerce/webhooks/dodo, /api/commerce/webhooks/stripe]
@@ -43,6 +43,7 @@ flowchart LR
 
 Checkout also reads `window.a7s?.('visitor')` synchronously and forwards strictly validated `/^[a-f0-9]{32}$/` `a7s_visitor_id` metadata to all three gateways without blocking payments.
 
+- **Check what you sell first**: Waffo Pancake and Dodo Payments only support digital delivery. For goods you ship, or services done by a person (in person or live online), do not apply to them: use Stripe if you have a business in a country it supports, or take only orders and bookings on the site, collect the deposit offline, and mark it as paid yourself ([Waffo rules](https://docs.waffo.ai/mor/prohibited-products.md), [Dodo rules](https://docs.dodopayments.com/miscellaneous/merchant-acceptance.md)).
 - **Alipay & WeChat Pay**: **Waffo Pancake** supports Alipay, WeChat Pay, and major cards for solo builders and AIGC products without requiring a company. Alipay and WeChat Pay support one-time payments priced in CNY or USD only (no subscriptions); WeChat Pay enforces per-transaction caps by currency of CNY 3,000 or USD 420 (WeChat Pay only, not Alipay). **Dodo Payments** also supports 40+ local methods (including WeChat Pay) for registered companies.
 - **Required secrets table**: See the full required payment, webhook, and auth secrets list in [docs/CONFIGURATION.md](https://github.com/A7s-AI/a7s-builder/blob/main/docs/CONFIGURATION.md#3-runtime-secrets---secrets-file-text-bindings-resource-bindings--custom-extensions).
 
@@ -89,6 +90,11 @@ Welcome credits (`SIGNUP_BONUS_ENABLED`) default to **`false`**. When enabled, e
 
 > [!CAUTION]
 > Only report Tier 2 as passed after a real run with merchant sandbox credentials.
+
+
+## How to Sell Video Courses
+
+Install `--modules commerce` (do **not** install the `video` container module, which is for AI video generation). Store original lesson videos in a private R2 bucket (`PAID_FILES`, never inside `public/`) and stream them through an entitlement-checked `Range` endpoint so direct links cannot be shared. Copy the complete working recipe from **Sell Access Inside Your Own Page** in [START.md Section 9](https://github.com/A7s-AI/a7s-builder/blob/main/START.md#sell-access-inside-your-own-page-paid-videos-courses-downloads-pay-per-use).
 
 ## Upgrade Commerce in three commands
 

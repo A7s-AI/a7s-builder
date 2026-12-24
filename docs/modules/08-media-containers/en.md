@@ -3,7 +3,7 @@ slug: media-containers
 order: 80
 group: ai_runtime
 since: v1.0.0
-updated: v1.3.0
+updated: v1.8.0
 install: "pnpm create:starter --target ../my-product --add media --plan"
 verify: "pnpm run test:media"
 routes: [/studio, /media, /admin/media-jobs, /api/media, /api/v1/media]
@@ -64,3 +64,8 @@ pnpm media:owner --dry-run
 
 > [!TIP]
 > Live generation turns on only when `media` is installed, Commerce or Owner Studio is active, and `media.enabled` is set to `true` in `site.config.json`.
+
+
+## Can AI Read Photos?
+
+Yes—vision and multimodal image understanding work without installing the video rendering container. Call a vision-capable model (see provider and model selection in [START.md Section 8](https://github.com/A7s-AI/a7s-builder/blob/main/START.md#vision--photo-understanding-let-ai-read-photos--bf16ai--openai-compatible-gateways)) from a server route that caps upload size with `withRequestBodyLimit` and limits how often it can be called with `checkRateLimit`.

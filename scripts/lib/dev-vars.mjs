@@ -1,18 +1,8 @@
-import { randomBytes } from 'node:crypto'
 import { lstat, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { generateLocalDevVarsContent, isExistingEnvFilename } from '../../template/scripts/local-setup.mjs'
 
-/**
- * Recognizes any real local environment/secrets file while excluding shipped example templates.
- */
-export function isExistingEnvFilename(name) {
-  if (typeof name !== 'string' || !name) return false
-  if (name === '.dev.vars') return true
-  if (name.startsWith('.dev.vars.') && name !== '.dev.vars.example') return true
-  if (name === '.env') return true
-  if (name.startsWith('.env.') && name !== '.env.example') return true
-  return false
-}
+export { generateLocalDevVarsContent, isExistingEnvFilename }
 
 /**
  * Lists any pre-existing `.dev.vars*` or `.env*` files at the project root.
@@ -28,33 +18,6 @@ export async function findExistingEnvFiles(targetDir) {
   if (!stat.isDirectory()) return []
   const entries = await readdir(targetDir)
   return entries.filter(isExistingEnvFilename).sort()
-}
-
-/**
- * Generates high-entropy, non-empty, mutually independent local secrets for `.dev.vars`.
- * Eliminates `Missing required secrets: DEMO_ACCESS_CODE, SESSION_SECRET` (and
- * `COMMERCE_AUTH_SECRET` when Commerce is installed) on local startup.
- */
-export function generateLocalDevVarsContent({ withCommerce = false } = {}) {
-  const used = new Set()
-  const uniqueSecret = () => {
-    let candidate = randomBytes(32).toString('hex')
-    while (used.has(candidate)) {
-      candidate = randomBytes(32).toString('hex')
-    }
-    used.add(candidate)
-    return candidate
-  }
-  const lines = [
-    '# Auto-generated local development secrets (gitignored). Replace before deploying.',
-    `DEMO_ACCESS_CODE=${uniqueSecret()}`,
-    `SESSION_SECRET=${uniqueSecret()}`,
-  ]
-  if (withCommerce) {
-    lines.push(`COMMERCE_AUTH_SECRET=${uniqueSecret()}`)
-  }
-  lines.push('')
-  return lines.join('\n')
 }
 
 /**

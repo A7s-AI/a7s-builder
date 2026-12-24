@@ -729,12 +729,14 @@ function SignInPage() {
                   <label htmlFor="signin-only-password" className="block text-xs font-medium text-foreground">
                     {words.password}
                   </label>
-                  <a
-                    href={`/forgot-password?lang=${language}${returnQuery}`}
-                    className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-                  >
-                    {words.forgotPassword}
-                  </a>
+                  {service.canEmail && (
+                    <a
+                      href={`/forgot-password?lang=${language}${returnQuery}`}
+                      className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                    >
+                      {words.forgotPassword}
+                    </a>
+                  )}
                 </div>
                 <Input
                   id="signin-only-password"

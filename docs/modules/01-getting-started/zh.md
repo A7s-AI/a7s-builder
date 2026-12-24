@@ -3,7 +3,7 @@ slug: getting-started
 order: 10
 group: start
 since: v1.0.0
-updated: v1.4.2
+updated: v1.8.0
 install: "pnpm create:starter --target ../my-product --preset launch-assistant"
 verify: "pnpm run test:core"
 routes: [/, /studio, /api/version]
@@ -80,10 +80,10 @@ pnpm dev
 
 ```json
 {
-  "project": "my-product-aaed0f92e8c9",
+  "project": "my-product-<random>",
   "source": "5a730e5a1f97175a0a49532f26df26dd74dfa660",
   "modules": ["launch-assistant", "image", "video", "tts", "agent-api", "media", "a7s"],
-  "wouldWrite": 388,
+  "wouldWrite": 404,
   "kept": 0
 }
 ```
@@ -175,7 +175,7 @@ Worker 上线后，只要你的域名已接入同一个 Cloudflare 账号（由 
 - **安装或本地构建报错（`pnpm install`、`cf build`）**：先看 `node -v` 是否为 Node.js 24+、`pnpm -v` 是否为 `10.34.5`，再运行 `pnpm run deploy:check --profile default` 查看具体缺少哪个绑定名或环境变量名。
 - **远端部署失败或 Cloudflare 登录不上**：运行 `pnpm exec cf auth whoami --profile default --json` 核对登录账号，先重跑 `--remote-check`，并查看终端原始报错行与 Cloudflare 控制台的 **Workers & Pages → Logs**。
 - **网站上线后打不开**：先访问 `GET /api/version` 确认 Worker 已响应，再检查 **Domains & Routes** 中的证书状态或是否存在冲突 `CNAME` 记录，并核对 `STARTER_COMMERCE_ORIGIN` 与必填运行密钥是否与线上地址一致。
-- **端口占用（`EADDRINUSE`）与数据表不存在（`no such table`）**：本地预览报 `EADDRINUSE` 可用 `pnpm dev -- --port <空闲端口>` 换端口（9229 调试端口冲突会自动换调试端口并保留原本地库）；报 `no such table` 请确认迁移已执行（`commerce` 站启动 `pnpm dev` 自动迁本地库；无 `commerce` 基础站使用 `APP_DB` 时手动运行 `CI=true pnpm exec cf d1 migrations apply 00000000-0000-4000-8000-000000000000 --local --dir app-migrations --table app_migrations`；线上部署加 `--apply-migrations`）。
+- **端口占用（`EADDRINUSE`）与数据表不存在（`no such table`）**：本地预览报 `EADDRINUSE` 可用 `pnpm dev -- --port <空闲端口>` 换端口（9229 调试端口冲突会自动换调试端口并保留原本地库）；报 `no such table` 请确认迁移已执行（`commerce` 站和使用 `APP_DB` 的基础站，启动 `pnpm dev` 都会自动迁本地库；`APP_DB` 想手动执行时运行 `CI=true pnpm exec cf d1 migrations apply 00000000-0000-4000-8000-000000000000 --local --dir app-migrations --table app_migrations`；线上部署加 `--apply-migrations`）。
 - **查看线上 Workers 日志**：实时日志在 **Workers & Pages → 选择 Worker → Logs → Live**，不用改配置。想保存并搜索历史日志，再把 `cloudflare.config.ts` 里的 `observability` 改为 `enabled: true` 并重新部署。
 
 ## 升级已有项目

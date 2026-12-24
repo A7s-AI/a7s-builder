@@ -143,24 +143,48 @@ declare module '@tanstack/react-start' {
   }
 })
 
-test('v1.7.0 shared release tree is verified across commit graphs without trusting mismatched versions', () => {
-  const expectedTree = '548b2a2a10b72257ab2250e7b498621b54c93986'
-  assert.equal(TRUSTED_RELEASE_TREES.get('1.7.0'), expectedTree)
-
+test('v1.7.0 and v1.7.1 shared release trees are verified across commit graphs without trusting mismatched versions', t => {
   const repoRoot = fileURLToPath(new URL('../', import.meta.url))
   const isShallow = git(repoRoot, 'rev-parse', '--is-shallow-repository') === 'true'
   const head = git(repoRoot, 'rev-parse', 'HEAD')
   const history = git(repoRoot, 'log', '--format=%H %T', '-n', '200').split(/\r?\n/)
-  const v170Entry = history.find(line => line.endsWith(' ' + expectedTree))
-  if (!v170Entry && isShallow) return
-  assert.ok(v170Entry, 'Expected a commit matching the v1.7.0 release tree in repository history')
-  const v170Commit = v170Entry.split(' ')[0]
 
-  assert.equal(git(repoRoot, 'rev-parse', `${v170Commit}^{tree}`), expectedTree)
-  assert.equal(trustedRelease(repoRoot, { version: '1.7.0', source: v170Commit }, v170Commit), true)
-  assert.equal(trustedRelease(repoRoot, { version: '1.7.0', source: 'archive' }, v170Commit), true)
-  assert.equal(trustedRelease(repoRoot, { version: '1.6.0', source: v170Commit }, v170Commit), false)
-  if (v170Commit !== head) {
-    assert.equal(trustedRelease(repoRoot, { version: '1.7.0', source: head }, v170Commit), false)
+  for (const [ver, expectedTree, wrongVer] of [
+    ['1.7.0', '548b2a2a10b72257ab2250e7b498621b54c93986', '1.6.0'],
+    ['1.7.1', 'efc91ec78bfe4b90e8fb7aa343cfa8655b52118b', '1.7.0'],
+  ]) {
+    assert.equal(TRUSTED_RELEASE_TREES.get(ver), expectedTree)
+    const entry = history.find(line => line.endsWith(' ' + expectedTree))
+    if (entry) {
+      const commit = entry.split(' ')[0]
+      assert.equal(git(repoRoot, 'rev-parse', `${commit}^{tree}`), expectedTree)
+      assert.equal(trustedRelease(repoRoot, { version: ver, source: commit }, commit), true)
+      assert.equal(trustedRelease(repoRoot, { version: ver, source: 'archive' }, commit), true)
+      assert.equal(trustedRelease(repoRoot, { version: wrongVer, source: commit }, commit), false)
+      if (commit !== head) {
+        assert.equal(trustedRelease(repoRoot, { version: ver, source: head }, commit), false)
+      }
+    } else if (!isShallow) {
+      assert.fail(`Expected a commit matching the v${ver} release tree in repository history`)
+    }
   }
+
+  // Verify mirror commits sharing the v1.7.1 release tree are accepted even when HEAD differs.
+  const mirrorCommit = '1111111111111111111111111111111111111111'
+  const otherHead = '2222222222222222222222222222222222222222'
+  const v171Tree = 'efc91ec78bfe4b90e8fb7aa343cfa8655b52118b'
+  t.mock.method(childProcess, 'execFileSync', (bin, args, opts) => {
+    if (bin === 'git' && args.includes('rev-parse')) {
+      const target = args.at(-1)
+      if (target === 'HEAD') return `${otherHead}\n`
+      if (target === `${mirrorCommit}^{tree}`) return `${v171Tree}\n`
+    }
+    return exec(bin, args, opts)
+  })
+  syncBuiltinESMExports()
+  t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports() })
+
+  assert.equal(trustedRelease(repoRoot, { version: '1.7.1', source: mirrorCommit }, mirrorCommit), true)
+  assert.equal(trustedRelease(repoRoot, { version: '1.7.1', source: 'archive' }, mirrorCommit), true)
+  assert.equal(trustedRelease(repoRoot, { version: '1.7.0', source: mirrorCommit }, mirrorCommit), false)
 })

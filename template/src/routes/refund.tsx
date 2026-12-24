@@ -5,7 +5,7 @@ import { invokeLegalDocument } from '../legal/config'
 import { getLegalDocument } from '../legal/content'
 import { resolveSiteBrandName } from '../page-titles'
 import { routeHead } from '../route-head'
-import { createdAtLeastV170, isRefundRouteEnabled, officialDemo, siteLegal, siteSeo, testProtection } from '../studio/site'
+import { createdAtLeastV170, createdAtLeastV180, isRefundRouteEnabled, officialDemo, siteLegal, siteSeo, testProtection } from '../studio/site'
 
 const hasCommerce = Object.keys(import.meta.glob('../commerce/navigation.tsx')).length > 0
 const refundEnabled = isRefundRouteEnabled(hasCommerce)
@@ -39,6 +39,8 @@ export const Route = createFileRoute('/refund')({
             legal: officialDemo ? undefined : (site.legal ?? siteLegal),
             hasCommerce,
             hasCreditsOrSubscriptions,
+            isLocalPreview: createdAtLeastV180 && !officialDemo && Boolean(import.meta.env?.DEV),
+            isV180Plus: createdAtLeastV180,
           })
         : invokeLegalDocument(getLegalDocument, locale, 'refund')
       return { title: `${doc.title} · ${brand}`, description: doc.subtitle }

@@ -94,7 +94,18 @@ test('START.md copy-paste recipe: paid files, one-time unlock, and pay-per-use',
   await writeFile(join(cwd, 'app-migrations/0001_shop_runs.sql'), inline(section, 'CREATE TABLE') + '\n')
   await mkdir(join(cwd, 'src/modules/shop'), { recursive: true })
   await writeFile(join(cwd, 'src/modules/shop/module.ts'), block(section, 'ts', 'async function spendOne') + '\n')
-  await writeFile(join(cwd, 'src/modules/shop/PaidContent.tsx'), block(section, 'tsx', 'export function PaidContent') + '\n')
+  const paidContentCode = block(section, 'tsx', 'export function PaidContent')
+  assert.match(
+    paidContentCode,
+    /<Button\s+className="h-auto min-h-11 whitespace-normal"[^\n]*buy\('course-full'\)/,
+    'course-full purchase button must allow multi-line wrapping on narrow viewports',
+  )
+  assert.match(
+    paidContentCode,
+    /<Button\s+className="h-auto min-h-11 whitespace-normal"[^\n]*buy\('uses-10'\)/,
+    'uses-10 purchase button must allow multi-line wrapping on narrow viewports',
+  )
+  await writeFile(join(cwd, 'src/modules/shop/PaidContent.tsx'), paidContentCode + '\n')
   const configPath = join(cwd, 'cloudflare.config.ts')
   let config = await readFile(configPath, 'utf8')
   const lastImport = config.match(/^import .*$/gm).at(-1)
@@ -282,7 +293,48 @@ test('START.md copy-paste recipe: paid files, one-time unlock, and pay-per-use',
       await page.locator('input[type=password]').first().fill(password)
       await page.locator('input[type=password]').first().press('Enter')
       await page.waitForURL(address => address.pathname === '/' && address.searchParams.get('from') === 'ad')
-      await page.getByRole('button', { name: 'Simulate payment of $199 (preview, no charge)', exact: true }).click()
+      const courseBuyBtn = page.getByRole('button', { name: 'Simulate payment of $199 (preview, no charge)', exact: true })
+      const usesBuyBtn = page.getByRole('button', { name: /^10 uses: Simulate payment/ })
+      await courseBuyBtn.waitFor()
+      await usesBuyBtn.waitFor()
+      for (const viewport of [{ width: 360, height: 800 }, { width: 390, height: 844 }]) {
+        await page.setViewportSize(viewport)
+        const docMetrics = await page.evaluate(() => ({
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth,
+        }))
+        assert.ok(
+          docMetrics.scrollWidth <= docMetrics.innerWidth,
+          `page overflows horizontally at ${viewport.width}px (${docMetrics.scrollWidth} > ${docMetrics.innerWidth})`,
+        )
+        for (const [name, locator] of [['course-full', courseBuyBtn], ['uses-10', usesBuyBtn]]) {
+          const metrics = await locator.evaluate(el => {
+            const rect = el.getBoundingClientRect()
+            return {
+              scrollWidth: el.scrollWidth,
+              clientWidth: el.clientWidth,
+              right: rect.right,
+              whiteSpace: getComputedStyle(el).whiteSpace,
+              innerWidth: window.innerWidth,
+            }
+          })
+          assert.equal(
+            metrics.whiteSpace,
+            'normal',
+            `${name} button must allow wrapping at ${viewport.width}px (whiteSpace=${metrics.whiteSpace})`,
+          )
+          assert.ok(
+            metrics.scrollWidth <= metrics.clientWidth,
+            `${name} button overflows at ${viewport.width}px (${metrics.scrollWidth} > ${metrics.clientWidth})`,
+          )
+          assert.ok(
+            metrics.right <= metrics.innerWidth + 0.5,
+            `${name} button exceeds viewport right edge at ${viewport.width}px (${metrics.right} > ${metrics.innerWidth})`,
+          )
+        }
+      }
+      await page.setViewportSize({ width: 1280, height: 720 })
+      await courseBuyBtn.click()
       await page.getByText('Simulated payment complete. No money moved.').waitFor()
       await page.locator('video').waitFor()
       await page.getByRole('button', { name: 'Use once (0 left)' }).click()

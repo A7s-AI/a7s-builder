@@ -199,10 +199,10 @@ test('upgrade:starter --plan classifies autoUpgrade / userOwned / needsAgentMerg
   const gen = spawnSync(process.execPath, [createScript, '--target', dir, '--add', 'marketing,a7s'], { encoding: 'utf8' })
   assert.equal(gen.status, 0, gen.stderr)
 
-  // Simulate an older project (v1.0.9) with a customized homepage (userOwned) and customized server.ts (needsAgentMerge)
+  // Simulate an older supported project (v1.1.4) with a customized homepage (userOwned) and customized server.ts (needsAgentMerge)
   const metaPath = join(dir, 'starter.json')
   const meta = JSON.parse(await readFile(metaPath, 'utf8'))
-  meta.version = '1.0.9'
+  meta.version = '1.1.4'
   await writeFile(metaPath, JSON.stringify(meta, null, 2) + '\n')
   await writeFile(join(dir, 'src', 'routes', 'index.tsx'), '// custom product home\n')
   const serverOrig = await readFile(join(dir, 'src', 'server.ts'), 'utf8')
@@ -211,14 +211,14 @@ test('upgrade:starter --plan classifies autoUpgrade / userOwned / needsAgentMerg
   await rm(join(dir, '.agents', 'skills', 'upgrade-a7s', 'SKILL.md'))
 
   const plan = await planStarterUpgrade({ target: dir, repoRoot })
-  assert.equal(plan.fromVersion, '1.0.9')
+  assert.equal(plan.fromVersion, '1.1.4')
   assert.ok(plan.userOwned.includes('src/routes/index.tsx'))
   assert.ok(plan.userOwned.includes('site.config.json'))
   assert.ok(plan.needsAgentMerge.includes('src/server.ts'))
   assert.ok(plan.autoUpgrade.includes('.agents/skills/upgrade-a7s/SKILL.md'))
   assert.equal(plan.conflicts.length, 0)
-  assert.ok(plan.upgradingEntries.some(e => e.version === '1.1.0'))
-  assert.ok(plan.upgradingEntries.some(e => e.version === '1.1.3'))
+  assert.ok(plan.upgradingEntries.some(e => e.version === '1.2.0'))
+  assert.ok(plan.upgradingEntries.some(e => e.version === '1.3.0'))
 
   // Verify CLI invocation with --plan succeeds with JSON output
   const cli = spawnSync(process.execPath, [join(repoRoot, 'scripts', 'upgrade.mjs'), '--target', dir, '--plan', '--json'], {
@@ -226,7 +226,7 @@ test('upgrade:starter --plan classifies autoUpgrade / userOwned / needsAgentMerg
   })
   assert.equal(cli.status, 0, cli.stderr)
   const parsed = JSON.parse(cli.stdout)
-  assert.equal(parsed.fromVersion, '1.0.9')
+  assert.equal(parsed.fromVersion, '1.1.4')
 
   // Verify selectUpgradingEntries ordering (oldest -> newest)
   const upgradingMd = await readFile(join(repoRoot, 'UPGRADING.md'), 'utf8')
@@ -436,27 +436,46 @@ test('a generated scanner protects tracked Commerce settlement SQL and leaves ow
   check([previous, settlement])
 })
 
-test('P0-U1: upgrade:starter --plan accepts unmodified real v1.1.3 (a4aa4dc) Commerce/Full projects with 0 conflicts and groups migrations with billing.ts', async t => {
+test('P0-U1: upgrade:starter --plan rejects pre-v1.1.4 (v1.1.3) with migration guidance and accepts unmodified real v1.2.0 Commerce/Full projects with 0 conflicts', async t => {
   const v113Rev = 'a4aa4dc'
+  const v120Rev = 'fc3a397'
   const hasV113 = spawnSync('git', ['-C', repoRoot, 'cat-file', '-e', `${v113Rev}^{commit}`], { stdio: 'ignore' }).status === 0
-  if (!hasV113) return
+  const hasV120 = spawnSync('git', ['-C', repoRoot, 'cat-file', '-e', `${v120Rev}^{commit}`], { stdio: 'ignore' }).status === 0
+  if (!hasV113 || !hasV120) return
 
-  const work = await mkdtemp(join(tmpdir(), 'a7s-upg-v113-'))
+  const work = await mkdtemp(join(tmpdir(), 'a7s-upg-v120-'))
   t.after(() => rm(work, { recursive: true, force: true }))
 
-  const tarPath = join(work, 'v113.tar')
+  // 1) Pre-v1.1.4 (v1.1.3) explains unsupported automatic upgrade cleanly without suggesting --apply-safe
+  const tar113 = join(work, 'v113.tar')
   const v113Src = join(work, 'v113-src')
   await mkdir(v113Src, { recursive: true })
-  assert.equal(spawnSync('git', ['-C', repoRoot, 'archive', '-o', tarPath, v113Rev], { encoding: 'utf8' }).status, 0)
-  assert.equal(spawnSync('tar', ['-xf', tarPath, '-C', v113Src], { encoding: 'utf8' }).status, 0)
+  assert.equal(spawnSync('git', ['-C', repoRoot, 'archive', '-o', tar113, v113Rev], { encoding: 'utf8' }).status, 0)
+  assert.equal(spawnSync('tar', ['-xf', tar113, '-C', v113Src], { encoding: 'utf8' }).status, 0)
+  const v113App = join(work, 'v113-base')
+  assert.equal(spawnSync(process.execPath, [join(v113Src, 'scripts', 'create.mjs'), '--target', v113App], { encoding: 'utf8' }).status, 0)
+  const v113Cli = spawnSync(process.execPath, [join(repoRoot, 'scripts', 'upgrade.mjs'), '--target', v113App, '--plan', '--json'], {
+    encoding: 'utf8',
+  })
+  assert.equal(v113Cli.status, 1)
+  const v113Plan = JSON.parse(v113Cli.stdout)
+  assert.equal(v113Plan.unsupportedVersion, true)
+  assert.doesNotMatch(v113Plan.next, /--apply-safe/)
+
+  // 2) Supported v1.2.0 (fc3a397) upgrades with 0 conflicts and groups new migrations cleanly
+  const tarPath = join(work, 'v120.tar')
+  const v120Src = join(work, 'v120-src')
+  await mkdir(v120Src, { recursive: true })
+  assert.equal(spawnSync('git', ['-C', repoRoot, 'archive', '-o', tarPath, v120Rev], { encoding: 'utf8' }).status, 0)
+  assert.equal(spawnSync('tar', ['-xf', tarPath, '-C', v120Src], { encoding: 'utf8' }).status, 0)
 
   for (const [label, args] of [
     ['base', []],
     ['commerce', ['--add', 'commerce']],
     ['full', ['--preset', 'launch-assistant', '--add', 'commerce,marketing,media,a7s']],
   ]) {
-    const appDir = join(work, `v113-${label}`)
-    const gen = spawnSync(process.execPath, [join(v113Src, 'scripts', 'create.mjs'), '--target', appDir, ...args], {
+    const appDir = join(work, `v120-${label}`)
+    const gen = spawnSync(process.execPath, [join(v120Src, 'scripts', 'create.mjs'), '--target', appDir, ...args], {
       encoding: 'utf8',
     })
     assert.equal(gen.status, 0, `${label}: ${gen.stderr}`)
@@ -464,9 +483,9 @@ test('P0-U1: upgrade:starter --plan accepts unmodified real v1.1.3 (a4aa4dc) Com
     const cli = spawnSync(process.execPath, [join(repoRoot, 'scripts', 'upgrade.mjs'), '--target', appDir, '--plan', '--json'], {
       encoding: 'utf8',
     })
-    assert.equal(cli.status, 0, `v1.1.3 ${label} upgrade --plan must exit 0: ${cli.stdout}\n${cli.stderr}`)
+    assert.equal(cli.status, 0, `v1.2.0 ${label} upgrade --plan must exit 0: ${cli.stdout}\n${cli.stderr}`)
     const plan = JSON.parse(cli.stdout)
-    assert.deepEqual(plan.conflicts, [], `v1.1.3 ${label} must have 0 conflicts`)
+    assert.deepEqual(plan.conflicts, [], `v1.2.0 ${label} must have 0 conflicts`)
 
     assert.ok(Array.isArray(plan.newFiles), 'plan must include newFiles array')
     assert.equal(plan.starterMetaPatch.version, plan.toVersion)
@@ -479,25 +498,25 @@ test('P0-U1: upgrade:starter --plan accepts unmodified real v1.1.3 (a4aa4dc) Com
     if (label !== 'base') {
       assert.ok(
         plan.autoUpgrade.includes('src/commerce/billing.ts'),
-        `v1.1.3 ${label} unmodified billing.ts should fast-forward in autoUpgrade`,
+        `v1.2.0 ${label} unmodified billing.ts should fast-forward in autoUpgrade`,
       )
       assert.ok(
-        plan.newFiles.includes('commerce/migrations/0009_admin_platform.sql') &&
-          plan.autoUpgrade.includes('commerce/migrations/0009_admin_platform.sql'),
-        `v1.1.3 ${label} 0009 new migration must be cleanly classified in newFiles/autoUpgrade`,
+        plan.newFiles.includes('commerce/migrations/0013_read_path_indexes.sql') &&
+          plan.autoUpgrade.includes('commerce/migrations/0013_read_path_indexes.sql'),
+        `v1.2.0 ${label} 0013 new migration must be cleanly classified in newFiles/autoUpgrade`,
       )
       assert.ok(
-        plan.newFiles.includes('commerce/migrations/0010_admin_agent_control_plane.sql') &&
-          plan.newFiles.includes('commerce/migrations/0011_redeem_and_invoices.sql'),
-        `v1.1.3 ${label} 0010 and 0011 new migrations must be cleanly classified in newFiles`,
+        plan.newFiles.includes('commerce/migrations/0014_account_scoped_balance_view.sql') &&
+          plan.newFiles.includes('commerce/migrations/0015_payment_settlement.sql'),
+        `v1.2.0 ${label} 0014 and 0015 new migrations must be cleanly classified in newFiles`,
       )
     }
   }
 
-  // Customized v1.1.3 billing.ts must STILL fail closed with SHA-256 conflict.
-  const customDir = join(work, 'v113-commerce-custom-billing')
+  // Customized v1.2.0 billing.ts must STILL fail closed with SHA-256 conflict.
+  const customDir = join(work, 'v120-commerce-custom-billing')
   assert.equal(
-    spawnSync(process.execPath, [join(v113Src, 'scripts', 'create.mjs'), '--target', customDir, '--add', 'commerce'], {
+    spawnSync(process.execPath, [join(v120Src, 'scripts', 'create.mjs'), '--target', customDir, '--add', 'commerce'], {
       encoding: 'utf8',
     }).status,
     0,

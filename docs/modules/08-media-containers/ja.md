@@ -3,7 +3,7 @@ slug: media-containers
 order: 80
 group: ai_runtime
 since: v1.0.0
-updated: v1.3.0
+updated: v1.8.0
 install: "pnpm create:starter --target ../my-product --add media --plan"
 verify: "pnpm run test:media"
 routes: [/studio, /media, /admin/media-jobs, /api/media, /api/v1/media]
@@ -64,3 +64,8 @@ pnpm media:owner --dry-run
 
 > [!TIP]
 > 実生成（`MEDIA_LIVE='true'`）は `media` 導入済み、Commerce または Owner Studio 有効、かつ `site.config.json` で `media.enabled: true` の場合のみ開始します。
+
+
+## AI に写真を見せることはできますか
+
+はい。動画レンダリング用コンテナを導入せずに、写真認識やマルチモーダル画像理解を利用できます。ビジョン対応モデル（選定方法は [START.md セクション 8](https://github.com/A7s-AI/a7s-builder/blob/main/START.md#vision--photo-understanding-let-ai-read-photos--bf16ai--openai-compatible-gateways) を参照）をサーバー側ルートから呼び出し、`withRequestBodyLimit` でファイルサイズを、`checkRateLimit` で呼び出し回数を制限してください。

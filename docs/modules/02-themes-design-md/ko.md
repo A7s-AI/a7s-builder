@@ -3,7 +3,7 @@ slug: themes-design-md
 order: 20
 group: core
 since: v1.0.0
-updated: v1.3.0
+updated: v1.7.0
 install: "pnpm run design:use -- vercel"
 verify: "pnpm run design:compile -- --dry-run"
 routes: [/, /admin/settings]

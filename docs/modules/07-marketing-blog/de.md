@@ -3,7 +3,7 @@ slug: marketing-blog
 order: 70
 group: ops
 since: v1.0.0
-updated: v1.3.0
+updated: v1.7.0
 install: "pnpm create:starter --target ../my-product --add marketing --plan"
 verify: "pnpm run test:core"
 routes: [/landing, /pricing, /blog, /changelog, /waitlist, /sitemap.xml, /llms.txt]

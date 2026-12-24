@@ -1,4 +1,5 @@
 import { safeEmbedSetting } from '../kernel/embed-ids.ts'
+import { validateSupportEmail } from '../kernel/support-email.ts'
 import {
   createRuntimeConfigStore,
   isProtectedConfigKey,
@@ -329,6 +330,20 @@ export async function updateAdminSettings(
           { field: fieldKey },
         )
       }
+    }
+  }
+
+  if (Object.hasOwn(standardPatch, 'SUPPORT_EMAIL')) {
+    const incoming = standardPatch.SUPPORT_EMAIL
+    if (incoming !== null && incoming !== '' && incoming !== undefined) {
+      const checked = validateSupportEmail(incoming)
+      if (!checked.ok) {
+        throw new AdminOperationError('invalid_support_email', checked.message, 400, {
+          field: 'SUPPORT_EMAIL',
+          reason: checked.code,
+        })
+      }
+      standardPatch.SUPPORT_EMAIL = checked.email
     }
   }
 

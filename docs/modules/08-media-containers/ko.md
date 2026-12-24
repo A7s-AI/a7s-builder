@@ -3,7 +3,7 @@ slug: media-containers
 order: 80
 group: ai_runtime
 since: v1.0.0
-updated: v1.3.0
+updated: v1.8.0
 install: "pnpm create:starter --target ../my-product --add media --plan"
 verify: "pnpm run test:media"
 routes: [/studio, /media, /admin/media-jobs, /api/media, /api/v1/media]
@@ -64,3 +64,8 @@ pnpm media:owner --dry-run
 
 > [!TIP]
 > `media` 설치, Commerce 또는 Owner Studio 활성, `site.config.json`의 `media.enabled: true`가 모두 충족되어야 실제 생성(`MEDIA_LIVE='true'`)이 켜집니다.
+
+
+## AI가 사진을 보고 이해할 수 있나요
+
+네. 영상 렌더링 컨테이너를 설치하지 않아도 사진 인식과 멀티모달 이미지 이해를 사용할 수 있습니다. 비전 입력을 지원하는 모델([START.md 섹션 8](https://github.com/A7s-AI/a7s-builder/blob/main/START.md#vision--photo-understanding-let-ai-read-photos--bf16ai--openai-compatible-gateways) 참조)을 서버 라우트에서 호출하고, `withRequestBodyLimit`로 업로드 크기를, `checkRateLimit`로 요청 빈도를 제한하세요.

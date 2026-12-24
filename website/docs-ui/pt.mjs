@@ -65,6 +65,7 @@ export default {
     dialogAria: 'Buscar na documentação',
     loading: 'Carregando índice de busca…',
     loadError: 'Não foi possível carregar o índice de busca.',
+    retry: 'Tentar novamente',
   },
   callouts: {
     note: 'Nota',

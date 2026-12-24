@@ -23,6 +23,7 @@ export interface ProductConfig {
   readonly layout: ProductLayoutKind
   readonly examples: readonly ProductExample[]
   readonly theme?: ProductThemeConfig
+  readonly creditUnit?: string | Readonly<Partial<Record<string, string>>>
 }
 
 export const DEFAULT_PRODUCT_CONFIG: ProductConfig = {
@@ -98,6 +99,19 @@ export function normalizeProductConfig(raw?: Partial<ProductConfig> | null): Pro
 
   const brief = cleanString(raw.brief, '', 240)
   const briefDerived = raw.briefDerived === true
+  const rawCreditUnit = raw.creditUnit
+  let creditUnit: string | Record<string, string> | undefined
+  if (typeof rawCreditUnit === 'string') {
+    const cleaned = cleanString(rawCreditUnit, '', 24)
+    if (cleaned) creditUnit = cleaned
+  } else if (rawCreditUnit && typeof rawCreditUnit === 'object' && !Array.isArray(rawCreditUnit)) {
+    const map: Record<string, string> = {}
+    for (const [k, v] of Object.entries(rawCreditUnit)) {
+      const cleaned = cleanString(v, '', 24)
+      if (cleaned) map[k] = cleaned
+    }
+    if (Object.keys(map).length > 0) creditUnit = map
+  }
   return {
     name: cleanString(raw.name, DEFAULT_PRODUCT_CONFIG.name, 80),
     tagline: cleanString(raw.tagline, DEFAULT_PRODUCT_CONFIG.tagline, 240),
@@ -114,6 +128,7 @@ export function normalizeProductConfig(raw?: Partial<ProductConfig> | null): Pro
           ? colorModeRaw
           : DEFAULT_PRODUCT_CONFIG.theme?.colorMode || 'system',
     },
+    ...(creditUnit ? { creditUnit } : {}),
   }
 }
 

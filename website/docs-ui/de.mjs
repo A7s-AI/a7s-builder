@@ -65,6 +65,7 @@ export default {
     dialogAria: 'Dokumentation durchsuchen',
     loading: 'Suchindex wird geladen…',
     loadError: 'Suchindex konnte nicht geladen werden.',
+    retry: 'Erneut versuchen',
   },
   callouts: {
     note: 'Hinweis',

@@ -20,7 +20,7 @@ function loadProductConfig(): Record<string, unknown> {
   }
 }
 
-function isCreatedAtLeastV170(): boolean {
+function isCreatedAtLeast(minMajor: number, minMinor: number): boolean {
   const path = new URL('../starter.json', import.meta.url)
   if (!existsSync(path)) return false
   try {
@@ -31,8 +31,8 @@ function isCreatedAtLeastV170(): boolean {
     const major = Number(match[1])
     const minor = Number(match[2])
     const prerelease = match[4]
-    if (major !== 1) return major > 1
-    if (minor !== 7) return minor > 7
+    if (major !== minMajor) return major > minMajor
+    if (minor !== minMinor) return minor > minMinor
     return !prerelease
   } catch {
     return false
@@ -55,7 +55,8 @@ export default defineConfig(({ command }) => {
         ? rawLegal.supportEmail.trim()
         : ''
   const hasFaviconSvg = existsSync(fileURLToPath(new URL('../public/favicon.svg', import.meta.url)))
-  const createdAtLeastV170 = isCreatedAtLeastV170()
+  const createdAtLeastV170 = isCreatedAtLeast(1, 7)
+  const createdAtLeastV180 = isCreatedAtLeast(1, 8)
   const siteMailBrand =
     !officialDemo && createdAtLeastV170 && typeof siteSeo.siteName === 'string' && siteSeo.siteName.trim()
       ? siteSeo.siteName.trim()
@@ -66,15 +67,18 @@ export default defineConfig(({ command }) => {
       __OFFICIAL_LAUNCH_LINK__: officialDemo && 'officialLaunchLink' in site && site.officialLaunchLink === true,
       __SITE_LEGAL__: JSON.stringify(officialDemo ? {} : rawLegal),
       __SITE_SUPPORT_EMAIL__: JSON.stringify(officialDemo ? '' : rawSupportEmail),
+      __SITE_CREDIT_UNIT__: JSON.stringify(null),
       __SITE_MAIL_BRAND__: JSON.stringify(siteMailBrand),
+      __HOME_LOCALE__: JSON.stringify(null),
       __HAS_FAVICON_SVG__: hasFaviconSvg,
       __CREATED_AT_LEAST_V170__: createdAtLeastV170,
+      __CREATED_AT_LEAST_V180__: createdAtLeastV180,
       __STUDIO_NOINDEX__: createdAtLeastV170,
     },
     server: {
-      // Start appends type declarations that the standalone route generator
-      // omits. Keep watching route sources without reloading on that output.
-      watch: { ignored: ['**/src/routeTree.gen.ts'] },
+      // Isolated E2E fixtures never rely on HMR; disable file watching to prevent
+      // macOS fseventsd bursts or generated files from restarting the test server mid-run.
+      watch: null,
       warmup: {
         clientFiles: ['./src/router.tsx', './src/routes/index.tsx'],
         ssrFiles: ['./src/router.tsx'],

@@ -4,8 +4,10 @@ import { AlertCircle, CheckCircle2, Loader2, Lock, Ticket } from 'lucide-react'
 import { toast } from 'sonner'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useAccountWorkspace } from '../commerce/account-context.tsx'
+import { resolveAccountChromePolicy } from '../commerce/account-surface-policy.ts'
 import { getAuthCopy } from '../commerce/auth/auth-copy.ts'
 import { resolveAuthErrorMessage } from '../commerce/auth/auth-errors.ts'
+import { resolveCreditUnitCopy } from '../commerce/billing/credit-unit.ts'
 import { canAccessRedeemRoute } from '../commerce/billing/surface-mode.ts'
 import { messages } from '../commerce/messages.ts'
 import type { AccountRedeemHistoryItem } from '../commerce/redeem.ts'
@@ -14,6 +16,8 @@ import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card'
 import { Input } from '../components/ui/input'
+import { productConfig } from '../product-config'
+import { createdAtLeastV180, siteCreditUnit } from '../studio/site'
 
 export const Route = createFileRoute('/account/redeem')({ head: ({ match }) => privateRouteHead('account.redeem', match), component: AccountRedeemPage })
 
@@ -35,8 +39,23 @@ function AccountRedeemPage() {
   const copy = messages[language]
   const words = settingsCopy[language]
   const ui = getAuthCopy(language)
+  const creditCopy = resolveCreditUnitCopy(language, productConfig.creditUnit ?? siteCreditUnit, { copy, words, ui })
   const { space } = dashboard
   const fmt = new Intl.NumberFormat(language)
+  const chromePolicy = resolveAccountChromePolicy({
+    teamsEnabled: Boolean(space.teams),
+    accountKind: space.kind,
+    accountCount: space.accounts.length,
+    canAvatar: Boolean(space.canAvatar),
+    hasAvatarUrl: Boolean(space.settings?.avatarUrl),
+    hasPlansOrCredits: false,
+    showCredits: false,
+    hasRedeem: true,
+    supportOpenCount: 0,
+    hasSupportTickets: false,
+    hasOpenDispute: false,
+    isV180Plus: createdAtLeastV180,
+  })
 
   const [code, setCode] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -97,7 +116,7 @@ function AccountRedeemPage() {
       setCode('')
       clearCodeFromUrl()
       const message = res.kind === 'credits'
-        ? ui.redeemSuccessCredits.replace('{units}', fmt.format(res.creditsGranted))
+        ? creditCopy.redeemSuccessText(fmt.format(res.creditsGranted))
         : res.extended
           ? ui.redeemSuccessExtended.replace('{sku}', productName(res.planSku ?? ''))
           : ui.redeemSuccessPlan.replace('{sku}', productName(res.planSku ?? ''))
@@ -142,7 +161,9 @@ function AccountRedeemPage() {
                 <span>{ui.redeemLabel}</span>
               </CardTitle>
               <CardDescription>
-                {ui.redeemAccountScopeNote} ({copy[space.kind]} · {words[space.role]})
+                {chromePolicy.showRoleBadge
+                  ? `${ui.redeemAccountScopeNote} (${copy[space.kind]} · ${words[space.role]})`
+                  : ui.redeemAccountScopeNote}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -213,7 +234,7 @@ function AccountRedeemPage() {
                         <div className="text-xs text-muted-foreground">
                           {item.batchName}
                           {item.kind === 'credits'
-                            ? ` · +${fmt.format(item.creditsGranted)} ${copy.credits}`
+                            ? ` · +${fmt.format(item.creditsGranted)} ${creditCopy.redeemHistoryUnit}`
                             : ` · ${productName(item.planSku ?? '')}`}
                         </div>
                       </div>

@@ -711,3 +711,75 @@ test('View-As edge hardenings: Access-JWT-only returns 400 session_required, bad
   assert.ok(setCookies.some(c => c.startsWith('other_cookie=;')))
   assert.ok(setCookies.some(c => c.startsWith('starter_view_as=;') && /Max-Age=0/.test(c)))
 })
+
+test('View-As team owner supports read-only GET /api/commerce/members while blocking personal/member reads and all team writes', async () => {
+  const f = fixture({ COMMERCE_TEAMS: 'true' })
+  makeAdminEnv(f.env)
+  const admin = await createSessionUser(f, 'va-team-admin', 'va-team-admin@example.test')
+  await grantRole(f.sqlite, admin.context.userId, 'role_super_admin')
+
+  const teamOwner = await createSessionUser(f, 'va-team-owner', 'owner-secret@example.test')
+  const teamMember = await createSessionUser(f, 'va-team-member', 'member-secret@example.test')
+  const outsider = await createSessionUser(f, 'va-team-outsider', 'outsider@example.test')
+
+  // Seed team workspace with owner + member, plus a separate outsider team to verify tenant isolation.
+  const teamId = 'acct_team_va_1'
+  const otherTeamId = 'acct_team_va_other'
+  f.sqlite.prepare("INSERT INTO starter_accounts(id, kind) VALUES (?, 'team'), (?, 'team')").run(teamId, otherTeamId)
+  f.sqlite
+    .prepare("INSERT INTO starter_members(account_id, user_id, role) VALUES (?, ?, 'owner'), (?, ?, 'member'), (?, ?, 'owner')")
+    .run(teamId, teamOwner.context.userId, teamId, teamMember.context.userId, otherTeamId, outsider.context.userId)
+  f.sqlite
+    .prepare("INSERT OR REPLACE INTO starter_preferences(user_id, display_name, low_balance, revision) VALUES (?, 'Owner Alice', 0, 0), (?, 'Member Bob', 0, 0), (?, 'Outsider Eve', 0, 0)")
+    .run(teamOwner.context.userId, teamMember.context.userId, outsider.context.userId)
+
+  // 1. View-As team owner: GET /api/commerce/members succeeds with strict { id, role, name } projection only.
+  const ownerStart = await startViewAsFor(admin, teamOwner, { targetAccountId: teamId })
+  assert.equal(ownerStart.status, 200)
+  const ownerVaCookie = `${admin.cookie}; ${ownerStart.headers.get('set-cookie')!.split(';')[0]}`
+
+  const membersRes = await commerce(request('members', undefined, ownerVaCookie), f.env)
+  assert.equal(membersRes.status, 200)
+  assert.equal(membersRes.headers.get('x-a7s-view-as'), 'active')
+  const membersBody = (await membersRes.json()) as Array<Record<string, unknown>>
+  assert.deepEqual(membersBody, [
+    { id: teamOwner.context.userId, role: 'owner', name: 'Owner Alice' },
+    { id: teamMember.context.userId, role: 'member', name: 'Member Bob' },
+  ])
+  const serialized = JSON.stringify(membersBody)
+  assert.ok(!serialized.includes('owner-secret@example.test'))
+  assert.ok(!serialized.includes('member-secret@example.test'))
+  assert.ok(!serialized.includes('Outsider Eve'))
+  for (const row of membersBody) {
+    assert.deepEqual(Object.keys(row).sort(), ['id', 'name', 'role'])
+  }
+
+  // Team write endpoints stay strictly blocked with 403 view_as_read_only.
+  for (const [action, body] of [
+    ['invite', { email: 'new@example.test' }],
+    ['leave', {}],
+    ['team/transfer', { memberId: teamMember.context.userId }],
+    ['team/dissolve', {}],
+  ] as const) {
+    const res = await commerce(request(action, body, ownerVaCookie), f.env)
+    assert.equal(res.status, 403, `POST ${action} must be blocked in View-As`)
+    assert.equal((await res.json()).error, 'view_as_read_only')
+  }
+  await adminApi('POST', '/api/admin/view-as/exit', ownerVaCookie)
+
+  // 2. View-As team regular member: GET /api/commerce/members returns 403.
+  const memberStart = await startViewAsFor(admin, teamMember, { targetAccountId: teamId })
+  assert.equal(memberStart.status, 200)
+  const memberVaCookie = `${admin.cookie}; ${memberStart.headers.get('set-cookie')!.split(';')[0]}`
+  const memberMembersRes = await commerce(request('members', undefined, memberVaCookie), f.env)
+  assert.equal(memberMembersRes.status, 403)
+  await adminApi('POST', '/api/admin/view-as/exit', memberVaCookie)
+
+  // 3. View-As personal account owner: GET /api/commerce/members returns 403.
+  const personalStart = await startViewAsFor(admin, teamOwner)
+  assert.equal(personalStart.status, 200)
+  const personalVaCookie = `${admin.cookie}; ${personalStart.headers.get('set-cookie')!.split(';')[0]}`
+  const personalMembersRes = await commerce(request('members', undefined, personalVaCookie), f.env)
+  assert.equal(personalMembersRes.status, 403)
+  await adminApi('POST', '/api/admin/view-as/exit', personalVaCookie)
+})

@@ -3,7 +3,7 @@ slug: analytics-ops
 order: 100
 group: ops
 since: v1.0.0
-updated: v1.4.2
+updated: v1.7.0
 install: "pnpm create:starter --target ../my-product --add a7s --plan"
 verify: "pnpm run deploy:check --profile default"
 routes: [/analytics-preview, /admin/analytics, /api/version]

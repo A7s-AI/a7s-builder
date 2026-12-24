@@ -65,6 +65,7 @@ export default {
     dialogAria: '搜索文档',
     loading: '正在加载搜索索引…',
     loadError: '搜索索引加载失败。',
+    retry: '重试',
   },
   callouts: {
     note: '说明',

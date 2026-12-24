@@ -3,7 +3,7 @@ slug: agent-mcp
 order: 60
 group: ai_runtime
 since: v1.2.0
-updated: v1.3.0
+updated: v1.7.0
 install: "pnpm create:starter --target ../my-product --add agent-api,commerce --plan"
 verify: "pnpm run test:core"
 routes: [/admin/agents, /account/apikeys, /agent.md, /mcp, /api/v1/media/tasks, /api/owner/agent/mcp, /api/owner/agent/operations, /api/owner/agent/execute, /api/owner/agent/openapi, /api/owner/agent/skill]

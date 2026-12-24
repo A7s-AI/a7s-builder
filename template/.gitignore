@@ -11,3 +11,5 @@ playwright-report/
 playwright/.cache/
 *.secrets.json
 __pycache__/
+wish-card/
+.wish-timing.json*

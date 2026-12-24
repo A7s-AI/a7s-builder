@@ -42,18 +42,20 @@ import {
 } from '../commerce/account-context.tsx'
 import { accountCustomization } from '../commerce/account-custom.tsx'
 import { announceChange, monitorSpace, onOtherTabChange, reconcileAccountDrafts, reconcileSignedInAccount, viewKey } from '../commerce/account-events.ts'
+import { resolveAccountChromePolicy } from '../commerce/account-surface-policy.ts'
 import { resolveSetupLocalNotice } from '../commerce/auth/setup-local-notice.ts'
 import { hasFiles, hasKeys } from '../commerce/account-slot.tsx'
 import { getAuthCopy } from '../commerce/auth/auth-copy.ts'
 import { resolveAuthErrorMessage } from '../commerce/auth/auth-errors.ts'
 import { persistAuthLocale, resolveInitialAuthLocale } from '../commerce/auth/AuthShell.tsx'
 import { commerceApi, type CommerceApiOptions, type CommerceStatusResponse } from '../commerce/auth/client.ts'
+import { resolveCreditUnitCopy } from '../commerce/billing/credit-unit.ts'
 import { getNeutralAccountCopy, resolveAccountBillingSurface } from '../commerce/billing/surface-mode.ts'
 import { forgetCheckout, rememberCheckout, watchCheckout } from '../commerce/checkout-return.ts'
 import { disableGoogleAutoSelect } from '../commerce/google-one-tap.tsx'
 import { intervalLabel, locale, messages } from '../commerce/messages.ts'
 import { destination, destinationWithLocale } from '../commerce/return.ts'
-import { getSupportCopy } from '../commerce/support-copy.ts'
+import { getSupportNavTitle } from '../commerce/support-copy.ts'
 import type { Settings } from '../commerce/settings.ts'
 import { settingsCopy } from '../commerce/settings-copy.ts'
 import { AppShell, type AppShellNavGroup, type AppShellNavItem } from '../components/shell/AppShell'
@@ -66,7 +68,8 @@ import { usePublicSiteConfig } from '../kernel/public-config-context'
 import { avatarInitials, avatarToneClass } from '../lib/avatar'
 import { cn } from '../lib/cn'
 import { buildPageTitle, privateRouteHead, type PageTitleKey } from '../page-titles'
-import { officialDemo } from '../studio/site'
+import { productConfig } from '../product-config'
+import { createdAtLeastV180, officialDemo, siteCreditUnit } from '../studio/site'
 import { applyThemeMode, resolveEffectiveColorScheme } from '../theme'
 
 const hasStudioRoute = Object.keys(import.meta.glob('./studio.tsx')).length > 0
@@ -337,7 +340,8 @@ function AccountLayout() {
         void commerceApi<{ items?: { status?: string }[] }>('tickets', reqOpts)
           .then(result => {
             if (!signal.aborted) {
-              setSupportOpenCount((result.items ?? []).filter(item => item.status === 'open').length)
+              const items = result.items ?? []
+              setSupportOpenCount(items.filter(item => item.status === 'open').length)
             }
           })
           .catch(() => {})
@@ -683,22 +687,30 @@ function AccountLayout() {
           : product.kind === 'feature'
             ? copy.oneTime
             : intervalLabel(language, product.interval ?? (product.sku === 'pro-monthly' ? 'monthly' : undefined))
+      const creditDisplay = resolveCreditUnitCopy(language, productConfig.creditUnit ?? siteCreditUnit, {
+        copy,
+        words,
+        ui,
+      })
       const detail =
         display?.description ??
         (product.units
-          ? (product.kind === 'pack' ? copy.oneTimeCredits : copy.cycleCredits).replace(
-              '{units}',
-              numberFormatter.format(product.units),
-            )
+          ? (product.kind === 'pack'
+              ? creditDisplay.oneTimeUnitsText(numberFormatter.format(product.units))
+              : creditDisplay.cycleUnitsText(numberFormatter.format(product.units)))
           : product.sku === 'watermark-removal'
             ? copy.featureDetail
             : undefined)
       return { name: display?.name ?? example, cadence, detail }
     },
-    [language, copy, productName, numberFormatter],
+    [language, copy, words, ui, productName, numberFormatter],
   )
 
   const neutral = getNeutralAccountCopy(language)
+  const creditCopy = useMemo(
+    () => resolveCreditUnitCopy(language, productConfig.creditUnit ?? siteCreditUnit, { copy, words, ui }),
+    [language, copy, words, ui],
+  )
   const billingSurface = useMemo(
     () =>
       dashboard
@@ -714,12 +726,35 @@ function AccountLayout() {
     [dashboard],
   )
   const hasPlansOrCredits = billingSurface.showCredits || billingSurface.showSubscriptions
+  const chromePolicy = useMemo(() => {
+    const space = dashboard?.space
+    return resolveAccountChromePolicy({
+      teamsEnabled: Boolean(space?.teams),
+      accountKind: space?.kind ?? 'personal',
+      accountCount: space?.accounts.length ?? 1,
+      canAvatar: Boolean(space?.canAvatar),
+      hasAvatarUrl: Boolean(space?.settings?.avatarUrl),
+      hasPlansOrCredits,
+      showCredits: billingSurface.showCredits,
+      hasRedeem: Boolean(service?.canRedeem || space?.canRedeem),
+      supportOpenCount,
+      hasOpenDispute: Math.max(0, Number(dashboard?.access.frozenDisputeCredits ?? 0)) > 0,
+      isV180Plus: createdAtLeastV180,
+    })
+  }, [dashboard, service, hasPlansOrCredits, billingSurface.showCredits, supportOpenCount])
 
   const navGroups = useMemo<AppShellNavGroup[]>(() => {
     if (!dashboard || !service) return []
     const { space } = dashboard
+    const ordersNavItem: AppShellNavItem = {
+      id: 'billing',
+      label: hasPlansOrCredits ? ui.navBilling : neutral.navOrders,
+      href: '/account/billing',
+      icon: CreditCard,
+    }
     const generalItems: AppShellNavItem[] = [
       { id: 'overview', label: ui.navOverview, href: '/account', icon: LayoutDashboard },
+      ...(chromePolicy.mergeSingleOrdersIntoGeneral ? [ordersNavItem] : []),
       { id: 'profile', label: ui.navProfile, href: '/account/profile', icon: User },
       {
         id: 'security',
@@ -731,18 +766,11 @@ function AccountLayout() {
       },
     ]
 
-    const billingItems: AppShellNavItem[] = [
-      {
-        id: 'billing',
-        label: hasPlansOrCredits ? ui.navBilling : neutral.navOrders,
-        href: '/account/billing',
-        icon: CreditCard,
-      },
-    ]
+    const billingItems: AppShellNavItem[] = chromePolicy.mergeSingleOrdersIntoGeneral ? [] : [ordersNavItem]
     if (billingSurface.showCredits) {
       billingItems.push({
         id: 'credits',
-        label: ui.navCredits,
+        label: creditCopy.navCredits,
         href: '/account/credits',
         icon: Coins,
       })
@@ -762,28 +790,34 @@ function AccountLayout() {
       workspaceItems.push({ id: 'apikeys', label: ui.navApiKeys, href: '/account/apikeys', icon: KeyRound })
     }
 
-    generalItems.push({
-      id: 'support',
-      label: getSupportCopy(language).navTitle,
-      href: '/account/support',
-      icon: LifeBuoy,
-      badge: supportOpenCount > 0 ? numberFormatter.format(supportOpenCount) : undefined,
-      badgeVariant: 'secondary',
-      badgeStyle: 'quiet',
-    })
+    if (chromePolicy.showSupportInNav) {
+      generalItems.push({
+        id: 'support',
+        label: getSupportNavTitle(language, createdAtLeastV180),
+        href: '/account/support',
+        icon: LifeBuoy,
+        badge: supportOpenCount > 0 ? numberFormatter.format(supportOpenCount) : undefined,
+        badgeVariant: 'secondary',
+        badgeStyle: 'quiet',
+      })
+    }
 
     return [
       { id: 'general', label: ui.navGroupGeneral, items: generalItems },
-      {
-        id: 'billing',
-        label: billingSurface.showCredits ? ui.navGroupBilling : neutral.navGroupOrders,
-        items: billingItems,
-      },
+      ...(billingItems.length > 0
+        ? [
+            {
+              id: 'billing',
+              label: billingSurface.showCredits ? creditCopy.navGroupBilling : neutral.navGroupOrders,
+              items: billingItems,
+            },
+          ]
+        : []),
       ...(workspaceItems.length > 0
         ? [{ id: 'workspace', label: ui.navGroupWorkspace, items: workspaceItems }]
         : []),
     ]
-  }, [dashboard, service, ui, neutral, billingSurface, hasPlansOrCredits, numberFormatter, language, supportOpenCount])
+  }, [dashboard, service, ui, neutral, creditCopy, chromePolicy, billingSurface, hasPlansOrCredits, numberFormatter, language, supportOpenCount])
 
   function toggleTheme() {
     const nextDark = !isDark
@@ -957,11 +991,11 @@ function AccountLayout() {
                 </select>
                 <ChevronDown className="pointer-events-none absolute right-2 size-3.5 text-muted-foreground" aria-hidden="true" />
               </label>
-            ) : (
+            ) : chromePolicy.showRoleBadge ? (
               <Badge variant="secondary" className="text-[11px]">
                 {copy[space.kind]} · {words[space.role]}
               </Badge>
-            )}
+            ) : null}
           </div>
         }
         topbarRight={
@@ -999,7 +1033,8 @@ function AccountLayout() {
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label="Toggle theme"
+              aria-label={ui.toggleTheme}
+              title={ui.toggleTheme}
               onClick={toggleTheme}
             >
               {isDark ? <Sun className="size-4" aria-hidden="true" /> : <Moon className="size-4" aria-hidden="true" />}
@@ -1023,7 +1058,7 @@ function AccountLayout() {
         sidebarBottomCard={
           billingSurface.showCredits ? (
             <SidebarMeter
-              label={copy.credits}
+              label={creditCopy.availableLabel}
               value={numberFormatter.format(access.units)}
               progress={access.units <= 0 ? 0 : Math.min(100, Math.round((access.units / Math.max(access.units, 100)) * 100))}
               warning={access.units <= 10}
@@ -1063,9 +1098,11 @@ function AccountLayout() {
               )}
               <div className="min-w-0 leading-tight">
                 <div className="truncate text-xs font-medium text-foreground">{displayName}</div>
-                <div className="truncate text-[11px] text-muted-foreground">
-                  {copy[space.kind]} · {words[space.role]}
-                </div>
+                {chromePolicy.showRoleBadge ? (
+                  <div className="truncate text-[11px] text-muted-foreground">
+                    {copy[space.kind]} · {words[space.role]}
+                  </div>
+                ) : null}
               </div>
             </div>
           </div>

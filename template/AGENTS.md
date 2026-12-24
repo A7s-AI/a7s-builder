@@ -1,6 +1,6 @@
 # AGENTS.md — Engineering Rules for This A7s Builder Project
 
-This project was generated with **A7s Builder v1.7.1** (MIT, `https://github.com/A7s-AI/a7s-builder`). Follow these ground rules whenever extending, testing, or deploying this app with **Claude Code**, **Codex**, **Orca**, **Antigravity**, or any coding agent.
+This project was generated with **A7s Builder v1.8.0** (MIT, `https://github.com/A7s-AI/a7s-builder`). Follow these ground rules whenever extending, testing, or deploying this app with **Claude Code**, **Codex**, **Orca**, **Antigravity**, or any coding agent.
 
 ## 1. Six Non-Negotiable Safety Baselines
 

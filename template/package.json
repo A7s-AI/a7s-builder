@@ -1,7 +1,7 @@
 {
   "name": "launch-assistant",
   "private": true,
-  "version": "1.7.1",
+  "version": "1.8.0",
   "license": "MIT",
   "author": "A7s AI <builder@a7s.ai>",
   "homepage": "https://builder.a7s.ai",
@@ -34,6 +34,7 @@
     "test:e2e:commerce:cleanup": "node tests/e2e-commerce/sandbox-cleanup.mjs",
     "budget:check": "node scripts/bundle-budget.mjs",
     "first-draft:check": "node scripts/first-draft-check.mjs",
+    "wish:card": "node scripts/wish-card.mjs",
     "deploy:check": "node scripts/deploy.mjs --dry-run",
     "deploy": "node scripts/deploy.mjs",
     "design:use": "node scripts/design.mjs use",

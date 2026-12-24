@@ -7,6 +7,7 @@ import { getAuthCopy, isStrongPassword, passwordRuleState } from '../commerce/au
 import { resolveAuthErrorMessage } from '../commerce/auth/auth-errors.ts'
 import { AuthShell, persistAuthLocale, resolveInitialAuthLocale } from '../commerce/auth/AuthShell.tsx'
 import { commerceApi, type CommerceStatusResponse } from '../commerce/auth/client.ts'
+import { buildSignInRedirectHref, resolvePasswordRouteAccess } from '../commerce/auth/password-gate.ts'
 import { resolveSetupLocalNotice } from '../commerce/auth/setup-local-notice.ts'
 import { type locale, messages } from '../commerce/messages.ts'
 import { destination, destinationWithLocale } from '../commerce/return.ts'
@@ -66,20 +67,27 @@ function SignUpPage() {
 
     async function load() {
       setChecking(true)
+      let redirected = false
       try {
         const status: CommerceStatusResponse = officialDemo
           ? { status: 'protected_demo' }
           : await commerceApi<CommerceStatusResponse>('status?session=1', { signal: controller.signal })
         if (controller.signal.aborted) return
         if (status.status === 'ready' && status.signedIn === true) {
+          redirected = true
           window.location.replace(destinationWithLocale(target, initialLang))
+          return
+        }
+        if (resolvePasswordRouteAccess('sign-up', status).action === 'redirect-sign-in') {
+          redirected = true
+          window.location.replace(buildSignInRedirectHref(initialLang, target))
           return
         }
         setService(status)
       } catch (err) {
         if (!controller.signal.aborted) setErrorMsg(resolveAuthErrorMessage(initialLang, err))
       } finally {
-        if (!controller.signal.aborted) setChecking(false)
+        if (!controller.signal.aborted && !redirected) setChecking(false)
       }
     }
     void load()
@@ -224,13 +232,13 @@ function SignUpPage() {
             </a>
           </div>
         )
-      })() : !service.canPassword && !service.canGoogle ? (
+      })() : !service.canPassword ? (
         <div className="space-y-4 text-center text-sm">
           <p className="text-muted-foreground">{ui.passwordDisabledNotice}</p>
           <Button
             type="button"
             className="w-full"
-            onClick={() => window.location.assign(`/sign-in?lang=${language}${returnQuery}`)}
+            onClick={() => window.location.assign(buildSignInRedirectHref(language, returnTo))}
           >
             {ui.goToSignIn}
           </Button>

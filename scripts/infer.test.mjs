@@ -288,3 +288,40 @@ test('Three-state regression: 8 real user briefs + generalized variants handle c
   assert.equal(plan.suggestedCommands.length, 2)
   assert.match(cli.stderr, /--modules commerce/)
 })
+
+test('Item 12: booking wishes with in-person/offline settlement select base app (decision none) while deposits, packs, or login still ask', () => {
+  const offlineBookingWishes = [
+    '理发店预约页面，到店付款',
+    '美甲店在线预约，到店再付',
+    '牙科诊所挂号预约，现场付款',
+    '社区推拿馆预约时间，线下结算',
+    'Salon booking page, customers pay in person',
+    'Clinic appointment scheduler with pay on arrival',
+    'Barbershop reservations, pay at the shop',
+    'ヘアサロン予約ページ、現地決済',
+    '미용실 예약 페이지, 현장 결제',
+    'Friseur Terminbuchung, vor Ort bezahlen',
+    'Prise de rendez-vous salon, paiement sur place',
+    'Reserva de citas para peluquería, pago en tienda',
+    'Agendamento de salão, pagamento presencial',
+  ]
+  for (const wish of offlineBookingWishes) {
+    const diag = inferWithDiagnostics(wish)
+    assert.equal(diag.commerceDecision, 'none', `Expected decision "none" for "${wish}", got ${JSON.stringify(diag)}`)
+    assert.deepEqual(diag.modules, [], `Expected base modules [] for "${wish}", got ${JSON.stringify(diag.modules)}`)
+  }
+
+  // Bookings that require deposits, class packs, or user login MUST still ask for commerce
+  const onlineCommerceBookingWishes = [
+    '理发店预约页面，需要在线付定金，余款到店付款',
+    '社区钢琴教室预约试听课并买课时包，其余到店结算',
+    '需要登录账号的理发店预约页面，到店付款',
+    'Salon booking page with $20 deposit online and balance paid in person',
+    'Clinic booking page where patients create an account and pay in person',
+  ]
+  for (const wish of onlineCommerceBookingWishes) {
+    const diag = inferWithDiagnostics(wish)
+    assert.equal(diag.commerceDecision, 'ask', `Expected decision "ask" for "${wish}", got ${JSON.stringify(diag)}`)
+    assert.match(diag.suggestedCommands[0], /--modules commerce/)
+  }
+})

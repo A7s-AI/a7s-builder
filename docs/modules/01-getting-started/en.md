@@ -3,7 +3,7 @@ slug: getting-started
 order: 10
 group: start
 since: v1.0.0
-updated: v1.4.2
+updated: v1.8.0
 install: "pnpm create:starter --target ../my-product --preset launch-assistant"
 verify: "pnpm run test:core"
 routes: [/, /studio, /api/version]
@@ -80,10 +80,10 @@ File counts vary by release. A dry-run `--plan` response looks like this:
 
 ```json
 {
-  "project": "my-product-aaed0f92e8c9",
+  "project": "my-product-<random>",
   "source": "5a730e5a1f97175a0a49532f26df26dd74dfa660",
   "modules": ["launch-assistant", "image", "video", "tts", "agent-api", "media", "a7s"],
-  "wouldWrite": 388,
+  "wouldWrite": 404,
   "kept": 0
 }
 ```
@@ -175,7 +175,7 @@ If installation, deployment, or opening your live site fails, check these three 
 - **Install or local build fails (`pnpm install`, `cf build`)**: Verify `node -v` is Node.js 24+ and `pnpm -v` is `10.34.5`, then run `pnpm run deploy:check --profile default` to see exact missing bindings or secret names.
 - **Deploy fails or Cloudflare login errors**: Run `pnpm exec cf auth whoami --profile default --json` to confirm the active account, re-run `--remote-check`, and inspect the full terminal error plus **Workers & Pages → Logs** in the Cloudflare Dashboard.
 - **Site is unreachable after deploy**: Request `GET /api/version` to confirm the Worker responds, then check **Domains & Routes** for certificate status or a conflicting `CNAME`, and verify `STARTER_COMMERCE_ORIGIN` and required runtime secrets match your live URL.
-- **Port in use (`EADDRINUSE`) and missing table (`no such table`)**: Pass `pnpm dev -- --port <free-port>` when the preview port is busy (port 9229 inspector conflicts auto-pick a free inspector port without switching your local DB). On `no such table`, verify migrations ran (`commerce` applies local migrations automatically on `pnpm dev`; base-only apps with `APP_DB` run `CI=true pnpm exec cf d1 migrations apply 00000000-0000-4000-8000-000000000000 --local --dir app-migrations --table app_migrations`; production deploys pass `--apply-migrations`).
+- **Port in use (`EADDRINUSE`) and missing table (`no such table`)**: Pass `pnpm dev -- --port <free-port>` when the preview port is busy (port 9229 inspector conflicts auto-pick a free inspector port without switching your local DB). On `no such table`, verify migrations ran (`pnpm dev` applies local migrations automatically for `commerce` and for base-only apps with `APP_DB`; to run them yourself for `APP_DB`, use `CI=true pnpm exec cf d1 migrations apply 00000000-0000-4000-8000-000000000000 --local --dir app-migrations --table app_migrations`; production deploys pass `--apply-migrations`).
 - **Inspect live Workers logs**: To stream live logs, open **Workers & Pages → select your Worker → Logs → Live** — no config change needed. To store and search past logs, set `observability` in `cloudflare.config.ts` to `enabled: true` and redeploy.
 
 ## Upgrade an Existing Project

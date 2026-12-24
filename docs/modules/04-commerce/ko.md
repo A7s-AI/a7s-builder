@@ -3,7 +3,7 @@ slug: commerce
 order: 40
 group: core
 since: v1.0.0
-updated: v1.5.0
+updated: v1.8.0
 install: "pnpm create:starter --target ../my-product --add commerce --plan"
 verify: "pnpm run test:e2e:commerce:mock"
 routes: [/account/billing, /account/credits, /account/redeem, /admin/orders, /admin/subscriptions, /admin/credits, /admin/redeem, /admin/reviews, /api/commerce/webhooks/waffo, /api/commerce/webhooks/dodo, /api/commerce/webhooks/stripe]
@@ -41,6 +41,7 @@ flowchart LR
 | 2 | **Dodo Payments**(스폰서) | 해외 법인 · 최저 수수료(`3.8% + $0.40`) | Standard Webhooks(`/api/commerce/webhooks/dodo`) |
 | 3 | **Stripe**(내장) | 기존 가맹점 계정 | HMAC(`/api/commerce/webhooks/stripe`) |
 
+- **무엇을 파는지 먼저 확인**: Waffo Pancake와 Dodo Payments는 디지털 제공만 지원합니다. 배송하는 상품이나 사람이 직접 하는 서비스(대면·온라인 1:1 포함)라면 두 곳에 신청하지 마세요. Stripe 지원 국가에 사업자가 있으면 Stripe를 쓰고, 없으면 사이트에서는 주문·예약만 받고 예약금은 오프라인으로 받은 뒤 운영자가 결제 완료로 표시하세요([Waffo 규정](https://docs.waffo.ai/mor/prohibited-products.md), [Dodo 규정](https://docs.dodopayments.com/miscellaneous/merchant-acceptance.md)).
 - **Alipay 및 WeChat Pay**: 기본 채널인 **Waffo Pancake**는 개인·AIGC 서비스도 법인 없이 Alipay, WeChat Pay, 주요 카드를 지원합니다. Alipay와 WeChat Pay는 CNY 또는 USD 일회성 결제만 지원하며(구독 불가), WeChat Pay 1회 한도는 통화별로 CNY 3,000 또는 USD 420입니다(WeChat Pay 전용, Alipay 미적용). **Dodo Payments**는 법인 대상으로 WeChat Pay 포함 40+ 현지 수단을 지원합니다.
 - **필수 시크릿 목록**: 결제·웹훅·인증에 필요한 전체 시크릿 표는 [docs/CONFIGURATION.md](https://github.com/A7s-AI/a7s-builder/blob/main/docs/CONFIGURATION.md#3-runtime-secrets---secrets-file-text-bindings-resource-bindings--custom-extensions)에서 확인하세요.
 
@@ -83,6 +84,11 @@ env_vars: [COMMERCE_CATALOG, COMMERCE_REDEEM_ENABLED, SIGNUP_BONUS_ENABLED, SIGN
 
 > [!CAUTION]
 > 실제 가맹점 샌드박스 인증 정보로 검증한 경우에만 Tier 2 통과를 보고하세요.
+
+
+## 동영상 강의를 판매하는 방법
+
+동영상 강의나 회원 전용 영상을 판매할 때는 `--modules commerce`만 설치하세요(AI 영상 생성용 `video` 컨테이너 모듈은 설치하지 않습니다). 원본 영상은 비공개 R2 버킷(`PAID_FILES`, `public/` 폴더에 두지 않음)에 보관하고 구매 권한을 검증하는 스트리밍 `Range` 엔드포인트로 재생해 직접 링크 유출을 막습니다. 전체 레시피는 [START.md 섹션 9](https://github.com/A7s-AI/a7s-builder/blob/main/START.md#sell-access-inside-your-own-page-paid-videos-courses-downloads-pay-per-use)에서 확인할 수 있습니다.
 
 ## 명령 세 개로 Commerce 업그레이드
 

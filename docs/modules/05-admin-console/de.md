@@ -3,7 +3,7 @@ slug: admin-console
 order: 50
 group: core
 since: v1.2.0
-updated: v1.3.0
+updated: v1.7.0
 install: "pnpm create:starter --target ../my-product --add marketing,commerce --plan"
 verify: "pnpm run test:core"
 routes: [/admin, /admin/analytics, /admin/users, /admin/roles, /admin/permissions, /admin/orders, /admin/redeem, /admin/settings, /admin/audit, /admin/agents, /admin/updates]

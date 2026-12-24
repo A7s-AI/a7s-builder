@@ -13,7 +13,9 @@ import {
 } from 'lucide-react'
 import { useAccountWorkspace } from '../commerce/account-context.tsx'
 import { accountCustomization } from '../commerce/account-custom.tsx'
+import { resolveAccountChromePolicy } from '../commerce/account-surface-policy.ts'
 import { getAuthCopy } from '../commerce/auth/auth-copy.ts'
+import { resolveCreditUnitCopy } from '../commerce/billing/credit-unit.ts'
 import { getNeutralAccountCopy, resolveAccountBillingSurface } from '../commerce/billing/surface-mode.ts'
 import { messages, statusLabel } from '../commerce/messages.ts'
 import { formatMoney } from '../commerce/order-card.tsx'
@@ -21,6 +23,8 @@ import { settingsCopy } from '../commerce/settings-copy.ts'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card'
+import { productConfig } from '../product-config'
+import { createdAtLeastV180, siteCreditUnit } from '../studio/site'
 
 export const Route = createFileRoute('/account/')({ head: ({ match }) => privateRouteHead('account.overview', match), component: AccountOverviewPage })
 
@@ -43,6 +47,21 @@ function AccountOverviewPage() {
     hasCreditHistory: access.hasCreditHistory,
   })
   const hasPlansOrCredits = surface.showCredits || surface.showSubscriptions
+  const creditCopy = resolveCreditUnitCopy(language, productConfig.creditUnit ?? siteCreditUnit, { copy, words, ui })
+  const chromePolicy = resolveAccountChromePolicy({
+    teamsEnabled: Boolean(space.teams),
+    accountKind: space.kind,
+    accountCount: space.accounts.length,
+    canAvatar: Boolean(space.canAvatar),
+    hasAvatarUrl: Boolean(settings?.avatarUrl),
+    hasPlansOrCredits,
+    showCredits: surface.showCredits,
+    hasRedeem: Boolean(service.canRedeem || space.canRedeem),
+    supportOpenCount: 0,
+    hasSupportTickets: false,
+    hasOpenDispute: Math.max(0, Number(access.frozenDisputeCredits ?? 0)) > 0,
+    isV180Plus: createdAtLeastV180,
+  })
 
   const lowBalanceAlert = Boolean(surface.showCredits && settings?.profile.lowBalance && access.units < 10)
   const frozenDisputeCredits = Math.max(0, Number(access.frozenDisputeCredits ?? 0))
@@ -68,19 +87,19 @@ function AccountOverviewPage() {
             <CardHeader className="pb-2">
               <CardDescription className="flex items-center gap-1.5 text-xs">
                 <Coins className="size-3.5 text-primary-ink" aria-hidden="true" />
-                <span>{copy.credits}</span>
+                <span>{creditCopy.availableLabel}</span>
               </CardDescription>
               <CardTitle className="text-3xl font-semibold tabular-nums">
                 {fmt.format(access.units)}
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2 pt-0">
-              <p className="text-xs text-muted-foreground">{words.balance}</p>
+              <p className="text-xs text-muted-foreground">{creditCopy.balanceHint}</p>
               {frozenDisputeCredits > 0 && (
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[var(--radius-sm)] border border-warning/35 bg-warning/12 px-2.5 py-1.5 text-xs text-warning-ink">
                   <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
                   <span className="tabular-nums">
-                    {words.frozenCreditsHeld.replace('{amount}', fmt.format(frozenDisputeCredits))}
+                    {creditCopy.frozenDisputeText(fmt.format(frozenDisputeCredits))}
                   </span>
                   <button
                     type="button"
@@ -94,7 +113,7 @@ function AccountOverviewPage() {
               {lowBalanceAlert && (
                 <div className="flex items-center gap-1.5 rounded-[var(--radius-sm)] bg-warning/15 px-2.5 py-1.5 text-xs text-foreground">
                   <AlertTriangle className="size-3.5 shrink-0 text-warning-ink" aria-hidden="true" />
-                  <span>{words.low}</span>
+                  <span>{creditCopy.lowBalanceNotice}</span>
                 </div>
               )}
             </CardContent>
@@ -123,11 +142,13 @@ function AccountOverviewPage() {
                     </Badge>
                   ))}
                 </div>
-              ) : (
+              ) : chromePolicy.showRoleBadge ? (
                 <p className="text-xs text-muted-foreground">
                   {copy[space.kind]} · {words[space.role]}
                 </p>
-              )}
+              ) : access.subscriptions.length > 0 ? (
+                <p className="text-xs text-muted-foreground">{ui.statusActive}</p>
+              ) : null}
             </CardContent>
           </Card>
         )}
@@ -196,7 +217,7 @@ function AccountOverviewPage() {
               {hasPlansOrCredits ? ui.navBilling : neutral.navOrders}
             </div>
             <div className="text-xs text-muted-foreground">
-              {hasPlansOrCredits ? ui.quickTopUp : neutral.quickOrders}
+              {hasPlansOrCredits ? creditCopy.quickTopUp : neutral.quickOrders}
             </div>
           </div>
           <ArrowRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden="true" />

@@ -57,6 +57,7 @@ import { Input } from '../../components/ui/input'
 import { NativeSelect } from '../../components/ui/native-select'
 import { Skeleton } from '../../components/ui/skeleton'
 import type { AdminTestSpec, SettingFieldSchema } from '../../kernel/contracts'
+import { validateSupportEmail } from '../../kernel/support-email'
 import { cn } from '../../lib/cn'
 import { siteTheme } from '../../studio/site'
 
@@ -518,6 +519,14 @@ function AdminSettingsPage() {
     setDraftValues(prev => ({ ...prev, [key]: value }))
   }
 
+  const supportEmailError = useMemo(() => {
+    if (!Object.hasOwn(draftValues, 'SUPPORT_EMAIL')) return null
+    const raw = draftValues.SUPPORT_EMAIL
+    if (raw === null || raw === '') return null
+    const checked = validateSupportEmail(raw)
+    return checked.ok ? null : (zh ? checked.messageZh : checked.message)
+  }, [draftValues, zh])
+
   async function handleThemePresetChange(next: { preset: string; mode: string }) {
     if (!canWrite || !data?.canPersist) return
     setThemeSaving(true)
@@ -884,6 +893,7 @@ function AdminSettingsPage() {
                     hasMasterSecret={data.hasMasterSecret}
                     ownerOnlyLocked={!isOwnerPrincipal && ownerOnlyKeySet.has(field.key)}
                     requiredByEndpointKey={requiredSecretMap.get(field.key) ?? null}
+                    validationError={field.key === 'SUPPORT_EMAIL' ? supportEmailError : null}
                     locale={locale}
                     onChange={updateDraft}
                   />
@@ -1334,7 +1344,14 @@ function AdminSettingsPage() {
               size="sm"
               className="h-8 gap-1.5 text-xs"
               disabled={saveMutation.isPending}
-              onClick={() => saveMutation.mutate({ values: draftValues, customKv: draftCustomKv })}
+              onClick={() => {
+                if (supportEmailError) {
+                  toast.error(supportEmailError)
+                  document.getElementById('setting-field-SUPPORT_EMAIL')?.focus()
+                  return
+                }
+                saveMutation.mutate({ values: draftValues, customKv: draftCustomKv })
+              }}
             >
               <Save className="size-3.5" aria-hidden="true" />
               {t('common.save')}

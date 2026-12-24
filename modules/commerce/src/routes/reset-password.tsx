@@ -5,13 +5,15 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { getAuthCopy, isStrongPassword, passwordRuleState } from '../commerce/auth/auth-copy.ts'
 import { resolveAuthErrorMessage } from '../commerce/auth/auth-errors.ts'
 import { AuthShell, persistAuthLocale, resolveInitialAuthLocale } from '../commerce/auth/AuthShell.tsx'
-import { commerceApi } from '../commerce/auth/client.ts'
-import type { locale } from '../commerce/messages.ts'
+import { commerceApi, type CommerceStatusResponse } from '../commerce/auth/client.ts'
+import { buildSignInRedirectHref, resolvePasswordRouteAccess } from '../commerce/auth/password-gate.ts'
+import { type locale, messages } from '../commerce/messages.ts'
 import { destination } from '../commerce/return.ts'
 import { settingsCopy } from '../commerce/settings-copy.ts'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { initialLocale } from '../studio/locale'
+import { officialDemo } from '../studio/site'
 
 export const Route = createFileRoute('/reset-password')({ head: ({ match }) => privateRouteHead('auth.resetPassword', match), component: ResetPasswordPage })
 
@@ -34,6 +36,8 @@ function extractResetTokenAndScrubHash(): string {
 
 function ResetPasswordPage() {
   const [language, setLanguage] = useState<Language>(initialLocale)
+  const [service, setService] = useState<CommerceStatusResponse>()
+  const [checking, setChecking] = useState(true)
   const [token, setToken] = useState('')
   const [returnTo, setReturnTo] = useState('/account')
   const [ready, setReady] = useState(false)
@@ -44,6 +48,7 @@ function ResetPasswordPage() {
   const [errorMsg, setErrorMsg] = useState('')
 
   const controllerRef = useRef<AbortController | null>(null)
+  const copy = messages[language]
   const words = settingsCopy[language]
   const ui = getAuthCopy(language)
 
@@ -53,7 +58,8 @@ function ResetPasswordPage() {
   }
 
   useEffect(() => {
-    setLanguage(resolveInitialAuthLocale())
+    const initialLang = resolveInitialAuthLocale()
+    setLanguage(initialLang)
     setReturnTo(destination(new URL(window.location.href).searchParams.get('returnTo')))
     const initial = extractResetTokenAndScrubHash()
     if (initial) setToken(initial)
@@ -61,6 +67,21 @@ function ResetPasswordPage() {
 
     const controller = new AbortController()
     controllerRef.current = controller
+
+    async function load() {
+      setChecking(true)
+      try {
+        const status: CommerceStatusResponse = officialDemo
+          ? { status: 'protected_demo' }
+          : await commerceApi<CommerceStatusResponse>('status', { signal: controller.signal })
+        if (!controller.signal.aborted) setService(status)
+      } catch (err) {
+        if (!controller.signal.aborted) setErrorMsg(resolveAuthErrorMessage(initialLang, err))
+      } finally {
+        if (!controller.signal.aborted) setChecking(false)
+      }
+    }
+    void load()
 
     const onHash = () => {
       const nextToken = extractResetTokenAndScrubHash()
@@ -111,14 +132,16 @@ function ResetPasswordPage() {
     }
   }
 
-  const signInHref = `/sign-in?lang=${language}${returnTo !== '/account' ? `&returnTo=${encodeURIComponent(returnTo)}` : ''}`
+  const signInHref = buildSignInRedirectHref(language, returnTo)
+  const routeAccess = resolvePasswordRouteAccess('reset-password', service)
+  const passwordDisabled = !checking && !routeAccess.allowed
 
   return (
     <AuthShell
       language={language}
       onLanguageChange={handleLanguageChange}
-      title={done ? ui.resetSuccessTitle : !token && ready ? ui.invalidResetTitle : ui.resetTitle}
-      subtitle={done || (!token && ready) ? undefined : ui.resetSubtitle}
+      title={done ? ui.resetSuccessTitle : passwordDisabled ? ui.resetTitle : !token && ready && !checking ? ui.invalidResetTitle : ui.resetTitle}
+      subtitle={done || passwordDisabled || (!token && ready && !checking) ? undefined : ui.resetSubtitle}
       footer={
         <a
           href={signInHref}
@@ -128,7 +151,26 @@ function ResetPasswordPage() {
         </a>
       }
     >
-      {!ready ? null : done ? (
+      {!ready || checking ? (
+        <div className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground" role="status">
+          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+          <span>{copy.checking}</span>
+        </div>
+      ) : !service || service.status === 'protected_demo' || service.status === 'setup' ? (
+        <p className="py-4 text-center text-sm text-muted-foreground">{copy.unavailable}</p>
+      ) : passwordDisabled ? (
+        <div className="space-y-4 text-center text-sm">
+          <p className="leading-relaxed text-muted-foreground">{ui.passwordResetDisabledNotice}</p>
+          <Button
+            type="button"
+            size="lg"
+            className="w-full"
+            onClick={() => window.location.assign(signInHref)}
+          >
+            {ui.goToSignIn}
+          </Button>
+        </div>
+      ) : done ? (
         <div className="space-y-5 text-center">
           <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-success/12 text-success-ink">
             <CheckCircle2 className="size-6" aria-hidden="true" />

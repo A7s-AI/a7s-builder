@@ -3,7 +3,7 @@ slug: getting-started
 order: 10
 group: start
 since: v1.0.0
-updated: v1.4.2
+updated: v1.8.0
 install: "pnpm create:starter --target ../my-product --preset launch-assistant"
 verify: "pnpm run test:core"
 routes: [/, /studio, /api/version]
@@ -80,10 +80,10 @@ El número de archivos varía según la versión. Salida típica de `--plan`:
 
 ```json
 {
-  "project": "my-product-aaed0f92e8c9",
+  "project": "my-product-<random>",
   "source": "5a730e5a1f97175a0a49532f26df26dd74dfa660",
   "modules": ["launch-assistant", "image", "video", "tts", "agent-api", "media", "a7s"],
-  "wouldWrite": 388,
+  "wouldWrite": 404,
   "kept": 0
 }
 ```
@@ -173,7 +173,7 @@ Si falla la instalación, el despliegue o el sitio no carga tras publicar, revis
 - **Falla la instalación o la compilación local (`pnpm install`, `cf build`)**: Comprueba que `node -v` sea Node.js 24+ y `pnpm -v` sea `10.34.5`, y ejecuta `pnpm run deploy:check --profile default` para ver qué bindings o secretos faltan.
 - **Error de despliegue o inicio de sesión en Cloudflare**: Ejecuta `pnpm exec cf auth whoami --profile default --json` para confirmar la cuenta, repite `--remote-check` y revisa el error de terminal junto con **Workers & Pages → Logs** en Cloudflare Dashboard.
 - **El sitio no abre tras publicar**: Consulta `GET /api/version` para confirmar que el Worker responde, revisa en **Domains & Routes** el estado del certificado o un `CNAME` en conflicto y valida `STARTER_COMMERCE_ORIGIN` y los secretos obligatorios.
-- **Puerto ocupado (`EADDRINUSE`) y tabla inexistente (`no such table`)**: Usa `pnpm dev -- --port <puerto>` si el puerto local está ocupado (los conflictos en 9229 cambian solo el puerto inspector sin tocar la BD local). Ante `no such table`, confirma que se aplicaron las migraciones (automáticas en `pnpm dev` con `commerce`; en apps base con `APP_DB`, ejecuta `CI=true pnpm exec cf d1 migrations apply 00000000-0000-4000-8000-000000000000 --local --dir app-migrations --table app_migrations`; en producción usa `--apply-migrations`).
+- **Puerto ocupado (`EADDRINUSE`) y tabla inexistente (`no such table`)**: Usa `pnpm dev -- --port <puerto>` si el puerto local está ocupado (los conflictos en 9229 cambian solo el puerto inspector sin tocar la BD local). Ante `no such table`, confirma que se aplicaron las migraciones (automáticas en `pnpm dev`, tanto con `commerce` como en apps base con `APP_DB`; para aplicarlas a mano en `APP_DB`, ejecuta `CI=true pnpm exec cf d1 migrations apply 00000000-0000-4000-8000-000000000000 --local --dir app-migrations --table app_migrations`; en producción usa `--apply-migrations`).
 - **Ver logs de Workers**: para ver logs en directo, abre **Workers & Pages → selecciona tu Worker → Logs → Live** sin cambiar la configuración. Si quieres guardar y buscar logs históricos, cambia `observability` en `cloudflare.config.ts` a `enabled: true` y vuelve a desplegar.
 
 ## Actualizar un proyecto existente

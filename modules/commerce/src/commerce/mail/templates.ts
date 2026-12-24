@@ -435,8 +435,10 @@ function sanitizeBrandName(raw: unknown, actionUrl: string): string {
 
 function sanitizeSupportEmail(raw: unknown): string | null {
   if (typeof raw !== 'string') return null
-  const cleaned = Array.from(raw.trim()).slice(0, 254).join('')
-  return /^[^@\s<>"']+@[^@\s<>"']+\.[^@\s<>"']+$/.test(cleaned) ? cleaned : null
+  const cleaned = raw.trim()
+  // Same rule as `sanitizeValidSupportEmail` on the pages, so a broken saved address never hides the deployed one in mails.
+  if (cleaned.length > 254 || /[[\]\x00-\x1f\x7f]/.test(cleaned)) return null
+  return /^[^@\s<>"']+@(?!\.)[^@\s<>"']+\.[^@\s<>"']+$/.test(cleaned.replace(/\.+$/, '')) ? cleaned : null
 }
 
 /**

@@ -28,6 +28,7 @@ export function formatCreateSummary({
   written = 0,
   kept = 0,
   createdDevVars = false,
+  installRegistry = null,
   cwd = process.cwd(),
 }) {
   const displayTarget = formatDisplayTarget(target, cwd)
@@ -44,7 +45,13 @@ export function formatCreateSummary({
     '',
     '接下来按顺序完成首稿并启动本地预览 (Next steps):',
     `  cd ${quoteShellPath(displayTarget)}`,
-    '  pnpm install --frozen-lockfile',
+    ...(installRegistry
+      ? [
+          `  pnpm install --frozen-lockfile --registry=${installRegistry}`,
+          '  # 国内下载更快。用的是同一份锁文件，每个包照样核对校验值；不想用就去掉 --registry 参数。',
+          '  # (Faster in mainland China. Same lockfile, and every package is still checked against it. Remove --registry to opt out.)',
+        ]
+      : ['  pnpm install --frozen-lockfile']),
     '  # 先把 src/routes/index.tsx 换成你的产品界面，再跑首稿自检 (Replace src/routes/index.tsx first):',
     '  pnpm run first-draft:check',
     '  pnpm dev',
@@ -62,6 +69,7 @@ export function formatPlanSummary({
   wouldWrite = 0,
   wouldOverwrite = [],
   kept = 0,
+  undecidedName,
   cwd = process.cwd(),
 }) {
   const displayTarget = formatDisplayTarget(target, cwd)
@@ -71,6 +79,9 @@ export function formatPlanSummary({
     `预览计划 (--plan)：${displayTarget}`,
     `预计新增 ${newFiles} 个文件，改写 ${wouldOverwrite.length} 个已有文件，保留 ${kept} 个已有文件（未写入磁盘）。`,
   ]
+  if (undecidedName) {
+    lines.push(`项目名 ${undecidedName} 的后缀在正式生成时才随机产生，用 --name 可以自己定。(The suffix is drawn when the project is created. Use --name to choose the name.)`)
+  }
   if (wouldOverwrite.length > 0) {
     lines.push('以下已有文件将被改写 (Existing files that would be overwritten):')
     for (const file of wouldOverwrite) {

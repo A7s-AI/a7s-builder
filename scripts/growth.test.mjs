@@ -15,6 +15,9 @@ const authorization = {
   landing: '/', events: 'draft_created,draft_exported', tagFile: 'public/starter-a7s.mjs',
 }
 
+// Without a pinned version, a newer pnpm on this computer writes a lockfile and node_modules into the fixture.
+const { packageManager } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+
 async function fixture(t) {
   const path = await mkdtemp(join(tmpdir(), 'starter-growth-'))
   t.after(() => rm(path, { recursive: true, force: true }))
@@ -343,7 +346,7 @@ test('local fixture previews a CTA experiment, checks it and resumes a simulated
   git(project, 'config', 'user.name', 'Synthetic fixture')
   git(project, 'config', 'user.email', 'fixture@example.org')
   git(project, 'remote', 'add', 'origin', remote)
-  await writeFile(join(project, 'package.json'), JSON.stringify({ name: 'growth-fixture', scripts: { test: 'node --test' } }))
+  await writeFile(join(project, 'package.json'), JSON.stringify({ name: 'growth-fixture', packageManager, scripts: { test: 'node --test' } }))
   const intro = '<main><h1>Quiet Timer</h1><p>A simple focus timer.</p>'
   const cta = '<a href="#trial">Try the sample</a>'
   await writeFile(join(project, 'index.html'), intro + '<p>Details</p>' + cta + '</main>')
@@ -654,6 +657,7 @@ test('CMO combines Site Admin MCP operational health, escalates goal_met on back
     join(repoDir, 'package.json'),
     JSON.stringify({
       name: 'cmo-env-check',
+      packageManager,
       scripts: {
         test: 'node -e "if (process.env.A7S_ADMIN_AGENT_KEY || process.env.A7S_CUSTOM_SECRET) process.exit(42)"',
       },

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -65,7 +65,8 @@ function resolveLocalModulePath(fromFile: string, specifier: string): string | n
     resolve(base, 'index.js'),
   ]
   for (const candidate of candidates) {
-    if (existsSync(candidate)) return candidate
+    // A folder import such as '../components/home' matches the folder itself first; only files can be read.
+    if (statSync(candidate, { throwIfNoEntry: false })?.isFile()) return candidate
   }
   return null
 }

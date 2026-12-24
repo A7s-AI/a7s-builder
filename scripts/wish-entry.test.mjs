@@ -388,3 +388,8 @@ test('Builder and Analytics names stay distinct from machine identifiers and gen
   assert.equal(JSON.parse(await read('package.json')).name, '@a7s-ai/a7s-builder')
   assert.equal((await read('.github/workflows/release.yml')).match(/--title "A7s Builder \$TAG"/g)?.length, 6)
 })
+
+test('START.md says that the vite line printed by cf dev is expected', async () => {
+  const line = (await read('START.md')).split('\n').find(text => text.startsWith('- **Without `commerce` installed**'))
+  assert.match(line, /`cf dev`, which prints `Delegating to vite dev`; that is normal/)
+})

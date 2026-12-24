@@ -1067,6 +1067,19 @@ test('dual-readable docs routes, Accept q-negotiation, raw .md zero-redirect, hr
   assert.ok(docsJsBuiltBuf.byteLength < docsSourceBuf.byteLength, 'built docs.js must be minified')
   assert.ok(gzipSync(docsJsBuiltBuf, { level: 9 }).byteLength <= 8192, 'built docs.js exceeds 8 KB gzip budget')
   assert.doesNotMatch(docsJsBuiltBuf.toString('utf8'), /\.innerHTML\b/)
+
+  const docsSearchSourceBuf = readFileSync(new URL('../docs-search.js', import.meta.url))
+  assert.doesNotMatch(docsSearchSourceBuf.toString('utf8'), /\.innerHTML\b/)
+  assert.ok(gzipSync(docsSearchSourceBuf, { level: 9 }).byteLength <= 6144, 'source docs-search.js exceeds 6 KB gzip budget')
+  assert.doesNotMatch(docsHtml, /<script[^>]+docs-search\./, 'docs-search.js must be lazy-loaded, never in initial HTML <script>')
+  const dataMatch = docsHtml.match(/<script[^>]*id="a7s-docs-data"[^>]*>([\s\S]*?)<\/script>/)
+  assert.ok(dataMatch, 'docs HTML must embed #a7s-docs-data JSON')
+  const docsData = JSON.parse(dataMatch[1])
+  assert.match(docsData.searchJsUrl, /^\/assets\/docs-search\.[a-f0-9]{16}\.js$/)
+  const docsSearchBuiltBuf = readFileSync(new URL('../public' + docsData.searchJsUrl, import.meta.url))
+  assert.ok(docsSearchBuiltBuf.byteLength < docsSearchSourceBuf.byteLength, 'built docs-search.js must be minified')
+  assert.ok(gzipSync(docsSearchBuiltBuf, { level: 9 }).byteLength <= 6144, 'built docs-search.js exceeds 6 KB gzip budget')
+  assert.doesNotMatch(docsSearchBuiltBuf.toString('utf8'), /\.innerHTML\b/)
 })
 
 test('collectAssetPaths recursively emits only real sorted POSIX file paths and skips directories', () => {

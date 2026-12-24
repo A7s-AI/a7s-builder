@@ -21,7 +21,8 @@
     "effectiveDate": "",
     "jurisdiction": "",
     "refundDays": null,
-    "refundProcessingDays": null
+    "refundProcessingDays": null,
+    "productType": ""
   },
   "analytics": {
     "enabled": false,

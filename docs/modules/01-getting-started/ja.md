@@ -3,7 +3,7 @@ slug: getting-started
 order: 10
 group: start
 since: v1.0.0
-updated: v1.4.2
+updated: v1.8.0
 install: "pnpm create:starter --target ../my-product --preset launch-assistant"
 verify: "pnpm run test:core"
 routes: [/, /studio, /api/version]
@@ -80,10 +80,10 @@ pnpm dev
 
 ```json
 {
-  "project": "my-product-aaed0f92e8c9",
+  "project": "my-product-<random>",
   "source": "5a730e5a1f97175a0a49532f26df26dd74dfa660",
   "modules": ["launch-assistant", "image", "video", "tts", "agent-api", "media", "a7s"],
-  "wouldWrite": 388,
+  "wouldWrite": 404,
   "kept": 0
 }
 ```
@@ -173,7 +173,7 @@ Worker が公開され、対象ドメインが同じ Cloudflare アカウント�
 - **インストールやローカルビルド失敗（`pnpm install`・`cf build`）**: `node -v` が Node.js 24+、`pnpm -v` が `10.34.5` であることを確認し、`pnpm run deploy:check --profile default` で不足しているバインディングや環境変数名を確認します。
 - **デプロイ失敗や Cloudflare ログイン不可**: `pnpm exec cf auth whoami --profile default --json` で対象アカウントを確認し、`--remote-check` を再実行したうえでターミナル出力と Cloudflare Dashboard の **Workers & Pages → Logs** を確認します。
 - **公開後にサイトが開けない**: まず `GET /api/version` で Worker 応答を確認し、**Domains & Routes** の証明書状態や競合 `CNAME`、`STARTER_COMMERCE_ORIGIN` と必須シークレット設定を見直します。
-- **ポート競合（`EADDRINUSE`）・テーブル未作成（`no such table`）**: `EADDRINUSE` 時は `pnpm dev -- --port <空きポート>` を指定（9229 競合はデバッグポートのみ自動変更しローカル DB を維持）。`no such table` はマイグレーション実行を確認してください（`commerce` ありは `pnpm dev` で自動適用、`APP_DB` を使う基礎版は `CI=true pnpm exec cf d1 migrations apply 00000000-0000-4000-8000-000000000000 --local --dir app-migrations --table app_migrations` を手動実行、本番は `--apply-migrations`）。
+- **ポート競合（`EADDRINUSE`）・テーブル未作成（`no such table`）**: `EADDRINUSE` 時は `pnpm dev -- --port <空きポート>` を指定（9229 競合はデバッグポートのみ自動変更しローカル DB を維持）。`no such table` はマイグレーション実行を確認してください（`commerce` ありも `APP_DB` を使う基礎版も `pnpm dev` で自動適用されます。`APP_DB` を手動で適用する場合は `CI=true pnpm exec cf d1 migrations apply 00000000-0000-4000-8000-000000000000 --local --dir app-migrations --table app_migrations`、本番は `--apply-migrations`）。
 - **本番 Workers ログの確認**: リアルタイムログは設定変更なしで **Workers & Pages → 対象の Worker → Logs → Live** から確認できます。履歴ログを保存・検索したい場合のみ、`cloudflare.config.ts` の `observability` を `enabled: true` にして再デプロイします。
 
 ## 既存プロジェクトをアップグレードする

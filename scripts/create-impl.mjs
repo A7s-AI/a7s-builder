@@ -38,6 +38,7 @@ import {
   validateThemeArg,
 } from './lib/cli-guard.mjs'
 import { formatCreateSummary, formatPlanSummary } from './lib/cli-output.mjs'
+import { suggestInstallRegistry } from './lib/install-source.mjs'
 import { ensureLocalDevVars, findExistingEnvFiles, isExistingEnvFilename } from './lib/dev-vars.mjs'
 import { renderFaviconSvg } from './lib/favicon.mjs'
 import { buildProductConfig, isCustomProductConfig, loadProductConfigArg } from './lib/product-config.mjs'
@@ -46,6 +47,7 @@ import { assertUnmixedSource, downloadLargeSamples, missingLargeSamples, sourceR
 import { MEDIA_STUDIO_MODULES, needsStudioRoute, stripStudioFromRouteTree } from './lib/studio-route.mjs'
 import { compileDesignMarkdown } from '../template/scripts/design-compiler.mjs'
 import { resolveDesignMarkdown } from '../template/scripts/design.mjs'
+import { recordWishStart } from '../template/scripts/wish-timing.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const template = join(root, 'template')
@@ -137,11 +139,14 @@ function withOwnerPosters(relative, bytes, { src, srcSet, widths }) {
   return bytes
 }
 
-function defaultWorkerName(target) {
+// The random part keeps two products apart in one Cloudflare account, even when they were created in the same folder
+// or on different computers. A plan writes nothing, so it cannot know the suffix the real run will draw.
+const UNDECIDED_SUFFIX = '<random>'
+
+function workerNamePrefix(target) {
   const slug = basename(target).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
   const start = /^[a-z]/.test(slug) ? slug : slug ? 'studio-' + slug : 'launch-studio'
-  const prefix = start.slice(0, 48).replace(/-+$/, '')
-  return prefix + '-' + randomBytes(6).toString('hex')
+  return start.slice(0, 48).replace(/-+$/, '')
 }
 
 function sourceRevision() {
@@ -169,6 +174,7 @@ export async function create({
   isTTY = Boolean(process.stdin.isTTY && process.stderr.isTTY && process.env.STARTER_NON_INTERACTIVE !== '1'),
   askConfirm = defaultAskConfirm,
 } = {}) {
+  const generatedAt = Date.now()
   assertSupportedNodeVersion({ version: nodeVersion })
   const values = parseCreateArgs(argv)
   if (values.help) {
@@ -256,7 +262,10 @@ export async function create({
     if (!values.plan) throw new Error('Existing project detected. Review its plan with --plan and integrate into the existing framework.')
     return
   }
-  const name = values.name ?? metadata?.name ?? defaultWorkerName(target)
+  const prefix = workerNamePrefix(target)
+  const name = values.name ?? metadata?.name ?? prefix + '-' + randomBytes(6).toString('hex')
+  const nameUndecided = !values.name && !metadata?.name
+  const undecidedName = prefix + '-' + UNDECIDED_SUFFIX
   if (!/^[a-z][a-z0-9-]{0,62}$/.test(name) || name.endsWith('-')) throw new Error('Worker name must be kebab-case with at most 63 characters.')
   if (fromStarter && name !== metadata.name) throw new Error('Use the generated project name. Edit the Cloudflare config explicitly to rename a Worker.')
   if (commerceDecision === 'ask' && !values.plan) {
@@ -278,7 +287,7 @@ export async function create({
       process.stderr.write(confirmationNotice + '\n')
       process.stdout.write(
         JSON.stringify({
-          project: name,
+          project: nameUndecided ? undecidedName : name,
           source: sourceRevision(),
           modules: selected,
           written: 0,
@@ -515,6 +524,9 @@ export async function create({
       return JSON.stringify(parsedSite, null, 2) + '\n'
     })
     if (!fromStarter) {
+      const product = { ...productConfig, theme: { preset: slug, colorMode: JSON.parse(outputs.get('site.config.json').toString('utf8')).theme.mode } }
+      await updateOutput('README.md', () => renderProjectReadme({ product, modules: selected, lang: 'en' }))
+      await updateOutput('README.zh-CN.md', () => renderProjectReadme({ product, modules: selected, lang: 'zh' }))
       await updateOutput('public/favicon.svg', () =>
         renderFaviconSvg({
           name: productConfig.name,
@@ -632,6 +644,7 @@ export async function create({
       preExistingEnvFiles,
     })
     createdDevVars = devVarsResult.created
+    if (!fromStarter) recordWishStart({ target: physical, builderRoot: resolve(root), generatedAt })
   }
   const commerceStart = installCommerce ? {
     account: '/account',
@@ -675,6 +688,7 @@ export async function create({
         wouldWrite: pending.length,
         wouldOverwrite,
         kept: skip.length,
+        undecidedName: nameUndecided ? undecidedName : undefined,
       }),
     )
   } else {
@@ -688,6 +702,7 @@ export async function create({
         written,
         kept: skip.length,
         createdDevVars,
+        installRegistry: suggestInstallRegistry({ target }),
       }),
     )
     if (emitUnifiedNoCommerceFooter) {
@@ -695,7 +710,7 @@ export async function create({
     }
   }
   process.stdout.write(JSON.stringify({
-    project: name,
+    project: values.plan && nameUndecided ? undecidedName : name,
     source: starter.source,
     modules: selected,
     [values.plan ? 'wouldWrite' : 'written']: values.plan ? pending.length : written,

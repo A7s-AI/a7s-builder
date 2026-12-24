@@ -3,7 +3,7 @@ slug: commerce
 order: 40
 group: core
 since: v1.0.0
-updated: v1.5.0
+updated: v1.8.0
 install: "pnpm create:starter --target ../my-product --add commerce --plan"
 verify: "pnpm run test:e2e:commerce:mock"
 routes: [/account/billing, /account/credits, /account/redeem, /admin/orders, /admin/subscriptions, /admin/credits, /admin/redeem, /admin/reviews, /api/commerce/webhooks/waffo, /api/commerce/webhooks/dodo, /api/commerce/webhooks/stripe]
@@ -41,6 +41,7 @@ flowchart LR
 | 2 | **Dodo Payments**（スポンサー） | 法人向け・最安手数料（`3.8% + $0.40`） | Standard Webhooks（`/api/commerce/webhooks/dodo`） |
 | 3 | **Stripe**（内蔵） | 既存加盟店アカウント | HMAC（`/api/commerce/webhooks/stripe`） |
 
+- **まず何を売るかを確認**: Waffo Pancake と Dodo Payments はデジタル納品専用です。発送する商品や、人が行うサービス（対面・オンラインの個別対応）では申請しないでください。Stripe 対応国に事業者があれば Stripe を使い、なければサイトは注文・予約の受付だけにし、手付金は店頭などで受け取り、管理画面で支払い済みにします（[Waffo の規約](https://docs.waffo.ai/mor/prohibited-products.md)、[Dodo の規約](https://docs.dodopayments.com/miscellaneous/merchant-acceptance.md)）。
 - **Alipay・WeChat Pay**: **Waffo Pancake** は法人不要・AIGC 対応で Alipay・WeChat Pay・主要カードに対応します。Alipay/WeChat Pay は CNY・USD 建ての買い切り決済のみ対応（サブスク非対応）で、WeChat Pay の 1 回上限は通貨別に 3,000 CNY / 420 USD です（Alipay には非適用）。法人向け **Dodo Payments** も WeChat Pay 等に対応します。
 - **必須シークレット一覧**: 各決済・Webhook・認証に必要なキー一覧は [docs/CONFIGURATION.md](https://github.com/A7s-AI/a7s-builder/blob/main/docs/CONFIGURATION.md#3-runtime-secrets---secrets-file-text-bindings-resource-bindings--custom-extensions) を参照してください。
 
@@ -83,6 +84,11 @@ env_vars: [COMMERCE_CATALOG, COMMERCE_REDEEM_ENABLED, SIGNUP_BONUS_ENABLED, SIGN
 
 > [!CAUTION]
 > 実際の加盟店用サンドボックス認証情報でテストを実行してから、Tier 2 の合否を報告してください。
+
+
+## 動画講座を販売する方法
+
+動画講座や会員限定動画を販売する場合は、`--modules commerce` を導入します（AI 動画生成用の `video` コンテナは入れないでください）。元の動画ファイルは非公開 R2 バケット（`PAID_FILES`、`public/` には置かない）に保存し、購入権限を検証する `Range` ストリーミング API 経由で再生して直リンクを防ぎます。完全な実装レシピは [START.md セクション 9](https://github.com/A7s-AI/a7s-builder/blob/main/START.md#sell-access-inside-your-own-page-paid-videos-courses-downloads-pay-per-use) を参照してください。
 
 ## 3 つのコマンドで Commerce を更新
 

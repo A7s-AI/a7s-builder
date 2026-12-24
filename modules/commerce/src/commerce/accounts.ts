@@ -779,6 +779,23 @@ export async function listMembers(db: Database, context: AccountContext) {
     context.accountId, ...guard.values).all<{ id: string; role: string; name: string }>()
 }
 
+/**
+ * Strictly read-only team member listing for verified View-As team-owner inspection.
+ * Never relaxes `listMembers()` or `scopeGuard()` write locks and projects only `{ id, role, name }`.
+ */
+export async function listMembersReadOnly(db: Database, context: AccountContext) {
+  if (context.kind !== 'team' || context.role !== 'owner') {
+    throw new CommerceError('forbidden', 403)
+  }
+  const guard = readScopeGuard(context)
+  return sql(db, `SELECT m.user_id AS id, m.role, COALESCE(p.display_name, '') AS name
+    FROM starter_members m
+    LEFT JOIN starter_preferences p ON p.user_id = m.user_id
+    WHERE m.account_id = ? AND ${guard.condition}
+    ORDER BY m.role DESC, m.user_id ASC`,
+    context.accountId, ...guard.values).all<{ id: string; role: string; name: string }>()
+}
+
 export async function reviewAuthorized(db: Database, env: IdentityEnv, context: AccountContext, reviewer?: string) {
   if (!reviewer || context.source !== 'session' || context.kind !== 'personal') return false
   const guard = scopeGuard(context)

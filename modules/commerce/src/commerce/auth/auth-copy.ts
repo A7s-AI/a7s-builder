@@ -49,6 +49,7 @@ export interface AuthAndAccountCopy {
   confirmMagicTitle: string
   confirmMagicHint: string
   passwordDisabledNotice: string
+  passwordResetDisabledNotice: string
   // Account shell & navigation
   navGroupGeneral: string
   navGroupBilling: string
@@ -65,6 +66,7 @@ export interface AuthAndAccountCopy {
   backToWorkspace: string
   workspaceSwitchLabel: string
   mobileNavTitle: string
+  toggleTheme: string
   // Overview
   overviewSubtitle: string
   quickTopUp: string
@@ -191,6 +193,7 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
     confirmMagicTitle: 'Confirm sign-in',
     confirmMagicHint: 'Click below to finish signing in on this browser.',
     passwordDisabledNotice: 'Password sign-up is not enabled on this deployment. Sign in with email link or Google instead.',
+    passwordResetDisabledNotice: 'Password login is not enabled on this site. Use the sign-in page to continue with an email link or Google.',
     navGroupGeneral: 'Account',
     navGroupBilling: 'Billing & Credits',
     navGroupWorkspace: 'Workspace',
@@ -206,6 +209,7 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
     backToWorkspace: 'Workspace',
     workspaceSwitchLabel: 'Active workspace',
     mobileNavTitle: 'Account Navigation',
+    toggleTheme: 'Toggle theme',
     overviewSubtitle: 'Your live balance, active plans, and workspace shortcuts.',
     quickTopUp: 'Add credits or upgrade',
     quickRedeem: 'Redeem a gift code',
@@ -323,6 +327,7 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
     confirmMagicTitle: '确认本次登录',
     confirmMagicHint: '点击下方按钮在当前浏览器完成安全登录。',
     passwordDisabledNotice: '当前站点未启用密码注册，请通过邮箱免密链接或 Google 登录。',
+    passwordResetDisabledNotice: '当前站点未启用密码登录，无需重置密码，请前往登录页使用邮箱链接或 Google 登录。',
     navGroupGeneral: '账户',
     navGroupBilling: '账单与积分',
     navGroupWorkspace: '工作空间',
@@ -338,6 +343,7 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
     backToWorkspace: '返回工作台',
     workspaceSwitchLabel: '当前工作空间',
     mobileNavTitle: '账户导航',
+    toggleTheme: '切换主题',
     overviewSubtitle: '一目了然查看可用积分、订阅状态与常用入口。',
     quickTopUp: '购买套餐或补充积分',
     quickRedeem: '核销礼品卡或兑换码',
@@ -455,6 +461,7 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
     confirmMagicTitle: 'ログインを確認',
     confirmMagicHint: '下のボタンをクリックしてこのブラウザでログインを完了してください。',
     passwordDisabledNotice: 'このサイトではパスワード登録が無効です。メールリンクまたは Google でログインしてください。',
+    passwordResetDisabledNotice: 'このサイトではパスワードログインが無効です。ログインページからメールリンクまたは Google でログインしてください。',
     navGroupGeneral: 'アカウント',
     navGroupBilling: '請求とクレジット',
     navGroupWorkspace: 'ワークスペース',
@@ -470,6 +477,7 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
     backToWorkspace: 'ワークスペース',
     workspaceSwitchLabel: 'アクティブなスペース',
     mobileNavTitle: 'アカウントメニュー',
+    toggleTheme: 'テーマを切り替え',
     overviewSubtitle: '残高、有効なプラン、主要機能へのクイックアクセス。',
     quickTopUp: 'クレジット追加・プラン変更',
     quickRedeem: 'ギフトコードを引き換え',
@@ -587,6 +595,7 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
     confirmMagicTitle: '로그인 확인',
     confirmMagicHint: '아래 버튼을 눌러 이 브라우저에서 로그인을 완료하세요.',
     passwordDisabledNotice: '이 사이트에서는 비밀번호 회원가입이 비활성화되어 있습니다.',
+    passwordResetDisabledNotice: '이 사이트에서는 비밀번호 로그인이 비활성화되어 있습니다. 로그인 페이지에서 이메일 링크 또는 Google로 로그인하세요.',
     navGroupGeneral: '계정',
     navGroupBilling: '결제 및 크레딧',
     navGroupWorkspace: '워크스페이스',
@@ -602,6 +611,7 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
     backToWorkspace: '워크스페이스',
     workspaceSwitchLabel: '활성 워크스페이스',
     mobileNavTitle: '계정 탐색',
+    toggleTheme: '테마 전환',
     overviewSubtitle: '실시간 잔액, 활성 플랜 및 빠른 작업을 확인하세요.',
     quickTopUp: '크레딧 충전 및 업그레이드',
     quickRedeem: '기프트 코드 리딤',
@@ -719,6 +729,7 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
     confirmMagicTitle: 'Anmeldung bestätigen',
     confirmMagicHint: 'Klicke unten, um die Anmeldung in diesem Browser abzuschließen.',
     passwordDisabledNotice: 'Die Passwort-Registrierung ist hier deaktiviert. Nutze E-Mail-Link oder Google.',
+    passwordResetDisabledNotice: 'Die Passwort-Anmeldung ist auf dieser Website deaktiviert. Melde dich über die Anmeldeseite per E-Mail-Link oder Google an.',
     navGroupGeneral: 'Konto',
     navGroupBilling: 'Abrechnung & Credits',
     navGroupWorkspace: 'Workspace',
@@ -734,6 +745,7 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
     backToWorkspace: 'Workspace',
     workspaceSwitchLabel: 'Aktiver Workspace',
     mobileNavTitle: 'Kontonavigation',
+    toggleTheme: 'Design wechseln',
     overviewSubtitle: 'Dein Guthaben, aktive Abos und Schnellzugriffe.',
     quickTopUp: 'Credits aufladen oder upgraden',
     quickRedeem: 'Gutscheincode einlösen',
@@ -851,6 +863,7 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
     confirmMagicTitle: 'Confirmer la connexion',
     confirmMagicHint: 'Cliquez ci-dessous pour terminer la connexion sur ce navigateur.',
     passwordDisabledNotice: 'L’inscription par mot de passe est désactivée ici. Utilisez le lien e-mail ou Google.',
+    passwordResetDisabledNotice: 'La connexion par mot de passe est désactivée sur ce site. Utilisez la page de connexion avec un lien e-mail ou Google.',
     navGroupGeneral: 'Compte',
     navGroupBilling: 'Facturation & Crédits',
     navGroupWorkspace: 'Espace',
@@ -866,6 +879,7 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
     backToWorkspace: 'Espace de travail',
     workspaceSwitchLabel: 'Espace actif',
     mobileNavTitle: 'Navigation du compte',
+    toggleTheme: 'Changer de thème',
     overviewSubtitle: 'Solde en temps réel, abonnements actifs et raccourcis.',
     quickTopUp: 'Ajouter des crédits',
     quickRedeem: 'Utiliser un code',
@@ -983,6 +997,7 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
     confirmMagicTitle: 'Confirmar inicio de sesión',
     confirmMagicHint: 'Haz clic abajo para completar el inicio de sesión en este navegador.',
     passwordDisabledNotice: 'El registro con contraseña está desactivado aquí. Usa enlace por correo o Google.',
+    passwordResetDisabledNotice: 'El inicio de sesión con contraseña está desactivado en este sitio. Usa la página de acceso con enlace por correo o Google.',
     navGroupGeneral: 'Cuenta',
     navGroupBilling: 'Facturación y Créditos',
     navGroupWorkspace: 'Espacio',
@@ -998,6 +1013,7 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
     backToWorkspace: 'Espacio de trabajo',
     workspaceSwitchLabel: 'Espacio activo',
     mobileNavTitle: 'Menú de cuenta',
+    toggleTheme: 'Cambiar tema',
     overviewSubtitle: 'Saldo actual, suscripciones activas y accesos rápidos.',
     quickTopUp: 'Añadir créditos o mejorar plan',
     quickRedeem: 'Canjear un código',
@@ -1115,6 +1131,7 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
     confirmMagicTitle: 'Confirmar entrada',
     confirmMagicHint: 'Clique abaixo para concluir o login neste navegador.',
     passwordDisabledNotice: 'O cadastro por senha está desativado aqui. Use link por e-mail ou Google.',
+    passwordResetDisabledNotice: 'O login com senha está desativado neste site. Use a página de login com link por e-mail ou Google.',
     navGroupGeneral: 'Conta',
     navGroupBilling: 'Cobrança e Créditos',
     navGroupWorkspace: 'Espaço',
@@ -1130,6 +1147,7 @@ export const authAccountCopy: Record<CommerceLocale, AuthAndAccountCopy> = {
     backToWorkspace: 'Área de trabalho',
     workspaceSwitchLabel: 'Espaço ativo',
     mobileNavTitle: 'Navegação da conta',
+    toggleTheme: 'Alternar tema',
     overviewSubtitle: 'Saldo em tempo real, planos ativos e atalhos rápidos.',
     quickTopUp: 'Adicionar créditos ou fazer upgrade',
     quickRedeem: 'Resgatar um código',

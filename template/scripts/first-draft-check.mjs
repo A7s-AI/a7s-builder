@@ -9,8 +9,9 @@
  * Exits 0 when 0 residues remain; exits 1 with actionable findings otherwise.
  */
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { isSkippedByLegalCheck } from './framework-support-files.ts'
 
 const DEFAULT_NAMES = new Set(['Launch Studio'])
 const DEFAULT_TAGLINES = new Set([
@@ -576,14 +577,176 @@ function isValidPositiveDays(raw) {
   return typeof raw === 'number' && Number.isInteger(raw) && raw >= 1 && raw <= 365
 }
 
-function legalRouteUsesBuiltInContent(filePath) {
-  if (!isRegularFile(filePath)) return false
-  const code = stripJsComments(readFileSync(filePath, 'utf8'))
+const LEGAL_PRODUCT_TYPES = new Set(['digital', 'physical', 'booking', 'credits', 'general'])
+
+export const CUSTOM_LEGAL_BRACKET_PATTERNS = [
+  {
+    pattern: /\[(?:[你您]的产品名称?|产品名称|Your Product Name|Product Name|Your Brand Name|Brand Name|App Name|Site Name)\]/i,
+    label: '[你的产品名称] / [Your Product Name]',
+    kind: 'identity',
+  },
+  {
+    pattern: /\[(?:[你您]的(?:公司(?:或主体)?(?:名称?)?|主体名称?)|公司名称|主体名称|运营主体|Your Legal Entity|Your Company Name|Company Name|Legal Entity|Entity Name)\]/i,
+    label: '[你的公司或主体名称] / [Your Legal Entity]',
+    kind: 'identity',
+  },
+  {
+    pattern: /\[[^\]\s"'`<>@]+@[^\]\s"'`<>@]+\.[^\]\s"'`<>@]+\]|\[(?:[你您]的客服邮箱|客服邮箱|联系邮箱|邮箱地址|Your Support Email|Support Email|Contact Email|Email Address)\]/i,
+    label: '[support@your-domain.com]',
+    kind: 'email',
+  },
+  {
+    pattern: /\[(?:生效日期|更新日期|发布日期|Effective Date|Last Updated Date|YYYY-MM-DD)\]/i,
+    label: '[生效日期] / [Effective Date]',
+    kind: 'date',
+  },
+  {
+    pattern: /\[(?:\d+\s*(?:天|日|days?)|退款期限|Refund Window|Refund Days)\]/i,
+    label: '[14 天] / [14 days]',
+    kind: 'refund',
+  },
+  {
+    pattern: /\[(?:\d+\s*[–-]\s*\d+\s*(?:个工作日|工作日|business days|working days)|退款处理时间|Processing Time|Refund Processing Days)\]/i,
+    label: '[5–10 个工作日] / [5–10 business days]',
+    kind: 'refund',
+  },
+  {
+    pattern: /\[(?:适用司法管辖区|司法管辖区|适用法律地区|管辖地区|Your Governing Jurisdiction|Governing Jurisdiction|Your Jurisdiction|Jurisdiction)\]/i,
+    label: '[适用司法管辖区] / [Your Governing Jurisdiction]',
+    kind: 'jurisdiction',
+  },
+]
+
+/**
+ * Chinese legal text often writes placeholders as 【公司名称】, but also uses 【】 for headings and labels
+ * (【一、总则】, 【退款期限】自签收之日起 7 天内). Returns the line with only the real placeholders turned into
+ * `[公司名称]`, so that `CUSTOM_LEGAL_BRACKET_PATTERNS` can match them.
+ */
+export function foldFullWidthPlaceholders(line) {
+  return line.replace(/［([^［］]*)］/g, '[$1]').replace(/【\s*([^【】]+?)\s*】/g, (whole, name, offset) => {
+    const folded = `[${name}]`
+    const kind = CUSTOM_LEGAL_BRACKET_PATTERNS.find(({ pattern }) => pattern.test(folded))?.kind
+    // 【7 天】 or 【help@shop.com】 is a filled-in value that is only highlighted.
+    if (!kind || /^\d/.test(name) || (name.includes('@') && !/@(?:your-?domain|example)\./i.test(name))) return whole
+    if (/^[你您]的|@/.test(name)) return folded
+
+    const before = line.slice(0, offset).trimEnd()
+    const after = line.slice(offset + whole.length).trimStart()
+    if (/^[:：]/.test(after)) return whole
+    if (/(?:详见|参见|参阅|请看|查看|见)$/.test(before) || /^(?:一节|一条|部分|条款)/.test(after)) return whole
+    if (before && !/['"`>#。；;]$|\\n$/.test(before)) return folded
+
+    // The brackets open the sentence: a label or heading, unless what follows reads on from the missing value.
+    if (/<h[1-6]\b[^>]*>$|#$|(?:heading|title|标题)['"]?\s*[:=]\s*\{?['"`]$/i.test(before)) return whole
+    if (kind === 'identity') return folded
+    if (/<(?:strong|b|dt|th)\b[^>]*>$/i.test(before)) return whole
+    if (!after || /^['"`<,]/.test(after)) return folded
+    if (kind === 'date') return /^[\d$\{]/.test(after) ? whole : folded
+    if (kind === 'email') return /^[\w$\{]/.test(after) ? whole : folded
+    return /^(?:以内|之内|内|的?(?:法律|法院|人民法院))/.test(after) ? folded : whole
+  })
+}
+
+const BUILT_IN_LEGAL_PATHS = new Set([
+  'src/legal/LegalPage.tsx',
+  'src/legal/LegalPage.ts',
+  'src/legal/content.ts',
+  'src/legal/content.tsx',
+  'src/legal/config.ts',
+])
+
+function toPosixRelative(root, targetPath) {
+  const rel = relative(root, targetPath).replaceAll('\\', '/')
+  if (!rel || rel.startsWith('..') || isAbsolute(rel)) return null
+  return rel
+}
+
+function isBuiltInLegalFile(relPath) {
+  return BUILT_IN_LEGAL_PATHS.has(relPath) || relPath.startsWith('src/legal/locales/')
+}
+
+function codeReferencesBuiltInLegal(code) {
   return (
     /\bLegalPage\b/.test(code) ||
+    /\b(?:getLegalDocument|legalUi)\b/.test(code) ||
     /['"][^'"]*legal\/content(?:\.tsx?)?['"]/.test(code) ||
     /['"][^'"]*legal\/LegalPage(?:\.tsx?)?['"]/.test(code)
   )
+}
+
+function extractRelativeModuleSpecifiers(code) {
+  const specifiers = new Set()
+  const patterns = [
+    /\b(?:import|export)\s+(?!type\b)[^;'"\n]*?\bfrom\s+['"](\.[^'"]+)['"]/g,
+    /\b(?:import|export)\s+(?!type\b)\{[^}]*\}\s*from\s+['"](\.[^'"]+)['"]/g,
+    /\bimport\s+['"](\.[^'"]+)['"]/g,
+  ]
+  for (const re of patterns) {
+    for (const match of code.matchAll(re)) {
+      const spec = match[1]?.trim()
+      if (spec) specifiers.add(spec)
+    }
+  }
+  return [...specifiers]
+}
+
+/**
+ * Recursively inspects a legal route file and its local relative module imports
+ * (bounded within `projectRoot`, cycle-safe via `visited`, up to `maxDepth` hops):
+ * - Reports `usesBuiltInContent: true` if the entry or any local wrapper imports
+ *   or references the built-in `LegalPage` / `legal/content` (`getLegalDocument` / `legalUi`).
+ * - Collects all non-built-in local wrapper components (`wrapperFiles`) for placeholder scanning.
+ */
+export function inspectLegalRouteGraph(entryFilePath, projectRoot = process.cwd(), maxDepth = 6) {
+  const root = resolve(projectRoot)
+  let realRoot = root
+  try {
+    realRoot = realpathSync(root)
+  } catch {
+    realRoot = root
+  }
+  const entryAbs = isAbsolute(entryFilePath) ? resolve(entryFilePath) : resolve(root, entryFilePath)
+  const visited = new Set()
+  const visitedFiles = []
+  const wrapperFiles = []
+  let usesBuiltInContent = false
+
+  const walk = (absPath, depth, isEntry) => {
+    const resolved = resolve(absPath)
+    if (visited.has(resolved) || !isRegularFile(resolved)) return
+    let realPath = resolved
+    try {
+      realPath = realpathSync(resolved)
+    } catch {
+      realPath = resolved
+    }
+    const rel = toPosixRelative(realRoot, realPath) ?? toPosixRelative(root, resolved)
+    if (!rel) return
+    if (isBuiltInLegalFile(rel)) {
+      if (rel !== 'src/legal/config.ts') usesBuiltInContent = true
+      return
+    }
+    if (!isEntry && isSkippedByLegalCheck(rel)) return
+    visited.add(resolved)
+    visitedFiles.push(rel)
+    if (!isEntry) wrapperFiles.push(rel)
+
+    const code = stripJsComments(readFileSync(resolved, 'utf8'))
+    if (codeReferencesBuiltInLegal(code)) {
+      usesBuiltInContent = true
+      return
+    }
+    if (depth <= 0) return
+
+    for (const specifier of extractRelativeModuleSpecifiers(code)) {
+      const next = resolveLocalModule(resolved, specifier)
+      if (!next) continue
+      walk(next, depth - 1, false)
+    }
+  }
+
+  walk(entryAbs, maxDepth, true)
+  return { usesBuiltInContent, visitedFiles, wrapperFiles }
 }
 
 export function scanLegalPlaceholders(projectRoot = process.cwd(), { env = process.env } = {}) {
@@ -602,12 +765,20 @@ export function scanLegalPlaceholders(projectRoot = process.cwd(), { env = proce
     ...(refundRouteActive ? ['src/routes/refund.tsx'] : []),
   ]
   const existingLegalRoutes = legalRouteFiles.filter(rel => isRegularFile(join(root, rel)))
+  const routeGraphs = existingLegalRoutes.map(rel => inspectLegalRouteGraph(join(root, rel), root))
   const allLegalRoutesCustom =
     existingLegalRoutes.length > 0 &&
-    existingLegalRoutes.every(rel => !legalRouteUsesBuiltInContent(join(root, rel)))
+    routeGraphs.every(graph => !graph.usesBuiltInContent)
+  const wrapperSet = new Set()
+  for (const graph of routeGraphs) {
+    for (const wrapper of graph.wrapperFiles) {
+      wrapperSet.add(wrapper)
+    }
+  }
   const legalFiles = [
     ...(allLegalRoutesCustom ? [] : ['src/legal/content.ts']),
     ...legalRouteFiles,
+    ...[...wrapperSet].filter(rel => !legalRouteFiles.includes(rel)),
   ]
   let usesSharedLegalConfig = false
 
@@ -621,11 +792,13 @@ export function scanLegalPlaceholders(projectRoot = process.cwd(), { env = proce
       usesSharedLegalConfig = true
     }
     const needsManualStaticIdentity = isContentFile && !hasRuntimeInterpolation && !usesSharedLegalConfig
-    const filePatterns = needsManualStaticIdentity
-      ? [...DEPLOY_REQUIRED_LEGAL_PLACEHOLDERS, ...STATIC_IDENTITY_LEGAL_PLACEHOLDERS, SUPPORT_EMAIL_PLACEHOLDER]
-      : supportEmailReady
-        ? DEPLOY_REQUIRED_LEGAL_PLACEHOLDERS
-        : [...DEPLOY_REQUIRED_LEGAL_PLACEHOLDERS, SUPPORT_EMAIL_PLACEHOLDER]
+    const filePatterns = !isContentFile
+      ? CUSTOM_LEGAL_BRACKET_PATTERNS
+      : needsManualStaticIdentity
+        ? [...DEPLOY_REQUIRED_LEGAL_PLACEHOLDERS, ...STATIC_IDENTITY_LEGAL_PLACEHOLDERS, SUPPORT_EMAIL_PLACEHOLDER]
+        : supportEmailReady
+          ? DEPLOY_REQUIRED_LEGAL_PLACEHOLDERS
+          : [...DEPLOY_REQUIRED_LEGAL_PLACEHOLDERS, SUPPORT_EMAIL_PLACEHOLDER]
     const strippedSource = stripJsCommentsPreserveLines(rawContent)
     const rawLines = strippedSource.split('\n')
     const lineHitsByLabel = new Map()
@@ -633,9 +806,9 @@ export function scanLegalPlaceholders(projectRoot = process.cwd(), { env = proce
 
     rawLines.forEach((rawLine, index) => {
       const lineNo = index + 1
-      const scannableLine = rawLine.replace(/\.replaceAll\(\s*['"`][^'"`]+['"`]\s*,/g, '.replaceAll(VAR,')
-      for (const { pattern, label } of filePatterns) {
-        if (!refundRouteActive && /14|5[–-]10/.test(label)) continue
+      const scannableLine = (isContentFile ? rawLine : foldFullWidthPlaceholders(rawLine)).replace(/\.replaceAll\(\s*['"`][^'"`]+['"`]\s*,/g, '.replaceAll(VAR,')
+      for (const { pattern, label, kind } of filePatterns) {
+        if (!refundRouteActive && (kind === 'refund' || /14|5[–-]10/.test(label))) continue
         if (pattern.test(scannableLine)) {
           const list = lineHitsByLabel.get(label) ?? []
           list.push(lineNo)
@@ -657,14 +830,26 @@ export function scanLegalPlaceholders(projectRoot = process.cwd(), { env = proce
       if (templateNoticeLines.length > 0) {
         summaryParts.push(`templateNotice (L${formatLineList(templateNoticeLines)})`)
       }
-      const suggestion = needsManualStaticIdentity
-        ? `请直接修改 ${rel} 中的中文和英文两份法律模板（此旧格式不会在运行时自动填充产品名、主体名或客服邮箱），手动替换文中的产品名、主体名、日期、条款与 [support@your-domain.com] 等所有方括号占位，并把 templateNotice 的内容改成空字符串 ""（保留这一行）。 / Update BOTH the Chinese and English legal templates directly in ${rel} (this legacy format does not auto-fill product name, legal entity, or support email at runtime): replace [Your Product Name], [Your Legal Entity], [support@your-domain.com], and all other bracketed placeholders directly in the file, and set templateNotice to an empty string "" while keeping the field.`
-        : hasUnfilledEmail
-          ? `请同时修改 ${rel} 中的中文和英文两份法律模板，把 templateNotice 的内容改成空字符串 ""（保留这一行），并配置真实客服邮箱（SUPPORT_EMAIL 或直接替换 [support@your-domain.com]）。 / Update BOTH the Chinese and English legal templates in ${rel}, set templateNotice to an empty string "" and keep the field, and configure a real support email (via SUPPORT_EMAIL or replacing [support@your-domain.com]).`
-          : `请同时修改 ${rel} 中的中文和英文两份法律模板，把 templateNotice 的内容改成空字符串 ""（保留这一行）（产品名、主体名与已配置的客服邮箱会在运行时自动填充）。 / Update BOTH the Chinese and English legal templates in ${rel} and set templateNotice to an empty string "" while keeping the field (product/entity name and configured support email auto-populate at runtime).`
+      const lineSet = new Set(templateNoticeLines)
+      for (const m of matches) {
+        for (const ln of m.lines) lineSet.add(ln)
+      }
+      const allLines = [...lineSet].sort((a, b) => a - b)
+      const lineSummaryZh = allLines.length ? `第 ${formatLineList(allLines)} 行` : '对应位置'
+      const lineSummaryEn = allLines.length
+        ? `${allLines.length === 1 ? 'line' : 'lines'} ${formatLineList(allLines)}`
+        : 'the marked lines'
+      const suggestion = !isContentFile
+        ? `请直接修改 ${rel}（${lineSummaryZh}），将文中的方括号占位符替换为你的真实信息${templateNoticeLines.length > 0 ? '，并把 templateNotice 的内容改成空字符串 ""（保留这一行）' : ''}。 / Edit ${rel} (${lineSummaryEn}) directly to replace the bracketed placeholder(s) with your real details${templateNoticeLines.length > 0 ? ' and set templateNotice to an empty string "" while keeping the field' : ''}.`
+        : needsManualStaticIdentity
+          ? `请直接修改 ${rel} 中的中文和英文两份法律模板（此旧格式不会在运行时自动填充产品名、主体名或客服邮箱），手动替换文中的产品名、主体名、日期、条款与 [support@your-domain.com] 等所有方括号占位，并把 templateNotice 的内容改成空字符串 ""（保留这一行）。 / Update BOTH the Chinese and English legal templates directly in ${rel} (this legacy format does not auto-fill product name, legal entity, or support email at runtime): replace [Your Product Name], [Your Legal Entity], [support@your-domain.com], and all other bracketed placeholders directly in the file, and set templateNotice to an empty string "" while keeping the field.`
+          : hasUnfilledEmail
+            ? `请同时修改 ${rel} 中的中文和英文两份法律模板，把 templateNotice 的内容改成空字符串 ""（保留这一行），并配置真实客服邮箱（SUPPORT_EMAIL 或直接替换 [support@your-domain.com]）。 / Update BOTH the Chinese and English legal templates in ${rel}, set templateNotice to an empty string "" and keep the field, and configure a real support email (via SUPPORT_EMAIL or replacing [support@your-domain.com]).`
+            : `请同时修改 ${rel} 中的中文和英文两份法律模板，把 templateNotice 的内容改成空字符串 ""（保留这一行）（产品名、主体名与已配置的客服邮箱会在运行时自动填充）。 / Update BOTH the Chinese and English legal templates in ${rel} and set templateNotice to an empty string "" while keeping the field (product/entity name and configured support email auto-populate at runtime).`
       findings.push({
         file: rel,
         location: 'legal-placeholders',
+        isCustomLegalFile: !isContentFile,
         matches,
         templateNoticeLines,
         hasUnfilledEmail,
@@ -701,6 +886,16 @@ export function scanLegalPlaceholders(projectRoot = process.cwd(), { env = proce
       const processingDaysIssue = diagnoseLegalDaysField(legal.refundProcessingDays, legal.refundProcessingWindow, 10)
       if (processingDaysIssue) {
         missingFields.push({ key: 'legal.refundProcessingDays', zh: `legal.refundProcessingDays：${processingDaysIssue.zh}`, en: `legal.refundProcessingDays: ${processingDaysIssue.en}` })
+      }
+      // Sites created on >= 1.8.0 show a refund policy written for digital content unless told otherwise.
+      const { createdVersion } = resolveDeployContentGatePolicy(root)
+      const productType = typeof legal.productType === 'string' ? legal.productType.trim().toLowerCase() : ''
+      if (createdVersion && isAtLeastSemver(createdVersion, '1.8.0') && !LEGAL_PRODUCT_TYPES.has(productType)) {
+        missingFields.push({
+          key: 'legal.productType',
+          zh: 'legal.productType：未填写或不认识，退款页会按数字内容写；请按卖的东西填 "digital"（课程、文件）、"physical"（要寄送的实物）、"booking"（预约、服务）、"credits"（积分、订阅）或 "general"（通用）',
+          en: 'legal.productType: missing or unknown, so the refund page is written for digital content; set it to what you sell: "digital" (courses, files), "physical" (shipped goods), "booking" (appointments, services), "credits" (credits, subscriptions) or "general"',
+        })
       }
     }
     if (missingFields.length > 0) {
@@ -771,12 +966,44 @@ export function checkDeployReadiness(projectRoot = process.cwd()) {
   }
 }
 
+function collectLegalIssueLines(item) {
+  const lineSet = new Set()
+  for (const match of item.matches ?? []) {
+    for (const line of match.lines ?? []) lineSet.add(line)
+  }
+  for (const line of item.templateNoticeLines ?? []) {
+    lineSet.add(line)
+  }
+  return [...lineSet].sort((a, b) => a - b)
+}
+
+function formatLegalIssueTargets(legalIssues) {
+  const zhTargets = []
+  const enTargets = []
+  for (const item of legalIssues) {
+    const lines = collectLegalIssueLines(item)
+    if (lines.length > 0) {
+      const joined = formatLineList(lines)
+      zhTargets.push(`${item.file}（第 ${joined} 行）`)
+      enTargets.push(`${item.file} (${lines.length === 1 ? 'line' : 'lines'} ${joined})`)
+    } else {
+      zhTargets.push(item.file)
+      enTargets.push(item.file)
+    }
+  }
+  return {
+    zh: zhTargets.join('、'),
+    en: enTargets.join(', '),
+  }
+}
+
 export function formatDeployReadinessMessage(report, { blocking = report.enforce } = {}) {
   const header = blocking
     ? `部署前检查未通过（发现 ${report.issues.length} 项上线前必须完成的修改） / Production deploy check blocked (${report.issues.length} item(s) required before going live):`
     : `上线前提醒（老站兼容模式：仅提醒，不阻断本次检查或发版） / Pre-deploy reminder (legacy site compatibility: warning only, will not block deploy):`
 
   const blocks = []
+  const legalPlaceholderIssues = []
   let hasLegal = false
   let hasLegalConfig = false
   let legalConfigKeys = []
@@ -803,6 +1030,7 @@ export function formatDeployReadinessMessage(report, { blocking = report.enforce
       )
     } else if (item.location === 'legal-placeholders') {
       hasLegal = true
+      legalPlaceholderIssues.push(item)
       if (item.hasUnfilledEmail) hasUnfilledEmail = true
       if (item.needsManualStaticIdentity || item.hasStaticIdentity) hasStaticIdentity = true
       const detailLines = []
@@ -813,20 +1041,32 @@ export function formatDeployReadinessMessage(report, { blocking = report.enforce
         const noticeLines = formatLineList(item.templateNoticeLines)
         detailLines.push(`    · templateNotice 默认提示（第 ${noticeLines} 行 / lines ${noticeLines}）`)
       }
-      const fixLines = item.needsManualStaticIdentity
+      const isCustomFile = item.isCustomLegalFile === true || item.file !== 'src/legal/content.ts'
+      const issueLines = collectLegalIssueLines(item)
+      const customLineZh = issueLines.length ? `第 ${formatLineList(issueLines)} 行` : '对应位置'
+      const customLineEn = issueLines.length
+        ? `${issueLines.length === 1 ? 'line' : 'lines'} ${formatLineList(issueLines)}`
+        : 'the marked lines'
+      const hasTemplateNotice = (item.templateNoticeLines ?? []).length > 0
+      const fixLines = isCustomFile
         ? [
-            `    · 请直接修改 ${item.file} 中的中文和英文两份法律模板（此旧格式不会在运行时自动填充产品名、主体名与客服邮箱），手动替换文中的 [你的产品名称]/[Your Product Name]、[你的公司或主体名称]/[Your Legal Entity]、[support@your-domain.com] 与日期/条款占位，并把两份模板里的 templateNotice 的内容改成空字符串 ""（保留这一行）。`,
-            `    · Update BOTH the Chinese and English legal templates directly in ${item.file} (this legacy format does not auto-fill product name, legal entity, or support email at runtime): replace [Your Product Name]/[你的产品名称], [Your Legal Entity]/[你的公司或主体名称], [support@your-domain.com], and date/term placeholders directly in the file, and set templateNotice to an empty string "" while keeping the field in both templates.`,
+            `    · 请直接修改 ${item.file}（${customLineZh}），将所有未替换的方括号占位内容替换为你的真实信息${hasTemplateNotice ? '，并把 templateNotice 的内容改成空字符串 ""（保留这一行）' : ''}，改完后运行 pnpm run deploy:check 验证。`,
+            `    · Edit ${item.file} (${customLineEn}) directly to replace all bracketed placeholders with your real details${hasTemplateNotice ? ' and set templateNotice to an empty string "" while keeping the field' : ''}, then run pnpm run deploy:check.`,
           ]
-        : item.hasUnfilledEmail
+        : item.needsManualStaticIdentity
           ? [
-              `    · 请同时修改 ${item.file} 中的中文和英文两份法律模板，把两份模板里的 templateNotice 的内容改成空字符串 ""（保留这一行），并配置真实客服邮箱（在站点配置 / SUPPORT_EMAIL 填入真实邮箱，或直接替换文中的 [support@your-domain.com]）。`,
-              `    · Update BOTH the Chinese and English legal templates in ${item.file}, set templateNotice to an empty string "" and keep the field in both templates, and configure a real support email (via SUPPORT_EMAIL / site config or by replacing [support@your-domain.com] directly).`,
+              `    · 请直接修改 ${item.file} 中的中文和英文两份法律模板（此旧格式不会在运行时自动填充产品名、主体名与客服邮箱），手动替换文中的 [你的产品名称]/[Your Product Name]、[你的公司或主体名称]/[Your Legal Entity]、[support@your-domain.com] 与日期/条款占位，并把两份模板里的 templateNotice 的内容改成空字符串 ""（保留这一行）。`,
+              `    · Update BOTH the Chinese and English legal templates directly in ${item.file} (this legacy format does not auto-fill product name, legal entity, or support email at runtime): replace [Your Product Name]/[你的产品名称], [Your Legal Entity]/[你的公司或主体名称], [support@your-domain.com], and date/term placeholders directly in the file, and set templateNotice to an empty string "" while keeping the field in both templates.`,
             ]
-          : [
-              `    · 请同时修改 ${item.file} 中的中文和英文两份法律模板，把两份模板里的 templateNotice 的内容改成空字符串 ""（保留这一行）（产品名、主体名与已配置的客服邮箱会在运行时自动填充）。`,
-              `    · Update BOTH the Chinese and English legal templates in ${item.file} and set templateNotice to an empty string "" while keeping the field in both templates (product/entity name and configured support email auto-populate at runtime).`,
-            ]
+          : item.hasUnfilledEmail
+            ? [
+                `    · 请同时修改 ${item.file} 中的中文和英文两份法律模板，把两份模板里的 templateNotice 的内容改成空字符串 ""（保留这一行），并配置真实客服邮箱（在站点配置 / SUPPORT_EMAIL 填入真实邮箱，或直接替换文中的 [support@your-domain.com]）。`,
+                `    · Update BOTH the Chinese and English legal templates in ${item.file}, set templateNotice to an empty string "" and keep the field in both templates, and configure a real support email (via SUPPORT_EMAIL / site config or by replacing [support@your-domain.com] directly).`,
+              ]
+            : [
+                `    · 请同时修改 ${item.file} 中的中文和英文两份法律模板，把两份模板里的 templateNotice 的内容改成空字符串 ""（保留这一行）（产品名、主体名与已配置的客服邮箱会在运行时自动填充）。`,
+                `    · Update BOTH the Chinese and English legal templates in ${item.file} and set templateNotice to an empty string "" while keeping the field in both templates (product/entity name and configured support email auto-populate at runtime).`,
+              ]
       blocks.push(
         [
           `- [${item.file} · legal-placeholders]`,
@@ -859,25 +1099,41 @@ export function formatDeployReadinessMessage(report, { blocking = report.enforce
   const emailNoteZh = hasUnfilledEmail ? '、[support@your-domain.com] 真实客服邮箱' : ''
   const emailNoteEn = hasUnfilledEmail ? ', [support@your-domain.com] real support email' : ''
   const configKeyText = legalConfigKeys.join(', ')
+  const onlyBuiltInContentFile =
+    legalPlaceholderIssues.length > 0 &&
+    legalPlaceholderIssues.every(item => item.file === 'src/legal/content.ts' && item.isCustomLegalFile !== true)
+  const legalTargets = formatLegalIssueTargets(legalPlaceholderIssues)
+  const anyTemplateNotice = legalPlaceholderIssues.some(item => (item.templateNoticeLines ?? []).length > 0)
+  const customNoticeZh = anyTemplateNotice ? '，并把 templateNotice 的内容改成空字符串 ""（保留这一行）' : ''
+  const customNoticeEn = anyTemplateNotice ? ', and set templateNotice to an empty string "" while keeping the field' : ''
+
   const promptZh = hasLegalConfig
     ? hasHome
       ? `「请帮我把 src/routes/index.tsx 换成我的真实产品首页，并在 site.config.json 中填写法律页共用配置（${configKeyText}），改完后运行 pnpm run deploy:check 验证。」`
       : `「请帮我在 site.config.json 中填写法律页共用配置（${configKeyText}），改完后运行 pnpm run deploy:check 验证。」`
-    : hasHome && hasLegal
-      ? `「请帮我把 src/routes/index.tsx 换成我的真实产品首页，并同时更新 src/legal/content.ts 里的中文和英文两份法律页模板（替换${identityNoteZh}生效日期、退款期限、适用司法管辖区${emailNoteZh}，并把 templateNotice 的内容改成空字符串 ""，保留这一行），改完后运行 pnpm run deploy:check 验证。」`
-      : hasLegal
-        ? `「请帮我同时更新 src/legal/content.ts 里的中文和英文两份法律页模板，把 ${identityNoteZh}[生效日期]/[Effective Date]、[14 天]/[14 days]、[5–10 个工作日]/[5–10 business days]、[适用司法管辖区]/[Your Governing Jurisdiction]${emailNoteZh}替换为我的真实信息，并把两份模板里的 templateNotice 的内容改成空字符串 ""（保留这一行），改完后运行 pnpm run deploy:check 验证。」`
-        : '「请帮我把 src/routes/index.tsx 替换为我的真实产品首页，改完后运行 pnpm run deploy:check 验证。」'
+    : hasLegal && !onlyBuiltInContentFile
+      ? hasHome
+        ? `「请帮我把 src/routes/index.tsx 换成我的真实产品首页，并直接替换 ${legalTargets.zh} 里的法律页方括号占位符为我的真实信息${customNoticeZh}，改完后运行 pnpm run deploy:check 验证。」`
+        : `「请帮我直接修改 ${legalTargets.zh}，把法律页方括号占位符替换为我的真实信息${customNoticeZh}，改完后运行 pnpm run deploy:check 验证。」`
+      : hasHome && hasLegal
+        ? `「请帮我把 src/routes/index.tsx 换成我的真实产品首页，并同时更新 ${legalTargets.zh} 里的中文和英文两份法律页模板（替换${identityNoteZh}生效日期、退款期限、适用司法管辖区${emailNoteZh}，并把 templateNotice 的内容改成空字符串 ""，保留这一行），改完后运行 pnpm run deploy:check 验证。」`
+        : hasLegal
+          ? `「请帮我同时更新 ${legalTargets.zh} 里的中文和英文两份法律页模板，把 ${identityNoteZh}[生效日期]/[Effective Date]、[14 天]/[14 days]、[5–10 个工作日]/[5–10 business days]、[适用司法管辖区]/[Your Governing Jurisdiction]${emailNoteZh}替换为我的真实信息，并把两份模板里的 templateNotice 的内容改成空字符串 ""（保留这一行），改完后运行 pnpm run deploy:check 验证。」`
+          : '「请帮我把 src/routes/index.tsx 替换为我的真实产品首页，改完后运行 pnpm run deploy:check 验证。」'
 
   const promptEn = hasLegalConfig
     ? hasHome
       ? `"Please replace src/routes/index.tsx with my real product homepage, fill in the shared legal settings (${configKeyText}) in site.config.json, then run pnpm run deploy:check."`
       : `"Please fill in the shared legal settings (${configKeyText}) in site.config.json, then run pnpm run deploy:check."`
-    : hasHome && hasLegal
-      ? `"Please replace src/routes/index.tsx with my real product homepage, update both the Chinese and English legal templates in src/legal/content.ts (replace ${identityNoteEn}effective date, refund window, governing jurisdiction${emailNoteEn}, and set templateNotice to an empty string "" and keep the field), then run pnpm run deploy:check."`
-      : hasLegal
-        ? `"Please update both the Chinese and English legal templates in src/legal/content.ts by replacing ${identityNoteEn}[Effective Date]/[生效日期], [14 days]/[14 天], [5–10 business days]/[5–10 个工作日], [Your Governing Jurisdiction]/[适用司法管辖区]${emailNoteEn} with my real details, set templateNotice to an empty string "" and keep the field in both templates, then run pnpm run deploy:check."`
-        : '"Please replace src/routes/index.tsx with my real product homepage, then run pnpm run deploy:check."'
+    : hasLegal && !onlyBuiltInContentFile
+      ? hasHome
+        ? `"Please replace src/routes/index.tsx with my real product homepage and replace the bracketed legal placeholders in ${legalTargets.en} with my real details${customNoticeEn}, then run pnpm run deploy:check."`
+        : `"Please update ${legalTargets.en} by replacing all bracketed legal placeholders with my real details${customNoticeEn}, then run pnpm run deploy:check."`
+      : hasHome && hasLegal
+        ? `"Please replace src/routes/index.tsx with my real product homepage, update both the Chinese and English legal templates in ${legalTargets.en} (replace ${identityNoteEn}effective date, refund window, governing jurisdiction${emailNoteEn}, and set templateNotice to an empty string "" and keep the field), then run pnpm run deploy:check."`
+        : hasLegal
+          ? `"Please update both the Chinese and English legal templates in ${legalTargets.en} by replacing ${identityNoteEn}[Effective Date]/[生效日期], [14 days]/[14 天], [5–10 business days]/[5–10 个工作日], [Your Governing Jurisdiction]/[适用司法管辖区]${emailNoteEn} with my real details, set templateNotice to an empty string "" and keep the field in both templates, then run pnpm run deploy:check."`
+          : '"Please replace src/routes/index.tsx with my real product homepage, then run pnpm run deploy:check."'
 
   blocks.push(
     [
@@ -1326,12 +1582,16 @@ export function checkFirstDraft(projectRoot = process.cwd()) {
   }
 }
 
-function main() {
+async function main() {
   const args = process.argv.slice(2)
   const asJson = args.includes('--json')
   const targetIdx = args.indexOf('--target')
   const targetDir = targetIdx >= 0 && args[targetIdx + 1] ? args[targetIdx + 1] : process.cwd()
   const report = checkFirstDraft(targetDir)
+  // True only the first time a new project passes. Optional: never affects the check itself.
+  const firstPass = report.ok
+    ? import('./wish-timing.mjs').then(timing => timing.recordWishMoment(resolve(targetDir), 'draftPassedAt'), () => false)
+    : false
 
   if (asJson) {
     process.stdout.write(JSON.stringify(report, null, 2) + '\n')
@@ -1347,6 +1607,11 @@ function main() {
         process.stdout.write(`- [${item.file} · ${item.location}] ${item.message}\n  Note: ${item.suggestion}\n`)
       }
     }
+    if (await firstPass) {
+      process.stdout.write(
+        'Next: after handing over the preview, offer the wish card once (pnpm wish:card). / 下一步：交付预览后，问用户一次要不要做许愿成绩单（pnpm wish:card）。\n',
+      )
+    }
   } else {
     process.stderr.write(
       `first-draft:check found ${report.remaining} sample residue(s) to replace before shipping:\n`,
@@ -1359,5 +1624,5 @@ function main() {
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
-  main()
+  await main()
 }

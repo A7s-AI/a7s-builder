@@ -3,7 +3,7 @@ slug: media-containers
 order: 80
 group: ai_runtime
 since: v1.0.0
-updated: v1.3.0
+updated: v1.8.0
 install: "pnpm create:starter --target ../my-product --add media --plan"
 verify: "pnpm run test:media"
 routes: [/studio, /media, /admin/media-jobs, /api/media, /api/v1/media]
@@ -64,3 +64,8 @@ pnpm media:owner --dry-run
 
 > [!TIP]
 > 只有同时安装 `media`、启用 Commerce 或 Owner Studio，并在 `site.config.json` 中设置 `media.enabled: true`，构建时才会打开真实生成（`MEDIA_LIVE='true'`）。
+
+
+## 能不能让 AI 看照片
+
+可以。让 AI 看照片、识图与多模态理解无需安装视频渲染容器。直接在服务端接口调用支持视觉输入的模型（模型选型见 [START.md 第 8 节](https://github.com/A7s-AI/a7s-builder/blob/main/START.md#vision--photo-understanding-let-ai-read-photos--bf16ai--openai-compatible-gateways)），并用 `withRequestBodyLimit` 限制图片大小，用 `checkRateLimit` 限制访问频次。

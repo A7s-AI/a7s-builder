@@ -25,6 +25,7 @@ import {
   parseMarkdownDocument,
   stripInlineSyntax,
 } from './lib/gfm-markdown.mjs'
+import { auditDocsUpdatedVersions } from './lib/docs-version-audit.mjs'
 
 export const DOC_LOCALES = Object.freeze(['en', 'zh', 'ja', 'ko', 'de', 'es', 'fr', 'pt'])
 export const STRUCTURAL_FIELDS = Object.freeze([
@@ -58,6 +59,7 @@ const PLACEHOLDER_ALT_RE = /^(?:img|image|screenshot|todo|tbd|placeholder)$/i
 
 export const BUDGETS = Object.freeze({
   docsJsGzipBytes: 8 * 1024,
+  docsSearchJsGzipBytes: 6 * 1024,
   llmsIndexBytes: 6 * 1024,
   llmsIndexMaxLines: 79,
   llmsFullBytes: 180 * 1024,
@@ -196,8 +198,8 @@ function checkQuickStart(entries, plan, errors) {
     }
     try {
       const sample = JSON.parse(body.match(/```json\s+([\s\S]*?)```/)?.[1])
-      // The random suffix and checkout revision vary across invocations.
-      if (!/^my-product-[a-f0-9]{12}$/.test(sample.project) || !/^[a-f0-9]{40}$/.test(sample.source) ||
+      // The checkout revision varies. The name suffix is only drawn when the project is created.
+      if (sample.project !== 'my-product-<random>' || !/^[a-f0-9]{40}$/.test(sample.source) ||
           !isDeepStrictEqual({ ...sample, project: plan.project, source: plan.source }, plan)) {
         errors.push(`[plan] ${rel} does not match the launch-assistant dry run`)
       }
@@ -462,6 +464,13 @@ export async function checkDocsContracts({
     parsedModules.push({ dirName, base, entries })
   }
 
+  const versionAudit = auditDocsUpdatedVersions({ repoRoot, parsedModules, locales: DOC_LOCALES })
+  errors.push(...versionAudit.errors)
+  stats.versionAudit = {
+    checkedHistory: versionAudit.checkedHistory,
+    lastReleasedVer: versionAudit.lastReleasedVer,
+  }
+
   // Validate prev/next doubly-linked chain integrity and internal /docs/<slug>/ links
   const modBySlug = new Map(parsedModules.map((m) => [m.base.slug, m]))
   for (const mod of parsedModules) {
@@ -529,6 +538,43 @@ export async function checkDocsContracts({
     stats.docsJsGzipBytes = gzipLen
     if (gzipLen > BUDGETS.docsJsGzipBytes) {
       errors.push(`[budget] docs.js gzip is ${gzipLen}B (limit ${BUDGETS.docsJsGzipBytes}B)`)
+    }
+  }
+  const docsSearchSourcePath = join(repoRoot, 'website', 'docs-search.js')
+  if (existsSync(docsSearchSourcePath)) {
+    const srcBuf = readFileSync(docsSearchSourcePath)
+    if (/\.innerHTML\b/.test(srcBuf.toString('utf8'))) {
+      errors.push('[security] website/docs-search.js must never use .innerHTML')
+    }
+    const srcGz = gzipSync(srcBuf, { level: 9 }).byteLength
+    stats.docsSearchJsGzipBytes = srcGz
+    if (srcGz > BUDGETS.docsSearchJsGzipBytes) {
+      errors.push(`[budget] docs-search.js source gzip is ${srcGz}B (limit ${BUDGETS.docsSearchJsGzipBytes}B)`)
+    }
+  }
+  if (existsSync(docsHtmlPath)) {
+    const html = readFileSync(docsHtmlPath, 'utf8')
+    const dataMatch = html.match(/<script[^>]*id="a7s-docs-data"[^>]*>([\s\S]*?)<\/script>/)
+    if (dataMatch) {
+      try {
+        const parsedData = JSON.parse(dataMatch[1])
+        if (typeof parsedData?.searchJsUrl === 'string' && parsedData.searchJsUrl.startsWith('/assets/docs-search.')) {
+          const builtSearchPath = join(repoRoot, 'website', 'public', parsedData.searchJsUrl.slice(1))
+          if (existsSync(builtSearchPath)) {
+            const builtBuf = readFileSync(builtSearchPath)
+            if (/\.innerHTML\b/.test(builtBuf.toString('utf8'))) {
+              errors.push('[security] built docs-search.js must never use .innerHTML')
+            }
+            const builtGz = gzipSync(builtBuf, { level: 9 }).byteLength
+            stats.docsSearchJsBuiltGzipBytes = builtGz
+            if (builtGz > BUDGETS.docsSearchJsGzipBytes) {
+              errors.push(`[budget] built docs-search.js gzip is ${builtGz}B (limit ${BUDGETS.docsSearchJsGzipBytes}B)`)
+            }
+          }
+        }
+      } catch {
+        // Malformed JSON is caught by site.test.mjs.
+      }
     }
   }
 
@@ -693,6 +739,9 @@ export async function checkDocsContracts({
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 if (isMain) {
   const result = await checkDocsContracts()
+  if (!result.stats.versionAudit?.checkedHistory) {
+    console.warn('Note: no released version was found in git history, so stale "updated" versions in docs/modules were not checked. Fetch the release tags to check them.')
+  }
   if (!result.ok) {
     for (const err of result.errors) console.error(err)
     process.exitCode = 1

@@ -8,10 +8,15 @@ const repoRoot = fileURLToPath(new URL('../..', import.meta.url))
 const homeFor = (lang) => (lang === 'en' ? '/docs/' : `/${lang}/docs/`)
 
 test.describe('Docs search, lightbox, accessibility, and reading experience', () => {
-  test('lazy-loads search index with loading state, handles IME, closes dialog on same-page jump, keeps empty state unselected, and exposes combobox a11y', async ({ page }) => {
+  test('lazy-loads search engine and index with loading state, handles IME, closes dialog on same-page jump, keeps empty state unselected, and exposes combobox a11y', async ({ page }) => {
     const searchReqs = []
+    const searchJsReqs = []
     let releaseIndex
     const indexGate = new Promise((r) => { releaseIndex = r })
+    await page.route('**/assets/docs-search.*.js', async (route) => {
+      searchJsReqs.push(route.request().url())
+      await route.continue()
+    })
     await page.route('**/docs/search-*.json', async (route) => {
       searchReqs.push(route.request().url())
       await indexGate
@@ -19,10 +24,12 @@ test.describe('Docs search, lightbox, accessibility, and reading experience', ()
     })
 
     await page.goto('/zh/docs/getting-started/', { waitUntil: 'networkidle' })
+    expect(searchJsReqs).toHaveLength(0)
     expect(searchReqs).toHaveLength(0)
 
     await page.click('#docsSearchBtn')
     await expect(page.locator('#docsSearchDialog')).toHaveAttribute('open', '')
+    await expect.poll(() => searchJsReqs.length).toBe(1)
     await expect.poll(() => searchReqs.length).toBe(1)
 
     // Loading state shows while index is in flight (never flashes empty state)
@@ -48,6 +55,8 @@ test.describe('Docs search, lightbox, accessibility, and reading experience', ()
       ['微信支付', '/zh/docs/commerce/'],
       ['后台怎么进', '/zh/docs/admin-console/'],
       ['支付宝能用吗', '/zh/docs/commerce/'],
+      ['怎么卖视频课', '/zh/docs/commerce/#怎么卖视频课'],
+      ['能不能让 AI 看照片', '/zh/docs/media-containers/#能不能让-ai-看照片'],
     ]) {
       await input.fill(query)
       const first = page.locator('#docsSearchResults [role="option"]').first()
@@ -193,6 +202,45 @@ test.describe('Docs search, lightbox, accessibility, and reading experience', ()
     await noJsCtx.close()
   })
 
+  test('search closed while loading stays closed, and a failed load can be retried without losing the typed words', async ({ page }) => {
+    const dialog = page.locator('#docsSearchDialog')
+    const options = page.locator('#docsSearchResults [role="option"]')
+    let release
+    await page.route('**/assets/docs-search.*.js', async (route) => {
+      await new Promise((resolve) => { release = resolve })
+      await route.continue()
+    })
+    await page.goto('/zh/docs/getting-started/', { waitUntil: 'networkidle' })
+    await page.click('#docsSearchBtn')
+    await expect.poll(() => typeof release).toBe('function')
+    await page.keyboard.press('Escape')
+    await expect(dialog).not.toHaveAttribute('open', '')
+    const loaded = page.waitForResponse('**/assets/docs-search.*.js')
+    release()
+    await (await loaded).finished()
+    await page.waitForFunction(() => typeof window.__a7sDocsSearchInit === 'function')
+    await page.waitForTimeout(200)
+    await expect(dialog).not.toHaveAttribute('open', '')
+    await page.unroute('**/assets/docs-search.*.js')
+
+    for (const pattern of ['**/assets/docs-search.*.js', '**/docs/search-*.json']) {
+      await page.route(pattern, (route) => route.abort())
+      await page.goto('/zh/docs/commerce/', { waitUntil: 'networkidle' })
+      await page.click('#docsSearchBtn')
+      await page.keyboard.type('退款')
+      const retry = page.getByRole('button', { name: '重试' })
+      await expect(retry).toBeVisible()
+      await page.keyboard.type('步骤')
+      await expect(retry).toBeVisible()
+      expect((await retry.boundingBox()).height).toBeGreaterThanOrEqual(44)
+      await page.unroute(pattern)
+      await retry.click()
+      await expect(options.first()).toBeVisible()
+      await expect(page.locator('#docsSearchInput')).toHaveValue('退款步骤')
+      await expect(page.locator('#docsSearchInput')).toBeFocused()
+    }
+  })
+
   test('mobile layouts avoid overflow at 360px/390px, search input stays >=16px, legacy marketing-blog anchors resolve, and TOC/lang switch work', async ({ browser, baseURL }) => {
     // 1. Japanese marketing page & key docs have zero horizontal overflow at 360px and 390px; search input >= 16px
     for (const width of [360, 390]) {
@@ -261,10 +309,25 @@ test.describe('Docs search, lightbox, accessibility, and reading experience', ()
       Object.defineProperty(navigator, 'platform', { get: () => 'Win32' })
       Object.defineProperty(navigator, 'userAgentData', { get: () => ({ platform: 'Windows' }) })
     })
+    const shortcutJsReqs = []
+    const shortcutIdxReqs = []
+    await page.route('**/assets/docs-search.*.js', async (route) => {
+      shortcutJsReqs.push(route.request().url())
+      await route.continue()
+    })
+    await page.route('**/docs/search-*.json', async (route) => {
+      shortcutIdxReqs.push(route.request().url())
+      await route.continue()
+    })
     await page.goto(`${baseURL}/docs/getting-started/`, { waitUntil: 'networkidle' })
+    expect(shortcutJsReqs).toHaveLength(0)
+    expect(shortcutIdxReqs).toHaveLength(0)
     await expect(page.locator('.a7s-mobile-toc')).toBeHidden()
     await expect(page.locator('#docsSearchBtn kbd')).toHaveText('Ctrl K')
-    await page.click('#docsSearchBtn')
+    await page.keyboard.press('Control+k')
+    await expect(page.locator('#docsSearchDialog')).toHaveAttribute('open', '')
+    await expect.poll(() => shortcutJsReqs.length).toBe(1)
+    await expect.poll(() => shortcutIdxReqs.length).toBe(1)
     await expect(page.locator('.a7s-search-hints')).toBeVisible()
     await page.click('#docsSearchClose')
     await expect(page.locator('#docsSearchDialog')).not.toHaveAttribute('open', '')

@@ -411,14 +411,14 @@ test('real v1.1.4 snapshot upgrades to plan with zero conflicts and accurate new
   }
 })
 
-test('historical v1.0.6, v1.0.7, and v1.2.0 snapshots upgrade via --plan with zero conflicts and accurate fast-forward classification', async t => {
+test('historical v1.0.6, v1.0.7 (<1.1.4 unsupported) and v1.2.0 snapshots handle upgrade --plan cleanly', async t => {
   const work = mkdtempSync(join(tmpdir(), 'upg-hist-test-'))
   t.after(() => rmSync(work, { recursive: true, force: true }))
 
-  for (const [ver, rev] of [
-    ['1.0.6', '028afaf'],
-    ['1.0.7', 'c01e6bc'],
-    ['1.2.0', 'fc3a397'],
+  for (const [ver, rev, supported] of [
+    ['1.0.6', '028afaf', false],
+    ['1.0.7', 'c01e6bc', false],
+    ['1.2.0', 'fc3a397', true],
   ]) {
     const hasRev = spawnSync('git', ['-C', repoRoot, 'cat-file', '-e', `${rev}^{commit}`], { stdio: 'ignore' }).status === 0
     if (!hasRev) continue
@@ -435,8 +435,14 @@ test('historical v1.0.6, v1.0.7, and v1.2.0 snapshots upgrade via --plan with ze
     const cli = spawnSync(process.execPath, [join(repoRoot, 'scripts', 'upgrade.mjs'), '--target', appDir, '--plan', '--json'], {
       encoding: 'utf8',
     })
-    assert.equal(cli.status, 0, `v${ver} upgrade --plan must exit 0: ${cli.stderr}`)
     const plan = JSON.parse(cli.stdout)
+    if (!supported) {
+      assert.equal(cli.status, 1, `v${ver} (<1.1.4) upgrade --plan must exit 1 with unsupported guidance`)
+      assert.equal(plan.unsupportedVersion, true)
+      assert.doesNotMatch(plan.next, /--apply-safe/)
+      continue
+    }
+    assert.equal(cli.status, 0, `v${ver} upgrade --plan must exit 0: ${cli.stderr}`)
     assert.deepEqual(plan.conflicts, [], `v${ver} unmodified commerce project must have 0 conflicts`)
     assert.ok(plan.needsAgentMerge.length <= 10, `v${ver} unmodified files should fast-forward into autoUpgrade instead of flooding needsAgentMerge (got ${plan.needsAgentMerge.length})`)
   }

@@ -4,6 +4,7 @@ import {
   type PublicLegalConfig,
 } from '../legal/config.ts'
 import { safeEmbedSetting } from './embed-ids.ts'
+import { sanitizeValidSupportEmail } from './support-email.ts'
 import type { D1DatabaseLike } from './runtime-config.ts'
 
 export type SupportChatProvider = 'none' | 'crisp' | 'tawk'
@@ -91,12 +92,6 @@ function sanitizeSafeLogoUrl(raw: unknown): string | null {
   } catch {
     return null
   }
-}
-
-function sanitizeEmail(raw: unknown): string | null {
-  if (typeof raw !== 'string') return null
-  const trimmed = Array.from(raw.trim()).slice(0, 254).join('')
-  return /^[^@\s<>"']+@[^@\s<>"']+\.[^@\s<>"']+$/.test(trimmed) ? trimmed : null
 }
 
 function sanitizeText(raw: unknown, maxLen: number): string | null {
@@ -192,7 +187,10 @@ export async function resolvePublicSiteConfig(
   const siteTitle = sanitizeText(pick('SITE_TITLE'), 120) ?? brandName
   const siteSubtitle = sanitizeText(pick('SITE_SUBTITLE'), 240) ?? fallbackSubtitle
   const brandLogoUrl = sanitizeSafeLogoUrl(pick('BRAND_LOGO_URL'))
-  const supportEmail = sanitizeEmail(pick('SUPPORT_EMAIL')) ?? sanitizeEmail(options.fallbackSupportEmail)
+  const supportEmail =
+    sanitizeValidSupportEmail(dbValues.SUPPORT_EMAIL) ??
+    sanitizeValidSupportEmail(env.SUPPORT_EMAIL) ??
+    sanitizeValidSupportEmail(options.fallbackSupportEmail)
   const legal = sanitizeLegalConfig(options.legal)
   const rawProvider = (pick('SUPPORT_CHAT_PROVIDER') ?? 'none').toLowerCase()
   const crispWebsiteId = safeEmbedSetting('crisp', pick('CRISP_WEBSITE_ID'))
@@ -292,7 +290,7 @@ export function readHydratedPublicSiteConfig(fallback: PublicSiteConfig = DEFAUL
       siteTitle: sanitizeText(parsed.siteTitle, 120) ?? fallback.siteTitle,
       siteSubtitle: sanitizeText(parsed.siteSubtitle, 240) ?? fallback.siteSubtitle,
       brandLogoUrl: sanitizeSafeLogoUrl(parsed.brandLogoUrl),
-      supportEmail: sanitizeEmail(parsed.supportEmail),
+      supportEmail: sanitizeValidSupportEmail(parsed.supportEmail),
       legal: sanitizeLegalConfig(parsed.legal) ?? fallback.legal,
       crispWebsiteId: safeEmbedSetting('crisp', parsed.crispWebsiteId),
       tawkPropertyId: safeEmbedSetting('tawk', parsed.tawkPropertyId),

@@ -88,6 +88,12 @@ export interface D1DatabaseLike {
   batch<T = unknown>(statements: D1PreparedLike[]): Promise<T[]>
 }
 
+/** How many rows a D1 write changed. Accepts the result of `run()` or one item of `batch()`; 0 when unknown. */
+export function changedRows(result: unknown): number {
+  const changes = (result as { meta?: { changes?: unknown } } | null | undefined)?.meta?.changes
+  return typeof changes === 'number' && Number.isSafeInteger(changes) && changes > 0 ? changes : 0
+}
+
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 

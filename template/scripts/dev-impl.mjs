@@ -3,6 +3,14 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { resolveCfBinOrThrow } from './cf-bin.mjs'
 import {
+  acquireDevInstanceLock,
+  formatActiveInstanceMessage,
+  inspectActiveDevInstance,
+  releaseDevInstanceLock,
+  writeDevInstanceLock,
+} from './dev-instance-lock.mjs'
+import { recordWishMoment } from './wish-timing.mjs'
+import {
   classifyPortConflict,
   computePortRetryDelayMs,
   DEFAULT_PREVIEW_PORT,
@@ -12,6 +20,7 @@ import {
   MAX_DEV_PORT_RETRIES,
   withVitePortArg,
 } from './dev-ports.mjs'
+import { ensureLocalAppDb, ensureLocalSecrets } from './local-setup.mjs'
 
 const KNOWN_DEV_FLAGS = [
   '--port',
@@ -412,6 +421,41 @@ function rebuildCfDevArgs(planArgs, viteArgs) {
 }
 
 /**
+ * Requests the home page once as soon as the server prints its local address, so the first
+ * server render (about 3 s) is already running before the user opens the browser.
+ * Carries `Purpose: prefetch` so server analytics can ignore preview warmups.
+ * It never delays the printed address, and failures are ignored.
+ */
+// `onReady` runs once the home page has really answered. By default it notes the first time for `pnpm wish:card`.
+export function createFirstPageWarmer({
+  request = fetch,
+  onReady = () => recordWishMoment(process.cwd(), 'previewReadyAt'),
+} = {}) {
+  let seen = ''
+  let done = false
+  return text => {
+    if (done) return
+    seen = (seen + text).slice(-2048).replace(/\x1b\[[0-9;]*m/g, '')
+    const url = /Local:\s+(http:\/\/(?:localhost|127\.0\.0\.1):\d+\/)\s/.exec(seen)?.[1]
+    if (!url) return
+    done = true
+    void request(url, {
+      headers: { Accept: 'text/html', Purpose: 'prefetch' },
+      signal: AbortSignal.timeout(60_000),
+    })
+      .then(async response => {
+        await response.arrayBuffer()
+        if (response.ok) onReady()
+      })
+      .catch(() => {})
+  }
+}
+
+export function isFirstLocalPreviewStart(cwd = process.cwd()) {
+  return !existsSync(join(cwd, '.cloudflare')) && !existsSync(join(cwd, 'node_modules/.vite'))
+}
+
+/**
  * Runs a dev child process with automatic port-conflict retry on startup races
  * (both preview port and Workers inspector port), while strictly honoring `--strictPort`.
  */
@@ -424,6 +468,9 @@ export async function runDevProcessWithPortRetry({
   host = '127.0.0.1',
   initialPreviewPort = DEFAULT_PREVIEW_PORT,
   explicitPreviewPort = false,
+  cwd = process.cwd(),
+  useInstanceLock = false,
+  prepare,
   maxRetries = MAX_DEV_PORT_RETRIES,
   probe = isPortFree,
   findFree = findAvailablePort,
@@ -432,6 +479,29 @@ export async function runDevProcessWithPortRetry({
   writeStdout = chunk => process.stdout.write(chunk),
   writeStderr = chunk => process.stderr.write(chunk),
 } = {}) {
+  let ownsInstanceLock = false
+  let otherPreviewRuns = false
+  if (useInstanceLock) {
+    const activeCheck = await inspectActiveDevInstance({
+      cwd,
+      requestedPort: explicitPreviewPort ? initialPreviewPort : null,
+      explicitPort: explicitPreviewPort,
+      probePort: probe,
+    })
+    if (activeCheck.active && activeCheck.record) {
+      writeStdout(`${formatActiveInstanceMessage(activeCheck.record)}\n`)
+      return 0
+    }
+    otherPreviewRuns = Boolean(activeCheck.otherPortInstance)
+    ownsInstanceLock = !otherPreviewRuns
+  }
+
+  if (useInstanceLock && isFirstLocalPreviewStart(cwd)) {
+    writeStdout(
+      '[dev] 安装后第一次启动会久一点，正在准备本地预览，请稍候… / The first start after installing takes longer while Vite and the local Workers runtime warm up...\n',
+    )
+  }
+
   const excludedPreviewPorts = new Set()
 
   let previewPort = initialPreviewPort
@@ -456,6 +526,26 @@ export async function runDevProcessWithPortRetry({
     previewPort = nextPort
   }
 
+  if (useInstanceLock && ownsInstanceLock) {
+    const claimed = await acquireDevInstanceLock({
+      cwd,
+      pid: process.pid,
+      port: previewPort,
+      host,
+      url: `http://${host}:${previewPort}/`,
+      mode: 'base',
+      state: 'starting',
+      requestedPort: explicitPreviewPort ? initialPreviewPort : null,
+      explicitPort: explicitPreviewPort,
+      probePort: probe,
+    })
+    if (!claimed.acquired && claimed.active && claimed.record) {
+      writeStdout(`${formatActiveInstanceMessage(claimed.record)}\n`)
+      return 0
+    }
+    ownsInstanceLock = claimed.acquired
+  }
+
   let viteArgs =
     explicitPreviewPort || previewPort !== initialPreviewPort
       ? withVitePortArg(initialViteArgs, previewPort)
@@ -471,6 +561,23 @@ export async function runDevProcessWithPortRetry({
 
   try {
     for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+      if (ownsInstanceLock && attempt > 0) {
+        writeDevInstanceLock({
+          cwd,
+          pid: process.pid,
+          port: previewPort,
+          host,
+          url: `http://${host}:${previewPort}/`,
+          mode: 'base',
+          state: 'starting',
+        })
+      }
+      // The record above already tells a second `pnpm dev` to wait. While another preview of this folder
+      // runs on its own port, its secrets and database are in use, so nothing is prepared again.
+      if (attempt === 0 && prepare && !otherPreviewRuns) {
+        await prepare()
+        if (userRequestedShutdown) return 0
+      }
       const attemptArgs = rebuildCfDevArgs(baseArgs, viteArgs)
       const attemptEnv = {
         ...baseEnv,
@@ -482,6 +589,7 @@ export async function runDevProcessWithPortRetry({
         let captured = ''
         const maxCapture = 16_384
         let spawnError = null
+        let markedListening = false
 
         const child = spawnChild(command, attemptArgs, {
           stdio: ['inherit', 'pipe', 'pipe'],
@@ -489,11 +597,31 @@ export async function runDevProcessWithPortRetry({
         })
         activeChild = child
 
+        const warmFirstPage = createFirstPageWarmer({ onReady: () => recordWishMoment(cwd, 'previewReadyAt') })
         const appendCaptured = chunk => {
           const text = String(chunk)
+          warmFirstPage(text)
           captured += text
           if (captured.length > maxCapture) {
             captured = captured.slice(captured.length - maxCapture)
+          }
+          if (ownsInstanceLock && !markedListening) {
+            const plain = captured.replace(/\x1b\[[0-9;]*m/g, '')
+            const listenUrl = /Local:\s+(http:\/\/(?:localhost|127\.0\.0\.1):\d+\/)/.exec(plain)?.[1]
+            if (listenUrl) {
+              markedListening = true
+              const parsedUrl = new URL(listenUrl)
+              writeDevInstanceLock({
+                cwd,
+                pid: process.pid,
+                childPid: child.pid ?? null,
+                port: Number(parsedUrl.port) || previewPort,
+                host: parsedUrl.hostname,
+                url: listenUrl,
+                mode: 'base',
+                state: 'listening',
+              })
+            }
           }
         }
 
@@ -570,6 +698,9 @@ export async function runDevProcessWithPortRetry({
   } finally {
     process.off('SIGINT', onParentSignal)
     process.off('SIGTERM', onParentSignal)
+    if (ownsInstanceLock) {
+      releaseDevInstanceLock({ cwd, pid: process.pid })
+    }
     if (activeChild?.pid && activeChild.exitCode === null) {
       try {
         activeChild.kill('SIGTERM')
@@ -614,6 +745,21 @@ export async function runDevCli(argv = process.argv.slice(2)) {
   }
 
   const parsed = parseDevArgs(argv)
+  // Missing local secrets and tables are prepared only for a preview that really starts.
+  const prepare = async () => {
+    if (parsed.cfArgs.includes('--dry-run')) return
+    const cwd = process.cwd()
+    const modeIndex = parsed.cfArgs.findIndex(arg => arg === '--mode' || arg === '-m')
+    ensureLocalSecrets({
+      cwd,
+      site: readSiteConfig(cwd),
+      mode: modeIndex >= 0 ? parsed.cfArgs[modeIndex + 1] : undefined,
+      withCommerce: existsSync(join(cwd, 'commerce', 'local.mjs')),
+    })
+    if (!parsed.cfArgs.includes('--persist-to')) {
+      await ensureLocalAppDb({ cwd, resolveCf: () => resolveCfBinOrThrow().cli })
+    }
+  }
   const vitePortOpts = extractVitePortOptions(parsed.viteArgs)
   const exitCode = await runDevProcessWithPortRetry({
     command: plan.command,
@@ -624,6 +770,8 @@ export async function runDevCli(argv = process.argv.slice(2)) {
     host: vitePortOpts.host,
     initialPreviewPort: vitePortOpts.explicitPort ?? DEFAULT_PREVIEW_PORT,
     explicitPreviewPort: vitePortOpts.explicitPort !== null,
+    useInstanceLock: true,
+    prepare,
   })
   if (exitCode !== 0) {
     process.exitCode = exitCode

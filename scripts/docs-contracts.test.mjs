@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -128,5 +128,96 @@ test('upgrade summaries cover recent releases and include the first action for n
     assert.match(summary, /^- \*\*Action required\*\*: \S/)
     const firstAction = body.match(/^- \*\*Action required\*\*:\s*\n\s+- (.+)/m)
     if (firstAction) assert.equal(summary, '- **Action required**: ' + firstAction[1])
+  }
+})
+
+test('Item 11: docs-version-audit flags stale updated frontmatter on changed bodies, allows untouched historical modules, and degrades cleanly without .git', async () => {
+  const { auditDocsUpdatedVersions } = await import('./lib/docs-version-audit.mjs')
+  const { parseFrontmatter } = await import('./lib/gfm-markdown.mjs')
+  const locales = ['en', 'zh']
+
+  const makeModule = (dir, updated, bodyEn, bodyZh) => {
+    const en = `---\nslug: ${dir.slice(3)}\nsince: v1.0.0\nupdated: ${updated}\n---\n\n${bodyEn}\n`
+    const zh = `---\nslug: ${dir.slice(3)}\nsince: v1.0.0\nupdated: ${updated}\n---\n\n${bodyZh}\n`
+    return { en, zh }
+  }
+
+  const readParsed = (rootDir, dirs) =>
+    dirs.map(dirName => ({
+      dirName,
+      base: parseFrontmatter(readFileSync(join(rootDir, 'docs/modules', dirName, 'en.md'), 'utf8')).frontmatter,
+    }))
+
+  const tmp = mkdtempSync(join(tmpdir(), 'a7s-docs-ver-audit-'))
+  try {
+    const git = (...args) =>
+      spawnSync(
+        'git',
+        ['-C', tmp, '-c', 'user.name=A7s AI', '-c', 'user.email=builder@a7s.ai', '-c', 'commit.gpgsign=false', ...args],
+        { encoding: 'utf8' },
+      )
+    mkdirSync(join(tmp, 'docs/modules/03-auth-account'), { recursive: true })
+    mkdirSync(join(tmp, 'docs/modules/04-commerce'), { recursive: true })
+    writeFileSync(join(tmp, 'package.json'), JSON.stringify({ version: '1.7.0' }) + '\n')
+    writeFileSync(join(tmp, 'CHANGELOG.md'), '# Changelog\n\n## [1.7.0] - 2026-12-23\n\n- Release.\n')
+
+    const m3 = makeModule('03-auth-account', 'v1.5.0', 'Auth body v1.5', '认证正文 v1.5')
+    const m4 = makeModule('04-commerce', 'v1.7.0', 'Commerce body v1.7', '支付正文 v1.7')
+    writeFileSync(join(tmp, 'docs/modules/03-auth-account/en.md'), m3.en)
+    writeFileSync(join(tmp, 'docs/modules/03-auth-account/zh.md'), m3.zh)
+    writeFileSync(join(tmp, 'docs/modules/04-commerce/en.md'), m4.en)
+    writeFileSync(join(tmp, 'docs/modules/04-commerce/zh.md'), m4.zh)
+
+    // Without .git: skips history check cleanly while still running static validation
+    const noGitRes = auditDocsUpdatedVersions({
+      repoRoot: tmp,
+      parsedModules: readParsed(tmp, ['03-auth-account', '04-commerce']),
+      locales,
+    })
+    assert.equal(noGitRes.checkedHistory, false)
+    assert.deepEqual(noGitRes.errors, [])
+
+    // Initialize git baseline and tag v1.7.0
+    assert.equal(git('init', '-q').status, 0)
+    assert.equal(git('add', '-A').status, 0)
+    assert.equal(git('commit', '-qm', 'v1.7.0').status, 0)
+    assert.equal(git('tag', 'v1.7.0').status, 0)
+
+    // Mutate 04-commerce zh body WITHOUT bumping updated -> MUST fail
+    const staleM4 = makeModule('04-commerce', 'v1.7.0', 'Commerce body v1.7', '支付正文 v1.8 新增怎么卖视频课')
+    writeFileSync(join(tmp, 'docs/modules/04-commerce/zh.md'), staleM4.zh)
+    const staleRes = auditDocsUpdatedVersions({
+      repoRoot: tmp,
+      parsedModules: readParsed(tmp, ['03-auth-account', '04-commerce']),
+      locales,
+    })
+    assert.equal(staleRes.checkedHistory, true)
+    assert.equal(staleRes.errors.length, 1)
+    assert.match(staleRes.errors[0], /\[docs-version\].*04-commerce.*changed locales: zh.*still v1\.7\.0/)
+
+    // Bump 04-commerce to v1.8.0 while untouched 03-auth-account stays v1.5.0 -> MUST pass (0 false positives)
+    const freshM4 = makeModule('04-commerce', 'v1.8.0', 'Commerce body v1.8', '支付正文 v1.8 新增怎么卖视频课')
+    writeFileSync(join(tmp, 'docs/modules/04-commerce/en.md'), freshM4.en)
+    writeFileSync(join(tmp, 'docs/modules/04-commerce/zh.md'), freshM4.zh)
+    const passRes = auditDocsUpdatedVersions({
+      repoRoot: tmp,
+      parsedModules: readParsed(tmp, ['03-auth-account', '04-commerce']),
+      locales,
+    })
+    assert.equal(passRes.checkedHistory, true)
+    assert.deepEqual(passRes.errors, [])
+
+    // Preparing v1.8.0 (version and CHANGELOG written, no tag yet) still compares with v1.7.0
+    for (const heading of ['## v1.8.0\n\n- Next.\n\n## v1.7.0\n\n- Release.\n', '## [1.8.0] - 2026-12-25\n\n- Next.\n\n## [1.7.0] - 2026-12-23\n\n- Release.\n']) {
+      writeFileSync(join(tmp, 'package.json'), JSON.stringify({ version: '1.8.0' }) + '\n')
+      writeFileSync(join(tmp, 'CHANGELOG.md'), `# Changelog\n\n${heading}`)
+      const audit = () => auditDocsUpdatedVersions({ repoRoot: tmp, parsedModules: readParsed(tmp, ['03-auth-account', '04-commerce']), locales })
+      assert.deepEqual([audit().checkedHistory, audit().lastReleasedVer, audit().errors], [true, '1.7.0', []])
+      writeFileSync(join(tmp, 'docs/modules/03-auth-account/zh.md'), m3.zh + '\n新增一句。\n')
+      assert.match(audit().errors.join(), /03-auth-account body changed since v1\.7\.0 \(changed locales: zh\)/)
+      writeFileSync(join(tmp, 'docs/modules/03-auth-account/zh.md'), m3.zh)
+    }
+  } finally {
+    rmSync(tmp, { recursive: true, force: true })
   }
 })

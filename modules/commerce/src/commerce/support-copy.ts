@@ -261,3 +261,14 @@ const copy: Record<Language, SupportCopy> = {
 export function getSupportCopy(language: Language): SupportCopy {
   return copy[language] ?? copy.en
 }
+
+/**
+ * Resolves the sidebar navigation label for `/account/support`.
+ * - v1.8.0+ Chinese sites use the friendlier "联系客服".
+ * - Legacy (< v1.8.0) sites keep "客服工单" for zero drift.
+ * - All other 7 languages keep their existing `navTitle` unchanged.
+ */
+export function getSupportNavTitle(language: Language, isV180Plus: boolean): string {
+  if (isV180Plus && language === 'zh') return '联系客服'
+  return getSupportCopy(language).navTitle
+}

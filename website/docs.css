@@ -1144,6 +1144,8 @@ html[lang='ko'] .a7s-hub-section h2 { text-transform: none; letter-spacing: 0.02
 .a7s-search-empty-wrap { padding: 14px 10px 8px; display: grid; gap: 10px; }
 .a7s-search-empty { padding: 8px 6px; text-align: center; font-size: 13.2px; line-height: 1.55; color: var(--a7s-dim); }
 .a7s-search-empty a { color: var(--a7s-seal-text); text-decoration: underline; text-underline-offset: 2px; }
+.a7s-search-retry { display: block; min-height: 44px; margin: 0 auto 10px; padding: 0 20px; border: 1px solid var(--a7s-rule); border-radius: 10px; background: transparent; color: var(--a7s-ink); font: 560 14px/1 var(--a7s-sans); cursor: pointer; }
+.a7s-search-retry:hover { border-color: var(--a7s-dim); }
 .a7s-search-popular { display: grid; gap: 4px; }
 .a7s-search-foot {
   display: flex;

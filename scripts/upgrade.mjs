@@ -56,6 +56,7 @@ import { configureProjectChecks, syncModuleLock } from './project-checks.mjs'
 import { compareSemver, parseSemver } from './release/semver.mjs'
 
 export const EXIT_NOT_CHECKED_YET = 3
+export const MIN_SUPPORTED_UPGRADE_VERSION = '1.1.4'
 export const INSTALL_DEPENDENCIES_TIMEOUT_MS = 15 * 60 * 1000
 export const TYPECHECK_TIMEOUT_MS = 15 * 60 * 1000
 
@@ -447,6 +448,7 @@ async function composedBlobs(root, revision, modules, meta, paths, composed) {
     const configured = JSON.parse(configureProjectChecks(content, { commerce, media, marketing, sandbox }))
     if (!manifest.scripts['budget:check']) delete configured.scripts['budget:check']
     if (!manifest.scripts['first-draft:check']) delete configured.scripts['first-draft:check']
+    if (!manifest.scripts['wish:card']) delete configured.scripts['wish:card']
     for (const key of ['test:marketing', 'test:sandbox', 'test:media']) {
       if (manifest.scripts['test:core']?.includes('--experimental-transform-types') && !manifest.scripts[key] && configured.scripts[key]) {
         configured.scripts[key] = configured.scripts[key].replace('node --import', 'node --experimental-transform-types --import')
@@ -716,6 +718,48 @@ async function inspectUpgrade({ target: targetArg, repoRoot = DEFAULT_ROOT, toVe
     throw new Error(`Target version (${toVersion}) cannot be older than project version (${fromVersion}).`)
   }
   const installedModules = await detectInstalledModules(target)
+  if (compareSemver(fromVersion, MIN_SUPPORTED_UPGRADE_VERSION) < 0) {
+    const unsupportedGuidance =
+      `Automatic upgrades require starter version v${MIN_SUPPORTED_UPGRADE_VERSION} or newer (this project is v${fromVersion}). ` +
+      'Create a fresh project with the latest A7s Builder (`pnpm create:starter --target <new-dir>`), then migrate your custom business files ' +
+      '(src/routes/index.tsx, product.config.json, site.config.json, app-migrations/) and data following UPGRADING.md. / ' +
+      `自动升级工具仅支持 v${MIN_SUPPORTED_UPGRADE_VERSION} 及以上版本（当前项目为 v${fromVersion}），无法直接自动升级。` +
+      '请使用最新版 A7s Builder 新建项目（`pnpm create:starter --target <新目录>`），再将自定义业务代码（src/routes/index.tsx、product.config.json、site.config.json、app-migrations/ 等）与数据迁移过去，详见 UPGRADING.md。'
+    if (strict) {
+      throw new Error(unsupportedGuidance)
+    }
+    const report = {
+      project: starterMeta.name,
+      fromVersion,
+      toVersion,
+      minSupportedVersion: MIN_SUPPORTED_UPGRADE_VERSION,
+      unsupportedVersion: true,
+      installedModules,
+      autoUpgrade: [],
+      newFiles: [],
+      migrationsToApply: [],
+      userOwned: [],
+      needsAgentMerge: [],
+      starterMetaPatch: null,
+      conflicts: [{ path: 'starter.json', guidance: unsupportedGuidance }],
+      notes: [unsupportedGuidance],
+      upgradingEntries: [],
+      next:
+        `Automatic upgrade does not support v${fromVersion} (< v${MIN_SUPPORTED_UPGRADE_VERSION}). ` +
+        'Create a fresh project with `pnpm create:starter --target <new-dir>` and migrate your custom files and data (see UPGRADING.md). / ' +
+        `不支持从 v${fromVersion} 自动升级，请用 \`pnpm create:starter --target <新目录>\` 新建项目后迁移自定义文件与数据（详见 UPGRADING.md）。`,
+    }
+    return {
+      report,
+      changes: [],
+      target: realpathSync(target),
+      starterMeta,
+      outputs: new Map(),
+      historical: new Map(),
+      composed: new Map(),
+      baseCommit: null,
+    }
+  }
   const withCommerce = installedModules.includes('commerce')
   const withMarketing = installedModules.includes('marketing')
   const withMedia = installedModules.includes('media')
@@ -2858,7 +2902,9 @@ async function main() {
       result.mergedConfirmation.confirmMergedCommand = result.confirmMergedCommand
     }
 
-    if (result.conflicts.length) {
+    if (result.unsupportedVersion) {
+      // Preserve the explicit unsupported-version migration guidance in result.next.
+    } else if (result.conflicts.length) {
       result.next = nextReview({ report: result, target: realTarget })
     } else if (!disposable && !hasPendingWrites && !result.needsAgentMerge.length) {
       const hasCommerce = result.installedModules.includes('commerce')

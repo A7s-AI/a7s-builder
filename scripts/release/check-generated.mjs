@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -70,6 +70,111 @@ export function checkFirstScreen(root) {
   }
 }
 
+function killProcessTree(pid, signal, platform = process.platform) {
+  if (!Number.isInteger(pid) || pid <= 0) return
+  if (platform === 'win32') {
+    spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' })
+    return
+  }
+  try {
+    process.kill(-pid, signal)
+  } catch (error) {
+    if (error?.code !== 'ESRCH') {
+      try {
+        process.kill(pid, signal)
+      } catch {
+        // Process already exited.
+      }
+    }
+  }
+}
+
+/**
+ * Runs a child command inside its own process group (POSIX `detached: true`) and kills the
+ * entire descendant process tree on timeout or parent interruption (`SIGTERM`, then `SIGKILL`
+ * after `graceMs`), preventing orphaned `vite`/`workerd`/`chromium` processes.
+ */
+export function runWithProcessGroupTimeout(
+  executable,
+  args,
+  { cwd, env, timeoutMs, graceMs = 5_000, stdio = 'inherit', label = `${executable} ${args.join(' ')}` } = {},
+) {
+  const isPosix = process.platform !== 'win32'
+  return new Promise((resolvePromise, rejectPromise) => {
+    const child = spawn(executable, args, {
+      cwd,
+      env,
+      stdio,
+      detached: isPosix,
+    })
+
+    let settled = false
+    let timedOut = false
+    let killEscalationTimer = null
+
+    const escalateKill = () => {
+      if (!child.pid) return
+      killProcessTree(child.pid, 'SIGTERM')
+      if (isPosix && !killEscalationTimer) {
+        killEscalationTimer = setTimeout(() => {
+          killProcessTree(child.pid, 'SIGKILL')
+        }, graceMs)
+        killEscalationTimer.unref?.()
+      }
+    }
+
+    const timeoutTimer =
+      Number.isFinite(timeoutMs) && timeoutMs > 0
+        ? setTimeout(() => {
+            timedOut = true
+            escalateKill()
+          }, timeoutMs)
+        : null
+    timeoutTimer?.unref?.()
+
+    const onParentSignal = sig => {
+      escalateKill()
+      if (!settled) {
+        settled = true
+        cleanup()
+        rejectPromise(new Error(`${label} aborted by ${sig}.`))
+      }
+    }
+
+    const cleanup = () => {
+      if (timeoutTimer) clearTimeout(timeoutTimer)
+      if (killEscalationTimer) clearTimeout(killEscalationTimer)
+      process.off('SIGINT', onParentSignal)
+      process.off('SIGTERM', onParentSignal)
+    }
+
+    process.on('SIGINT', onParentSignal)
+    process.on('SIGTERM', onParentSignal)
+
+    child.once('error', error => {
+      if (settled) return
+      settled = true
+      cleanup()
+      rejectPromise(error)
+    })
+
+    child.once('close', (code, signal) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      if (timedOut) {
+        rejectPromise(new Error(`${label} timed out after ${timeoutMs}ms (process group terminated).`))
+        return
+      }
+      if (code !== 0) {
+        rejectPromise(new Error(`${label} failed (${signal ?? code}).`))
+        return
+      }
+      resolvePromise({ code, signal })
+    })
+  })
+}
+
 export async function checkGeneratedProjects(root) {
   if (process.env.BUILDER_CHECKING_GENERATED === '1') throw new Error('Recursive generated project check.')
   const [executable, ...prefix] = pnpmCommand()
@@ -84,16 +189,15 @@ export async function checkGeneratedProjects(root) {
         cwd: root, stdio: 'inherit', timeout: 60_000,
       })
       const env = { ...process.env, BUILDER_CHECKING_GENERATED: '1', STUDIO_TEST_CHROME: 'false' }
-      function run(args, timeout) {
-        const result = spawnSync(executable, [...prefix, ...args], {
-          cwd, env, stdio: 'inherit', timeout, killSignal: 'SIGKILL',
+      async function run(args, timeout) {
+        await runWithProcessGroupTimeout(executable, [...prefix, ...args], {
+          cwd,
+          env,
+          timeoutMs: timeout,
+          label: `${feature}: pnpm ${args.join(' ')}`,
         })
-        if (result.error) throw result.error
-        if (result.status !== 0) {
-          throw new Error(`${feature}: pnpm ${args.join(' ')} failed (${result.signal ?? result.status}).`)
-        }
       }
-      run(['install', '--frozen-lockfile'], 180_000)
+      await run(['install', '--frozen-lockfile'], 180_000)
       // Keep both stock checks. Reuse only the disposable install, never its test report.
       const home = join(cwd, 'src/routes/index.tsx')
       const modes = feature === 'commerce' || feature === 'marketing' ? ['stock', 'custom'] : ['custom']
@@ -104,7 +208,7 @@ export async function checkGeneratedProjects(root) {
         console.log(`Checking ${feature} with the ${mode} homepage`)
         env.PLAYWRIGHT_JSON_OUTPUT_FILE = join(dir, `${feature}-${mode}.json`)
         // The full project also renders the Launch film and exercises all module contracts.
-        run(['test'], (feature === 'full' ? 20 : 15) * 60_000)
+        await run(['test'], (feature === 'full' ? 20 : 15) * 60_000)
         checkBrowserCoverage(feature, JSON.parse(await readFile(env.PLAYWRIGHT_JSON_OUTPUT_FILE, 'utf8')).suites, custom)
         if (custom && await readFile(home, 'utf8') !== customHome) throw new Error(`${feature} replaced the custom homepage.`)
         console.log(`Checked ${feature} (${mode}) in ${Math.round((Date.now() - start) / 1000)}s`)

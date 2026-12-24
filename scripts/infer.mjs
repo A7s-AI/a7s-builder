@@ -275,14 +275,28 @@ const COMMERCE_MENTION_RE =
 const FREE_TRIAL_INTRO_RE =
   /\b(?:free\s+trial|kostenlos\s+testen|essai\s+gratuit|prueba\s+gratuita|teste\s+gr[aá]tis)\b|免费试用|免费体验|無料体験|무료\s*체험/i
 
+// 8-language explicit in-person / offline settlement markers (no online checkout needed).
+const OFFLINE_PAYMENT_RE =
+  /到店(?:付款|支付|结账|结算|付费|收款|付钱|交钱|再付)|线下(?:付款|支付|结账|结算|付费|收款|交易)|现场(?:付款|支付|结账|结算|付费|收款)|门店(?:付款|支付|结账)|当面(?:付款|支付|结算)|货到付款|现金(?:付款|支付|结账)|現地(?:決済|支払い)|来店(?:時)?(?:払い|決済)|현장\s*결제|방문\s*결제|\b(?:pay(?:ing|ment|s)?\s+(?:in\s+person|at\s+(?:the\s+)?(?:store|shop|salon|clinic|venue|desk|counter|front\s+desk)|on\s+(?:arrival|site|delivery)|offline|cash)|cash\s+(?:only|on\s+(?:arrival|delivery))|in[ -]person\s+payment|offline\s+payment|vor\s+Ort\s+bezahlen|Barzahlung\s+vor\s+Ort|paiement\s+sur\s+place|payer\s+sur\s+place|pago\s+en\s+(?:tienda|persona|el\s+local)|pagar\s+en\s+(?:tienda|persona)|pagamento\s+(?:presencial|na\s+loja|no\s+local))\b/i
+
+// Pure booking/appointment phrasing (without online payment/account keywords).
+const BOOKING_ONLY_MENTION_RE =
+  /预约|约时间|约号|排班|排期|挂号|予約|예약|\b(?:bookings?|reservations?|appointments?|termin(?:e|buchung)?|r[eé]servations?|rendez[- ]vous|citas?|reservas?|agendamentos?)\b/i
+
+// Strong online commerce or account terms that must still prompt for commerce even when
+// offline settlement is mentioned elsewhere (e.g., deposits, class packs, login accounts).
+const STRONG_ONLINE_COMMERCE_RE =
+  /\b(?:login|log\s*in|sign[ -]?in|sign[ -]?ups?|register(?:ing|ed)?|registration|accounts?|members?|memberships?|subscriptions?|subscrib(?:e|ing|er)|paywall|billing|bills?|invoices?|checkout|deposits?|prepaid|wallet|top[ -]?ups?|credits?|credit\s+packs?|class\s+packs?|lesson\s+packs?|in[ -]?app\s+purchases?|donate|donations?|tip|tips|tipping|online\s+pay(?:ment|ing)?)\b|(?:[$€£¥₩]\s*\d+|\d+\s*(?:usd|eur|euro|euros|gbp|dollars?|bucks|rmb|cny|元|块|円|원))|登录|登陆|注册|账号|账户|会员|订阅|在线(?:付|支付|收款|结账)|线上(?:付|支付|收款|结账)|买断|包月|包年|月付|年付|打赏|定金|订金|押金|充值|积分(?:包)?|账单|发票|课包|课时(?:包)?|次卡|月卡|季卡|年卡|试听课|买(?:课|会员|套餐|单)|卖(?:视频课|课程|课|东西|商品|会员|服务)|售卖|出售|按次收费|按次付费|内购|付费墙|会員登録|ログイン|月額|年額|サブスク|회원가입|로그인|구독|충전|\b(?:anmeldung|anmelden|registrier(?:en|ung)|abo|abonnement|mitglied(?:schaft)?|rechnung(?:en)?|inscription|inscrire|connexion|compte|facture(?:s)?|registro|registrar(?:se)?|iniciar\s+sesi[oó]n|cuenta|dep[oó]sito|suscripci[oó]n|factura(?:s)?|cadastro|cadastrar|conta|assinatura|fatura(?:s)?)\b/i
+
 /**
  * Three-state clause-level commerce classifier:
- * - 'none': wish never mentions accounts/payments/pricing/subscriptions/bills.
+ * - 'none': wish never mentions online accounts/payments (including in-person-only bookings).
  * - 'declined': wish explicitly declines accounts/payments and has no unnegated commerce clause.
  * - 'ask': wish mentions commerce/account terms in an unnegated clause (never guesses!).
  */
 export function analyzeCommerceIntent(brief) {
   const clauses = splitClauses(brief)
+  const hasOfflinePayment = OFFLINE_PAYMENT_RE.test(brief)
   let hasUnnegatedMention = false
   let hasNegatedRefusal = false
 
@@ -291,6 +305,13 @@ export function analyzeCommerceIntent(brief) {
     if (!cleaned) continue
     if (NOT_FREE_RE.test(cleaned)) {
       hasUnnegatedMention = true
+      continue
+    }
+    const isStrongOnline = STRONG_ONLINE_COMMERCE_RE.test(cleaned)
+    if (!isStrongOnline && OFFLINE_PAYMENT_RE.test(cleaned)) {
+      continue
+    }
+    if (hasOfflinePayment && !isStrongOnline && BOOKING_ONLY_MENTION_RE.test(cleaned)) {
       continue
     }
     if (!COMMERCE_MENTION_RE.test(cleaned)) continue

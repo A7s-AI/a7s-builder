@@ -6,6 +6,7 @@ import { getAuthCopy } from '../commerce/auth/auth-copy.ts'
 import { resolveAuthErrorMessage } from '../commerce/auth/auth-errors.ts'
 import { AuthShell, persistAuthLocale, resolveInitialAuthLocale } from '../commerce/auth/AuthShell.tsx'
 import { commerceApi, type CommerceStatusResponse } from '../commerce/auth/client.ts'
+import { buildSignInRedirectHref, resolvePasswordRouteAccess } from '../commerce/auth/password-gate.ts'
 import { type locale, messages } from '../commerce/messages.ts'
 import { destination } from '../commerce/return.ts'
 import { TurnstileWidget } from '../components/TurnstileWidget.tsx'
@@ -99,16 +100,18 @@ function ForgotPasswordPage() {
   }
 
   const needsTurnstile = Boolean(service?.turnstileSiteKey && !turnstileToken)
+  const routeAccess = resolvePasswordRouteAccess('forgot-password', service)
+  const signInHref = buildSignInRedirectHref(language, returnTo)
 
   return (
     <AuthShell
       language={language}
       onLanguageChange={handleLanguageChange}
       title={sent ? ui.resetSentTitle : ui.forgotTitle}
-      subtitle={sent ? undefined : ui.forgotSubtitle}
+      subtitle={sent || !routeAccess.allowed ? undefined : ui.forgotSubtitle}
       footer={
         <a
-          href={`/sign-in?lang=${language}${returnTo !== '/account' ? `&returnTo=${encodeURIComponent(returnTo)}` : ''}`}
+          href={signInHref}
           className="font-medium text-foreground underline-offset-4 hover:underline"
         >
           ← {ui.backToSignIn}
@@ -122,6 +125,18 @@ function ForgotPasswordPage() {
         </div>
       ) : !service || service.status === 'protected_demo' || service.status === 'setup' ? (
         <p className="py-4 text-center text-sm text-muted-foreground">{copy.unavailable}</p>
+      ) : !routeAccess.allowed ? (
+        <div className="space-y-4 text-center text-sm">
+          <p className="leading-relaxed text-muted-foreground">{ui.passwordResetDisabledNotice}</p>
+          <Button
+            type="button"
+            size="lg"
+            className="w-full"
+            onClick={() => window.location.assign(signInHref)}
+          >
+            {ui.goToSignIn}
+          </Button>
+        </div>
       ) : sent ? (
         <div className="space-y-4 text-center">
           <div className="mx-auto flex size-11 items-center justify-center rounded-full bg-success/12 text-success-ink">

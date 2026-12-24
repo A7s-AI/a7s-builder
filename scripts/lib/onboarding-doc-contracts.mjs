@@ -17,6 +17,10 @@ export const ALLOWED_FAST_PATH_NON_CREATE_FLAGS = Object.freeze([
   '--table',
   '--local',
   '--dir',
+  '--check',
+  '--wish',
+  '--wish-file',
+  '--agent',
   '--simulate-grant',
   '--sku',
 ])
@@ -36,7 +40,7 @@ export function extractFastPathSection(markdown) {
 }
 
 /**
- * Vulnerability #1 guard: validates every `sed -n 'start,endp' ../a7s-builder/START.md` slice
+ * Validates every `sed -n 'start,endp' ../a7s-builder/START.md` slice
  * in Section 0 — both start line (must match `## N. `) AND exact end line (must be immediately
  * followed by `## N+1. `, or EOF for Section 15). Truncating or crossing into the next section throws.
  */

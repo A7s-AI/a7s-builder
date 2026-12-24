@@ -65,6 +65,7 @@ export default {
     dialogAria: 'ドキュメント検索',
     loading: '検索インデックスを読み込み中…',
     loadError: '検索インデックスを読み込めませんでした。',
+    retry: 'もう一度読み込む',
   },
   callouts: {
     note: '補足',

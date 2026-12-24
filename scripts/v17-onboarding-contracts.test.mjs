@@ -385,12 +385,25 @@ test('P0-5 & Item 7: first-draft:check handles directory imports without EISDIR,
   const commerceDir = join(base, 'commerce-app')
   const commGen = runCreate(['--target', commerceDir, '--modules', 'commerce', '--product-config', cfgPath])
   assert.equal(commGen.status, 0, commGen.stderr)
-  const commHits = scanLegalPlaceholders(commerceDir, { env: {} })
-  assert.equal(commHits.length, 1)
-  assert.deepEqual(
-    commHits[0].missingFields.map(f => f.key),
-    ['supportEmail', 'legal.effectiveDate', 'legal.jurisdiction', 'legal.refundDays', 'legal.refundProcessingDays'],
-  )
+  // Sites created on >= 1.8.0 must also say what they sell, so the refund page never describes the wrong kind of product.
+  const commStarterPath = join(commerceDir, 'starter.json')
+  const commStarter = JSON.parse(await readFile(commStarterPath, 'utf8'))
+  for (const [createdVersion, extra] of [['1.7.0', []], ['1.8.0', ['legal.productType']]]) {
+    await writeFile(commStarterPath, JSON.stringify({ ...commStarter, createdVersion }, null, 2) + '\n')
+    const commHits = scanLegalPlaceholders(commerceDir, { env: {} })
+    assert.equal(commHits.length, 1)
+    assert.deepEqual(
+      commHits[0].missingFields.map(f => f.key),
+      ['supportEmail', 'legal.effectiveDate', 'legal.jurisdiction', 'legal.refundDays', 'legal.refundProcessingDays', ...extra],
+    )
+  }
+  for (const [productType, wrong] of [['physical', false], ['Booking', false], ['shoes', true]]) {
+    const commSitePath = join(commerceDir, 'site.config.json')
+    const commSite = JSON.parse(await readFile(commSitePath, 'utf8'))
+    await writeFile(commSitePath, JSON.stringify({ ...commSite, legal: { ...commSite.legal, productType } }, null, 2) + '\n')
+    const keys = scanLegalPlaceholders(commerceDir, { env: {} })[0].missingFields.map(f => f.key)
+    assert.equal(keys.includes('legal.productType'), wrong, productType)
+  }
 
   // Numeric refundDays / refundProcessingDays format cleanly with localized units in all 8 locales (zero mixed-language output)
   const { formatRefundDays, formatRefundProcessingDays } = await import('../template/src/legal/config.ts')
@@ -780,7 +793,8 @@ test('Section 4 polish: admin_adjust sign/8-locale label, legal titles, validate
   assert.equal(cleanedLegal?.legalEntity?.isWellFormed(), true)
   assert.equal(cleanedLegal?.jurisdiction, 'Line A Line B')
 
-  // Wave 3 Must-Fix 3: legal pages resolve dynamic fields in the body language (zh for zh, en for the other 7 locales)
+  // Wave 3 Must-Fix 3 (upgraded in v1.8.0 to all 8 native legal locales):
+  // every locale resolves jurisdiction and refund day units in its own native language with zero mixed-language interpolation
   const { getLegalDocument } = await import('../template/src/legal/content.ts')
   const multiLegalVars = {
     brandName: 'Poster Craft',
@@ -798,23 +812,24 @@ test('Section 4 polish: admin_adjust sign/8-locale label, legal titles, validate
       },
     },
   }
-  const zhTerms = getLegalDocument('zh', 'terms', multiLegalVars)
-  const zhRefund = getLegalDocument('zh', 'refund', multiLegalVars)
-  const zhTermsText = zhTerms.sections.flatMap(s => s.paragraphs).join('\n')
-  const zhRefundText = zhRefund.sections.flatMap(s => s.paragraphs).join('\n')
-  assert.match(zhTermsText, /美国加利福尼亚州/)
-  assert.match(zhRefundText, /14 天/)
-  assert.match(zhRefundText, /10 个工作日/)
-  assert.doesNotMatch(zhTermsText + zhRefundText, /California|Tage|カリフォルニア州/)
-
-  for (const loc of ['en', 'de', 'ja', 'ko', 'fr', 'es', 'pt']) {
+  const localeExpectations = {
+    zh: { jurisdiction: /美国加利福尼亚州/, refund: /14 天/, processing: /10 个工作日/, forbid: /California|Tage|カリフォルニア州|business days/ },
+    en: { jurisdiction: /California, USA/, refund: /within 14 days/, processing: /within 10 business days/, forbid: /Tage|Werktage|カリフォルニア州|Kalifornien|営業日|美国加利福尼亚州|14 天/ },
+    ja: { jurisdiction: /カリフォルニア州/, refund: /14 日/, processing: /10 営業日/, forbid: /California, USA|within 14 days|business days|Tage|美国加利福尼亚州|14 天/ },
+    ko: { jurisdiction: /California, USA/, refund: /14일/, processing: /10영업일/, forbid: /within 14 days|business days|Tage|カリフォルニア州|14 天/ },
+    de: { jurisdiction: /Kalifornien/, refund: /14 Tage/, processing: /10 Werktage/, forbid: /California, USA|within 14 days|business days|カリフォルニア州|美国加利福尼亚州|14 天/ },
+    fr: { jurisdiction: /California, USA/, refund: /14 jours/, processing: /10 jours ouvrés/, forbid: /within 14 days|business days|Tage|カリフォルニア州|14 天/ },
+    es: { jurisdiction: /California, USA/, refund: /14 días/, processing: /10 días hábiles/, forbid: /within 14 days|business days|Tage|カリフォルニア州|14 天/ },
+    pt: { jurisdiction: /California, USA/, refund: /14 dias/, processing: /10 dias úteis/, forbid: /within 14 days|business days|Tage|カリフォルニア州|14 天/ },
+  }
+  for (const [loc, exp] of Object.entries(localeExpectations)) {
     const termsDoc = getLegalDocument(loc, 'terms', multiLegalVars)
     const refundDoc = getLegalDocument(loc, 'refund', multiLegalVars)
     const body = [...termsDoc.sections, ...refundDoc.sections].flatMap(s => s.paragraphs).join('\n')
-    assert.match(body, /California, USA/, `${loc} terms body must use English jurisdiction`)
-    assert.match(body, /within 14 days/, `${loc} refund body must use English refundDays unit`)
-    assert.match(body, /within 10 business days/, `${loc} refund body must use English refundProcessingDays unit`)
-    assert.doesNotMatch(body, /Tage|Werktage|カリフォルニア州|Kalifornien|営業日|美国加利福尼亚州|14 天/, `${loc} must have zero mixed-language interpolation`)
+    assert.match(body, exp.jurisdiction, `${loc} terms body must resolve localized jurisdiction`)
+    assert.match(body, exp.refund, `${loc} refund body must use native refundDays unit`)
+    assert.match(body, exp.processing, `${loc} refund body must use native refundProcessingDays unit`)
+    assert.doesNotMatch(body, exp.forbid, `${loc} must have zero mixed-language interpolation`)
   }
 })
 
@@ -922,6 +937,7 @@ test('Wave 3 4 minor refinements: hold/release neutral gray, invalid date hidden
       jurisdiction: { en: 'Singapore', zh: '新加坡' },
       refundDays: 14,
       refundProcessingDays: 10,
+      productType: 'digital',
     },
   }, null, 2))
   assert.equal(scanLegalPlaceholders(dir).length, 0)

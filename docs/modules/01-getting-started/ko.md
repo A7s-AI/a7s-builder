@@ -3,7 +3,7 @@ slug: getting-started
 order: 10
 group: start
 since: v1.0.0
-updated: v1.4.2
+updated: v1.8.0
 install: "pnpm create:starter --target ../my-product --preset launch-assistant"
 verify: "pnpm run test:core"
 routes: [/, /studio, /api/version]
@@ -80,10 +80,10 @@ pnpm dev
 
 ```json
 {
-  "project": "my-product-aaed0f92e8c9",
+  "project": "my-product-<random>",
   "source": "5a730e5a1f97175a0a49532f26df26dd74dfa660",
   "modules": ["launch-assistant", "image", "video", "tts", "agent-api", "media", "a7s"],
-  "wouldWrite": 388,
+  "wouldWrite": 404,
   "kept": 0
 }
 ```
@@ -173,7 +173,7 @@ Worker 배포가 끝났고 도메인이 같은 Cloudflare 계정의 활성 존(C
 - **설치 또는 로컬 빌드 오류(`pnpm install`, `cf build`)**: `node -v`가 Node.js 24+이고 `pnpm -v`가 `10.34.5`인지 확인한 뒤 `pnpm run deploy:check --profile default`로 누락된 바인딩이나 환경 변수명을 확인합니다.
 - **배포 실패 또는 Cloudflare 로그인 문제**: `pnpm exec cf auth whoami --profile default --json`으로 계정을 확인하고 `--remote-check`를 다시 실행한 뒤 터미널 오류와 Cloudflare Dashboard의 **Workers & Pages → Logs**를 살펴봅니다.
 - **배포 후 사이트 접속 불가**: 먼저 `GET /api/version` 응답을 확인하고 **Domains & Routes**의 인증서 상태, 충돌하는 `CNAME`, `STARTER_COMMERCE_ORIGIN`과 필수 시크릿 설정을 점검합니다.
-- **포트 충돌(`EADDRINUSE`) 및 테이블 없음(`no such table`)**: 프리뷰 포트가 사용 중이면 `pnpm dev -- --port <빈포트>`로 실행하세요(9229 디버그 포트 충돌은 로컬 DB를 유지한 채 디버그 포트만 자동 변경). `no such table`은 마이그레이션 적용 여부를 확인하세요(`commerce`는 `pnpm dev` 자동 적용, `APP_DB`를 쓰는 기본 앱은 `CI=true pnpm exec cf d1 migrations apply 00000000-0000-4000-8000-000000000000 --local --dir app-migrations --table app_migrations` 수동 실행, 배포 시 `--apply-migrations`).
+- **포트 충돌(`EADDRINUSE`) 및 테이블 없음(`no such table`)**: 프리뷰 포트가 사용 중이면 `pnpm dev -- --port <빈포트>`로 실행하세요(9229 디버그 포트 충돌은 로컬 DB를 유지한 채 디버그 포트만 자동 변경). `no such table`은 마이그레이션 적용 여부를 확인하세요(`commerce`와 `APP_DB`를 쓰는 기본 앱 모두 `pnpm dev`가 자동 적용, `APP_DB`에 직접 적용하려면 `CI=true pnpm exec cf d1 migrations apply 00000000-0000-4000-8000-000000000000 --local --dir app-migrations --table app_migrations` 실행, 배포 시 `--apply-migrations`).
 - **운영 Workers 로그 확인**: 실시간 로그는 설정 변경 없이 **Workers & Pages → Worker 선택 → Logs → Live**에서 바로 볼 수 있습니다. 과거 로그를 저장하고 검색하려면 `cloudflare.config.ts`의 `observability`를 `enabled: true`로 바꾸고 다시 배포하세요.
 
 ## 기존 프로젝트 업그레이드하기

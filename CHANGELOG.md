@@ -4,6 +4,49 @@ All notable user-visible changes to **A7s Builder** are documented in this file.
 
 Format: [Semantic Versioning](https://semver.org/) · Release notes are generated from `.changesets/` cards via `pnpm release:prepare`.
 
+## v1.8.0
+
+Released 2026-12-24 · [Compare with v1.7.1](https://github.com/A7s-AI/a7s-builder/compare/v1.7.1...v1.8.0)
+
+### Features
+
+- Turn a finished first version into a wish card with `pnpm wish:card`: one wide picture, one tall picture, and two ready-to-paste captions. The card shows the user's own sentence next to a photo of the running preview. It is drawn on their computer, and nothing is uploaded or posted. The start guide asks agents to offer it once.
+- Someone who receives your code now needs only `pnpm install` and `pnpm dev`: missing local secrets and `APP_DB` tables are prepared automatically.
+
+  - It happens only in the local preview, never in builds, deployments, or CI, and an existing `.dev.vars` or `.env` file is never changed.
+  - The generated README explains how to hand a project over, and `START.md` shows how to give the last seat to exactly one person.
+- On computers set to a mainland China time zone, the generator now prints an install command that downloads from the faster npm mirror.
+
+  - The lockfile stays the same and pnpm still checks every package against it. Other time zones and anyone who already chose a registry see the usual command.
+- On sites with accounts, `/sign-up` now leads to `/sign-in` when password sign-in is off.
+
+  - The password recovery pages then explain that password sign-in is off, and the account theme button has a label in all eight languages.
+  - Without an email service, the sign-in page no longer offers "Forgot password", because no reset email could be sent.
+  - These changes also reach sites created before v1.8.0 once they upgrade.
+- The first `pnpm dev` after installing is faster on sites with accounts and payments: about 12 seconds until you can click, down from about 19 in our tests.
+
+  - Running `pnpm dev` again in the same folder shows the preview that is already open instead of starting a second copy.
+- On new sites, the customer account area no longer shows words that only the owner understands.
+
+  - Sites without teams leave out role labels and the avatar storage notice, and "Orders" appears only once.
+  - The Chinese menu now says 联系客服 (contact support) instead of 客服工单 (support tickets).
+- On new sites, the refund page and terms match what you sell: digital content, shipped goods, bookings, or credits.
+
+  - Set `legal.productType` in `site.config.json`. `deploy:check` asks for it on new paid sites.
+  - Legal pages are fully written in all eight languages, and `first-draft:check` finds brackets left in your own legal pages and names the file and line.
+  - A support address that was saved in a wrong format no longer hides the correct one, on pages and in emails.
+- On new sites, a homepage written only in Chinese is served as Chinese from the start, whatever language the visitor's browser uses.
+- The guides now say which payment providers accept shipped goods and in-person services, how to sell video courses, and how to let AI read photos.
+
+### Bug Fixes
+
+- A first start that was interrupted no longer blocks its port: the next `pnpm dev` finishes the local database, and a database that already holds data is never replaced.
+
+  - A failed migration names the SQL file, and projects older than v1.1.4 are told right away how to move.
+  - Visitors of existing sites see the same pages, wording, and language as before, apart from the sign-in changes listed above.
+- The generated README no longer suggests a theme you already chose, and `--plan` no longer shows a random project suffix that the real run would change.
+- Documentation search stays closed when you close it on a slow connection, and a failed load now offers a "Try again" button.
+
 ## v1.7.1
 
 Released 2026-12-24 · [Compare with v1.7.0](https://github.com/A7s-AI/a7s-builder/compare/v1.7.0...v1.7.1)
