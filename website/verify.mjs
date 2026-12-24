@@ -238,6 +238,16 @@ async function runVerification(argv = process.argv.slice(2)) {
     report.assets++
   }])
 
+  for (const path of collectAssetPaths('public/download', { prefix: '/download' })) {
+    jobs.push([path, async () => {
+      const { status, headers, bytes } = await fetchPath(path)
+      assert.equal(status, 200)
+      assert.ok(compare(bytes, path), 'download differs from this build')
+      assert.equal(headers.get('cache-control'), path.includes('-latest.') ? 'no-store' : 'public, max-age=31536000, immutable')
+      report.assets++
+    }])
+  }
+
   for (const path of ['/robots.txt', '/sitemap.xml', '/favicon.svg', ...collectAssetPaths('public/assets')]) {
     jobs.push([path, async () => {
       const { status, headers, bytes } = await fetchPath(path)

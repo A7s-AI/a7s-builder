@@ -351,6 +351,7 @@ test('worker serves /start.md as 200 text/markdown without Accept-Language redir
     '404.html',
     'assets',
     'docs',
+    'download',
     'favicon.svg',
     'index.html',
     'llms-full.txt',
@@ -1105,6 +1106,30 @@ test('collectAssetPaths recursively emits only real sorted POSIX file paths and 
   } finally {
     rmSync(sandbox, { recursive: true, force: true })
   }
+})
+
+test('source downloads match the commit, and only the fixed address is never cached', async () => {
+  const { buildSourceArchive } = await import('../../scripts/release/source-archive.mjs')
+  const source = buildSourceArchive({ root: fileURLToPath(new URL('../../', import.meta.url)) })
+  const file = path => readFileSync(new URL('../public' + path, import.meta.url))
+  const env = { ASSETS: { fetch: async request => new Response(file(new URL(request.url).pathname)) } }
+  const latest = '/download/a7s-builder-latest.tar.gz'
+  const pinned = `/download/a7s-builder-v${source.version}.tar.gz`
+  for (const [path, cache] of [[latest, 'no-store'], [pinned, 'public, max-age=31536000, immutable']]) {
+    assert.ok(file(path).equals(source.archive), path)
+    const response = await worker.fetch(new Request(root + path, { headers: { 'Accept-Language': 'zh-CN' } }), env)
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('cache-control'), cache)
+    assert.equal(response.headers.get('content-type'), 'application/gzip')
+    assert.equal(response.headers.get('content-encoding'), null)
+    assert.ok(Buffer.from(await response.arrayBuffer()).equals(source.archive))
+  }
+  for (const { name, bytes } of source.samples) {
+    const path = `/download/samples/${createHash('sha256').update(bytes).digest('hex').slice(0, 16)}/${name}`
+    assert.ok(file(path).equals(bytes))
+    assert.deepEqual(route(parse(path)), { file: path, download: true })
+  }
+  for (const path of ['/download/', '/download/other.tar.gz', '/download/a7s-builder-v1.tar.gz']) assert.ok(!route(parse(path)).file, path)
 })
 
 test('demo clips include smaller fast-start variants for both aspect ratios', () => {

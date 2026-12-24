@@ -235,6 +235,7 @@ jobs:
           pnpm --dir website test
           pnpm --dir website build
           cmp -s START.md website/public/start.md
+          test -s website/public/download/a7s-builder-latest.tar.gz
           pnpm --dir website check:deploy
 
       - name: Deploy builder.a7s.ai with official cf CLI

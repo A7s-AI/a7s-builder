@@ -62,12 +62,11 @@ pnpm -v
 
 ## $0 ローカルプレビューを起動する
 
-MIT ライセンスのリポジトリをクローンし、`--plan` を確認してから生成・起動します（Cloudflare 公式 `cf` CLI を使用）。
+MIT ライセンスのソースコードをダウンロードし、`--plan` を確認してから生成・起動します（Cloudflare 公式 `cf` CLI を使用）。最初のコマンドは、公開タグと同じ内容を小さな 1 ファイルでダウンロードします。GitHub だけを使う場合は、`||` の後ろだけを実行してください。
 
 ```sh
-git clone --depth 1 --branch main https://github.com/A7s-AI/a7s-builder.git a7s-builder
+curl -fL --connect-timeout 15 -m 180 --retry 1 --retry-max-time 30 -o a7s-builder.tgz https://builder.a7s.ai/download/a7s-builder-latest.tar.gz && tar -xzf a7s-builder.tgz || git clone --depth 1 --branch main https://github.com/A7s-AI/a7s-builder.git a7s-builder
 cd a7s-builder
-git rev-parse HEAD
 
 pnpm create:starter --target ../my-product --preset launch-assistant --plan
 pnpm create:starter --target ../my-product --preset launch-assistant

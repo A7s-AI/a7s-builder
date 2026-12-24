@@ -62,12 +62,11 @@ You do **not** need Docker, AI provider keys, or payment merchant accounts to ru
 
 ## Run a $0 Local Preview
 
-Clone the MIT repository, inspect the dry-run plan, generate the project, and start `pnpm dev` (powered by the official Cloudflare `cf` CLI):
+Download the MIT-licensed source, inspect the dry-run plan, generate the project, and start `pnpm dev` (powered by the official Cloudflare `cf` CLI). The first command downloads the same public release as the Git tag, in one small file. To use GitHub only, run just the part after `||`:
 
 ```sh
-git clone --depth 1 --branch main https://github.com/A7s-AI/a7s-builder.git a7s-builder
+curl -fL --connect-timeout 15 -m 180 --retry 1 --retry-max-time 30 -o a7s-builder.tgz https://builder.a7s.ai/download/a7s-builder-latest.tar.gz && tar -xzf a7s-builder.tgz || git clone --depth 1 --branch main https://github.com/A7s-AI/a7s-builder.git a7s-builder
 cd a7s-builder
-git rev-parse HEAD
 
 pnpm create:starter --target ../my-product --preset launch-assistant --plan
 pnpm create:starter --target ../my-product --preset launch-assistant

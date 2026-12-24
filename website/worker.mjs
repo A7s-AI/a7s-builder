@@ -15,6 +15,7 @@ const docsHtmlRe = new RegExp(`^\\/(?:(${nonEnLocaleGroup})\\/)?docs(?:\\/([a-z0
 const docsAnyLocaleRe = /^\/([a-z]{2}(?:[-_][a-z]{2,4})?)\/docs(\/.*)?$/i
 const llmsRe = /^\/llms(?:-full|-(en|zh|ja|ko|de|es|fr|pt))\.txt$/
 const searchJsonRe = new RegExp(`^\\/docs\\/search-(en|${nonEnLocaleGroup})\\.[a-f0-9]{16}\\.json$`)
+const downloadRe = /^\/download\/(?:a7s-builder-(?:latest|v\d+\.\d+\.\d+(?:-[a-z0-9.]+)?)\.tar\.gz|samples\/[a-f0-9]{16}\/launch-(?:kit\.zip|film(?:-no-music)?\.mp4))$/
 const docsAssetRe = /^\/assets\/docs\/[a-z0-9/_-]+\.[a-f0-9]{16}\.(webp|png|svg)$/
 
 export function prefersMarkdown(acceptHeader = '') {
@@ -73,6 +74,7 @@ export function route(url, acceptLang, cookie = '', accept = '') {
   if (path === '/START.md') return { redirect: '/start.md', temporary: false }
   if (path === '/llms.txt' || llmsRe.test(path)) return { file: path, plainText: true }
   if (searchJsonRe.test(path)) return { file: path, jsonImmutable: true }
+  if (downloadRe.test(path)) return { file: path, download: true }
   if (path === '/sitemap.xml' || path === '/robots.txt' || path === '/favicon.svg' ||
       /^\/assets\/[a-z0-9.-]+\.(css|js|webp|woff2|jpg|png|mp4|xlsx)$/.test(path) ||
       docsAssetRe.test(path)) {
@@ -309,6 +311,12 @@ export function createWorker(fetchFn = fetch) {
       } else if (target.plainText) {
         output.set('Content-Type', 'text/plain; charset=utf-8')
         output.set('Cache-Control', 'public, max-age=300, must-revalidate')
+        output.delete('Vary')
+      } else if (target.download) {
+        // The bytes behind a version never change. "latest" must be the new release as soon as it is live.
+        output.set('Cache-Control', target.file.includes('-latest.') ? 'no-store' : 'public, max-age=31536000, immutable')
+        output.set('X-Robots-Tag', 'noindex')
+        if (target.file.endsWith('.tar.gz')) output.set('Content-Type', 'application/gzip')
         output.delete('Vary')
       } else if (target.jsonImmutable) {
         output.set('Content-Type', 'application/json; charset=utf-8')

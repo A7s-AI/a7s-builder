@@ -5,7 +5,8 @@ import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { TRUSTED_RELEASE_TREES, trustedRelease } from './upgrade-files.mjs'
 import { planStarterUpgrade } from './upgrade.mjs'
 
 const upstream = 'https://github.com/A7s-AI/a7s-builder.git'
@@ -139,5 +140,27 @@ declare module '@tanstack/react-start' {
     assert.ok(!plan.autoUpgrade.includes(file) && !plan.newFiles.includes(file))
     assert.equal(plan.needsAgentMerge.includes(file), false, 'src/routeTree.gen.ts is generated and must never enter needsAgentMerge')
     assert.equal(plan.notes.some(note => note.includes(file) && note.includes('pnpm typecheck')), true)
+  }
+})
+
+test('v1.7.0 shared release tree is verified across commit graphs without trusting mismatched versions', () => {
+  const expectedTree = '548b2a2a10b72257ab2250e7b498621b54c93986'
+  assert.equal(TRUSTED_RELEASE_TREES.get('1.7.0'), expectedTree)
+
+  const repoRoot = fileURLToPath(new URL('../', import.meta.url))
+  const isShallow = git(repoRoot, 'rev-parse', '--is-shallow-repository') === 'true'
+  const head = git(repoRoot, 'rev-parse', 'HEAD')
+  const history = git(repoRoot, 'log', '--format=%H %T', '-n', '200').split(/\r?\n/)
+  const v170Entry = history.find(line => line.endsWith(' ' + expectedTree))
+  if (!v170Entry && isShallow) return
+  assert.ok(v170Entry, 'Expected a commit matching the v1.7.0 release tree in repository history')
+  const v170Commit = v170Entry.split(' ')[0]
+
+  assert.equal(git(repoRoot, 'rev-parse', `${v170Commit}^{tree}`), expectedTree)
+  assert.equal(trustedRelease(repoRoot, { version: '1.7.0', source: v170Commit }, v170Commit), true)
+  assert.equal(trustedRelease(repoRoot, { version: '1.7.0', source: 'archive' }, v170Commit), true)
+  assert.equal(trustedRelease(repoRoot, { version: '1.6.0', source: v170Commit }, v170Commit), false)
+  if (v170Commit !== head) {
+    assert.equal(trustedRelease(repoRoot, { version: '1.7.0', source: head }, v170Commit), false)
   }
 })

@@ -62,12 +62,11 @@ Für die lokale Vorschau brauchst du **weder** Docker noch KI-Schlüssel oder H�
 
 ## Lokale $0-Vorschau starten
 
-Klone das MIT-Repository, prüfe den Plan, generiere das Projekt und starte `pnpm dev` (mit der offiziellen Cloudflare `cf` CLI):
+Lade den MIT-lizenzierten Quellcode herunter, prüfe den Plan, generiere das Projekt und starte `pnpm dev` (mit der offiziellen Cloudflare `cf` CLI). Der erste Befehl lädt denselben Inhalt wie das öffentliche Tag, als eine kleine Datei. Wenn du nur GitHub nutzen möchtest, führe nur den Teil nach `||` aus:
 
 ```sh
-git clone --depth 1 --branch main https://github.com/A7s-AI/a7s-builder.git a7s-builder
+curl -fL --connect-timeout 15 -m 180 --retry 1 --retry-max-time 30 -o a7s-builder.tgz https://builder.a7s.ai/download/a7s-builder-latest.tar.gz && tar -xzf a7s-builder.tgz || git clone --depth 1 --branch main https://github.com/A7s-AI/a7s-builder.git a7s-builder
 cd a7s-builder
-git rev-parse HEAD
 
 pnpm create:starter --target ../my-product --preset launch-assistant --plan
 pnpm create:starter --target ../my-product --preset launch-assistant

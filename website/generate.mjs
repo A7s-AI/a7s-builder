@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { locales, root, homePath as localeHomePath, startDocUrl, repo, raphaelUrl, contactEmail } from './locales.mjs'
 import { renderHome } from './home.mjs'
 import { buildDocsSite } from './docs-builder.mjs'
+import { buildSourceArchive } from '../scripts/release/source-archive.mjs'
 
 process.chdir(fileURLToPath(new URL('.', import.meta.url)))
 
@@ -31,6 +32,14 @@ rmSync('public', { force: true, recursive: true })
 // Sync canonical root START.md and fixed advisor QR image to public/
 write('start.md', read('../START.md'))
 write('assets/ai-liuxiaopai-qr.png', readFileSync(new URL('../docs/assets/ai-liuxiaopai-qr.png', import.meta.url)))
+
+// Offer the commit being built as one small download. Without Git (a plain copy of the sources) there is no commit to pack.
+if (existsSync(new URL('../.git', import.meta.url))) {
+  const source = buildSourceArchive({ root: fileURLToPath(new URL('..', import.meta.url)) })
+  write(`download/a7s-builder-v${source.version}.tar.gz`, source.archive)
+  write('download/a7s-builder-latest.tar.gz', source.archive)
+  for (const { name, bytes } of source.samples) write(`download/samples/${sha16(bytes)}/${name}`, bytes)
+}
 
 const fontPkg = '@fontsource-variable'
 const nm = 'node_modules/'

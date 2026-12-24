@@ -130,6 +130,25 @@ test('the interactive tool recipe lets owners replace or delete /studio freely',
   assert.match(recipe, /Replace or delete `src\/routes\/studio\.tsx` freely/i)
 })
 
+const downloadCommand = 'curl -fL --connect-timeout 15 -m 180 --retry 1 --retry-max-time 30 -o a7s-builder.tgz https://builder.a7s.ai/download/a7s-builder-latest.tar.gz' +
+  ' && tar -xzf a7s-builder.tgz || git clone --depth 1 --branch main ' + repository + '.git a7s-builder'
+
+test('every setup guide offers the same download first and git clone second', async () => {
+  const guides = ['START.md', 'docs/INSTALLATION.md', 'docs/INSTALLATION.zh-CN.md',
+    ...['de', 'en', 'es', 'fr', 'ja', 'ko', 'pt', 'zh'].map(lang => `docs/modules/01-getting-started/${lang}.md`)]
+  for (const file of guides) {
+    const lines = (await read(file)).split('\n').filter(line => line.includes('git clone --depth 1 --branch main'))
+    assert.equal(lines.length, file === 'START.md' ? 2 : 1, file)
+    for (const line of lines) assert.equal(line, downloadCommand, file)
+  }
+  const [archive, clone] = downloadCommand.split(' || ')
+  for (const file of ['README.md', 'README.zh-CN.md']) {
+    const text = await read(file)
+    assert.ok(text.includes('```sh\n' + clone + '\n'), file)
+    assert.ok(text.includes('`' + archive + '`'), file)
+  }
+})
+
 test('canonical START.md enforces agent rules, preview-first flow, owner deployment, and analytics access', async () => {
   const doc = await read('START.md')
   const lines = doc.split('\n')
@@ -151,9 +170,8 @@ test('canonical START.md enforces agent rules, preview-first flow, owner deploym
   const previewBlock = blocks[0][1]
   assert.doesNotMatch(previewBlock, /media:owner|deploy|--secrets-file/)
   for (const requiredCmd of [
-    'git clone --depth 1 --branch main ' + repository + '.git a7s-builder',
+    downloadCommand,
     'cd a7s-builder',
-    'git rev-parse HEAD',
     '../product.json',
     '--product-config ../product.json',
     '--plan',

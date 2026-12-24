@@ -62,12 +62,11 @@ pnpm -v
 
 ## $0 로컬 프리뷰 실행
 
-MIT 저장소를 클론하고 계획을 확인한 뒤 프로젝트를 생성하여 공식 Cloudflare `cf` CLI 기반 `pnpm dev`를 실행합니다.
+MIT 소스 코드를 내려받고 계획을 확인한 뒤 프로젝트를 생성하여 공식 Cloudflare `cf` CLI 기반 `pnpm dev`를 실행합니다. 첫 번째 명령은 공개 태그와 같은 내용을 작은 파일 하나로 내려받습니다. GitHub만 쓰려면 `||` 뒤의 명령만 실행하세요.
 
 ```sh
-git clone --depth 1 --branch main https://github.com/A7s-AI/a7s-builder.git a7s-builder
+curl -fL --connect-timeout 15 -m 180 --retry 1 --retry-max-time 30 -o a7s-builder.tgz https://builder.a7s.ai/download/a7s-builder-latest.tar.gz && tar -xzf a7s-builder.tgz || git clone --depth 1 --branch main https://github.com/A7s-AI/a7s-builder.git a7s-builder
 cd a7s-builder
-git rev-parse HEAD
 
 pnpm create:starter --target ../my-product --preset launch-assistant --plan
 pnpm create:starter --target ../my-product --preset launch-assistant

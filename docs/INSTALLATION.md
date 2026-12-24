@@ -35,12 +35,13 @@ Your coding agent will:
 
 ## Path B · Manual CLI Scaffolding
 
-### 1. Clone A7s Builder
+### 1. Download A7s Builder
+
+This downloads the same public release as the Git tag, in one small file. To use GitHub only, run just the part after `||`:
 
 ```sh
-git clone --depth 1 --branch main https://github.com/A7s-AI/a7s-builder.git a7s-builder
+curl -fL --connect-timeout 15 -m 180 --retry 1 --retry-max-time 30 -o a7s-builder.tgz https://builder.a7s.ai/download/a7s-builder-latest.tar.gz && tar -xzf a7s-builder.tgz || git clone --depth 1 --branch main https://github.com/A7s-AI/a7s-builder.git a7s-builder
 cd a7s-builder
-git rev-parse HEAD
 ```
 
 ### 2. Preview Your Plan and Generate

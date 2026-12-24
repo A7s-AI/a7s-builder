@@ -314,6 +314,8 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
+连 GitHub 慢或连不上时，第一行换成官网这条命令，内容和公开标签同一份：`curl -fL --connect-timeout 15 -m 180 --retry 1 --retry-max-time 30 -o a7s-builder.tgz https://builder.a7s.ai/download/a7s-builder-latest.tar.gz && tar -xzf a7s-builder.tgz`
+
 - **本地预览费用**：**$0**（免本机 Docker、免模型密钥、免商户账号）。
 - **正式上云起步预算**：Cloudflare Workers Paid（**$5/月**起，D1/R2 含充足免费额度）+ 为所选 AI 供应商（例如默认赞助商 BF16.ai / EvoLink，或 OpenRouter / fal.ai）准备约 **$10** 起步额度示例即可跑通真实生成。
 - 每个生成的项目都内置 **`AGENTS.md`** 与 **`CLAUDE.md`**，让你的编程 Agent 在整个产品生命周期里始终遵循官方 `cf` CLI、SOLID 扩展点与 `--a7s-*` 设计系统规范。

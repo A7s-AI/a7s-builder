@@ -62,12 +62,11 @@ pnpm -v
 
 ## 跑通 $0 本地预览
 
-克隆开源仓库，先预演再生成项目，然后用官方 Cloudflare `cf` CLI 启动 `pnpm dev`：
+下载开源代码，先预演再生成项目，然后用官方 Cloudflare `cf` CLI 启动 `pnpm dev`。第一条命令下载的内容和公开标签是同一份，只有一个小文件。只想从 GitHub 拿，就只运行 `||` 后面那句：
 
 ```sh
-git clone --depth 1 --branch main https://github.com/A7s-AI/a7s-builder.git a7s-builder
+curl -fL --connect-timeout 15 -m 180 --retry 1 --retry-max-time 30 -o a7s-builder.tgz https://builder.a7s.ai/download/a7s-builder-latest.tar.gz && tar -xzf a7s-builder.tgz || git clone --depth 1 --branch main https://github.com/A7s-AI/a7s-builder.git a7s-builder
 cd a7s-builder
-git rev-parse HEAD
 
 pnpm create:starter --target ../my-product --preset launch-assistant --plan
 pnpm create:starter --target ../my-product --preset launch-assistant

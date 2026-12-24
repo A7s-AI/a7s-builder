@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { realpathSync } from 'node:fs'
 import { lstat, mkdir, readFile, readdir, realpath, writeFile } from 'node:fs/promises'
@@ -43,6 +42,7 @@ import { ensureLocalDevVars, findExistingEnvFiles, isExistingEnvFilename } from 
 import { renderFaviconSvg } from './lib/favicon.mjs'
 import { buildProductConfig, isCustomProductConfig, loadProductConfigArg } from './lib/product-config.mjs'
 import { renderProjectReadme } from './lib/project-readme.mjs'
+import { assertUnmixedSource, downloadLargeSamples, missingLargeSamples, sourceRevision as readSourceRevision } from './lib/release-source.mjs'
 import { MEDIA_STUDIO_MODULES, needsStudioRoute, stripStudioFromRouteTree } from './lib/studio-route.mjs'
 import { compileDesignMarkdown } from '../template/scripts/design-compiler.mjs'
 import { resolveDesignMarkdown } from '../template/scripts/design.mjs'
@@ -145,8 +145,7 @@ function defaultWorkerName(target) {
 }
 
 function sourceRevision() {
-  try { return execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() }
-  catch { return 'archive' }
+  return readSourceRevision(root)
 }
 
 export function parseConfirmAnswer(rawAnswer) {
@@ -176,6 +175,7 @@ export async function create({
     process.stdout.write('pnpm create:starter --target PATH [--preset launch-assistant | --modules image,video,tts,agent-api,a7s,media,marketing,sandbox,commerce,credit-packs | --brief FILE] [--product-config JSON_OR_PATH] [--theme PRESET_OR_MODE] [--design SLUG] [--add MODULE] [--name WORKER] [--plan]\n')
     return
   }
+  assertUnmixedSource(root)
   if (!values.target) throw new CliUsageError('请使用 --target 指定目标目录。（Set --target to an empty or previously generated directory.）')
   validatePresetArg(values.preset)
   const themeChoice = validateThemeArg(values.theme)
@@ -323,6 +323,9 @@ export async function create({
   if (selected.includes('sandbox') && !(await exists(sandboxSource))?.isDirectory()) {
     throw new Error('This A7s Builder checkout does not have the Sandbox module.')
   }
+  // The plan only counts files, so it never waits for a large sample.
+  const largeSamples = missingLargeSamples(root, [...assets])
+  if (largeSamples.length && !values.plan) downloadLargeSamples(root, largeSamples)
   const commerceInstaller = installCommerce ? await import('./commerce-install.mjs') : null
   const outputs = new Map()
   const replacements = new Map()
@@ -408,6 +411,9 @@ export async function create({
     } else {
       outputs.set(relative, input)
     }
+  }
+  if (values.plan) {
+    for (const file of largeSamples) outputs.set('public/sample/' + file, Buffer.alloc(0))
   }
   async function updateOutput(path, edit) {
     await checkPath(target, path)

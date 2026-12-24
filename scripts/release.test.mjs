@@ -988,7 +988,7 @@ test('UPGRADING.md keeps v1.5.1 entry and prepareRelease retains no-op version s
   )
   assert.match(v151Body, /v1\.5\.0/, 'v1.5.1 section must keep earlier-version migration pointer to v1.5.0')
 
-  // Guard: every published release >= 1.1.4 (including latest published release in CHANGELOG.md and v1.6.0)
+  // Guard: every published release >= 1.1.4 (including latest published release in CHANGELOG.md and v1.7.0)
   // must be registered in scripts/upgrade-files.mjs TRUSTED_RELEASE_TREES so upgrades never fail verification.
   const realChangelog = await readFile(join(repoRoot, 'CHANGELOG.md'), 'utf8')
   const publishedVersions = [...realChangelog.matchAll(/^## v(\d+\.\d+\.\d+)\b/gm)].map(m => m[1])
@@ -998,17 +998,22 @@ test('UPGRADING.md keeps v1.5.1 entry and prepareRelease retains no-op version s
     '6d68bed8936277c7983f8ac11748700dd2542805',
     'v1.6.0 release tree must be pinned in scripts/upgrade-files.mjs',
   )
+  assert.equal(
+    TRUSTED_RELEASE_TREES.get('1.7.0'),
+    '548b2a2a10b72257ab2250e7b498621b54c93986',
+    'v1.7.0 release tree must be pinned in scripts/upgrade-files.mjs',
+  )
   const currentPkg = JSON.parse(await readFile(join(repoRoot, 'package.json'), 'utf8'))
   const latestPublished = publishedVersions[0]
   // Any already-published version >= 1.1.4 (and current package version when it is already published without pending changesets) must be registered.
   for (const ver of publishedVersions) {
     if (compareCoreSemver(ver, '1.1.4') < 0) continue
     if (ver === currentPkg.version) {
-      // Allow an in-progress bumped version whose release tag has not been finalized yet only if it is newer than 1.6.0 and untagged locally.
+      // Allow an in-progress bumped version whose release tag has not been finalized yet only if it is newer than 1.7.0 and untagged locally.
       const hasTag = spawnSync('git', ['-C', repoRoot, 'rev-parse', '--verify', '--quiet', `refs/tags/v${ver}`], {
         stdio: 'ignore',
       }).status === 0
-      if (!hasTag && compareCoreSemver(ver, '1.6.0') > 0) continue
+      if (!hasTag && compareCoreSemver(ver, '1.7.0') > 0) continue
     }
     assert.ok(
       TRUSTED_RELEASE_TREES.has(ver),
@@ -1016,7 +1021,7 @@ test('UPGRADING.md keeps v1.5.1 entry and prepareRelease retains no-op version s
     )
   }
   assert.ok(
-    TRUSTED_RELEASE_TREES.has(latestPublished) || compareCoreSemver(latestPublished, '1.6.0') > 0,
+    TRUSTED_RELEASE_TREES.has(latestPublished) || compareCoreSemver(latestPublished, '1.7.0') > 0,
     `Latest published version v${latestPublished} must be present in TRUSTED_RELEASE_TREES`,
   )
 

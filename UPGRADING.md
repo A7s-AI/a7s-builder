@@ -231,6 +231,14 @@ Merge the matching runtime and tests, keeping custom files intact. Run the insta
 
 ---
 
+## v1.7.1
+
+Released 2026-12-24
+
+- **Action required**: None when upgrading from v1.7.0 or v1.6.0. There is no new database migration, so sites already on v1.7.0 or v1.6.0 do not need to touch the database. From v1.5.x or earlier, follow the `v1.6.0` entry below for `0015_payment_settlement.sql` and its low-traffic window.
+- **Files that move together**: None.
+- **Manual handoff**: None. This release only updates the default download path for new projects (the smaller `builder.a7s.ai` archive with automatic `git clone` fallback); already-generated project files are unchanged.
+
 ## v1.7.0
 
 Released 2026-12-24

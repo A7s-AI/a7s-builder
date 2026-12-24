@@ -4,6 +4,17 @@ All notable user-visible changes to **A7s Builder** are documented in this file.
 
 Format: [Semantic Versioning](https://semver.org/) · Release notes are generated from `.changesets/` cards via `pnpm release:prepare`.
 
+## v1.7.1
+
+Released 2026-12-24 · [Compare with v1.7.0](https://github.com/A7s-AI/a7s-builder/compare/v1.7.0...v1.7.1)
+
+### Bug Fixes
+
+- Starting a project downloads about 3 MB from builder.a7s.ai in one request, instead of about 33 MB from GitHub.
+
+  - Every release builds the archive from its public tag. The setup command falls back to `git clone` when the download fails, and both create the same project.
+  - Large sample films are fetched only when the `video` or `launch-assistant` feature is chosen.
+
 ## v1.7.0
 
 Released 2026-12-24 · [Compare with v1.6.0](https://github.com/A7s-AI/a7s-builder/compare/v1.6.0...v1.7.0)

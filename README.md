@@ -314,6 +314,8 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
+If GitHub is slow or unreachable, replace the first line with the copy from our website, built from the same public tag: `curl -fL --connect-timeout 15 -m 180 --retry 1 --retry-max-time 30 -o a7s-builder.tgz https://builder.a7s.ai/download/a7s-builder-latest.tar.gz && tar -xzf a7s-builder.tgz`
+
 - **Local preview cost**: **$0** (no Docker, no API keys, no merchant accounts).
 - **Going live starter budget**: Cloudflare Workers Paid (**$5/mo**, generous D1/R2 free tiers) + roughly **$10** starter API credit across your chosen AI providers (e.g. default sponsors BF16.ai + EvoLink, or OpenRouter + fal.ai) to verify real AI generation.
 - Every generated project includes built-in **`AGENTS.md`** & **`CLAUDE.md`** so your coding agent keeps following Cloudflare `cf` CLI, SOLID extension, and `--a7s-*` design rules for the lifetime of the repo.

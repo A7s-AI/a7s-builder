@@ -769,10 +769,13 @@ test('Compat Test 7: real scripts/upgrade.mjs --apply-safe never backfills creat
   // Advance simulated upstream builder repo to 1.8.0 and pin 1.7.0 release tree in its trusted release map
   const upgradeFilesPath = join(repo180, 'scripts/upgrade-files.mjs')
   const upgradeFilesSrc = await readFile(upgradeFilesPath, 'utf8')
-  await writeFile(
-    upgradeFilesPath,
-    upgradeFilesSrc.replace("['1.5.1', '1b4eff4b14cbb9380c9c5b0e0ea8cdc845e6cbde'],", `['1.5.1', '1b4eff4b14cbb9380c9c5b0e0ea8cdc845e6cbde'],\n  ['1.7.0', '${tree170}'],`),
-  )
+  const nextUpgradeFilesSrc = /\['1\.7\.0',\s*'[^']+'\]/.test(upgradeFilesSrc)
+    ? upgradeFilesSrc.replace(/\['1\.7\.0',\s*'[^']+'\]/, `['1.7.0', '${tree170}']`)
+    : upgradeFilesSrc.replace(
+        "['1.5.1', '1b4eff4b14cbb9380c9c5b0e0ea8cdc845e6cbde'],",
+        `['1.5.1', '1b4eff4b14cbb9380c9c5b0e0ea8cdc845e6cbde'],\n  ['1.7.0', '${tree170}'],`,
+      )
+  await writeFile(upgradeFilesPath, nextUpgradeFilesSrc)
   pkg170.version = '1.8.0'
   await writeFile(join(repo180, 'package.json'), JSON.stringify(pkg170, null, 2) + '\n')
   starter170.version = '1.8.0'

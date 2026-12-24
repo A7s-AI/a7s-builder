@@ -62,12 +62,11 @@ Docker, chaves de modelos de IA e contas de pagamento **não** são necessários
 
 ## Subir a prévia local ($0)
 
-Clone o repositório MIT, revise o plano, gere o projeto e rode `pnpm dev` (usando a CLI oficial `cf` da Cloudflare):
+Baixe o código-fonte MIT, revise o plano, gere o projeto e rode `pnpm dev` (usando a CLI oficial `cf` da Cloudflare). O primeiro comando baixa o mesmo conteúdo da tag pública, em um arquivo pequeno. Para usar só o GitHub, rode apenas a parte depois de `||`:
 
 ```sh
-git clone --depth 1 --branch main https://github.com/A7s-AI/a7s-builder.git a7s-builder
+curl -fL --connect-timeout 15 -m 180 --retry 1 --retry-max-time 30 -o a7s-builder.tgz https://builder.a7s.ai/download/a7s-builder-latest.tar.gz && tar -xzf a7s-builder.tgz || git clone --depth 1 --branch main https://github.com/A7s-AI/a7s-builder.git a7s-builder
 cd a7s-builder
-git rev-parse HEAD
 
 pnpm create:starter --target ../my-product --preset launch-assistant --plan
 pnpm create:starter --target ../my-product --preset launch-assistant

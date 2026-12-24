@@ -35,12 +35,13 @@
 
 ## 路径 B · 手动 CLI 生成与本地预览
 
-### 1. 克隆开源仓库
+### 1. 下载开源代码
+
+这条命令下载的内容和公开标签是同一份，只有一个小文件。只想从 GitHub 拿，就只运行 `||` 后面那句：
 
 ```sh
-git clone --depth 1 --branch main https://github.com/A7s-AI/a7s-builder.git a7s-builder
+curl -fL --connect-timeout 15 -m 180 --retry 1 --retry-max-time 30 -o a7s-builder.tgz https://builder.a7s.ai/download/a7s-builder-latest.tar.gz && tar -xzf a7s-builder.tgz || git clone --depth 1 --branch main https://github.com/A7s-AI/a7s-builder.git a7s-builder
 cd a7s-builder
-git rev-parse HEAD
 ```
 
 ### 2. 预演计划并生成项目
